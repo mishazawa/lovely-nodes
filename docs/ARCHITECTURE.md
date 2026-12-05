@@ -80,7 +80,31 @@ The same pass infrastructure later serves build123d (a chain of Rotate/Move coll
 
 ## Command catalog
 
-_None yet. Each command: `type` (e.g. `node/create`), payload, inverse, events emitted._
+Commands are a discriminated union on `type`. Stage 1:
+
+| Command | Payload | Effect | Inverse |
+|---|---|---|---|
+| `node/create` | `type`, `parent` (network path), `name?`, `params?`, `flags?` | auto-names or suffixes the name; fills every param from the type's defaults | `node/delete` of the path actually created |
+| `node/delete` | `path` | also removes every wire touching the node | `node/create` with the same type, parent, name, params and flags, then `wire/connect` for each removed wire |
+| `node/rename` | `path`, `name` | re-keys the node and its descendants, rewrites wires; suffixes a taken name | `node/rename` back (the old name is free) |
+| `wire/connect` | `from { node, output }`, `to { node, input }` | an occupied input is replaced, as in Houdini | `wire/disconnect`, or `wire/connect` of the replaced wire |
+| `wire/disconnect` | `to { node, input }` | | `wire/connect` of the removed wire |
+| `param/set` | `path`, `param`, `value` | | `param/set` with the old value |
+| `flag/set` | `path`, `flag`, `value: boolean` | setting display clears it on the siblings | `flag/set` with the old value (for display, set it back on the previous holder) |
+
+The catalog is closed under inversion: every inverse is built from these same commands. Editor gestures (insert onto a wire, shake to disconnect) are transactions of these commands, not commands of their own.
+
+### Applying commands
+
+- `applyCommand(graph, command)` and `applyTransaction(graph, commands)` are pure and return `{ ok: true, graph, inverse: Command[], events } | { ok: false, error }`. They never throw on a bad command.
+- A transaction is all-or-nothing: commands apply in order; if one fails, the result is that error and the original graph is untouched, with no events. Its inverse is the commands' inverses concatenated in reverse order.
+- Errors are a discriminated union: path not found, parent is not a network, unknown node type, port index out of range, undeclared param or wrong value kind, malformed name. A port type mismatch is not an error ([ADR 0004](adr/0004-hybrid-port-typing.md)).
+- Invariant, tested for every command: applying a command and then its inverse returns the original graph.
+
+### Store and undo
+
+- The store holds the current graph and an undo and a redo stack of transactions. `dispatch(commands)` applies one transaction and pushes one undo entry; a new dispatch clears the redo stack. No size limit in stage 1.
+- Undo applies the entry's inverse as a transaction (so it emits ordinary events) and pushes the original onto the redo stack; redo is symmetric.
 
 ## Event catalog
 
