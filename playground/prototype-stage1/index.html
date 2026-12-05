@@ -1,0 +1,581 @@
+<!doctype html>
+<!--
+  PROTOTYPE — throwaway. Branch: prototype/playground-stage1. Ticket: mishazawa/lovely-nodes#11.
+  Question: what should the stage 1 playground look like (no canvas editor)?
+  Three structurally different variants on one page, switch with ?variant=A|B|C, the bottom bar, or ←/→.
+  The graph model, commands, undo, validate and compile below are a quick stand-in for packages/core and
+  packages/adapter-ffmpeg, written to the decisions in docs/ARCHITECTURE.md. Not production code.
+-->
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Playground prototype</title>
+<style>
+  :root {
+    --bg: #1d1f23; --panel: #26292f; --panel2: #2e3238; --line: #3a3f47; --text: #d8dbe0; --dim: #8b929c;
+    --accent: #e8a33d; --display: #4d8fe0; --bypass: #d9c84a; --err: #e0605a; --ok: #6fbf73;
+    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  }
+  * { box-sizing: border-box; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, sans-serif; padding-bottom: 64px; }
+  button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; }
+  button { cursor: pointer; }
+  button:hover { border-color: var(--dim); }
+  input[type=checkbox] { padding: 0; }
+  code, pre, .mono { font-family: var(--mono); font-size: 12px; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
+  h3 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 600; }
+  .flag { display: inline-block; width: 20px; text-align: center; border-radius: 3px; font-size: 11px; font-weight: 700; padding: 1px 0; border: 1px solid var(--line); color: var(--dim); cursor: pointer; background: transparent; }
+  .flag.d.on { background: var(--display); color: #fff; border-color: var(--display); }
+  .flag.b.on { background: var(--bypass); color: #222; border-color: var(--bypass); }
+  .problem { color: var(--err); }
+  .errbar { background: #4a2523; color: #ffd6d3; padding: 6px 12px; font-size: 12px; }
+  .cmd { background: #15171a; border: 1px solid var(--line); border-radius: 4px; padding: 10px; color: #cfe3ff; }
+  .muted { color: var(--dim); }
+  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+
+  /* switcher (not part of the design being evaluated) */
+  #switcher { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
+    background: #fff; color: #111; border-radius: 999px; padding: 4px; box-shadow: 0 4px 18px rgba(0,0,0,.5); z-index: 99; font-weight: 600; }
+  #switcher button { background: #111; color: #fff; border: 0; border-radius: 999px; width: 30px; height: 30px; padding: 0; }
+  #switcher span { padding: 0 12px; min-width: 210px; text-align: center; }
+
+  /* Variant A: panes */
+  .A { display: grid; grid-template-columns: 240px 1fr; grid-template-rows: auto 1fr 260px; height: calc(100vh - 64px); }
+  .A .top { grid-column: 1 / 3; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
+  .A .net { border-right: 1px solid var(--line); overflow: auto; padding: 10px; }
+  .A .net .item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
+  .A .net .item.sel { background: var(--panel2); outline: 1px solid var(--accent); }
+  .A .net .item .t { color: var(--dim); font-size: 11px; margin-left: auto; }
+  .A .parms { overflow: auto; padding: 14px 18px; }
+  .A .parms table { border-collapse: collapse; }
+  .A .parms td { padding: 4px 10px 4px 0; vertical-align: middle; }
+  .A .parms td:first-child { color: var(--dim); text-align: right; min-width: 110px; }
+  .A .bottom { grid-column: 1 / 3; display: grid; grid-template-columns: 1.3fr .8fr 1fr; border-top: 1px solid var(--line); min-height: 0; }
+  .A .bottom > div { padding: 10px; overflow: auto; border-right: 1px solid var(--line); }
+
+  /* Variant B: spreadsheet */
+  .B { padding: 14px 18px; }
+  .B .toolbar { margin-bottom: 10px; }
+  .B table.sheet { border-collapse: collapse; width: 100%; }
+  .B .sheet th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 6px; }
+  .B .sheet td { border-bottom: 1px solid var(--line); padding: 6px; vertical-align: top; }
+  .B .sheet tr.bad td:first-child { box-shadow: inset 3px 0 var(--err); }
+  .B .sheet input[type=text] { width: 120px; }
+  .B .parmcell { display: flex; flex-wrap: wrap; gap: 6px 12px; }
+  .B .parmcell label { display: flex; gap: 4px; align-items: center; color: var(--dim); }
+  .B .out { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
+  .B details { margin-top: 14px; }
+
+  /* Variant C: chain + console */
+  .C { display: grid; grid-template-columns: 1fr 1fr; height: calc(100vh - 64px); }
+  .C .chain { overflow: auto; padding: 14px 18px; border-right: 1px solid var(--line); }
+  .C .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 4px; cursor: pointer; }
+  .C .card.sel { border-color: var(--accent); }
+  .C .card.bypassed { opacity: .6; border-style: dashed; }
+  .C .card .from { color: var(--dim); font-size: 12px; }
+  .C .card .edit { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; cursor: default; }
+  .C .arrow { color: var(--dim); text-align: center; margin: 0 0 4px; }
+  .C .side { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
+  .C .side .compiled { padding: 12px; border-bottom: 1px solid var(--line); }
+  .C .log { overflow: auto; padding: 10px 12px; font-family: var(--mono); font-size: 12px; background: #15171a; }
+  .C .log .in { color: var(--accent); }
+  .C .log .ev { color: var(--dim); }
+  .C .log .err { color: var(--err); }
+  .C .prompt { display: flex; border-top: 1px solid var(--line); background: #15171a; }
+  .C .prompt span { padding: 8px 4px 8px 12px; color: var(--accent); font-family: var(--mono); }
+  .C .prompt input { flex: 1; border: 0; background: transparent; font-family: var(--mono); padding: 8px; outline: none; }
+</style>
+</head>
+<body>
+<div id="app"></div>
+<div id="switcher"><button data-sw="-1" title="previous (←)">‹</button><span id="swlabel"></span><button data-sw="1" title="next (→)">›</button></div>
+<script>
+"use strict";
+/* ===================== node types (adapter-ffmpeg stand-in) ===================== */
+const VIDEO = ["video"];
+const TYPES = {
+  "ffmpeg::testsrc::v1": { label: "Test Source", inputs: [], outputs: [{ type: "video" }], parms: [
+    { name: "size", label: "Size", type: "string", default: "320x240" },
+    { name: "rate", label: "Rate", type: "int", default: 25 },
+    { name: "duration", label: "Duration", type: "float", default: 1 } ] },
+  "ffmpeg::input::v1": { label: "File Input", inputs: [], outputs: [{ type: "video" }], parms: [
+    { name: "file", label: "File", type: "string", default: "input.mp4" } ] },
+  "ffmpeg::transpose::v1": { label: "Transpose", inputs: [{ type: VIDEO }], outputs: [{ type: "video" }], parms: [
+    { name: "dir", label: "Direction", type: "menu", default: "clock",
+      menuItems: ["clock", "cclock", "clock_flip", "cclock_flip"],
+      menuLabels: ["Clockwise", "Counter-clockwise", "Clockwise + flip", "Counter-clockwise + flip"] } ] },
+  "ffmpeg::hflip::v1": { label: "Horizontal Flip", inputs: [{ type: VIDEO }], outputs: [{ type: "video" }], parms: [] },
+  "ffmpeg::vflip::v1": { label: "Vertical Flip", inputs: [{ type: VIDEO }], outputs: [{ type: "video" }], parms: [] },
+  "ffmpeg::output::v1": { label: "File Output", inputs: [{ type: VIDEO }], outputs: [], parms: [
+    { name: "file", label: "File", type: "string", default: "out.mp4" } ] },
+};
+const minInputs = t => t.minInputs ?? t.inputs.length;
+const shortType = t => t.split("::")[1];
+
+/* ===================== graph helpers ===================== */
+const NAME_RE = /^[A-Za-z_][A-Za-z0-9_]*$/;
+const parentOf = p => p.slice(0, p.lastIndexOf("/")) || "/";
+const nameOf = p => p.slice(p.lastIndexOf("/") + 1);
+const joinPath = (parent, name) => (parent === "/" ? "/" + name : parent + "/" + name);
+const siblings = (g, parent) => Object.keys(g.nodes).filter(p => parentOf(p) === parent).sort();
+function freeName(g, parent, base) {
+  const taken = new Set(siblings(g, parent).map(nameOf));
+  for (let n = 1; ; n++) if (!taken.has(base + n)) return base + n;
+}
+const wireInto = (g, path, input) => g.wires.find(w => w.to.node === path && w.to.input === input);
+function downstream(g, start) {
+  const seen = new Set([start]); const queue = [start];
+  while (queue.length) { const x = queue.shift(); for (const w of g.wires) if (w.from.node === x && !seen.has(w.to.node)) { seen.add(w.to.node); queue.push(w.to.node); } }
+  return seen;
+}
+// what really feeds (path, input): follows bypassed nodes through their input 0; null = nothing
+function effectiveSource(g, path, input) {
+  const w = wireInto(g, path, input);
+  if (!w) return null;
+  const src = g.nodes[w.from.node];
+  if (src.flags.bypass) return effectiveSource(g, w.from.node, 0);
+  return { node: w.from.node, output: w.from.output };
+}
+
+/* ===================== commands (pure) ===================== */
+const fail = (code, msg) => ({ ok: false, error: { code, msg } });
+function kindOk(tmpl, v) {
+  if (tmpl.type === "int") return Number.isInteger(v);
+  if (tmpl.type === "float") return typeof v === "number" && Number.isFinite(v);
+  if (tmpl.type === "toggle") return typeof v === "boolean";
+  return typeof v === "string";
+}
+function applyCommand(g, c) {
+  switch (c.type) {
+    case "node/create": {
+      const t = TYPES[c.nodeType]; if (!t) return fail("unknownType", `unknown node type ${c.nodeType}`);
+      const parent = c.parent ?? "/";
+      if (c.name !== undefined && !NAME_RE.test(c.name)) return fail("badName", `malformed name "${c.name}"`);
+      const taken = new Set(siblings(g, parent).map(nameOf));
+      const name = c.name === undefined ? freeName(g, parent, shortType(c.nodeType)) : taken.has(c.name) ? freeName(g, parent, c.name) : c.name;
+      const path = joinPath(parent, name);
+      const parms = {};
+      for (const p of t.parms) parms[p.name] = c.parms && p.name in c.parms ? c.parms[p.name] : p.default;
+      for (const k of Object.keys(c.parms ?? {})) if (!t.parms.some(p => p.name === k)) return fail("undeclaredParm", `${c.nodeType} has no parm ${k}`);
+      const sibs = siblings(g, parent);
+      const prevDisplay = sibs.find(p => g.nodes[p].flags.display);
+      const display = sibs.length === 0 || !!c.flags?.display;
+      const nodes = { ...g.nodes };
+      const events = [{ type: "node:created", path, nodeType: c.nodeType }];
+      const inverse = [{ type: "node/delete", path }];
+      if (display && prevDisplay) {
+        const { display: _, ...rest } = nodes[prevDisplay].flags;
+        nodes[prevDisplay] = { ...nodes[prevDisplay], flags: rest };
+        events.push({ type: "flag:changed", path: prevDisplay, flag: "display", value: false });
+        inverse.push({ type: "flag/set", path: prevDisplay, flag: "display", value: true });
+      }
+      const flags = {}; if (display) flags.display = true; if (c.flags?.bypass) flags.bypass = true;
+      nodes[path] = { type: c.nodeType, parms, flags };
+      if (display) events.push({ type: "flag:changed", path, flag: "display", value: true });
+      return { ok: true, graph: { ...g, nodes }, inverse, events, path };
+    }
+    case "node/delete": {
+      const n = g.nodes[c.path]; if (!n) return fail("notFound", `no node ${c.path}`);
+      const parent = parentOf(c.path);
+      const removed = g.wires.filter(w => w.from.node === c.path || w.to.node === c.path);
+      const nodes = { ...g.nodes }; delete nodes[c.path];
+      const events = removed.map(w => ({ type: "wire:disconnected", from: w.from, to: w.to }));
+      events.push({ type: "node:deleted", path: c.path });
+      if (n.flags.display) {
+        const up = wireInto(g, c.path, 0);
+        const heir = up ? up.from.node : siblings({ nodes }, parent)[0];
+        if (heir) { nodes[heir] = { ...nodes[heir], flags: { ...nodes[heir].flags, display: true } }; events.push({ type: "flag:changed", path: heir, flag: "display", value: true }); }
+      }
+      const inverse = [{ type: "node/create", nodeType: n.type, parent, name: nameOf(c.path), parms: n.parms, flags: n.flags },
+        ...removed.map(w => ({ type: "wire/connect", from: w.from, to: w.to }))];
+      return { ok: true, graph: { nodes, wires: g.wires.filter(w => !removed.includes(w)) }, inverse, events };
+    }
+    case "node/rename": {
+      if (!g.nodes[c.path]) return fail("notFound", `no node ${c.path}`);
+      if (!NAME_RE.test(c.name)) return fail("badName", `malformed name "${c.name}"`);
+      const parent = parentOf(c.path), oldName = nameOf(c.path);
+      if (c.name === oldName) return { ok: true, graph: g, inverse: [], events: [] };
+      const taken = new Set(siblings(g, parent).map(nameOf));
+      const newPath = joinPath(parent, taken.has(c.name) ? freeName(g, parent, c.name) : c.name);
+      const move = p => (p === c.path ? newPath : p.startsWith(c.path + "/") ? newPath + p.slice(c.path.length) : p);
+      const nodes = {}; for (const [p, v] of Object.entries(g.nodes)) nodes[move(p)] = v;
+      const wires = g.wires.map(w => ({ from: { ...w.from, node: move(w.from.node) }, to: { ...w.to, node: move(w.to.node) } }));
+      return { ok: true, graph: { nodes, wires }, inverse: [{ type: "node/rename", path: newPath, name: oldName }],
+        events: [{ type: "node:renamed", renames: [{ from: c.path, to: newPath }] }], path: newPath };
+    }
+    case "wire/connect": {
+      const a = g.nodes[c.from.node], b = g.nodes[c.to.node];
+      if (!a) return fail("notFound", `no node ${c.from.node}`); if (!b) return fail("notFound", `no node ${c.to.node}`);
+      if (c.from.output >= (TYPES[a.type]?.outputs.length ?? 0)) return fail("portRange", `${c.from.node} has no output ${c.from.output}`);
+      if (c.to.input >= (TYPES[b.type]?.inputs.length ?? 0)) return fail("portRange", `${c.to.node} has no input ${c.to.input}`);
+      if (parentOf(c.from.node) !== parentOf(c.to.node)) return fail("crossNetwork", "wires cannot cross networks");
+      if (downstream(g, c.to.node).has(c.from.node)) return fail("cycle", `connecting ${c.from.node} → ${c.to.node} would make a loop`);
+      const old = wireInto(g, c.to.node, c.to.input);
+      const wires = g.wires.filter(w => w !== old).concat([{ from: c.from, to: c.to }]);
+      const events = old ? [{ type: "wire:disconnected", from: old.from, to: old.to }] : [];
+      events.push({ type: "wire:connected", from: c.from, to: c.to });
+      return { ok: true, graph: { ...g, wires }, events,
+        inverse: old ? [{ type: "wire/connect", from: old.from, to: old.to }] : [{ type: "wire/disconnect", to: c.to }] };
+    }
+    case "wire/disconnect": {
+      const old = wireInto(g, c.to.node, c.to.input); if (!old) return fail("notFound", `nothing wired into ${c.to.node} input ${c.to.input}`);
+      return { ok: true, graph: { ...g, wires: g.wires.filter(w => w !== old) }, events: [{ type: "wire:disconnected", from: old.from, to: old.to }],
+        inverse: [{ type: "wire/connect", from: old.from, to: old.to }] };
+    }
+    case "parm/set": {
+      const n = g.nodes[c.path]; if (!n) return fail("notFound", `no node ${c.path}`);
+      const tmpl = TYPES[n.type]?.parms.find(p => p.name === c.parm);
+      if (!tmpl) return fail("undeclaredParm", `${n.type} has no parm ${c.parm}`);
+      if (!kindOk(tmpl, c.value)) return fail("wrongKind", `${c.parm} expects ${tmpl.type}`);
+      const previous = n.parms[c.parm];
+      return { ok: true, graph: { ...g, nodes: { ...g.nodes, [c.path]: { ...n, parms: { ...n.parms, [c.parm]: c.value } } } },
+        events: [{ type: "parm:changed", path: c.path, parm: c.parm, value: c.value, previous }],
+        inverse: [{ type: "parm/set", path: c.path, parm: c.parm, value: previous }] };
+    }
+    case "flag/set": {
+      const n = g.nodes[c.path]; if (!n) return fail("notFound", `no node ${c.path}`);
+      const nodes = { ...g.nodes };
+      if (c.flag === "display") {
+        if (!c.value) return fail("displayRequired", "display can't be cleared; set it on another node");
+        const prev = siblings(g, parentOf(c.path)).find(p => g.nodes[p].flags.display);
+        if (prev === c.path) return { ok: true, graph: g, inverse: [], events: [] };
+        const events = [];
+        if (prev) { const { display: _, ...rest } = nodes[prev].flags; nodes[prev] = { ...nodes[prev], flags: rest }; events.push({ type: "flag:changed", path: prev, flag: "display", value: false }); }
+        nodes[c.path] = { ...n, flags: { ...n.flags, display: true } };
+        events.push({ type: "flag:changed", path: c.path, flag: "display", value: true });
+        return { ok: true, graph: { ...g, nodes }, events, inverse: prev ? [{ type: "flag/set", path: prev, flag: "display", value: true }] : [] };
+      }
+      const old = !!n.flags[c.flag];
+      if (old === c.value) return { ok: true, graph: g, inverse: [], events: [] };
+      const { [c.flag]: _, ...rest } = n.flags;
+      nodes[c.path] = { ...n, flags: c.value ? { ...rest, [c.flag]: true } : rest };
+      return { ok: true, graph: { ...g, nodes }, events: [{ type: "flag:changed", path: c.path, flag: c.flag, value: c.value }],
+        inverse: [{ type: "flag/set", path: c.path, flag: c.flag, value: old }] };
+    }
+  }
+  return fail("unknownCommand", `unknown command ${c.type}`);
+}
+function applyTransaction(g, commands) {
+  let graph = g; const events = [], inverses = [];
+  for (const c of commands) {
+    const r = applyCommand(graph, c);
+    if (!r.ok) return r;
+    graph = r.graph; events.push(...r.events); inverses.unshift(r.inverse);
+  }
+  return { ok: true, graph, events, inverse: inverses.flat() };
+}
+
+/* ===================== validate + compile ===================== */
+function validate(g) {
+  const problems = [];
+  for (const [path, n] of Object.entries(g.nodes)) {
+    const t = TYPES[n.type];
+    if (!t) { problems.push({ path, msg: `unknown node type ${n.type}` }); continue; }
+    if (!n.flags.bypass) for (let i = 0; i < minInputs(t); i++) if (!effectiveSource(g, path, i)) problems.push({ path, msg: `input ${i} is empty` });
+    for (const p of t.parms) if (p.type === "menu" && !p.menuItems.includes(n.parms[p.name])) problems.push({ path, msg: `${p.name}: "${n.parms[p.name]}" is not a menu item` });
+  }
+  return problems;
+}
+function emit(n) {
+  const p = n.parms;
+  switch (n.type) {
+    case "ffmpeg::testsrc::v1": return `testsrc2=size=${p.size}:rate=${p.rate}:duration=${p.duration}`;
+    case "ffmpeg::transpose::v1": return `transpose=dir=${p.dir}`;
+    case "ffmpeg::hflip::v1": return "hflip";
+    case "ffmpeg::vflip::v1": return "vflip";
+  }
+  return null;
+}
+function compile(g, { target, sink = ["-f", "null", "-"] } = {}) {
+  target = target ?? Object.keys(g.nodes).find(p => g.nodes[p].flags.display);
+  if (!target) return { ok: false, problems: [{ path: "/", msg: "the graph is empty" }] };
+  const tn = g.nodes[target];
+  let outFile = null, mapSrc;
+  if (tn.type === "ffmpeg::output::v1") { if (!tn.flags.bypass) outFile = tn.parms.file; mapSrc = effectiveSource(g, target, 0); }
+  else if (tn.flags.bypass) mapSrc = effectiveSource(g, target, 0);
+  else mapSrc = { node: target, output: 0 };
+  if (!mapSrc) return { ok: false, problems: [{ path: target, msg: "input 0 is empty" }] };
+  const order = [], seen = new Set();
+  (function visit(p) {
+    if (seen.has(p)) return; seen.add(p);
+    const t = TYPES[g.nodes[p].type];
+    for (let i = 0; i < (t?.inputs.length ?? 0); i++) { const s = effectiveSource(g, p, i); if (s) visit(s.node); }
+    order.push(p);
+  })(mapSrc.node);
+  const problems = validate(g).filter(pr => seen.has(pr.path) || pr.path === target);
+  if (problems.length) return { ok: false, problems };
+  const consumers = {};
+  for (const p of order) {
+    const t = TYPES[g.nodes[p].type];
+    for (let i = 0; i < t.inputs.length; i++) { const s = effectiveSource(g, p, i); if (s) (consumers[s.node] ??= []).push(`${p}#${i}`); }
+  }
+  for (const k in consumers) consumers[k].sort();
+  (consumers[mapSrc.node] ??= []).push("(map)#0");
+  const inputs = [], chains = [], labelFor = new Map();
+  for (const p of order) {
+    const n = g.nodes[p], t = TYPES[n.type];
+    let base;
+    if (n.type === "ffmpeg::input::v1") { base = `${inputs.length / 2}:v`; inputs.push("-i", n.parms.file); }
+    else {
+      const ins = t.inputs.map((_, i) => `[${labelFor.get(`${p}#${i}`)}]`).join("");
+      base = `${nameOf(p)}_o0`; chains.push(`${ins}${emit(n)}[${base}]`);
+    }
+    const cs = consumers[p] ?? [];
+    if (cs.length === 1) labelFor.set(cs[0], base);
+    else if (cs.length > 1) {
+      const br = cs.map((_, k) => `${nameOf(p)}_o0_s${k}`);
+      chains.push(`[${base}]split=${cs.length}${br.map(l => `[${l}]`).join("")}`);
+      cs.forEach((c, k) => labelFor.set(c, br[k]));
+    }
+  }
+  const mapLabel = labelFor.get("(map)#0");
+  const args = ["ffmpeg", ...inputs];
+  if (chains.length) args.push("-filter_complex", chains.join(";"));
+  args.push("-map", mapLabel.includes(":") ? mapLabel : `[${mapLabel}]`, ...(outFile ? [outFile] : sink));
+  return { ok: true, args };
+}
+const formatCommand = args => args.map(a => (/^[A-Za-z0-9_\-.,:\/=@%+]+$/.test(a) ? a : `'${a.replace(/'/g, `'\\''`)}'`)).join(" ");
+
+/* ===================== store (side effects live here) ===================== */
+const store = { graph: { nodes: {}, wires: [] }, undo: [], redo: [] };
+const ui = { selected: null, error: null, log: [], open: null };
+function afterChange(events, source) {
+  ui.error = null;
+  for (const e of events) if (e.type === "node:renamed") for (const r of e.renames) { if (ui.selected === r.from) ui.selected = r.to; if (ui.open === r.from) ui.open = r.to; }
+  if (ui.selected && !store.graph.nodes[ui.selected]) ui.selected = null;
+  ui.log.push(...events.map(e => ({ k: "ev", text: `  ${source === "dispatch" ? "" : source + ": "}${fmtEvent(e)}` })));
+  render();
+}
+function dispatch(commands) {
+  const r = applyTransaction(store.graph, commands);
+  if (!r.ok) { ui.error = r.error.msg; ui.log.push({ k: "err", text: "  error: " + r.error.msg }); render(); return r; }
+  store.graph = r.graph; store.undo.push({ forward: commands, inverse: r.inverse }); store.redo = [];
+  afterChange(r.events, "dispatch"); return r;
+}
+function undo() { const e = store.undo.pop(); if (!e) return; const r = applyTransaction(store.graph, e.inverse); store.graph = r.graph; store.redo.push(e); afterChange(r.events, "undo"); }
+function redo() { const e = store.redo.pop(); if (!e) return; const r = applyTransaction(store.graph, e.forward); store.graph = r.graph; store.undo.push(e); afterChange(r.events, "redo"); }
+const pt = p => `${p.node}:${p.output ?? p.input}`;
+function fmtEvent(e) {
+  switch (e.type) {
+    case "node:created": return `node:created ${e.path} (${e.nodeType})`;
+    case "node:deleted": return `node:deleted ${e.path}`;
+    case "node:renamed": return `node:renamed ${e.renames.map(r => r.from + " → " + r.to).join(", ")}`;
+    case "wire:connected": return `wire:connected ${pt(e.from)} → ${pt(e.to)}`;
+    case "wire:disconnected": return `wire:disconnected ${pt(e.from)} → ${pt(e.to)}`;
+    case "parm:changed": return `parm:changed ${e.path} ${e.parm} = ${JSON.stringify(e.value)} (was ${JSON.stringify(e.previous)})`;
+    case "flag:changed": return `flag:changed ${e.path} ${e.flag} = ${e.value}`;
+  }
+  return e.type;
+}
+const saveGraph = g => ({ format: "lovely-nodes", version: 1,
+  nodes: Object.fromEntries(Object.keys(g.nodes).sort().map(p => [p, g.nodes[p]])),
+  wires: [...g.wires].sort((a, b) => pt(a.to).localeCompare(pt(b.to))) });
+
+/* ===================== shared widgets (variants arrange them differently) ===================== */
+const esc = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
+const problemsOf = path => validate(store.graph).filter(p => p.path === path);
+function flagButtons(path) {
+  const f = store.graph.nodes[path].flags;
+  return `<button class="flag d ${f.display ? "on" : ""}" data-act="display" data-node="${path}" title="display">D</button>` +
+         `<button class="flag b ${f.bypass ? "on" : ""}" data-act="bypass" data-node="${path}" title="bypass">B</button>`;
+}
+function parmEditor(path, tmpl) {
+  const v = store.graph.nodes[path].parms[tmpl.name];
+  const data = `data-act="parm" data-node="${path}" data-parm="${tmpl.name}" data-ptype="${tmpl.type}"`;
+  if (tmpl.type === "menu") return `<select ${data}>${tmpl.menuItems.map((it, i) => `<option value="${it}" ${it === v ? "selected" : ""}>${esc(tmpl.menuLabels?.[i] ?? it)}</option>`).join("")}</select>`;
+  if (tmpl.type === "toggle") return `<input type="checkbox" ${data} ${v ? "checked" : ""}>`;
+  const w = tmpl.type === "string" ? 140 : 70;
+  return `<input type="${tmpl.type === "string" ? "text" : "number"}" ${tmpl.type === "float" ? 'step="any"' : ""} style="width:${w}px" value="${esc(v)}" ${data}>`;
+}
+function inputSelect(path, i) {
+  const w = wireInto(store.graph, path, i);
+  const cands = Object.keys(store.graph.nodes).filter(p => p !== path && (TYPES[store.graph.nodes[p].type]?.outputs.length ?? 0) > 0).sort();
+  return `<select data-act="input" data-node="${path}" data-input="${i}"><option value="">— none —</option>${cands.map(p => `<option value="${p}" ${w && w.from.node === p ? "selected" : ""}>${esc(nameOf(p))}</option>`).join("")}</select>`;
+}
+const typePicker = () => `<select id="newtype">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}">${esc(t.label)} (${shortType(k)})</option>`).join("")}</select><button data-act="create">+ Create</button>`;
+const undoRedo = () => `<button data-act="undo" ${store.undo.length ? "" : "disabled"}>↶ Undo</button><button data-act="redo" ${store.redo.length ? "" : "disabled"}>↷ Redo</button>`;
+function commandBlock() {
+  const r = compile(store.graph);
+  return r.ok ? `<pre class="cmd">${esc(formatCommand(r.args))}</pre>`
+              : `<div class="cmd problem">Can't compile:<br>${r.problems.map(p => `${esc(p.path)}: ${esc(p.msg)}`).join("<br>")}</div>`;
+}
+function problemsList() {
+  const ps = validate(store.graph);
+  return ps.length ? ps.map(p => `<div class="problem">● <a data-act="select" data-node="${p.path}" style="cursor:pointer;text-decoration:underline">${esc(p.path)}</a>: ${esc(p.msg)}</div>`).join("") : `<div class="muted">No problems.</div>`;
+}
+const jsonBlock = () => `<pre>${esc(JSON.stringify(saveGraph(store.graph), null, 2))}</pre>`;
+const errBar = () => (ui.error ? `<div class="errbar">${esc(ui.error)}</div>` : "");
+function topoOrder(g) {
+  const order = [], seen = new Set();
+  const visit = p => { if (seen.has(p)) return; seen.add(p); for (const w of g.wires) if (w.to.node === p) visit(w.from.node); order.push(p); };
+  Object.keys(g.nodes).sort().forEach(visit);
+  return order;
+}
+
+/* ===================== Variant A — Houdini-style panes ===================== */
+function variantA() {
+  const g = store.graph, sel = ui.selected && g.nodes[ui.selected] ? ui.selected : null;
+  const list = Object.keys(g.nodes).sort().map(p => {
+    const bad = problemsOf(p).length;
+    return `<div class="item ${p === sel ? "sel" : ""}" data-act="select" data-node="${p}">${flagButtons(p)}<span class="${bad ? "problem" : ""}">${esc(nameOf(p))}</span><span class="t">${shortType(g.nodes[p].type)}</span></div>`;
+  }).join("");
+  let parms = `<div class="muted">Select a node on the left.</div>`;
+  if (sel) {
+    const n = g.nodes[sel], t = TYPES[n.type];
+    parms = `<div class="row" style="margin-bottom:12px"><input type="text" value="${esc(nameOf(sel))}" data-act="rename" data-node="${sel}" style="font-weight:600;width:160px">
+      <span class="muted">${esc(t.label)} · ${n.type}</span> ${flagButtons(sel)} <button data-act="delete" data-node="${sel}">Delete</button></div>
+      <table>${t.inputs.map((_, i) => `<tr><td>Input ${i}${i < minInputs(t) ? " *" : ""}</td><td>${inputSelect(sel, i)}</td></tr>`).join("")}
+      ${t.parms.map(p => `<tr><td>${esc(p.label ?? p.name)}</td><td>${parmEditor(sel, p)} <span class="muted mono">${p.name}</span></td></tr>`).join("")}</table>
+      ${problemsOf(sel).map(p => `<div class="problem" style="margin-top:8px">● ${esc(p.msg)}</div>`).join("")}`;
+  }
+  return `<div class="A"><div class="top">${typePicker()}<span style="flex:1"></span>${undoRedo()}</div>
+    <div class="net"><h3>Network /</h3>${list}</div>
+    <div class="parms">${errBar()}<h3>Parameters</h3>${parms}</div>
+    <div class="bottom"><div><h3>ffmpeg command (display node)</h3>${commandBlock()}</div><div><h3>Problems</h3>${problemsList()}</div><div><h3>Graph JSON</h3>${jsonBlock()}</div></div></div>`;
+}
+
+/* ===================== Variant B — spreadsheet ===================== */
+function variantB() {
+  const g = store.graph;
+  const rows = Object.keys(g.nodes).sort().map(p => {
+    const n = g.nodes[p], t = TYPES[n.type], probs = problemsOf(p);
+    return `<tr class="${probs.length ? "bad" : ""}">
+      <td><input type="text" value="${esc(nameOf(p))}" data-act="rename" data-node="${p}"></td>
+      <td class="muted">${shortType(n.type)}</td>
+      <td>${flagButtons(p)}</td>
+      <td>${t.inputs.length ? t.inputs.map((_, i) => inputSelect(p, i)).join(" ") : `<span class="muted">—</span>`}</td>
+      <td><div class="parmcell">${t.parms.length ? t.parms.map(pp => `<label>${esc(pp.name)} ${parmEditor(p, pp)}</label>`).join("") : `<span class="muted">—</span>`}</div>
+        ${probs.map(pr => `<div class="problem">● ${esc(pr.msg)}</div>`).join("")}</td>
+      <td><button data-act="delete" data-node="${p}" title="delete">✕</button></td></tr>`;
+  }).join("");
+  return `<div class="B">${errBar()}<div class="toolbar row">${typePicker()}${undoRedo()}</div>
+    <table class="sheet"><tr><th>Name</th><th>Type</th><th>Flags</th><th>Input from</th><th>Parms</th><th></th></tr>${rows}</table>
+    <div class="out"><div><h3>ffmpeg command</h3>${commandBlock()}</div><div><h3>Problems</h3>${problemsList()}</div></div>
+    <details><summary class="muted">Graph JSON</summary>${jsonBlock()}</details></div>`;
+}
+
+/* ===================== Variant C — chain + console ===================== */
+function variantC() {
+  const g = store.graph;
+  const cards = topoOrder(g).map(p => {
+    const n = g.nodes[p], t = TYPES[n.type], open = ui.open === p, probs = problemsOf(p);
+    const froms = t.inputs.map((_, i) => { const w = wireInto(g, p, i); return w ? `⇐ ${nameOf(w.from.node)}` : `<span class="problem">⇐ (nothing)</span>`; }).join(" ");
+    const summary = t.parms.map(pp => `${pp.name}=${n.parms[pp.name]}`).join("  ");
+    const edit = open ? `<div class="edit" onclick="event.stopPropagation()">
+        <span class="muted">name</span><input type="text" value="${esc(nameOf(p))}" data-act="rename" data-node="${p}" style="width:140px">
+        ${t.inputs.map((_, i) => `<span class="muted">input ${i}</span>${inputSelect(p, i)}`).join("")}
+        ${t.parms.map(pp => `<span class="muted">${esc(pp.label ?? pp.name)}</span><span>${parmEditor(p, pp)}</span>`).join("")}
+        <span></span><span><button data-act="delete" data-node="${p}">Delete</button></span></div>` : "";
+    return `<div class="card ${open ? "sel" : ""} ${n.flags.bypass ? "bypassed" : ""}" data-act="toggleopen" data-node="${p}">
+      <div class="row">${flagButtons(p)}<b>${esc(nameOf(p))}</b><span class="muted">${shortType(n.type)}</span><span class="from">${froms}</span></div>
+      ${summary ? `<div class="mono muted" style="margin-top:4px">${esc(summary)}</div>` : ""}
+      ${probs.map(pr => `<div class="problem">● ${esc(pr.msg)}</div>`).join("")}${edit}</div>`;
+  }).join(`<div class="arrow">·</div>`);
+  const log = ui.log.slice(-200).map(l => `<div class="${l.k}">${esc(l.text)}</div>`).join("");
+  return `<div class="C"><div class="chain">${errBar()}<div class="row" style="margin-bottom:10px">${typePicker()}${undoRedo()}</div><h3>Nodes, upstream first</h3>${cards}</div>
+    <div class="side"><div class="compiled"><h3>ffmpeg command</h3>${commandBlock()}</div>
+      <div class="log" id="log">${log || `<div class="ev">Type "help". Commands mirror core commands, e.g. create transpose · connect testsrc1 transpose1 · set transpose1 dir cclock</div>`}</div>
+      <div class="prompt"><span>›</span><input id="console" placeholder="create vflip" autocomplete="off" spellcheck="false"></div></div></div>`;
+}
+function runConsole(line) {
+  ui.log.push({ k: "in", text: "› " + line });
+  const [cmd, ...a] = line.trim().split(/\s+/);
+  const P = n => (n && n.startsWith("/") ? n : "/" + n);
+  const typeFor = s => Object.keys(TYPES).find(k => k === s || shortType(k) === s);
+  const help = "create <type> [name] · delete <n> · rename <n> <new> · connect <src> <dst> [input] · disconnect <dst> [input] · set <n> <parm> <value> · display <n> · bypass <n> [on|off] · undo · redo · json · help";
+  switch (cmd) {
+    case "help": ui.log.push({ k: "ev", text: help }); return render();
+    case "json": ui.log.push({ k: "ev", text: JSON.stringify(saveGraph(store.graph), null, 2) }); return render();
+    case "undo": return undo();
+    case "redo": return redo();
+    case "create": { const t = typeFor(a[0]); if (!t) { ui.log.push({ k: "err", text: `  unknown type ${a[0]}` }); return render(); } return dispatch([{ type: "node/create", nodeType: t, parent: "/", ...(a[1] ? { name: a[1] } : {}) }]); }
+    case "delete": return dispatch([{ type: "node/delete", path: P(a[0]) }]);
+    case "rename": return dispatch([{ type: "node/rename", path: P(a[0]), name: a[1] }]);
+    case "connect": return dispatch([{ type: "wire/connect", from: { node: P(a[0]), output: 0 }, to: { node: P(a[1]), input: +(a[2] ?? 0) } }]);
+    case "disconnect": return dispatch([{ type: "wire/disconnect", to: { node: P(a[0]), input: +(a[1] ?? 0) } }]);
+    case "display": return dispatch([{ type: "flag/set", path: P(a[0]), flag: "display", value: true }]);
+    case "bypass": return dispatch([{ type: "flag/set", path: P(a[0]), flag: "bypass", value: a[1] !== "off" }]);
+    case "set": {
+      const n = store.graph.nodes[P(a[0])]; const tmpl = n && TYPES[n.type]?.parms.find(p => p.name === a[1]);
+      const raw = a.slice(2).join(" ");
+      const value = !tmpl ? raw : tmpl.type === "int" || tmpl.type === "float" ? Number(raw) : tmpl.type === "toggle" ? raw === "on" || raw === "true" : raw;
+      return dispatch([{ type: "parm/set", path: P(a[0]), parm: a[1], value }]);
+    }
+  }
+  ui.log.push({ k: "err", text: `  unknown command "${cmd}". ${help}` }); render();
+}
+
+/* ===================== wiring + switcher ===================== */
+const VARIANTS = { A: ["Panes", variantA], B: ["Spreadsheet", variantB], C: ["Chain + console", variantC] };
+const keys = Object.keys(VARIANTS);
+let variant = new URLSearchParams(location.search).get("variant");
+if (!VARIANTS[variant]) variant = "A";
+function render() {
+  const focusId = document.activeElement?.id;
+  document.getElementById("app").innerHTML = VARIANTS[variant][1]();
+  document.getElementById("swlabel").textContent = `${variant} (${VARIANTS[variant][0]})`;
+  const log = document.getElementById("log"); if (log) log.scrollTop = log.scrollHeight;
+  if (focusId === "console") document.getElementById("console")?.focus();
+}
+function switchVariant(step) {
+  variant = keys[(keys.indexOf(variant) + step + keys.length) % keys.length];
+  const u = new URL(location.href); u.searchParams.set("variant", variant); history.replaceState(null, "", u);
+  render();
+}
+document.addEventListener("click", e => {
+  const sw = e.target.closest("[data-sw]"); if (sw) return switchVariant(+sw.dataset.sw);
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const { act, node } = el.dataset;
+  if (act === "select") { ui.selected = node; return render(); }
+  if (act === "toggleopen") { if (e.target.closest("button,select,input")) return; ui.open = ui.open === node ? null : node; return render(); }
+  if (act === "display") { e.stopPropagation(); return dispatch([{ type: "flag/set", path: node, flag: "display", value: true }]); }
+  if (act === "bypass") { e.stopPropagation(); return dispatch([{ type: "flag/set", path: node, flag: "bypass", value: !store.graph.nodes[node].flags.bypass }]); }
+  if (act === "delete") return dispatch([{ type: "node/delete", path: node }]);
+  if (act === "undo") return undo();
+  if (act === "redo") return redo();
+  if (act === "create") {
+    const r = dispatch([{ type: "node/create", nodeType: document.getElementById("newtype").value, parent: "/" }]);
+    if (r.ok) { ui.selected = r.events[0].path; ui.open = ui.selected; render(); }
+  }
+});
+document.addEventListener("change", e => {
+  const el = e.target.closest("[data-act]"); if (!el) return;
+  const { act, node } = el.dataset;
+  if (act === "rename") return dispatch([{ type: "node/rename", path: node, name: el.value.trim() }]);
+  if (act === "input") {
+    const to = { node, input: +el.dataset.input };
+    return dispatch([el.value ? { type: "wire/connect", from: { node: el.value, output: 0 }, to } : { type: "wire/disconnect", to }]);
+  }
+  if (act === "parm") {
+    const pt = el.dataset.ptype;
+    const value = pt === "toggle" ? el.checked : pt === "int" ? parseInt(el.value, 10) : pt === "float" ? parseFloat(el.value) : el.value;
+    return dispatch([{ type: "parm/set", path: node, parm: el.dataset.parm, value }]);
+  }
+});
+document.addEventListener("keydown", e => {
+  if (e.target.id === "console" && e.key === "Enter" && e.target.value.trim()) { const v = e.target.value; e.target.value = ""; return runConsole(v); }
+  if (e.target.closest("input, select, textarea, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") switchVariant(-1);
+  if (e.key === "ArrowRight") switchVariant(1);
+  if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+});
+
+/* seed: testsrc1 → transpose1 → hflip1 (display) → output1, plus an unwired vflip1 to show a problem */
+dispatch([
+  { type: "node/create", nodeType: "ffmpeg::testsrc::v1", parent: "/" },
+  { type: "node/create", nodeType: "ffmpeg::transpose::v1", parent: "/" },
+  { type: "node/create", nodeType: "ffmpeg::hflip::v1", parent: "/" },
+  { type: "node/create", nodeType: "ffmpeg::output::v1", parent: "/" },
+  { type: "node/create", nodeType: "ffmpeg::vflip::v1", parent: "/" },
+  { type: "wire/connect", from: { node: "/testsrc1", output: 0 }, to: { node: "/transpose1", input: 0 } },
+  { type: "wire/connect", from: { node: "/transpose1", output: 0 }, to: { node: "/hflip1", input: 0 } },
+  { type: "wire/connect", from: { node: "/hflip1", output: 0 }, to: { node: "/output1", input: 0 } },
+  { type: "flag/set", path: "/hflip1", flag: "display", value: true },
+]);
+store.undo = []; ui.log = []; ui.selected = "/transpose1";
+render();
+</script>
+</body>
+</html>
