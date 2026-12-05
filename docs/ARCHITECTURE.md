@@ -78,6 +78,33 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 
 The same pass infrastructure later serves build123d (a chain of Rotate/Move collapses into one `Location`).
 
+## Serialization (JSON format v1)
+
+Rationale: [ADR 0005](adr/0005-json-format-v1.md).
+
+```json
+{
+  "format": "lovely-nodes",
+  "version": 1,
+  "nodes": {
+    "/in1":     { "type": "ffmpeg::input::v1",     "params": { "file": "a.mp4" } },
+    "/rotate1": { "type": "ffmpeg::transpose::v1", "params": { "dir": 1 }, "flags": { "display": true } }
+  },
+  "wires": [
+    { "from": { "node": "/in1", "output": 0 }, "to": { "node": "/rotate1", "input": 0 } }
+  ]
+}
+```
+
+- **Shape mirrors memory**: a flat `nodes` object keyed by path, a flat `wires` array. The root network `/` is implicit. No UI data.
+- **API**: `loadGraph(json: unknown, types) → { ok: true, graph } | { ok: false, errors }`; `saveGraph(graph)` returns the document object (the caller stringifies).
+- **Deterministic save**: nodes sorted by path, wires by their `to` end, keys in a fixed order, so save → load → save is byte-identical and git diffs read well.
+- **Format migrations**: `version` is an integer. The loader runs a chain of pure `migrateNtoN+1(unknown) → unknown` functions, then validates. Save always writes the latest version. A version newer than the library is a load error. Each past version keeps a fixture that must still load.
+- **Node type versions**: a node keeps the exact type version it was saved with (`ffmpeg::transpose::v1`); adapters keep every version they still support registered. Load never upgrades a node.
+- **Load rejects** (nothing loaded): not JSON; wrong `format`; unknown `version`; malformed structure (missing fields, wrong primitive kinds, bad path syntax); a node whose parent path does not exist; two wires into one input; a wire to a missing node.
+- **Load accepts, `validate` reports a problem**: unknown node type (the node is kept as-is with its raw params, so it survives load → save; compiling through it fails); port index out of range; port type mismatch; params the type does not declare (kept).
+- **Missing data is filled**: params missing from the file get the type's defaults on load (so agents may write minimal JSON); missing `flags` means all off.
+
 ## Command catalog
 
 Commands are a discriminated union on `type`. Stage 1:
