@@ -1,0 +1,59 @@
+# lovely-nodes
+
+A library for building Houdini-style node-graph editors. It models and edits graphs; what a graph means belongs to the adapter that defines its node types.
+
+## Language
+
+### Structure
+
+**Graph**:
+The whole document: the root network and everything inside it.
+_Avoid_: scene, project, document model
+
+**Network**:
+The nodes and wires at one level of a graph. The root network's path is `/`.
+_Avoid_: level, layer, canvas
+
+**Subnet**:
+A node that contains a network of its own.
+_Avoid_: group, compound node
+
+**Node**:
+One instance of a node type inside a network, with its own name, params and flags.
+_Avoid_: operator instance, block
+
+**Node type**:
+The schema an adapter registers for a kind of node: its ports, params and their defaults. Identified by namespace, name and version, e.g. `ffmpeg::transpose::v1`.
+_Avoid_: operator, node class, template
+
+**Path**:
+A node's address, made of the names of the nodes that lead to it, e.g. `/video/rotate1`. A node is identified by its path; renaming a node changes its path.
+_Avoid_: id, URI
+
+### Connections
+
+**Port**:
+A numbered input or output of a node (input 0, input 1, …), declared by its node type.
+_Avoid_: socket, pin, slot
+
+**Wire**:
+A connection from one node's output port to another node's input port in the same network.
+_Avoid_: edge, link, connection
+
+### Node state
+
+**Param**:
+A named value on a node, declared by its node type.
+_Avoid_: attribute, property, setting
+
+**Flag**:
+A boolean marker on a node that changes how the graph is read, such as display or bypass.
+_Avoid_: toggle, state
+
+**Display flag**:
+The flag marking the node whose result is shown; at most one node per network has it.
+_Avoid_: output flag, render flag
+
+**Bypass flag**:
+The flag that makes a node pass its input through unchanged.
+_Avoid_: disable, mute

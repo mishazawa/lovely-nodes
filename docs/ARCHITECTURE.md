@@ -40,6 +40,21 @@ No runtime dependencies. Layering is enforced by package dependencies.
 
 Core works with no UI: a script or agent builds a graph through commands and saves the JSON.
 
+### Data model
+
+Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/0003-nodes-addressed-by-path.md).
+
+- **Identity is the path.** A node is identified by its path (`/video/rotate1`); there are no hidden ids. The root network is `/`.
+- **Flat, keyed by path.** The graph holds a flat table of nodes keyed by path, and a flat collection of wires. A subnet is a node whose children live at paths below it.
+- **Rename re-keys.** Renaming a node re-keys it and every descendant, and rewrites every wire that refers to those paths, inside one command, so its inverse restores all of it.
+- **Names.** Letters, digits and `_`; not starting with a digit; unique among siblings. A new node is named from its type plus the lowest free number (`transpose1`). An explicit name that is taken (on create or rename) gets the lowest free numeric suffix instead of being rejected; the command result and event carry the name actually used.
+- **Node type reference.** `namespace::name::vN`, e.g. `ffmpeg::transpose::v1`; the namespace is the adapter. A node type declares its inputs, outputs (each with an optional display label) and params with defaults. Handling nodes of an older type version belongs to the JSON format decision.
+- **Ports by index.** Inputs and outputs are numbered from 0. An input takes at most one wire; an output can feed many. A wire is `{ from: { node: Path, output: number }, to: { node: Path, input: number } }` and is identified by its `to` end. Both ends are in the same network. A node type may later declare a variadic input (an ordered list of wires, identified by an extra index); not built in stage 1.
+- **Params.** A node stores every param its type declares, filled from the defaults at creation, so changing a type's defaults never changes saved graphs. Stage 1 `ParamValue = number | string | boolean`; expressions arrive later as an added object form (`{ expr: string }`).
+- **Flags.** `flags: { display?: true; bypass?: true }`; missing means off, and new flags are added the same way without a format migration. Display is exclusive within a network: setting it clears it on the siblings in the same command.
+- **No UI data in core.** Position, color, shape and other cosmetics are owned by the editor, which keeps its own table in step by following core's rename and delete events. A graph saved by core carries no layout, and core's undo does not cover moving nodes.
+- **Subnets in stage 1.** Paths and the flat table support nesting; there are no subnet commands, and how a subnet's ports reach its inner network is undecided.
+
 ## editor
 
 Canvas2D network view, DOM Parameter panel generated from param schemas, Tab search, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag. Talks to core **only through commands and events**.
