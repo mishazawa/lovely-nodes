@@ -1,0 +1,102 @@
+import { createStore, type ParmValue } from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { panelEditCommands, parseParmInput, type PanelEdit } from "./parm-edit.js";
+import { knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+
+function commandsFor(edit: PanelEdit) {
+  return panelEditCommands(knobsGraph(), parmTypes, "/knobs", edit);
+}
+
+function parmSet(parm: string, value: ParmValue) {
+  return [{ type: "parm/set", path: "/knobs", parm, value }];
+}
+
+describe("panelEditCommands: parms", () => {
+  it("dispatches parm/set with the value kind of each parm template", () => {
+    expect(commandsFor({ kind: "parm", parm: "count", input: "7" })).toEqual(parmSet("count", 7));
+    expect(commandsFor({ kind: "parm", parm: "gain", input: "2" })).toEqual(parmSet("gain", 2));
+    expect(commandsFor({ kind: "parm", parm: "gain", input: " 1.25 " })).toEqual(parmSet("gain", 1.25));
+    expect(commandsFor({ kind: "parm", parm: "title", input: "42" })).toEqual(parmSet("title", "42"));
+    expect(commandsFor({ kind: "parm", parm: "loop", input: true })).toEqual(parmSet("loop", true));
+    expect(commandsFor({ kind: "parm", parm: "dir", input: "cclock" })).toEqual(parmSet("dir", "cclock"));
+  });
+
+  it("produces values the store accepts, as one undo entry each", () => {
+    const store = createStore({ graph: knobsGraph(), types: parmTypes });
+    const edits: PanelEdit[] = [
+      { kind: "parm", parm: "count", input: "7" },
+      { kind: "parm", parm: "gain", input: "2" },
+      { kind: "parm", parm: "title", input: "42" },
+      { kind: "parm", parm: "loop", input: true },
+      { kind: "parm", parm: "dir", input: "cclock" },
+    ];
+    for (const edit of edits) {
+      const commands = panelEditCommands(store.getGraph(), parmTypes, "/knobs", edit);
+      if (commands === null) throw new Error(`no commands for ${JSON.stringify(edit)}`);
+      expect(store.dispatch(commands).ok).toBe(true);
+    }
+    expect(store.getGraph().nodes["/knobs"]?.parms).toEqual({ count: 7, gain: 2, title: "42", loop: true, dir: "cclock" });
+    for (let i = 0; i < edits.length; i++) expect(store.undo()).toBe(true);
+    expect(store.getGraph()).toEqual(knobsGraph());
+  });
+
+  it("rounds an int field to a whole number", () => {
+    expect(commandsFor({ kind: "parm", parm: "count", input: "6.6" })).toEqual(parmSet("count", 7));
+  });
+
+  it("dispatches nothing for text that is not a value of the parm's kind", () => {
+    expect(commandsFor({ kind: "parm", parm: "count", input: "" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "count", input: "abc" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "gain", input: "Infinity" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "dir", input: "sideways" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "loop", input: "true" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "title", input: false })).toBeNull();
+  });
+
+  it("dispatches nothing when the value does not change, or for an unknown parm or node", () => {
+    expect(commandsFor({ kind: "parm", parm: "count", input: "3" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "nope", input: "1" })).toBeNull();
+    expect(panelEditCommands(knobsGraph(), parmTypes, "/gone", { kind: "parm", parm: "count", input: "1" })).toBeNull();
+  });
+});
+
+describe("panelEditCommands: name and flags", () => {
+  it("renames with the trimmed name", () => {
+    expect(commandsFor({ kind: "rename", name: " dial " })).toEqual([{ type: "node/rename", path: "/knobs", name: "dial" }]);
+  });
+
+  it("does not rename to the same name or a malformed one", () => {
+    expect(commandsFor({ kind: "rename", name: "knobs" })).toBeNull();
+    expect(commandsFor({ kind: "rename", name: "9lives" })).toBeNull();
+    expect(commandsFor({ kind: "rename", name: "" })).toBeNull();
+  });
+
+  it("toggles bypass", () => {
+    expect(commandsFor({ kind: "flag", flag: "bypass" })).toEqual([
+      { type: "flag/set", path: "/knobs", flag: "bypass", value: true },
+    ]);
+    const bypassed = knobsGraph();
+    const graph = { ...bypassed, nodes: { ...bypassed.nodes, "/src": { ...bypassed.nodes["/src"]!, flags: { bypass: true as const } } } };
+    expect(panelEditCommands(graph, parmTypes, "/src", { kind: "flag", flag: "bypass" })).toEqual([
+      { type: "flag/set", path: "/src", flag: "bypass", value: false },
+    ]);
+  });
+
+  it("sets display on another node and leaves it alone on its holder", () => {
+    expect(panelEditCommands(knobsGraph(), parmTypes, "/src", { kind: "flag", flag: "display" })).toEqual([
+      { type: "flag/set", path: "/src", flag: "display", value: true },
+    ]);
+    expect(commandsFor({ kind: "flag", flag: "display" })).toBeNull();
+  });
+});
+
+describe("parseParmInput", () => {
+  it("accepts negative and exponent numbers", () => {
+    expect(parseParmInput({ name: "n", type: "float", default: 0 }, "-1e2")).toBe(-100);
+    expect(parseParmInput({ name: "n", type: "int", default: 0 }, "-4")).toBe(-4);
+  });
+
+  it("treats a menu without items as having no valid token", () => {
+    expect(parseParmInput({ name: "m", type: "menu", default: "a" }, "a")).toBeNull();
+  });
+});

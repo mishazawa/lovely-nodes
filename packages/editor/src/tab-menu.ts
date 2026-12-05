@@ -1,0 +1,125 @@
+import type { NodeTypeRef, NodeTypeRegistry } from "@lovely-nodes/core";
+import { stepHighlight, tabMenuItems, type TabMenuItem } from "./tab-search.js";
+
+export type TabMenuOptions = {
+  /** The element the menu is placed in; positions are relative to it. */
+  readonly container: HTMLElement;
+  /** Where the menu opens, in the container's pixels. */
+  readonly at: { readonly x: number; readonly y: number };
+  readonly types: NodeTypeRegistry;
+  /** Called with the picked type; the menu has closed by then. */
+  readonly onPick: (nodeType: NodeTypeRef) => void;
+  /** Called once when the menu closes, picked or not. */
+  readonly onClose: () => void;
+};
+
+export type TabMenu = { readonly close: () => void };
+
+const MENU_WIDTH = 230;
+const MENU_MAX_HEIGHT = 280;
+
+/**
+ * Opens the Tab menu: a search field and the matching node types. Typing
+ * filters, the arrows move the highlight, Enter or a click picks, Escape, Tab
+ * or a click elsewhere closes. Filtering is `tabMenuItems`; this is only the DOM.
+ */
+export function openTabMenu(options: TabMenuOptions): TabMenu {
+  const { container, types } = options;
+  const document = container.ownerDocument;
+
+  const menu = document.createElement("div");
+  menu.className = "ln-tab-menu";
+  const search = document.createElement("input");
+  search.type = "text";
+  search.placeholder = "Search nodes…";
+  search.autocomplete = "off";
+  search.spellcheck = false;
+  const list = document.createElement("div");
+  list.className = "ln-tab-list";
+  menu.append(search, list);
+
+  const x = Math.max(0, Math.min(options.at.x, container.clientWidth - MENU_WIDTH));
+  const y = Math.max(0, Math.min(options.at.y, container.clientHeight - MENU_MAX_HEIGHT));
+  menu.style.left = `${x}px`;
+  menu.style.top = `${y}px`;
+  container.append(menu);
+
+  let items: TabMenuItem[] = [];
+  let highlight = 0;
+  let open = true;
+
+  function fill(): void {
+    items = tabMenuItems(types, search.value);
+    highlight = items.length === 0 ? -1 : Math.min(Math.max(highlight, 0), items.length - 1);
+    list.replaceChildren();
+    if (items.length === 0) {
+      const none = document.createElement("div");
+      none.className = "ln-tab-none";
+      none.textContent = "No match";
+      list.append(none);
+      return;
+    }
+    items.forEach((item, index) => {
+      const row = document.createElement("div");
+      row.className = index === highlight ? "ln-tab-item ln-highlight" : "ln-tab-item";
+      const label = document.createElement("span");
+      label.textContent = item.label;
+      const reference = document.createElement("span");
+      reference.className = "ln-tab-ref";
+      reference.textContent = item.nodeType;
+      row.append(label, reference);
+      row.addEventListener("pointerdown", (event) => {
+        event.preventDefault();
+        pick(item.nodeType);
+      });
+      list.append(row);
+    });
+    list.children[highlight]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function close(): void {
+    if (!open) return;
+    open = false;
+    document.removeEventListener("pointerdown", onOutsidePointer, true);
+    menu.remove();
+    options.onClose();
+  }
+
+  function pick(nodeType: NodeTypeRef): void {
+    close();
+    options.onPick(nodeType);
+  }
+
+  function onKeyDown(event: KeyboardEvent): void {
+    if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+      event.preventDefault();
+      highlight = stepHighlight(highlight, event.key === "ArrowDown" ? 1 : -1, items.length);
+      fill();
+    } else if (event.key === "Enter") {
+      event.preventDefault();
+      const item = items[highlight];
+      if (item !== undefined) pick(item.nodeType);
+    } else if (event.key === "Escape" || event.key === "Tab") {
+      event.preventDefault();
+      close();
+    }
+    // Keys typed into the search stay out of the network view's keymap.
+    event.stopPropagation();
+  }
+
+  function onOutsidePointer(event: PointerEvent): void {
+    if (event.target instanceof Node && menu.contains(event.target)) return;
+    close();
+  }
+
+  search.addEventListener("input", () => {
+    highlight = 0;
+    fill();
+  });
+  search.addEventListener("keydown", onKeyDown);
+  document.addEventListener("pointerdown", onOutsidePointer, true);
+
+  fill();
+  search.focus({ preventScroll: true });
+  return { close };
+}

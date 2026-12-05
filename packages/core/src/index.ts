@@ -13,6 +13,7 @@ export { loadGraph } from "./load-graph.js";
 export type { LoadResult } from "./load-graph.js";
 export type { LoadError } from "./load-error.js";
 export { createRegistry, getNodeType } from "./node-type.js";
+export { baseNameOfType, freeName } from "./naming.js";
 export type {
   InputPort,
   NodeType,

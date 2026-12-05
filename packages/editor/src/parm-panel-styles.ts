@@ -1,0 +1,42 @@
+/**
+ * The Parameter panel's look. Colours are CSS custom properties on
+ * `.ln-parm-panel`, so an app can restyle it.
+ */
+export const parmPanelCss = `
+.ln-parm-panel {
+  --ln-panel-text: #d8dbe0; --ln-panel-dim: #8b929c; --ln-panel-field: #33373d; --ln-panel-line: #41464e;
+  --ln-panel-accent: #f0a640; --ln-panel-problem: #e5605a; --ln-panel-display: #3f8be0; --ln-panel-bypass: #e3cf43;
+  color: var(--ln-panel-text); font: 13px/1.4 system-ui, -apple-system, sans-serif;
+}
+.ln-parm-panel .ln-panel-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
+.ln-parm-panel .ln-panel-type { margin: 0 0 10px; color: var(--ln-panel-dim); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-parm-panel .ln-panel-empty { color: var(--ln-panel-dim); }
+.ln-parm-panel table { width: 100%; border-collapse: collapse; }
+.ln-parm-panel td { padding: 3px 0; vertical-align: middle; }
+.ln-parm-panel td.ln-parm-label { width: 90px; padding-right: 10px; color: var(--ln-panel-dim); text-align: right; white-space: nowrap; }
+.ln-parm-panel tr.ln-section td { padding-top: 10px; }
+.ln-parm-panel input, .ln-parm-panel select, .ln-parm-panel button {
+  box-sizing: border-box; font: inherit; color: inherit; background: var(--ln-panel-field);
+  border: 1px solid var(--ln-panel-line); border-radius: 4px; padding: 2px 6px; }
+.ln-parm-panel input[type="text"] { width: 100%; }
+.ln-parm-panel input[type="number"] { width: 90px; }
+.ln-parm-panel input:focus, .ln-parm-panel select:focus { outline: none; border-color: var(--ln-panel-accent); }
+.ln-parm-panel input.ln-name-field { font-weight: 600; }
+.ln-parm-panel button { cursor: pointer; margin-right: 4px; }
+.ln-parm-panel button.ln-on.ln-display { background: var(--ln-panel-display); border-color: var(--ln-panel-display); color: #fff; }
+.ln-parm-panel button.ln-on.ln-bypass { background: var(--ln-panel-bypass); border-color: var(--ln-panel-bypass); color: #222; }
+.ln-parm-panel .ln-unwired { color: var(--ln-panel-dim); }
+.ln-parm-panel .ln-panel-problems { margin-top: 10px; }
+.ln-parm-panel .ln-panel-problem { color: var(--ln-panel-problem); }
+`;
+
+const STYLE_ID = "ln-parm-panel-styles";
+
+/** Adds the Parameter panel's stylesheet to the document once. */
+export function installParmPanelStyles(document: Document): void {
+  if (document.getElementById(STYLE_ID) !== null) return;
+  const style = document.createElement("style");
+  style.id = STYLE_ID;
+  style.textContent = parmPanelCss;
+  document.head.append(style);
+}

@@ -12,16 +12,19 @@ export type KeyPress = {
 export type KeyAction =
   | { readonly kind: "transaction"; readonly commands: readonly Command[] }
   | { readonly kind: "undo" }
-  | { readonly kind: "redo" };
+  | { readonly kind: "redo" }
+  | { readonly kind: "tab-menu" };
 
 /**
  * Maps a key press to what the view should do, or null for keys it leaves alone.
  * Delete / Backspace removes the selected wire, else the selected node, as one
- * transaction. Cmd+Z (Ctrl+Z) undoes, Cmd+Shift+Z redoes.
+ * transaction. Cmd+Z (Ctrl+Z) undoes, Cmd+Shift+Z redoes. Tab opens the Tab
+ * menu.
  */
 export function keyAction(press: KeyPress, selection: Selection, graph: Graph): KeyAction | null {
   const command = press.meta || press.ctrl;
   if (command && press.key.toLowerCase() === "z") return press.shift ? { kind: "redo" } : { kind: "undo" };
+  if (press.key === "Tab" && !command && !press.shift) return { kind: "tab-menu" };
   if (command || (press.key !== "Delete" && press.key !== "Backspace")) return null;
 
   const wire = selection.wire;

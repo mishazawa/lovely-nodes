@@ -1,0 +1,87 @@
+import { createStore } from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
+import { EMPTY_SELECTION } from "./scene.js";
+import { selectNode } from "./selection.js";
+import { tabCreate, type TabCreateInput } from "./tab-create.js";
+import { graphOf, node, types, wire } from "./test/fixtures.js";
+
+const graph = graphOf(
+  { "/source1": node("source", { display: true }), "/filter1": node("filter"), "/a1": node("audio") },
+  [wire("/source1", "/filter1")],
+);
+
+function input(overrides: Partial<TabCreateInput>): TabCreateInput {
+  return {
+    graph,
+    types,
+    nodeType: "test::filter::v1",
+    network: "/",
+    at: { x: 100, y: 200 },
+    selection: selectNode("/filter1"),
+    layout: {},
+    ...overrides,
+  };
+}
+
+describe("tabCreate", () => {
+  it("creates the node with the next free name, wired to the selected node", () => {
+    const result = tabCreate(input({}));
+    expect(result.path).toBe("/filter2");
+    expect(result.transaction).toEqual([
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "filter2" },
+      { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter2", input: 0 } },
+    ]);
+    expect(result.selection).toEqual(selectNode("/filter2"));
+  });
+
+  it("centres the new node under the cursor", () => {
+    const result = tabCreate(input({ layout: { "/filter1": { x: 0, y: 0 } } }));
+    expect(result.layout).toEqual({
+      "/filter1": { x: 0, y: 0 },
+      "/filter2": { x: 100 - NODE_WIDTH / 2, y: 200 - NODE_HEIGHT / 2 },
+    });
+  });
+
+  it("is one undo entry", () => {
+    const store = createStore({ graph, types });
+    const result = tabCreate(input({}));
+    expect(store.dispatch(result.transaction).ok).toBe(true);
+    expect(store.getGraph().nodes["/filter2"]?.type).toBe("test::filter::v1");
+    expect(store.getGraph().wires).toContainEqual(wire("/filter1", "/filter2"));
+
+    expect(store.undo()).toBe(true);
+    expect(store.getGraph()).toEqual(graph);
+    expect(store.canUndo()).toBe(false);
+    expect(store.redo()).toBe(true);
+    expect(store.getGraph().nodes["/filter2"]).toBeDefined();
+  });
+
+  it("wires into the first input that accepts the selected node's output type", () => {
+    const result = tabCreate(input({ nodeType: "test::overlay::v1", selection: selectNode("/source1") }));
+    expect(result.transaction[1]).toEqual({
+      type: "wire/connect",
+      from: { node: "/source1", output: 0 },
+      to: { node: "/overlay1", input: 0 },
+    });
+  });
+
+  it("falls back to input 0 when no input accepts the type (a problem, never a refusal)", () => {
+    const result = tabCreate(input({ selection: selectNode("/a1") }));
+    expect(result.transaction[1]).toEqual({ type: "wire/connect", from: { node: "/a1", output: 0 }, to: { node: "/filter2", input: 0 } });
+  });
+
+  it("creates the node alone without a selection, or when one side has no port", () => {
+    expect(tabCreate(input({ selection: EMPTY_SELECTION })).transaction).toHaveLength(1);
+    expect(tabCreate(input({ nodeType: "test::source::v1" })).transaction).toHaveLength(1);
+    expect(tabCreate(input({ selection: selectNode("/gone") })).transaction).toHaveLength(1);
+  });
+
+  it("creates the node in the network the view shows", () => {
+    const nested = graphOf({ "/net": node("source"), "/net/filter1": node("filter") });
+    const result = tabCreate(input({ graph: nested, network: "/net", selection: selectNode("/net/filter1") }));
+    expect(result.path).toBe("/net/filter2");
+    expect(result.transaction[0]).toMatchObject({ parent: "/net", name: "filter2" });
+    expect(tabCreate(input({ graph: nested, network: "/net", selection: selectNode("/net") })).transaction).toHaveLength(1);
+  });
+});

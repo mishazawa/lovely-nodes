@@ -1,4 +1,4 @@
-import { validate, type Command, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
+import { validate, type Command, type NodeTypeRef, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
 import { drawScene } from "./draw-svg.js";
 import type { Point } from "./geometry.js";
@@ -9,6 +9,8 @@ import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
 import { installNetworkViewStyles } from "./styles.js";
+import { tabCreate } from "./tab-create.js";
+import { openTabMenu, type TabMenu } from "./tab-menu.js";
 import { frameView, initialView, panView, toNetwork, zoomView, type View } from "./view.js";
 
 export type NetworkViewOptions = {
@@ -71,6 +73,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let pan: { pointerId: number; last: Point } | null = null;
   let spaceHeld = false;
   let hovered = false;
+  /** The pointer's last position over the view, in its pixels; where the Tab menu opens. */
+  let lastPointer: Point | null = null;
+  let tabMenu: TabMenu | null = null;
 
   /** Places any node that has no position yet, then computes the scene. */
   function buildScene(): Scene {
@@ -153,6 +158,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function onPointerMove(event: PointerEvent): void {
+    lastPointer = localPoint(event);
     if (gesturePointer === event.pointerId && gesture.drag !== null) {
       applyGesture(pointerMove(gesture, gestureContext(), networkPoint(event)));
       return;
@@ -211,6 +217,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       if (gesture.drag !== null) return;
       if (action.kind === "undo") store.undo();
       else if (action.kind === "redo") store.redo();
+      else if (action.kind === "tab-menu") openMenu();
       else dispatch(action.commands);
       return;
     }
@@ -226,6 +233,47 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       event.preventDefault();
       frameAll();
     }
+  }
+
+  /** Opens the Tab menu at the pointer, or in the middle of the view when the pointer is elsewhere. */
+  function openMenu(): void {
+    if (tabMenu !== null) return;
+    const rect = svg.getBoundingClientRect();
+    const at = hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 };
+    tabMenu = openTabMenu({
+      container: element,
+      at,
+      types,
+      onPick: (nodeType) => createFromMenu(nodeType, toNetwork(view, at)),
+      onClose: () => {
+        tabMenu = null;
+        element.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  /** The Tab menu's pick: one transaction; the new node lands under the cursor, selected. */
+  function createFromMenu(nodeType: NodeTypeRef, at: Point): void {
+    if (gesture.drag !== null) return;
+    const previousLayout = layout;
+    const result = tabCreate({
+      graph: store.getGraph(),
+      types,
+      nodeType,
+      network: view.network,
+      at,
+      selection: gesture.selection,
+      layout,
+    });
+    layout = result.layout;
+    const outcome = store.dispatch(result.transaction);
+    if (!outcome.ok) {
+      layout = previousLayout;
+      console.warn("lovely-nodes: Tab menu create refused", outcome.error);
+      return;
+    }
+    setGesture({ selection: result.selection, drag: null });
+    render();
   }
 
   function onKeyUp(event: KeyboardEvent): void {
@@ -276,6 +324,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     },
     frameAll,
     destroy() {
+      tabMenu?.close();
       unsubscribe();
       selectionListeners.clear();
       window.removeEventListener("keydown", onKeyDown);

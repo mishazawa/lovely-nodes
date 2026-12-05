@@ -1,0 +1,213 @@
+import { nameOf, validate, type FlagName, type NodeTypeRegistry, type Path, type Store } from "@lovely-nodes/core";
+import { describeProblem } from "./describe-problem.js";
+import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
+import { parmPanelModel, type PanelInput, type PanelParm, type ParmPanelModel } from "./parm-panel-model.js";
+import { installParmPanelStyles } from "./parm-panel-styles.js";
+import type { Selection } from "./scene.js";
+
+/** Where the panel reads the selected node from, e.g. the network view. */
+export type SelectionSource = {
+  readonly getSelection: () => Selection;
+  readonly onSelectionChange: (listener: (selection: Selection) => void) => () => void;
+};
+
+export type ParmPanelOptions = {
+  /** The element the panel fills; it gets the `ln-parm-panel` class. */
+  readonly element: HTMLElement;
+  readonly store: Store;
+  readonly types: NodeTypeRegistry;
+  readonly selection: SelectionSource;
+};
+
+export type ParmPanel = {
+  /** Removes listeners and the panel's content. */
+  readonly destroy: () => void;
+};
+
+/**
+ * The Parameter panel for the selected node: name, flags, input sources, one
+ * field per parm template and the node's problems. Redrawn from
+ * `parmPanelModel` after every store batch and selection change; each edit is
+ * turned into a transaction by `panelEditCommands` and dispatched to the store.
+ */
+export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
+  const { element, store, types, selection } = options;
+  const document = element.ownerDocument;
+  installParmPanelStyles(document);
+  element.classList.add("ln-parm-panel");
+
+  function render(): void {
+    const focused = focusedField();
+    const graph = store.getGraph();
+    const model = parmPanelModel(graph, types, selection.getSelection().node, validate(graph, types));
+    element.replaceChildren(...(model === null ? emptyContent() : nodeContent(model)));
+    if (focused !== null) element.querySelector<HTMLElement>(`[data-field="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  /** Keeps keyboard focus on the same field across a redraw. */
+  function focusedField(): string | null {
+    const active = document.activeElement;
+    if (active === null || !element.contains(active) || !(active instanceof HTMLElement)) return null;
+    return active.dataset["field"] ?? null;
+  }
+
+  function apply(path: Path, edit: PanelEdit): void {
+    const commands = panelEditCommands(store.getGraph(), types, path, edit);
+    if (commands === null) {
+      // Nothing to change, or text that is not a value: show the stored value again.
+      render();
+      return;
+    }
+    const result = store.dispatch(commands);
+    if (!result.ok) {
+      console.warn("lovely-nodes: panel edit refused", result.error);
+      render();
+    }
+  }
+
+  function emptyContent(): HTMLElement[] {
+    const hint = document.createElement("p");
+    hint.className = "ln-panel-empty";
+    hint.textContent = "Select a node to see its parms. Tab over the network opens the node menu.";
+    return [hint];
+  }
+
+  function nodeContent(model: ParmPanelModel): HTMLElement[] {
+    const title = document.createElement("h2");
+    title.className = "ln-panel-title";
+    title.textContent = model.name;
+    const type = document.createElement("p");
+    type.className = "ln-panel-type";
+    type.textContent = model.nodeType;
+
+    const table = document.createElement("table");
+    table.append(row("Name", nameField(model)), row("Flags", ...flagButtons(model)));
+    model.inputs.forEach((input, index) => {
+      const inputRow = row(input.required ? `${input.label} *` : input.label, inputSource(input));
+      if (index === 0) inputRow.classList.add("ln-section");
+      table.append(inputRow);
+    });
+    model.parms.forEach((parm, index) => {
+      const parmRow = row(parm.label, parmField(model.path, parm));
+      if (index === 0) parmRow.classList.add("ln-section");
+      table.append(parmRow);
+    });
+
+    const content: HTMLElement[] = [title, type, table];
+    if (model.problems.length > 0) {
+      const problems = document.createElement("div");
+      problems.className = "ln-panel-problems";
+      for (const problem of model.problems) {
+        const line = document.createElement("div");
+        line.className = "ln-panel-problem";
+        line.textContent = `● ${describeProblem(problem)}`;
+        problems.append(line);
+      }
+      content.push(problems);
+    }
+    return content;
+  }
+
+  function row(label: string, ...fields: HTMLElement[]): HTMLTableRowElement {
+    const tr = document.createElement("tr");
+    const labelCell = document.createElement("td");
+    labelCell.className = "ln-parm-label";
+    labelCell.textContent = label;
+    const fieldCell = document.createElement("td");
+    fieldCell.append(...fields);
+    tr.append(labelCell, fieldCell);
+    return tr;
+  }
+
+  function nameField(model: ParmPanelModel): HTMLElement {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.className = "ln-name-field";
+    input.value = model.name;
+    input.spellcheck = false;
+    input.dataset["field"] = "name";
+    input.addEventListener("change", () => apply(model.path, { kind: "rename", name: input.value }));
+    return input;
+  }
+
+  function flagButtons(model: ParmPanelModel): HTMLElement[] {
+    const flags: { flag: FlagName; label: string; on: boolean }[] = [
+      { flag: "display", label: "Display", on: model.display },
+      { flag: "bypass", label: "Bypass", on: model.bypass },
+    ];
+    return flags.map(({ flag, label, on }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = on ? `ln-${flag} ln-on` : `ln-${flag}`;
+      button.textContent = label;
+      button.setAttribute("aria-pressed", String(on));
+      button.dataset["field"] = `flag-${flag}`;
+      button.addEventListener("click", () => apply(model.path, { kind: "flag", flag }));
+      return button;
+    });
+  }
+
+  function inputSource(input: PanelInput): HTMLElement {
+    const span = document.createElement("span");
+    if (input.source === null) {
+      span.className = "ln-unwired";
+      span.textContent = "not connected";
+    } else {
+      const output = input.source.output === 0 ? "" : ` (output ${input.source.output})`;
+      span.textContent = `${nameOf(input.source.node)}${output}`;
+    }
+    return span;
+  }
+
+  function parmField(path: Path, parm: PanelParm): HTMLElement {
+    const field = parmControl(parm);
+    field.dataset["field"] = `parm-${parm.name}`;
+    field.addEventListener("change", () => {
+      const input = field instanceof HTMLInputElement && field.type === "checkbox" ? field.checked : field.value;
+      apply(path, { kind: "parm", parm: parm.name, input });
+    });
+    return field;
+  }
+
+  function parmControl(parm: PanelParm): HTMLInputElement | HTMLSelectElement {
+    if (parm.kind === "menu") {
+      const select = document.createElement("select");
+      for (const option of parm.menu) {
+        const item = document.createElement("option");
+        item.value = option.token;
+        item.textContent = option.valid ? option.label : `${option.label} (not a menu item)`;
+        item.disabled = !option.valid;
+        select.append(item);
+      }
+      select.value = String(parm.value);
+      return select;
+    }
+    const input = document.createElement("input");
+    if (parm.kind === "toggle") {
+      input.type = "checkbox";
+      input.checked = parm.value === true;
+    } else if (parm.kind === "string") {
+      input.type = "text";
+      input.spellcheck = false;
+      input.value = String(parm.value);
+    } else {
+      input.type = "number";
+      input.step = parm.kind === "int" ? "1" : "any";
+      input.value = String(parm.value);
+    }
+    return input;
+  }
+
+  const unsubscribeStore = store.subscribe(() => render());
+  const unsubscribeSelection = selection.onSelectionChange(() => render());
+  render();
+
+  return {
+    destroy() {
+      unsubscribeStore();
+      unsubscribeSelection();
+      element.replaceChildren();
+      element.classList.remove("ln-parm-panel");
+    },
+  };
+}

@@ -1,0 +1,27 @@
+import { describe, expect, it } from "vitest";
+import { describeProblem } from "./describe-problem.js";
+
+describe("describeProblem", () => {
+  it("describes each kind of problem in a short sentence", () => {
+    expect(describeProblem({ type: "empty-input", path: "/a", input: 0 })).toBe("input 0 is empty");
+    expect(
+      describeProblem({
+        type: "port-type-mismatch",
+        path: "/a",
+        input: 1,
+        from: { node: "/b", output: 0 },
+        portType: "audio",
+        accepts: ["video"],
+      }),
+    ).toBe("input 1 gets audio, accepts video");
+    expect(describeProblem({ type: "port-out-of-range", path: "/a", port: "output", index: 2 })).toBe("no output 2");
+    expect(describeProblem({ type: "unknown-node-type", path: "/a", nodeType: "x::y::v1" })).toBe("unknown node type x::y::v1");
+    expect(describeProblem({ type: "undeclared-parm", path: "/a", parm: "p" })).toBe("undeclared parm p");
+    expect(
+      describeProblem({ type: "invalid-menu-token", path: "/a", parm: "dir", value: "up", menuItems: ["clock"] }),
+    ).toBe('dir: "up" is not a menu item');
+    expect(describeProblem({ type: "bypass-type-mismatch", path: "/a", inputType: "audio", outputType: "video" })).toBe(
+      "bypassed, but audio in and video out",
+    );
+  });
+});
