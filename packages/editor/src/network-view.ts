@@ -1,11 +1,15 @@
-import { validate, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
+import { validate, type Command, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
 import { drawScene } from "./draw-svg.js";
 import type { Point } from "./geometry.js";
+import { IDLE, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
+import { keyAction } from "./key-gestures.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
-import { EMPTY_SELECTION, scene, type Scene, type Selection } from "./scene.js";
+import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
+import { scene, type Scene, type Selection } from "./scene.js";
+import { followSelection } from "./selection.js";
 import { installNetworkViewStyles } from "./styles.js";
-import { frameView, initialView, panView, zoomView, type View } from "./view.js";
+import { frameView, initialView, panView, toNetwork, zoomView, type View } from "./view.js";
 
 export type NetworkViewOptions = {
   /** The element the view fills; it gets the `ln-network` class and an `<svg>` child. */
@@ -22,6 +26,9 @@ export type NetworkView = {
   readonly getLayout: () => Layout;
   readonly getView: () => View;
   readonly getScene: () => Scene;
+  readonly getSelection: () => Selection;
+  /** Called after the selection changes, e.g. to show the selected node's parms. Returns an unsubscribe. */
+  readonly onSelectionChange: (listener: (selection: Selection) => void) => () => void;
   /** Frames every node of the current network, as the H key does. */
   readonly frameAll: () => void;
   /** Removes listeners and the svg. */
@@ -32,9 +39,11 @@ export type NetworkView = {
 const WHEEL_ZOOM_RATE = 0.002;
 
 /**
- * The stateful edge of the network view: holds layout, view and selection,
- * follows the store's events, draws the scene and handles pan and zoom.
- * Talks to core only through the store.
+ * The stateful edge of the network view: holds layout, view and gesture state,
+ * follows the store's events, draws the scene, handles pan and zoom, and feeds
+ * pointer and key events to the pure gesture functions. Each gesture that
+ * changes the graph is dispatched as one transaction. Talks to core only
+ * through the store.
  */
 export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const { element, store, types } = options;
@@ -52,7 +61,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   let view: View = options.view ?? initialView();
   let layout: Layout = options.layout ?? {};
-  const selection: Selection = EMPTY_SELECTION;
+  let gesture: GestureState = IDLE;
+  let gesturePointer: number | null = null;
+  const selectionListeners = new Set<(selection: Selection) => void>();
   let problems: readonly Problem[] = validate(store.getGraph(), types);
   let current: Scene = buildScene();
   drawCurrent();
@@ -65,7 +76,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function buildScene(): Scene {
     const graph = store.getGraph();
     layout = autoLayout(graph, layout, view.network);
-    return scene({ graph, types, layout, view, selection, problems });
+    const wireDraft = gesture.drag?.kind === "wire" ? gesture.drag.draft : null;
+    return scene({ graph, types, layout, view, selection: gesture.selection, problems, wireDraft });
   }
 
   function drawCurrent(): void {
@@ -89,29 +101,87 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
+  function networkPoint(event: { clientX: number; clientY: number }): Point {
+    return toNetwork(view, localPoint(event));
+  }
+
+  function setGesture(next: GestureState): void {
+    const previous = gesture.selection;
+    gesture = next;
+    if (next.selection !== previous) for (const listener of selectionListeners) listener(next.selection);
+  }
+
+  /** Applies a gesture step: new state and layout, then its transaction (if any), then a redraw. */
+  function applyGesture(result: GestureResult): void {
+    setGesture(result.state);
+    layout = result.layout;
+    if (result.transaction !== null) dispatch(result.transaction);
+    render();
+  }
+
+  function dispatch(commands: readonly Command[]): void {
+    const result = store.dispatch(commands);
+    if (!result.ok) console.warn("lovely-nodes: gesture refused", result.error);
+  }
+
+  function gestureContext(): GestureContext {
+    return { graph: store.getGraph(), scene: current, layout };
+  }
+
   const unsubscribe = store.subscribe((batch) => {
     layout = followLayoutEvents(layout, batch.events);
+    setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph) });
     problems = validate(batch.graph, types);
     render();
   });
 
   function onPointerDown(event: PointerEvent): void {
     const middle = event.button === 1;
-    const spaceDrag = event.button === 0 && spaceHeld;
-    if (!middle && !spaceDrag) return;
+    const primary = event.button === 0;
+    if (!middle && !primary) return;
     event.preventDefault();
     element.focus({ preventScroll: true });
-    pan = { pointerId: event.pointerId, last: localPoint(event) };
+    if (pan !== null || gesturePointer !== null) return;
     svg.setPointerCapture(event.pointerId);
-    element.classList.add("ln-panning");
+    if (middle || spaceHeld) {
+      pan = { pointerId: event.pointerId, last: localPoint(event) };
+      element.classList.add("ln-panning");
+      return;
+    }
+    gesturePointer = event.pointerId;
+    applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event)));
   }
 
   function onPointerMove(event: PointerEvent): void {
+    if (gesturePointer === event.pointerId && gesture.drag !== null) {
+      applyGesture(pointerMove(gesture, gestureContext(), networkPoint(event)));
+      return;
+    }
     if (pan === null || event.pointerId !== pan.pointerId) return;
     const point = localPoint(event);
     view = panView(view, point.x - pan.last.x, point.y - pan.last.y);
     pan = { pointerId: pan.pointerId, last: point };
     render();
+  }
+
+  function onPointerUp(event: PointerEvent): void {
+    if (gesturePointer === event.pointerId) {
+      gesturePointer = null;
+      applyGesture(pointerUp(gesture, gestureContext(), networkPoint(event)));
+      return;
+    }
+    endPan(event);
+  }
+
+  /** A cancelled gesture is dropped without a transaction. */
+  function onPointerCancel(event: PointerEvent): void {
+    if (gesturePointer === event.pointerId) {
+      gesturePointer = null;
+      setGesture({ ...gesture, drag: null });
+      render();
+      return;
+    }
+    endPan(event);
   }
 
   function endPan(event: PointerEvent): void {
@@ -130,6 +200,20 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onKeyDown(event: KeyboardEvent): void {
     if (!hovered && document.activeElement !== element) return;
     if (isTyping(event.target)) return;
+    const action = keyAction(
+      { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey },
+      gesture.selection,
+      store.getGraph(),
+    );
+    if (action !== null) {
+      event.preventDefault();
+      // Undo or a delete in the middle of a drag would pull the graph from under it.
+      if (gesture.drag !== null) return;
+      if (action.kind === "undo") store.undo();
+      else if (action.kind === "redo") store.redo();
+      else dispatch(action.commands);
+      return;
+    }
     if (event.code === "Space") {
       event.preventDefault();
       if (!spaceHeld) {
@@ -167,8 +251,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   svg.addEventListener("pointerdown", onPointerDown);
   svg.addEventListener("pointermove", onPointerMove);
-  svg.addEventListener("pointerup", endPan);
-  svg.addEventListener("pointercancel", endPan);
+  svg.addEventListener("pointerup", onPointerUp);
+  svg.addEventListener("pointercancel", onPointerCancel);
   svg.addEventListener("wheel", onWheel, { passive: false });
   svg.addEventListener("auxclick", onAuxClick);
   element.addEventListener("pointerenter", onEnter);
@@ -183,9 +267,17 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     getLayout: () => layout,
     getView: () => view,
     getScene: () => current,
+    getSelection: () => gesture.selection,
+    onSelectionChange(listener) {
+      selectionListeners.add(listener);
+      return () => {
+        selectionListeners.delete(listener);
+      };
+    },
     frameAll,
     destroy() {
       unsubscribe();
+      selectionListeners.clear();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", releaseSpace);

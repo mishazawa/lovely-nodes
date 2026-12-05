@@ -18,12 +18,14 @@ export const networkViewCss = `
 .ln-wire { fill: none; stroke: var(--ln-wire); stroke-width: 2; }
 .ln-wire.ln-selected { stroke: var(--ln-accent); stroke-width: 3; }
 .ln-wire.ln-problem { stroke: var(--ln-problem); }
+.ln-wire.ln-draft { stroke-dasharray: 5 4; pointer-events: none; }
 .ln-node .ln-body { fill: var(--ln-node); stroke: var(--ln-node-edge); stroke-width: 1; }
 .ln-node:hover .ln-body { fill: var(--ln-node-hover); }
 .ln-node.ln-bypassed .ln-body { fill: var(--ln-node-bypassed); }
 .ln-node.ln-problem .ln-body { stroke: var(--ln-problem); stroke-width: 2; }
 .ln-node.ln-selected .ln-body { stroke: var(--ln-accent); stroke-width: 2; }
 .ln-flag { fill: var(--ln-flag); stroke: var(--ln-node-edge); }
+.ln-flag:hover { fill: #6a707a; }
 .ln-flag.ln-bypass.ln-on { fill: var(--ln-bypass); }
 .ln-flag.ln-display.ln-on { fill: var(--ln-display); }
 .ln-name { fill: var(--ln-name); font: 600 12px system-ui, -apple-system, sans-serif; pointer-events: none; }
@@ -31,6 +33,7 @@ export const networkViewCss = `
 .ln-warn { fill: var(--ln-problem); font: 700 12px system-ui, -apple-system, sans-serif; pointer-events: none; }
 .ln-port { fill: var(--ln-port); stroke: var(--ln-node-edge); }
 .ln-port.ln-problem { fill: var(--ln-problem); }
+.ln-port:hover { fill: var(--ln-accent); }
 `;
 
 const STYLE_ID = "ln-network-view-styles";

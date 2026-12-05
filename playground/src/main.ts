@@ -60,7 +60,7 @@ function renderPanels(graph: Graph): void {
   (element("redo") as HTMLButtonElement).disabled = !store.canRedo();
 }
 
-/** Sample edits to watch the view follow events; real editing arrives with #23 and #24. */
+/** A sample rename to watch the view follow events; renaming in the Parameter panel arrives with #24. */
 function firstHflip(): Path | undefined {
   return Object.keys(store.getGraph().nodes)
     .filter((path) => nameOf(path).startsWith("hflip1") || nameOf(path).startsWith("flipped"))
@@ -74,19 +74,10 @@ function run(commands: readonly Command[]): void {
 
 element("undo").addEventListener("click", () => store.undo());
 element("redo").addEventListener("click", () => store.redo());
-element("toggle-bypass").addEventListener("click", () => {
-  const path = firstHflip();
-  const node = path === undefined ? undefined : store.getGraph().nodes[path];
-  if (path === undefined || node === undefined) return;
-  run([{ type: "flag/set", path, flag: "bypass", value: node.flags.bypass !== true }]);
-});
 element("rename").addEventListener("click", () => {
   const path = firstHflip();
   if (path === undefined) return;
   run([{ type: "node/rename", path, name: nameOf(path) === "hflip1" ? "flipped" : "hflip1" }]);
-});
-element("delete").addEventListener("click", () => {
-  if (store.getGraph().nodes["/hflip3"] !== undefined) run([{ type: "node/delete", path: "/hflip3" }]);
 });
 
 store.subscribe((batch) => renderPanels(batch.graph));

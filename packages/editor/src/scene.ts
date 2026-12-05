@@ -29,6 +29,17 @@ export type Selection = { readonly node: Path | null; readonly wire: InputRef | 
 
 export const EMPTY_SELECTION: Selection = { node: null, wire: null };
 
+/**
+ * A wire being dragged from an output. `detach` is the input end of an existing
+ * wire that was picked up; that wire is hidden while the draft is shown.
+ */
+export type WireDraft = {
+  readonly from: OutputRef;
+  readonly detach: InputRef | null;
+  /** The loose end, under the pointer, in network space. */
+  readonly pointer: Point;
+};
+
 export type SceneInput = {
   readonly graph: Graph;
   readonly types: NodeTypeRegistry;
@@ -37,6 +48,8 @@ export type SceneInput = {
   readonly selection: Selection;
   /** Usually `validate(graph, types)`; passed in so callers compute it once per change. */
   readonly problems: readonly Problem[];
+  /** The wire being dragged, if any. */
+  readonly wireDraft?: WireDraft | null;
 };
 
 export type ScenePort = {
@@ -67,14 +80,18 @@ export type SceneNode = {
   readonly outputs: readonly ScenePort[];
 };
 
-/** A cubic Bézier from an output dot down to an input dot. */
-export type SceneWire = {
-  readonly from: OutputRef;
-  readonly to: InputRef;
+/** A cubic Bézier running down from `start` to `end`. */
+export type SceneCurve = {
   readonly start: Point;
   readonly control1: Point;
   readonly control2: Point;
   readonly end: Point;
+};
+
+/** A wire from an output dot down to an input dot. */
+export type SceneWire = SceneCurve & {
+  readonly from: OutputRef;
+  readonly to: InputRef;
   readonly selected: boolean;
   readonly problem: boolean;
 };
@@ -95,6 +112,8 @@ export type Scene = {
   readonly hits: readonly HitRegion[];
   /** Bounding box of the drawn nodes, for framing; null when there are none. */
   readonly bounds: Rect | null;
+  /** The dragged wire from its output dot to the pointer; never a hit region. */
+  readonly draft: SceneCurve | null;
 };
 
 /** Points sampled along each wire curve for hit-testing. */
@@ -107,6 +126,7 @@ const WIRE_SAMPLES = 16;
  */
 export function scene(input: SceneInput): Scene {
   const { graph, types, layout, view, selection, problems } = input;
+  const wireDraft = input.wireDraft ?? null;
   const problemsByPath = groupProblems(problems);
 
   const nodes: SceneNode[] = [];
@@ -124,6 +144,7 @@ export function scene(input: SceneInput): Scene {
     const fromNode = byPath.get(wire.from.node);
     const toNode = byPath.get(wire.to.node);
     if (fromNode === undefined || toNode === undefined) continue;
+    if (wireDraft !== null && wireDraft.detach !== null && sameInput(wireDraft.detach, wire.to)) continue;
     const startPort = fromNode.outputs[wire.from.output];
     const endPort = toNode.inputs[wire.to.input];
     if (startPort === undefined || endPort === undefined) continue;
@@ -135,7 +156,14 @@ export function scene(input: SceneInput): Scene {
     );
   }
 
-  return { view, nodes, wires, hits: hitRegions(nodes, wires), bounds: boundsOf(nodes) };
+  return { view, nodes, wires, hits: hitRegions(nodes, wires), bounds: boundsOf(nodes), draft: draftCurve(byPath, wireDraft) };
+}
+
+function draftCurve(byPath: ReadonlyMap<Path, SceneNode>, draft: WireDraft | null): SceneCurve | null {
+  if (draft === null) return null;
+  const port = byPath.get(draft.from.node)?.outputs[draft.from.output];
+  if (port === undefined) return null;
+  return curve(port, draft.pointer);
 }
 
 function sceneNode(
@@ -223,31 +251,32 @@ function sceneWire(
   end: Point,
   state: { selected: boolean; problem: boolean },
 ): SceneWire {
+  return { from, to, ...curve(start, end), ...state };
+}
+
+function curve(start: Point, end: Point): SceneCurve {
   const bend = wireBend(start, end);
   return {
-    from,
-    to,
     start: { x: start.x, y: start.y },
     control1: { x: start.x, y: start.y + bend },
     control2: { x: end.x, y: end.y - bend },
     end: { x: end.x, y: end.y },
-    ...state,
   };
 }
 
-/** SVG path data for a scene wire. */
-export function wirePathData(wire: SceneWire): string {
+/** SVG path data for a scene wire or the draft. */
+export function wirePathData(wire: SceneCurve): string {
   const { start, control1, control2, end } = wire;
   return `M${start.x},${start.y} C${control1.x},${control1.y} ${control2.x},${control2.y} ${end.x},${end.y}`;
 }
 
-export function sampleWire(wire: SceneWire, samples: number = WIRE_SAMPLES): Point[] {
+export function sampleWire(wire: SceneCurve, samples: number = WIRE_SAMPLES): Point[] {
   const points: Point[] = [];
   for (let step = 0; step <= samples; step++) points.push(bezierPoint(wire, step / samples));
   return points;
 }
 
-function bezierPoint(wire: SceneWire, t: number): Point {
+function bezierPoint(wire: SceneCurve, t: number): Point {
   const u = 1 - t;
   const a = u * u * u;
   const b = 3 * u * u * t;
