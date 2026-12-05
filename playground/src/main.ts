@@ -1,7 +1,21 @@
 import { compile, ffmpegTypes, formatCommand } from "@lovely-nodes/adapter-ffmpeg";
-import { createStore, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
-import { describeProblem, mountNetworkView, mountParmPanel } from "@lovely-nodes/editor";
+import { createStore, emptyGraph, loadGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
+import {
+  describeProblem,
+  mountNetworkView,
+  mountParmPanel,
+  type NetworkView,
+  type ParmPanel,
+} from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
+import { describeCompileProblem, describeLoadErrors } from "./describe.js";
+import type { EditorState } from "./editor-state.js";
+import { downloadText, onFilePicked } from "./graph-file.js";
+import { persistSession, restoreSession, type KeyValueStorage } from "./persistence.js";
+
+const types = ffmpegTypes;
+/** Quiet time after the last change before the session is written to storage. */
+const PERSIST_DELAY_MS = 150;
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -9,19 +23,86 @@ function element(id: string): HTMLElement {
   return found;
 }
 
-const store = createStore({ graph: buildSampleGraph(), types: ffmpegTypes });
-const network = mountNetworkView({ element: element("network"), store, types: ffmpegTypes });
-mountParmPanel({ element: element("parms"), store, types: ffmpegTypes, selection: network });
+function button(id: string): HTMLButtonElement {
+  const found = element(id);
+  if (!(found instanceof HTMLButtonElement)) throw new Error(`#${id} is not a button`);
+  return found;
+}
+
+/** `localStorage`, or `null` where even reading the property throws (e.g. storage disabled). */
+function browserStorage(): KeyValueStorage | null {
+  try {
+    return window.localStorage;
+  } catch {
+    return null;
+  }
+}
+
+const storage = browserStorage();
+const restored = restoreSession(storage, types, buildSampleGraph);
+const store = createStore({ graph: restored.graph, types });
+const networkElement = element("network");
+
+type Editor = { readonly network: NetworkView; readonly panel: ParmPanel };
+let editor: Editor = mountEditor(restored.editor);
+
+/** Mounts the network view and the Parameter panel; positions not in `state` are auto-laid out. */
+function mountEditor(state: EditorState): Editor {
+  const network = mountNetworkView({
+    element: networkElement,
+    store,
+    types,
+    layout: state.layout,
+    ...(state.view === null ? {} : { view: state.view }),
+  });
+  const panel = mountParmPanel({ element: element("parms"), store, types, selection: network });
+  return { network, panel };
+}
+
+/**
+ * Swaps in a whole graph (a loaded file, or New): clears undo history and
+ * starts the editor afresh, so every node is auto-laid out and the view frames
+ * the network.
+ */
+function replaceGraph(graph: Graph): void {
+  editor.panel.destroy();
+  editor.network.destroy();
+  store.replace(graph);
+  editor = mountEditor({ layout: {}, view: null });
+  persistNow();
+}
+
+// ---- persistence ----
+
+let persistTimer: ReturnType<typeof setTimeout> | null = null;
+
+function persistNow(): void {
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = null;
+  const saved = persistSession(storage, store.getGraph(), {
+    layout: editor.network.getLayout(),
+    view: editor.network.getView(),
+  });
+  element("storage").hidden = saved;
+}
+
+/** Layout and view change without store events (drag, pan, zoom, H), so storage is written after any input settles. */
+function schedulePersist(): void {
+  if (persistTimer !== null) clearTimeout(persistTimer);
+  persistTimer = setTimeout(persistNow, PERSIST_DELAY_MS);
+}
+
+// ---- panels below the network ----
 
 function renderPanels(graph: Graph): void {
-  const result = compile(graph, ffmpegTypes);
+  const result = compile(graph, types);
   const commandView = element("command");
   commandView.classList.toggle("problem", !result.ok);
   commandView.textContent = result.ok
     ? formatCommand(result.args)
-    : `Can't compile:\n${result.problems.map((p) => ("path" in p ? `${p.path}: ${p.type}` : p.type)).join("\n")}`;
+    : `Can't compile:\n${result.problems.map(describeCompileProblem).join("\n")}`;
 
-  const problems = validate(graph, ffmpegTypes);
+  const problems = validate(graph, types);
   const list = element("problems");
   list.replaceChildren();
   if (problems.length === 0) {
@@ -38,12 +119,60 @@ function renderPanels(graph: Graph): void {
   }
 
   element("graph").textContent = JSON.stringify(saveGraph(graph), null, 2);
-  (element("undo") as HTMLButtonElement).disabled = !store.canUndo();
-  (element("redo") as HTMLButtonElement).disabled = !store.canRedo();
+  button("undo").disabled = !store.canUndo();
+  button("redo").disabled = !store.canRedo();
 }
 
-element("undo").addEventListener("click", () => store.undo());
-element("redo").addEventListener("click", () => store.redo());
+function showStatus(message: string, isError = false): void {
+  const status = element("status");
+  status.textContent = message;
+  status.classList.toggle("problem", isError);
+}
 
-store.subscribe((batch) => renderPanels(batch.graph));
+// ---- toolbar ----
+
+button("undo").addEventListener("click", () => store.undo());
+button("redo").addEventListener("click", () => store.redo());
+
+button("new").addEventListener("click", () => {
+  replaceGraph(emptyGraph());
+  showStatus("New empty graph.");
+});
+
+button("save").addEventListener("click", () => {
+  const text = `${JSON.stringify(saveGraph(store.getGraph()), null, 2)}\n`;
+  downloadText(document, "graph.json", text);
+  showStatus("Saved graph.json.");
+});
+
+const fileInput = element("file");
+if (!(fileInput instanceof HTMLInputElement)) throw new Error("#file is not an input");
+button("load").addEventListener("click", () => fileInput.click());
+onFilePicked(
+  fileInput,
+  (text, fileName) => {
+    const loaded = loadGraph(text, types);
+    if (!loaded.ok) {
+      showStatus(`Could not load ${fileName}: ${describeLoadErrors(loaded.errors)}.`, true);
+      return;
+    }
+    replaceGraph(loaded.graph);
+    showStatus(`Loaded ${fileName}.`);
+  },
+  (message) => showStatus(message, true),
+);
+
+// ---- wiring ----
+
+store.subscribe((batch) => {
+  renderPanels(batch.graph);
+  schedulePersist();
+});
+for (const type of ["pointerup", "wheel", "keyup"] as const) {
+  networkElement.addEventListener(type, schedulePersist, { passive: true });
+}
+window.addEventListener("pagehide", persistNow);
+
 renderPanels(store.getGraph());
+if (restored.notice !== null) showStatus(restored.notice, true);
+persistNow();
