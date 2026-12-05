@@ -153,6 +153,20 @@ describe("node/create", () => {
     expect(again.events[0]).toEqual({ type: "node:created", path: "/src3", nodeType: "test::source::v1" });
   });
 
+  it("replaces the trailing digits of a taken explicit name with the lowest free number", () => {
+    const create = (name: string): Command => ({ type: "node/create", nodeType: "test::source::v1", parent: "/", name });
+    const one = mustApply(emptyGraph(), create("node1"));
+    const two = mustApply(one.graph, create("node1"));
+    expect(two.events[0]).toEqual({ type: "node:created", path: "/node2", nodeType: "test::source::v1" });
+    const three = mustApply(two.graph, create("node1"));
+    expect(three.events[0]).toEqual({ type: "node:created", path: "/node3", nodeType: "test::source::v1" });
+    const seven = mustApply(three.graph, create("node7"));
+    expect(seven.events[0]).toEqual({ type: "node:created", path: "/node7", nodeType: "test::source::v1" });
+    const plain = mustApply(mustApply(emptyGraph(), create("node")).graph, create("node"));
+    expect(plain.events[0]).toEqual({ type: "node:created", path: "/node1", nodeType: "test::source::v1" });
+    expectInverseRestores(two.graph, create("node1"));
+  });
+
   it("gives display to the first node in a network", () => {
     const result = mustApply(emptyGraph(), { type: "node/create", nodeType: "test::source::v1", parent: "/" });
     expect(result.graph.nodes["/source1"]?.flags).toEqual({ display: true });
@@ -611,7 +625,15 @@ describe("node/rename", () => {
     const result = mustApply(longChain(), { type: "node/rename", path: "/filter2", name: "filter" });
     expect(Object.keys(result.graph.nodes).sort()).toEqual(["/filter", "/filter1", "/source1"]);
     const again = mustApply(longChain(), { type: "node/rename", path: "/filter2", name: "source1" });
-    expect(again.events).toEqual([{ type: "node:renamed", renames: [{ from: "/filter2", to: "/source11" }] }]);
+    expect(again.events).toEqual([{ type: "node:renamed", renames: [{ from: "/filter2", to: "/source2" }] }]);
+  });
+
+  it("replaces the trailing digits of a taken name with the lowest free number", () => {
+    const graph = applyAll(longChain(), [{ type: "node/create", nodeType: "test::source::v1", parent: "/" }]);
+    const result = mustApply(graph, { type: "node/rename", path: "/filter2", name: "source1" });
+    expect(result.events).toEqual([{ type: "node:renamed", renames: [{ from: "/filter2", to: "/source3" }] }]);
+    const kept = mustApply(graph, { type: "node/rename", path: "/filter2", name: "source7" });
+    expect(kept.events).toEqual([{ type: "node:renamed", renames: [{ from: "/filter2", to: "/source7" }] }]);
   });
 
   it("is undone by its inverse when the name was suffixed", () => {
