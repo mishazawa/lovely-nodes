@@ -19,11 +19,11 @@ A node that contains a network of its own.
 _Avoid_: group, compound node
 
 **Node**:
-One instance of a node type inside a network, with its own name, params and flags.
+One instance of a node type inside a network, with its own name, parms and flags.
 _Avoid_: operator instance, block
 
 **Node type**:
-The schema an adapter registers for a kind of node: its ports, params and their defaults. Identified by namespace, name and version, e.g. `ffmpeg::transpose::v1`.
+The schema an adapter registers for a kind of node: its ports, parms and their defaults. Identified by namespace, name and version, e.g. `ffmpeg::transpose::v1`.
 _Avoid_: operator, node class, template
 
 **Path**:
@@ -50,9 +50,13 @@ _Avoid_: edge, link, connection
 
 ### Node state
 
-**Param**:
-A named value on a node, declared by its node type.
-_Avoid_: attribute, property, setting
+**Parm**:
+A named value on a node, declared by its node type (Houdini's term).
+_Avoid_: param, parameter, attribute, property, setting
+
+**Parm template**:
+The description of a parm in a node type: its name, label, kind of value, default and, for menus, the allowed items.
+_Avoid_: parm schema, parm definition
 
 **Flag**:
 A boolean marker on a node that changes how the graph is read, such as display or bypass.

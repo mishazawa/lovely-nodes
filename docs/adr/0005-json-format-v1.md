@@ -5,8 +5,8 @@ The saved JSON is the contract between programs: agents and other apps read and 
 
 ## Decision
 - The file mirrors memory: flat `nodes` keyed by path, flat `wires`, a `format` marker and an integer `version`, migrated on load by a chain of pure functions.
-- Loading rejects only broken structure. Unknown node types, out-of-range ports, type mismatches and undeclared params load and are reported by `validate`; an unknown-type node is kept verbatim.
-- Missing params are filled from defaults on load; a node keeps the type version it was saved with.
+- Loading rejects only broken structure. Unknown node types, out-of-range ports, type mismatches and undeclared parms load and are reported by `validate`; an unknown-type node is kept verbatim.
+- Missing parms are filled from defaults on load; a node keeps the type version it was saved with.
 - Save is deterministic.
 
 ## Consequences
