@@ -12,6 +12,13 @@
         <span class="title">lovely-nodes · playground</span>
         <button id="undo" type="button">↶ Undo</button>
         <button id="redo" type="button">↷ Redo</button>
+        <span class="divider"></span>
+        <button id="new" type="button" title="Start an empty graph (clears undo history)">New</button>
+        <button id="load" type="button" title="Load a graph JSON file">Load…</button>
+        <button id="save" type="button" title="Download the graph as JSON">Save</button>
+        <input id="file" type="file" accept=".json,application/json" hidden />
+        <span id="status" class="status muted"></span>
+        <span id="storage" class="status problem" hidden>Browser storage unavailable: changes won't survive a reload.</span>
         <span class="help">Tab: node menu (wired to the selection) · Drag a node: move · drag an output dot to an input dot or a node: wire · drag a wired input dot: re-wire, or drop in space to disconnect · click a wire or node + Delete: remove · left strip: bypass, right strip: display · ⌘Z / ⇧⌘Z: undo / redo · Middle-drag or Space-drag: pan · Wheel: zoom · H: frame all</span>
       </header>
       <div id="network" class="network"></div>

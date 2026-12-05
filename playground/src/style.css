@@ -99,6 +99,10 @@ h3 {
   background: var(--line);
 }
 
+.top .status {
+  font-size: 12px;
+}
+
 .top .help {
   color: var(--dim);
   font-size: 12px;
