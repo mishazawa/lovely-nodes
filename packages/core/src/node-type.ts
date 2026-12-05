@@ -1,0 +1,58 @@
+import type { ParmValue } from "./graph.js";
+
+/** `namespace::name::vN`, e.g. `ffmpeg::transpose::v1`. */
+export type NodeTypeRef = string;
+
+/** A port type named by the adapter, e.g. `video`. Core only compares the strings. */
+export type PortType = string;
+
+export type InputPort = {
+  /** Port types this input accepts; `*` accepts anything. */
+  readonly accepts: readonly PortType[];
+  readonly label?: string;
+};
+
+export type OutputPort = {
+  readonly type: PortType;
+  readonly label?: string;
+};
+
+export type ParmKind = "int" | "float" | "string" | "toggle" | "menu";
+
+export type ParmTemplate = {
+  readonly name: string;
+  readonly label?: string;
+  readonly type: ParmKind;
+  readonly default: ParmValue;
+  /** Menu tokens; a menu value is stored as one of these. */
+  readonly menuItems?: readonly string[];
+  readonly menuLabels?: readonly string[];
+};
+
+/** The schema an adapter registers for a kind of node. */
+export type NodeType = {
+  readonly type: NodeTypeRef;
+  readonly inputs: readonly InputPort[];
+  readonly outputs: readonly OutputPort[];
+  /** How many leading inputs are required; defaults to all of them. */
+  readonly minInputs?: number;
+  readonly parms: readonly ParmTemplate[];
+};
+
+/** Immutable lookup of node types by reference. */
+export type NodeTypeRegistry = Readonly<Record<NodeTypeRef, NodeType>>;
+
+export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry {
+  const registry: Record<NodeTypeRef, NodeType> = {};
+  for (const nodeType of nodeTypes) {
+    if (Object.hasOwn(registry, nodeType.type)) {
+      throw new Error(`node type ${nodeType.type} is registered twice`);
+    }
+    registry[nodeType.type] = nodeType;
+  }
+  return registry;
+}
+
+export function getNodeType(types: NodeTypeRegistry, ref: NodeTypeRef): NodeType | undefined {
+  return Object.hasOwn(types, ref) ? types[ref] : undefined;
+}
