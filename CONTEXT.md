@@ -36,6 +36,14 @@ _Avoid_: id, URI
 A numbered input or output of a node (input 0, input 1, …), declared by its node type.
 _Avoid_: socket, pin, slot
 
+**Port type**:
+The kind of data a port carries, named by the adapter (e.g. `video`, `audio`). An output has one; an input accepts a set. A mismatch is a problem, never a refused wire.
+_Avoid_: data type, socket type
+
+**Problem**:
+Something wrong with a graph reported against a node, such as a wire whose port types don't match. A graph with problems still loads and edits.
+_Avoid_: warning, lint, validation error
+
 **Wire**:
 A connection from one node's output port to another node's input port in the same network.
 _Avoid_: edge, link, connection
