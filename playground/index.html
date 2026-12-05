@@ -7,14 +7,34 @@
     <link rel="stylesheet" href="/src/style.css" />
   </head>
   <body>
-    <main>
-      <h1>ffmpeg compile: testsrc → hflip</h1>
-      <p>The stage 1 tracer bullet. The graph is built in code through core commands and compiled by the ffmpeg adapter. The playground never runs ffmpeg.</p>
-      <h2>Command</h2>
-      <pre id="command"></pre>
-      <h2>Graph</h2>
-      <pre id="graph"></pre>
-    </main>
+    <div class="app">
+      <header class="top">
+        <span class="title">lovely-nodes · playground</span>
+        <button id="undo" type="button">↶ Undo</button>
+        <button id="redo" type="button">↷ Redo</button>
+        <span class="divider"></span>
+        <span class="muted">Try:</span>
+        <button id="toggle-bypass" type="button">Bypass hflip1</button>
+        <button id="rename" type="button">Rename hflip1</button>
+        <button id="delete" type="button">Delete hflip3</button>
+        <span class="help">Middle-drag or Space-drag: pan · Wheel: zoom · H: frame all · left strip: bypass, right strip: display</span>
+      </header>
+      <div id="network" class="network"></div>
+      <section class="bottom">
+        <div>
+          <h3>ffmpeg command (display node)</h3>
+          <pre id="command" class="cmd"></pre>
+        </div>
+        <div>
+          <h3>Problems</h3>
+          <div id="problems"></div>
+        </div>
+        <div>
+          <h3>Graph JSON</h3>
+          <pre id="graph"></pre>
+        </div>
+      </section>
+    </div>
     <script type="module" src="/src/main.ts"></script>
   </body>
 </html>

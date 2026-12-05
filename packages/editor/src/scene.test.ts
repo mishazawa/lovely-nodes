@@ -1,0 +1,139 @@
+import { validate } from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
+import { hitTest } from "./hit-test.js";
+import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, wirePathData, type SceneInput } from "./scene.js";
+import { graphOf, node, types, wire } from "./test/fixtures.js";
+import { initialView } from "./view.js";
+
+function input(overrides: Partial<SceneInput> & Pick<SceneInput, "graph" | "layout">): SceneInput {
+  return {
+    types,
+    view: initialView(),
+    selection: EMPTY_SELECTION,
+    problems: validate(overrides.graph, types),
+    ...overrides,
+  };
+}
+
+const chain = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }) }, [wire("/src", "/f")]);
+const chainLayout = { "/src": { x: 0, y: 0 }, "/f": { x: 0, y: 100 } };
+
+describe("scene", () => {
+  it("draws a box per positioned node with its name, type and flags", () => {
+    const result = scene(input({ graph: chain, layout: chainLayout }));
+    expect(result.nodes.map((n) => [n.path, n.name, n.typeLabel, n.display])).toEqual([
+      ["/f", "f", "filter", true],
+      ["/src", "src", "source", false],
+    ]);
+    const f = result.nodes[0];
+    expect(f?.box).toEqual({ x: 0, y: 100, width: NODE_WIDTH, height: NODE_HEIGHT });
+    expect(f?.bypassFlag).toEqual({ x: 0, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
+    expect(f?.displayFlag).toEqual({ x: NODE_WIDTH - FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
+  });
+
+  it("puts inputs on the top edge and outputs on the bottom edge", () => {
+    const graph = graphOf({ "/o": node("overlay") });
+    const [overlay] = scene(input({ graph, layout: { "/o": { x: 0, y: 0 } } })).nodes;
+    expect(overlay?.inputs.map((p) => [p.x, p.y, p.required])).toEqual([
+      [NODE_WIDTH / 4, 0, true],
+      [NODE_WIDTH / 2, 0, true],
+      [(NODE_WIDTH * 3) / 4, 0, false],
+    ]);
+    expect(overlay?.outputs.map((p) => [p.x, p.y])).toEqual([[NODE_WIDTH / 2, NODE_HEIGHT]]);
+  });
+
+  it("curves a wire from the output dot down to the input dot", () => {
+    const [w] = scene(input({ graph: chain, layout: chainLayout })).wires;
+    expect(w?.start).toEqual({ x: NODE_WIDTH / 2, y: NODE_HEIGHT });
+    expect(w?.end).toEqual({ x: NODE_WIDTH / 2, y: 100 });
+    expect(w?.control1.y).toBeGreaterThan(w?.start.y ?? 0);
+    expect(w?.control2.y).toBeLessThan(w?.end.y ?? 0);
+    expect(w && wirePathData(w)).toMatch(/^M75,30 C75,\d+ 75,\d+ 75,100$/);
+  });
+
+  it("marks problem nodes, empty required inputs and mismatched wires", () => {
+    const graph = graphOf(
+      { "/a": node("audio"), "/f": node("filter"), "/o": node("overlay") },
+      [wire("/a", "/f")],
+    );
+    const layout = { "/a": { x: 0, y: 0 }, "/f": { x: 0, y: 100 }, "/o": { x: 200, y: 100 } };
+    const result = scene(input({ graph, layout }));
+    const byPath = new Map(result.nodes.map((n) => [n.path, n]));
+    expect(byPath.get("/a")?.problems).toEqual([]);
+    expect(byPath.get("/f")?.problems.map((p) => p.type)).toEqual(["port-type-mismatch"]);
+    expect(byPath.get("/f")?.inputs[0]?.problem).toBe(true);
+    expect(result.wires[0]?.problem).toBe(true);
+    expect(byPath.get("/o")?.inputs.map((p) => p.problem)).toEqual([true, true, false]);
+  });
+
+  it("shows the bypass flag and the selection", () => {
+    const graph = graphOf({ "/src": node("source"), "/f": node("filter", { bypass: true }) }, [wire("/src", "/f")]);
+    const result = scene(input({ graph, layout: chainLayout, selection: { node: "/src", wire: { node: "/f", input: 0 } } }));
+    const byPath = new Map(result.nodes.map((n) => [n.path, n]));
+    expect(byPath.get("/f")?.bypass).toBe(true);
+    expect(byPath.get("/src")?.selected).toBe(true);
+    expect(byPath.get("/f")?.selected).toBe(false);
+    expect(result.wires[0]?.selected).toBe(true);
+  });
+
+  it("draws only the view's network and skips nodes without a position", () => {
+    const graph = graphOf({ "/net": node("source"), "/net/inner": node("source"), "/loose": node("source") });
+    const result = scene(input({ graph, layout: { "/net": { x: 0, y: 0 }, "/net/inner": { x: 0, y: 0 } } }));
+    expect(result.nodes.map((n) => n.path)).toEqual(["/net"]);
+    const inner = scene(input({ graph, layout: { "/net/inner": { x: 5, y: 5 } }, view: initialView("/net") }));
+    expect(inner.nodes.map((n) => n.path)).toEqual(["/net/inner"]);
+  });
+
+  it("still draws a wire into an unknown node type", () => {
+    const graph = graphOf({ "/src": node("source"), "/u": { type: "other::thing::v3", parms: {}, flags: {} } }, [
+      wire("/src", "/u", 1),
+    ]);
+    const result = scene(input({ graph, layout: { "/src": { x: 0, y: 0 }, "/u": { x: 0, y: 100 } } }));
+    const unknown = result.nodes.find((n) => n.path === "/u");
+    expect(unknown?.typeLabel).toBe("thing");
+    expect(unknown?.inputs).toHaveLength(2);
+    expect(result.wires).toHaveLength(1);
+  });
+
+  it("reports the bounds of the drawn nodes, or null when empty", () => {
+    expect(scene(input({ graph: chain, layout: chainLayout })).bounds).toEqual({
+      x: 0,
+      y: 0,
+      width: NODE_WIDTH,
+      height: 100 + NODE_HEIGHT,
+    });
+    expect(scene(input({ graph: graphOf({}), layout: {} })).bounds).toBeNull();
+  });
+
+  it("carries the view through untouched", () => {
+    const view = { network: "/", x: 12, y: 34, scale: 0.5 };
+    expect(scene(input({ graph: chain, layout: chainLayout, view })).view).toBe(view);
+  });
+});
+
+describe("hitTest", () => {
+  const result = scene(input({ graph: chain, layout: chainLayout }));
+
+  it("finds flags and ports above the node body", () => {
+    expect(hitTest(result, { x: 5, y: 110 })).toMatchObject({ kind: "flag", path: "/f", flag: "bypass" });
+    expect(hitTest(result, { x: NODE_WIDTH - 5, y: 110 })).toMatchObject({ kind: "flag", path: "/f", flag: "display" });
+    expect(hitTest(result, { x: 60, y: 115 })).toMatchObject({ kind: "node", path: "/f" });
+    expect(hitTest(result, { x: NODE_WIDTH / 2 + 3, y: 100 })).toMatchObject({ kind: "input", path: "/f", input: 0 });
+    expect(hitTest(result, { x: NODE_WIDTH / 2, y: NODE_HEIGHT + 4 })).toMatchObject({ kind: "output", path: "/src", output: 0 });
+  });
+
+  it("finds a wire near its curve, and nothing in empty space", () => {
+    const [w] = result.wires;
+    const middle = w === undefined ? undefined : sampleWire(w)[8];
+    expect(middle && hitTest(result, { x: middle.x + 4, y: middle.y })).toMatchObject({ kind: "wire", to: { node: "/f", input: 0 } });
+    expect(hitTest(result, { x: 400, y: 400 })).toBeNull();
+  });
+});
+
+describe("shortTypeName", () => {
+  it("takes the middle of a namespaced type", () => {
+    expect(shortTypeName("ffmpeg::hflip::v1")).toBe("hflip");
+    expect(shortTypeName("plain")).toBe("plain");
+  });
+});

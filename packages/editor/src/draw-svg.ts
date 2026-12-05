@@ -1,0 +1,102 @@
+import { FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
+import { wirePathData, type Scene, type SceneNode, type ScenePort, type SceneWire } from "./scene.js";
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+
+/**
+ * Renders a scene into `svg`, replacing what was there. The thin, swappable half
+ * of the network view (ADR 0007): all decisions are already in the scene.
+ */
+export function drawScene(svg: SVGSVGElement, scene: Scene): void {
+  const { view } = scene;
+  const viewport = element(svg, "g", { class: "ln-viewport", transform: `translate(${view.x} ${view.y}) scale(${view.scale})` });
+  const wires = element(svg, "g", { class: "ln-wires" });
+  for (const wire of scene.wires) wires.append(drawWire(svg, wire));
+  const nodes = element(svg, "g", { class: "ln-nodes" });
+  for (const node of scene.nodes) nodes.append(drawNode(svg, node));
+  viewport.append(wires, nodes);
+  svg.replaceChildren(viewport);
+}
+
+function drawWire(svg: SVGSVGElement, wire: SceneWire): SVGElement {
+  const classes = ["ln-wire"];
+  if (wire.selected) classes.push("ln-selected");
+  if (wire.problem) classes.push("ln-problem");
+  return element(svg, "path", {
+    class: classes.join(" "),
+    d: wirePathData(wire),
+    "data-to-node": wire.to.node,
+    "data-to-input": String(wire.to.input),
+  });
+}
+
+function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
+  const classes = ["ln-node"];
+  if (node.selected) classes.push("ln-selected");
+  if (node.bypass) classes.push("ln-bypassed");
+  if (node.problems.length > 0) classes.push("ln-problem");
+  const group = element(svg, "g", {
+    class: classes.join(" "),
+    "data-path": node.path,
+    transform: `translate(${node.box.x} ${node.box.y})`,
+  });
+
+  group.append(
+    element(svg, "rect", { class: "ln-body", width: String(NODE_WIDTH), height: String(NODE_HEIGHT), rx: "4" }),
+    flagRect(svg, "bypass", node.bypass, 0),
+    flagRect(svg, "display", node.display, NODE_WIDTH - FLAG_WIDTH),
+    text(svg, "ln-name", FLAG_WIDTH + 8, 19, node.name),
+    text(svg, "ln-type", NODE_WIDTH + 10, 19, node.typeLabel),
+  );
+  if (node.problems.length > 0) {
+    const warn = text(svg, "ln-warn", NODE_WIDTH - FLAG_WIDTH - 14, 19, "!");
+    warn.append(titleOf(svg, node.problems.map((problem) => problem.type).join(", ")));
+    group.append(warn);
+  }
+  for (const port of node.inputs) group.append(drawPort(svg, node, port, `input ${port.index}${port.required ? " (required)" : ""}`));
+  for (const port of node.outputs) group.append(drawPort(svg, node, port, `output ${port.index}`));
+  return group;
+}
+
+function flagRect(svg: SVGSVGElement, flag: "bypass" | "display", on: boolean, x: number): SVGElement {
+  const rect = element(svg, "rect", {
+    class: `ln-flag ln-${flag}${on ? " ln-on" : ""}`,
+    x: String(x),
+    y: "0",
+    width: String(FLAG_WIDTH),
+    height: String(NODE_HEIGHT),
+    rx: "3",
+  });
+  rect.append(titleOf(svg, flag));
+  return rect;
+}
+
+/** Ports are drawn relative to the node group. */
+function drawPort(svg: SVGSVGElement, node: SceneNode, port: ScenePort, title: string): SVGElement {
+  const circle = element(svg, "circle", {
+    class: port.problem ? "ln-port ln-problem" : "ln-port",
+    cx: String(port.x - node.box.x),
+    cy: String(port.y - node.box.y),
+    r: String(PORT_RADIUS),
+  });
+  circle.append(titleOf(svg, title));
+  return circle;
+}
+
+function text(svg: SVGSVGElement, className: string, x: number, y: number, content: string): SVGElement {
+  const node = element(svg, "text", { class: className, x: String(x), y: String(y) });
+  node.textContent = content;
+  return node;
+}
+
+function titleOf(svg: SVGSVGElement, content: string): SVGElement {
+  const title = element(svg, "title", {});
+  title.textContent = content;
+  return title;
+}
+
+function element(svg: SVGSVGElement, name: string, attributes: Record<string, string>): SVGElement {
+  const created = svg.ownerDocument.createElementNS(SVG_NS, name);
+  for (const [key, value] of Object.entries(attributes)) created.setAttribute(key, value);
+  return created;
+}

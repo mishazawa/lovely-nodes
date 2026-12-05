@@ -1,0 +1,323 @@
+import {
+  getNodeType,
+  nameOf,
+  type FlagName,
+  type Graph,
+  type InputRef,
+  type NodeTypeRef,
+  type NodeTypeRegistry,
+  type OutputRef,
+  type Path,
+  type Problem,
+} from "@lovely-nodes/core";
+import { nodesIn } from "./auto-layout.js";
+import {
+  FLAG_WIDTH,
+  NODE_HEIGHT,
+  NODE_WIDTH,
+  PORT_HIT_RADIUS,
+  WIRE_HIT_WIDTH,
+  portOffsetX,
+  type Point,
+  type Rect,
+} from "./geometry.js";
+import type { Layout } from "./layout.js";
+import type { View } from "./view.js";
+
+/** Stage 1 selection: one node or one wire (identified by its input end). */
+export type Selection = { readonly node: Path | null; readonly wire: InputRef | null };
+
+export const EMPTY_SELECTION: Selection = { node: null, wire: null };
+
+export type SceneInput = {
+  readonly graph: Graph;
+  readonly types: NodeTypeRegistry;
+  readonly layout: Layout;
+  readonly view: View;
+  readonly selection: Selection;
+  /** Usually `validate(graph, types)`; passed in so callers compute it once per change. */
+  readonly problems: readonly Problem[];
+};
+
+export type ScenePort = {
+  readonly index: number;
+  /** Centre of the port dot. */
+  readonly x: number;
+  readonly y: number;
+  readonly connected: boolean;
+  /** Inputs only: one of the leading `minInputs`. */
+  readonly required: boolean;
+  /** Inputs only: empty while required, a type mismatch, or out of range. */
+  readonly problem: boolean;
+};
+
+export type SceneNode = {
+  readonly path: Path;
+  readonly name: string;
+  /** The node type's short name, e.g. `hflip` for `ffmpeg::hflip::v1`. */
+  readonly typeLabel: string;
+  readonly box: Rect;
+  readonly bypassFlag: Rect;
+  readonly displayFlag: Rect;
+  readonly bypass: boolean;
+  readonly display: boolean;
+  readonly selected: boolean;
+  readonly problems: readonly Problem[];
+  readonly inputs: readonly ScenePort[];
+  readonly outputs: readonly ScenePort[];
+};
+
+/** A cubic Bézier from an output dot down to an input dot. */
+export type SceneWire = {
+  readonly from: OutputRef;
+  readonly to: InputRef;
+  readonly start: Point;
+  readonly control1: Point;
+  readonly control2: Point;
+  readonly end: Point;
+  readonly selected: boolean;
+  readonly problem: boolean;
+};
+
+/** Where a pointer can land, topmost last. Interactions (#23) hit-test these. */
+export type HitRegion =
+  | { readonly kind: "wire"; readonly to: InputRef; readonly points: readonly Point[]; readonly width: number }
+  | { readonly kind: "node"; readonly path: Path; readonly rect: Rect }
+  | { readonly kind: "flag"; readonly path: Path; readonly flag: FlagName; readonly rect: Rect }
+  | { readonly kind: "input"; readonly path: Path; readonly input: number; readonly centre: Point; readonly radius: number }
+  | { readonly kind: "output"; readonly path: Path; readonly output: number; readonly centre: Point; readonly radius: number };
+
+export type Scene = {
+  /** The view's translate + scale; everything else is in network space. */
+  readonly view: View;
+  readonly nodes: readonly SceneNode[];
+  readonly wires: readonly SceneWire[];
+  readonly hits: readonly HitRegion[];
+  /** Bounding box of the drawn nodes, for framing; null when there are none. */
+  readonly bounds: Rect | null;
+};
+
+/** Points sampled along each wire curve for hit-testing. */
+const WIRE_SAMPLES = 16;
+
+/**
+ * Computes everything the drawer needs for the network `view.network`. Pure.
+ * Nodes without a layout position are left out (run `autoLayout` first), and so
+ * are wires touching them.
+ */
+export function scene(input: SceneInput): Scene {
+  const { graph, types, layout, view, selection, problems } = input;
+  const problemsByPath = groupProblems(problems);
+
+  const nodes: SceneNode[] = [];
+  const byPath = new Map<Path, SceneNode>();
+  for (const path of nodesIn(graph, view.network)) {
+    const position = layout[path];
+    if (position === undefined) continue;
+    const built = sceneNode(graph, types, path, position, selection, problemsByPath.get(path) ?? []);
+    nodes.push(built);
+    byPath.set(path, built);
+  }
+
+  const wires: SceneWire[] = [];
+  for (const wire of graph.wires) {
+    const fromNode = byPath.get(wire.from.node);
+    const toNode = byPath.get(wire.to.node);
+    if (fromNode === undefined || toNode === undefined) continue;
+    const startPort = fromNode.outputs[wire.from.output];
+    const endPort = toNode.inputs[wire.to.input];
+    if (startPort === undefined || endPort === undefined) continue;
+    wires.push(
+      sceneWire(wire.from, wire.to, startPort, endPort, {
+        selected: selection.wire !== null && sameInput(selection.wire, wire.to),
+        problem: hasMismatch(toNode.problems, wire.to.input),
+      }),
+    );
+  }
+
+  return { view, nodes, wires, hits: hitRegions(nodes, wires), bounds: boundsOf(nodes) };
+}
+
+function sceneNode(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  path: Path,
+  position: Point,
+  selection: Selection,
+  problems: readonly Problem[],
+): SceneNode {
+  const node = graph.nodes[path];
+  if (node === undefined) throw new Error(`scene: no node ${path}`);
+  const counts = portCounts(graph, types, path, node.type);
+  const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
+
+  const inputs: ScenePort[] = [];
+  for (let index = 0; index < counts.inputs; index++) {
+    inputs.push({
+      index,
+      x: box.x + portOffsetX(index, counts.inputs),
+      y: box.y,
+      connected: graph.wires.some((wire) => wire.to.node === path && wire.to.input === index),
+      required: index < counts.minInputs,
+      problem: problems.some((problem) => isInputProblem(problem, index)),
+    });
+  }
+  const outputs: ScenePort[] = [];
+  for (let index = 0; index < counts.outputs; index++) {
+    outputs.push({
+      index,
+      x: box.x + portOffsetX(index, counts.outputs),
+      y: box.y + NODE_HEIGHT,
+      connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === index),
+      required: false,
+      problem: problems.some((problem) => problem.type === "port-out-of-range" && problem.port === "output" && problem.index === index),
+    });
+  }
+
+  return {
+    path,
+    name: nameOf(path),
+    typeLabel: shortTypeName(node.type),
+    box,
+    bypassFlag: { x: box.x, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
+    displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
+    bypass: node.flags.bypass === true,
+    display: node.flags.display === true,
+    selected: selection.node === path,
+    problems,
+    inputs,
+    outputs,
+  };
+}
+
+/**
+ * Port counts from the node type, widened to cover every wired port so wires
+ * to an unknown type or an out-of-range port still have an end to draw.
+ */
+function portCounts(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  path: Path,
+  ref: NodeTypeRef,
+): { inputs: number; outputs: number; minInputs: number } {
+  const nodeType = getNodeType(types, ref);
+  let inputs = nodeType?.inputs.length ?? 0;
+  let outputs = nodeType?.outputs.length ?? 0;
+  for (const wire of graph.wires) {
+    if (wire.to.node === path) inputs = Math.max(inputs, wire.to.input + 1);
+    if (wire.from.node === path) outputs = Math.max(outputs, wire.from.output + 1);
+  }
+  const minInputs = nodeType === undefined ? 0 : (nodeType.minInputs ?? nodeType.inputs.length);
+  return { inputs, outputs, minInputs };
+}
+
+/** Vertical pull of the curve's control points; never flatter than 30 units. */
+function wireBend(start: Point, end: Point): number {
+  return Math.max(30, Math.abs(end.y - start.y) / 2);
+}
+
+function sceneWire(
+  from: OutputRef,
+  to: InputRef,
+  start: Point,
+  end: Point,
+  state: { selected: boolean; problem: boolean },
+): SceneWire {
+  const bend = wireBend(start, end);
+  return {
+    from,
+    to,
+    start: { x: start.x, y: start.y },
+    control1: { x: start.x, y: start.y + bend },
+    control2: { x: end.x, y: end.y - bend },
+    end: { x: end.x, y: end.y },
+    ...state,
+  };
+}
+
+/** SVG path data for a scene wire. */
+export function wirePathData(wire: SceneWire): string {
+  const { start, control1, control2, end } = wire;
+  return `M${start.x},${start.y} C${control1.x},${control1.y} ${control2.x},${control2.y} ${end.x},${end.y}`;
+}
+
+export function sampleWire(wire: SceneWire, samples: number = WIRE_SAMPLES): Point[] {
+  const points: Point[] = [];
+  for (let step = 0; step <= samples; step++) points.push(bezierPoint(wire, step / samples));
+  return points;
+}
+
+function bezierPoint(wire: SceneWire, t: number): Point {
+  const u = 1 - t;
+  const a = u * u * u;
+  const b = 3 * u * u * t;
+  const c = 3 * u * t * t;
+  const d = t * t * t;
+  return {
+    x: a * wire.start.x + b * wire.control1.x + c * wire.control2.x + d * wire.end.x,
+    y: a * wire.start.y + b * wire.control1.y + c * wire.control2.y + d * wire.end.y,
+  };
+}
+
+/** Wires underneath, then each node's body, flags and ports on top. */
+function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): HitRegion[] {
+  const hits: HitRegion[] = [];
+  for (const wire of wires) hits.push({ kind: "wire", to: wire.to, points: sampleWire(wire), width: WIRE_HIT_WIDTH });
+  for (const node of nodes) {
+    hits.push({ kind: "node", path: node.path, rect: node.box });
+    hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
+    hits.push({ kind: "flag", path: node.path, flag: "display", rect: node.displayFlag });
+    for (const port of node.inputs) {
+      hits.push({ kind: "input", path: node.path, input: port.index, centre: { x: port.x, y: port.y }, radius: PORT_HIT_RADIUS });
+    }
+    for (const port of node.outputs) {
+      hits.push({ kind: "output", path: node.path, output: port.index, centre: { x: port.x, y: port.y }, radius: PORT_HIT_RADIUS });
+    }
+  }
+  return hits;
+}
+
+function boundsOf(nodes: readonly SceneNode[]): Rect | null {
+  if (nodes.length === 0) return null;
+  let minX = Number.POSITIVE_INFINITY;
+  let minY = Number.POSITIVE_INFINITY;
+  let maxX = Number.NEGATIVE_INFINITY;
+  let maxY = Number.NEGATIVE_INFINITY;
+  for (const node of nodes) {
+    minX = Math.min(minX, node.box.x);
+    minY = Math.min(minY, node.box.y);
+    maxX = Math.max(maxX, node.box.x + node.box.width);
+    maxY = Math.max(maxY, node.box.y + node.box.height);
+  }
+  return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
+}
+
+function groupProblems(problems: readonly Problem[]): Map<Path, Problem[]> {
+  const grouped = new Map<Path, Problem[]>();
+  for (const problem of problems) {
+    const list = grouped.get(problem.path);
+    if (list === undefined) grouped.set(problem.path, [problem]);
+    else list.push(problem);
+  }
+  return grouped;
+}
+
+function isInputProblem(problem: Problem, input: number): boolean {
+  if (problem.type === "empty-input" || problem.type === "port-type-mismatch") return problem.input === input;
+  if (problem.type === "port-out-of-range") return problem.port === "input" && problem.index === input;
+  return false;
+}
+
+function hasMismatch(problems: readonly Problem[], input: number): boolean {
+  return problems.some((problem) => problem.type === "port-type-mismatch" && problem.input === input);
+}
+
+function sameInput(a: InputRef, b: InputRef): boolean {
+  return a.node === b.node && a.input === b.input;
+}
+
+/** `ffmpeg::hflip::v1` → `hflip`; anything else is shown whole. */
+export function shortTypeName(ref: NodeTypeRef): string {
+  const parts = ref.split("::");
+  return parts.length === 3 && parts[1] !== undefined && parts[1] !== "" ? parts[1] : ref;
+}
