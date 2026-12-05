@@ -18,3 +18,6 @@ export type {
 } from "./node-type.js";
 export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";
 export type { Path } from "./path.js";
+export { effectiveSource } from "./effective-source.js";
+export type { Problem } from "./problem.js";
+export { acceptsPortType, validate } from "./validate.js";
