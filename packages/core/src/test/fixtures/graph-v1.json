@@ -1,0 +1,73 @@
+{
+  "format": "lovely-nodes",
+  "version": 1,
+  "nodes": {
+    "/in1": {
+      "type": "test::source::v1",
+      "parms": {
+        "count": 3,
+        "loop": false,
+        "mode": "b",
+        "rate": 30,
+        "size": "640x480"
+      }
+    },
+    "/legacy1": {
+      "type": "other::mystery::v7",
+      "parms": {
+        "anything": "kept",
+        "level": 0.5
+      },
+      "flags": {
+        "bypass": true
+      }
+    },
+    "/net1": {
+      "type": "test::filter::v1",
+      "parms": {}
+    },
+    "/net1/inner1": {
+      "type": "test::filter::v1",
+      "parms": {}
+    },
+    "/rotate1": {
+      "type": "test::filter::v1",
+      "parms": {},
+      "flags": {
+        "display": true
+      }
+    }
+  },
+  "wires": [
+    {
+      "from": {
+        "node": "/in1",
+        "output": 0
+      },
+      "to": {
+        "node": "/legacy1",
+        "input": 0
+      }
+    },
+    {
+      "from": {
+        "node": "/legacy1",
+        "output": 0
+      },
+      "to": {
+        "node": "/rotate1",
+        "input": 0
+      }
+    },
+    {
+      "from": {
+        "node": "/in1",
+        "output": 0
+      },
+      "to": {
+        "node": "/rotate1",
+        "input": 1
+      }
+    }
+  ]
+}
