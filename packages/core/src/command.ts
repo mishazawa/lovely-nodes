@@ -20,6 +20,13 @@ export type NodeDelete = {
   readonly path: Path;
 };
 
+export type NodeRename = {
+  readonly type: "node/rename";
+  readonly path: Path;
+  /** Suffixed when a sibling already has it. */
+  readonly name: string;
+};
+
 export type WireConnect = {
   readonly type: "wire/connect";
   readonly from: OutputRef;
@@ -47,5 +54,12 @@ export type FlagSet = {
 };
 
 /** The only way to change a graph. Closed under inversion. */
-export type Command = NodeCreate | NodeDelete | WireConnect | WireDisconnect | ParmSet | FlagSet;
+export type Command =
+  | NodeCreate
+  | NodeDelete
+  | NodeRename
+  | WireConnect
+  | WireDisconnect
+  | ParmSet
+  | FlagSet;
 

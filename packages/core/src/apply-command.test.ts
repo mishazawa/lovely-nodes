@@ -3,6 +3,7 @@ import { applyCommand } from "./apply-command.js";
 import type { Command } from "./command.js";
 import { emptyGraph, type Graph } from "./graph.js";
 import { createRegistry, type NodeTypeRegistry } from "./node-type.js";
+import { compareWires } from "./wires.js";
 
 const types: NodeTypeRegistry = createRegistry([
   {
@@ -447,6 +448,8 @@ describe("errors", () => {
       { type: "node/delete", path: "/nope" },
       { type: "parm/set", path: "/source1", parm: "rate", value: "x" },
       { type: "flag/set", path: "/source1", flag: "display", value: false },
+      { type: "node/rename", path: "/source1", name: "1bad" },
+      { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter1", input: 1 } },
     ];
     for (const command of bad) expect(applyCommand(graph, command, types).ok).toBe(false);
     expect(graph).toEqual(before);
@@ -502,6 +505,49 @@ describe("wire/connect", () => {
     });
   });
 
+  it("rejects a wire from a node to itself as a loop", () => {
+    expect(errorOf(chain(), { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter1", input: 1 } })).toEqual({
+      type: "wire-loop",
+      from: { node: "/filter1", output: 0 },
+      to: { node: "/filter1", input: 1 },
+    });
+  });
+
+  it("rejects a wire that would close a loop through other nodes", () => {
+    const graph = applyAll(chain(), [
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/" },
+      { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter2", input: 0 } },
+    ]);
+    expect(errorOf(graph, { type: "wire/connect", from: { node: "/filter2", output: 0 }, to: { node: "/filter1", input: 1 } })).toEqual({
+      type: "wire-loop",
+      from: { node: "/filter2", output: 0 },
+      to: { node: "/filter1", input: 1 },
+    });
+  });
+
+  it("rejects a loop even when the wire would replace one in an occupied input", () => {
+    const graph = applyAll(chain(), [
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/" },
+      { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter2", input: 0 } },
+    ]);
+    expect(errorOf(graph, { type: "wire/connect", from: { node: "/filter2", output: 0 }, to: { node: "/filter1", input: 0 } }).type).toBe(
+      "wire-loop",
+    );
+  });
+
+  it("rejects a wire between networks", () => {
+    const filter = { type: "test::filter::v1", parms: {}, flags: {} };
+    const graph: Graph = {
+      nodes: { ...chain().nodes, "/filter1/inner1": filter },
+      wires: chain().wires,
+    };
+    expect(errorOf(graph, { type: "wire/connect", from: { node: "/source1", output: 0 }, to: { node: "/filter1/inner1", input: 0 } })).toEqual({
+      type: "wire-across-networks",
+      from: { node: "/source1", output: 0 },
+      to: { node: "/filter1/inner1", input: 0 },
+    });
+  });
+
   it("rejects a wire into a node whose type is unknown", () => {
     const graph: Graph = { nodes: { ...chain().nodes, "/odd1": { type: "test::nope::v1", parms: {}, flags: {} } }, wires: chain().wires };
     expect(errorOf(graph, { type: "wire/connect", from: { node: "/source1", output: 0 }, to: { node: "/odd1", input: 0 } })).toEqual({
@@ -529,5 +575,93 @@ describe("wire/disconnect", () => {
       type: "no-wire",
       to: { node: "/filter1", input: 1 },
     });
+  });
+});
+
+/** source1 → filter1 → filter2, with filter2 holding display. */
+function longChain(): Graph {
+  return applyAll(chain(), [
+    { type: "node/create", nodeType: "test::filter::v1", parent: "/", flags: { display: true } },
+    { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter2", input: 0 } },
+  ]);
+}
+
+describe("node/rename", () => {
+  it("re-keys the node, keeping its type, parms and flags", () => {
+    const graph = longChain();
+    const result = mustApply(graph, { type: "node/rename", path: "/filter2", name: "out" });
+    expect(result.graph.nodes["/filter2"]).toBeUndefined();
+    expect(result.graph.nodes["/out"]).toEqual(graph.nodes["/filter2"]);
+    expect(result.events).toEqual([{ type: "node:renamed", renames: [{ from: "/filter2", to: "/out" }] }]);
+  });
+
+  it("rewrites every wire at either end of the node and keeps wires sorted", () => {
+    const result = mustApply(longChain(), { type: "node/rename", path: "/filter1", name: "zz" });
+    expect(result.graph.wires).toEqual([
+      { from: { node: "/zz", output: 0 }, to: { node: "/filter2", input: 0 } },
+      { from: { node: "/source1", output: 0 }, to: { node: "/zz", input: 0 } },
+    ]);
+  });
+
+  it("is undone by its inverse for a node with wires on both sides", () => {
+    expectInverseRestores(longChain(), { type: "node/rename", path: "/filter1", name: "middle" });
+  });
+
+  it("suffixes a taken name with the lowest free number", () => {
+    const result = mustApply(longChain(), { type: "node/rename", path: "/filter2", name: "filter" });
+    expect(Object.keys(result.graph.nodes).sort()).toEqual(["/filter", "/filter1", "/source1"]);
+    const again = mustApply(longChain(), { type: "node/rename", path: "/filter2", name: "source1" });
+    expect(again.events).toEqual([{ type: "node:renamed", renames: [{ from: "/filter2", to: "/source11" }] }]);
+  });
+
+  it("is undone by its inverse when the name was suffixed", () => {
+    expectInverseRestores(longChain(), { type: "node/rename", path: "/filter2", name: "source1" });
+  });
+
+  it("changes nothing when the node already has the name", () => {
+    const graph = longChain();
+    const result = mustApply(graph, { type: "node/rename", path: "/filter1", name: "filter1" });
+    expect(result.graph).toBe(graph);
+    expect(result.events).toEqual([]);
+    expectInverseRestores(graph, { type: "node/rename", path: "/filter1", name: "filter1" });
+  });
+
+  it("re-keys descendants and the wires between them", () => {
+    const filter = { type: "test::filter::v1", parms: {}, flags: {} };
+    const base = longChain();
+    const graph: Graph = {
+      nodes: { ...base.nodes, "/filter1/a1": filter, "/filter1/b1": filter, "/filter10": filter },
+      wires: [
+        ...base.wires,
+        { from: { node: "/filter1/a1", output: 0 }, to: { node: "/filter1/b1", input: 0 } },
+      ].sort(compareWires),
+    };
+    const result = mustApply(graph, { type: "node/rename", path: "/filter1", name: "sub" });
+    expect(Object.keys(result.graph.nodes).sort()).toEqual(["/filter10", "/filter2", "/source1", "/sub", "/sub/a1", "/sub/b1"]);
+    expect(result.graph.wires).toContainEqual({ from: { node: "/sub/a1", output: 0 }, to: { node: "/sub/b1", input: 0 } });
+    expect(result.events).toEqual([
+      {
+        type: "node:renamed",
+        renames: [
+          { from: "/filter1", to: "/sub" },
+          { from: "/filter1/a1", to: "/sub/a1" },
+          { from: "/filter1/b1", to: "/sub/b1" },
+        ],
+      },
+    ]);
+    expectInverseRestores(graph, { type: "node/rename", path: "/filter1", name: "sub" });
+  });
+
+  it("does not mutate the input graph", () => {
+    const graph = longChain();
+    const before = structuredClone(graph);
+    mustApply(graph, { type: "node/rename", path: "/filter1", name: "middle" });
+    expect(graph).toEqual(before);
+  });
+
+  it("rejects a missing path and a malformed name", () => {
+    expect(errorOf(longChain(), { type: "node/rename", path: "/nope", name: "x" })).toEqual({ type: "path-not-found", path: "/nope" });
+    expect(errorOf(longChain(), { type: "node/rename", path: "/", name: "x" })).toEqual({ type: "path-not-found", path: "/" });
+    expect(errorOf(longChain(), { type: "node/rename", path: "/filter1", name: "1bad" })).toEqual({ type: "malformed-name", name: "1bad" });
   });
 });
