@@ -10,6 +10,8 @@ export type Flags = {
   readonly bypass?: true;
 };
 
+export type FlagName = keyof Flags;
+
 export type GraphNode = {
   readonly type: NodeTypeRef;
   readonly parms: Readonly<Record<string, ParmValue>>;

@@ -5,9 +5,10 @@ const commands: readonly Command[] = [
   { type: "node/create", nodeType: "ffmpeg::testsrc::v1", parent: "/" },
   { type: "node/create", nodeType: "ffmpeg::hflip::v1", parent: "/" },
   { type: "wire/connect", from: { node: "/testsrc1", output: 0 }, to: { node: "/hflip1", input: 0 } },
+  { type: "flag/set", path: "/hflip1", flag: "display", value: true },
 ];
 
-/** testsrc1 → hflip1, built the way any app or agent would: through commands. */
+/** testsrc1 → hflip1 (display), built the way any app or agent would: through commands. */
 export function buildTestsrcHflip(): Graph {
   let graph = emptyGraph();
   for (const command of commands) {

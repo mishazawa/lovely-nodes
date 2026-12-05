@@ -11,4 +11,5 @@ export type CommandError =
   | { readonly type: "undeclared-parm"; readonly nodeType: NodeTypeRef; readonly parm: string }
   | { readonly type: "wrong-parm-kind"; readonly parm: string; readonly expected: ParmKind }
   | { readonly type: "port-out-of-range"; readonly path: Path; readonly port: "input" | "output"; readonly index: number }
-  | { readonly type: "no-wire"; readonly to: InputRef };
+  | { readonly type: "no-wire"; readonly to: InputRef }
+  | { readonly type: "display-cannot-be-cleared"; readonly path: Path };

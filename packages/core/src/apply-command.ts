@@ -4,6 +4,8 @@ import { connectWire } from "./connect-wire.js";
 import { createNode } from "./create-node.js";
 import { deleteNode } from "./delete-node.js";
 import { disconnectWire } from "./disconnect-wire.js";
+import { setFlag } from "./set-flag.js";
+import { setParm } from "./set-parm.js";
 import type { Graph } from "./graph.js";
 import type { NodeTypeRegistry } from "./node-type.js";
 
@@ -21,5 +23,9 @@ export function applyCommand(graph: Graph, command: Command, types: NodeTypeRegi
       return connectWire(graph, command, types);
     case "wire/disconnect":
       return disconnectWire(graph, command);
+    case "parm/set":
+      return setParm(graph, command, types);
+    case "flag/set":
+      return setFlag(graph, command);
   }
 }

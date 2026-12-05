@@ -8,8 +8,8 @@ function element(id: string): HTMLElement {
 }
 
 const graph = buildTestsrcHflip();
-// No display flag is set yet (stage 1 issue #16), so the target is explicit.
-const result = compile(graph, ffmpegTypes, { target: "/hflip1" });
+// The target defaults to the display node of the root network.
+const result = compile(graph, ffmpegTypes);
 
 const commandView = element("command");
 if (result.ok) {

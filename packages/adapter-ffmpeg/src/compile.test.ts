@@ -14,11 +14,12 @@ function build(commands: readonly Command[]): Graph {
   return graph;
 }
 
-/** testsrc1 → hflip1, the stage 1 tracer bullet graph. */
+/** testsrc1 → hflip1 (display), the stage 1 tracer bullet graph. */
 const testsrcHflip = build([
   { type: "node/create", nodeType: "ffmpeg::testsrc::v1", parent: "/" },
   { type: "node/create", nodeType: "ffmpeg::hflip::v1", parent: "/" },
   { type: "wire/connect", from: { node: "/testsrc1", output: 0 }, to: { node: "/hflip1", input: 0 } },
+  { type: "flag/set", path: "/hflip1", flag: "display", value: true },
 ]);
 
 describe("compile a linear chain", () => {
@@ -42,18 +43,14 @@ describe("compile a linear chain", () => {
   });
 
   it("defaults the target to the display node of the root network", () => {
-    const graph: Graph = {
-      nodes: { ...testsrcHflip.nodes, "/hflip1": { type: "ffmpeg::hflip::v1", parms: {}, flags: { display: true } } },
-      wires: testsrcHflip.wires,
-    };
-    const result = compile(graph, ffmpegTypes);
+    const result = compile(testsrcHflip, ffmpegTypes);
     expect(result.ok && result.args).toContain("[hflip1_o0]");
   });
 });
 
 describe("compile problems", () => {
   it("reports a missing target", () => {
-    expect(compile(testsrcHflip, ffmpegTypes)).toEqual({ ok: false, problems: [{ type: "no-target" }] });
+    expect(compile(emptyGraph(), ffmpegTypes)).toEqual({ ok: false, problems: [{ type: "no-target" }] });
     expect(compile(testsrcHflip, ffmpegTypes, { target: "/nope" })).toEqual({
       ok: false,
       problems: [{ type: "path-not-found", path: "/nope" }],

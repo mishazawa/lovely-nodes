@@ -1,19 +1,19 @@
-import type { NodeCreate } from "./command.js";
+import type { Command, NodeCreate } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
-import type { Graph } from "./graph.js";
+import { moveDisplayTo } from "./display.js";
+import type { GraphEvent } from "./event.js";
+import { normalizeFlags, withFlag } from "./flags.js";
+import type { Graph, GraphNode } from "./graph.js";
 import { baseNameOfType, freeName } from "./naming.js";
+import { nodesIn } from "./network.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { fillParms } from "./parms.js";
-import { ROOT, childPath, isValidName, nameOf, parentOf, type Path } from "./path.js";
+import { ROOT, childPath, isValidName, nameOf, type Path } from "./path.js";
 
-function siblingNames(graph: Graph, parent: Path): Set<string> {
-  const names = new Set<string>();
-  for (const path of Object.keys(graph.nodes)) {
-    if (parentOf(path) === parent) names.add(nameOf(path));
-  }
-  return names;
-}
-
+/**
+ * Creates a node: auto-named or suffixed, every parm filled from the type's defaults.
+ * The first node in a network gets display; `flags.display` takes it from the sibling holding it.
+ */
 export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeRegistry): CommandResult {
   const nodeType = getNodeType(types, command.nodeType);
   if (nodeType === undefined) return refuse({ type: "unknown-node-type", nodeType: command.nodeType });
@@ -33,20 +33,30 @@ export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeReg
   const filled = fillParms(nodeType, command.parms ?? {});
   if (!filled.ok) return refuse(filled.error);
 
-  const taken = siblingNames(graph, command.parent);
+  const siblings = nodesIn(graph, command.parent);
+  const taken = new Set(siblings.map(nameOf));
   const name =
     command.name === undefined
       ? freeName(baseNameOfType(command.nodeType), taken, true)
       : freeName(command.name, taken, false);
   const path = childPath(command.parent, name);
 
-  return {
-    ok: true,
-    graph: {
-      nodes: { ...graph.nodes, [path]: { type: command.nodeType, parms: filled.parms, flags: {} } },
-      wires: graph.wires,
-    },
-    inverse: [{ type: "node/delete", path }],
-    events: [{ type: "node:created", path, nodeType: command.nodeType }],
-  };
+  const requested = normalizeFlags(command.flags ?? {});
+  // Display is added below, together with clearing it on the siblings.
+  const node: GraphNode = { type: command.nodeType, parms: filled.parms, flags: withFlag(requested, "display", false) };
+  let nodes: Record<Path, GraphNode> = { ...graph.nodes, [path]: node };
+  const events: GraphEvent[] = [{ type: "node:created", path, nodeType: command.nodeType }];
+  const inverse: Command[] = [{ type: "node/delete", path }];
+
+  if (requested.display === true || siblings.length === 0) {
+    const moved = moveDisplayTo({ nodes, wires: graph.wires }, path);
+    nodes = moved.nodes;
+    events.push(...moved.events);
+    if (moved.previous !== undefined) {
+      inverse.push({ type: "flag/set", path: moved.previous, flag: "display", value: true });
+    }
+  }
+  if (requested.bypass === true) events.push({ type: "flag:changed", path, flag: "bypass", value: true });
+
+  return { ok: true, graph: { nodes, wires: graph.wires }, inverse, events };
 }
