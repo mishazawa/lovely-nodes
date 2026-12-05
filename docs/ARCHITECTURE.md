@@ -60,7 +60,18 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 
 ## editor
 
-Canvas2D network view, DOM Parameter panel generated from parm schemas, Tab search, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag. Talks to core **only through commands and events**.
+Network view, DOM Parameter panel generated from parm templates, Tab menu, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag. Talks to core **only through commands and events**.
+
+### Stage 1 editor and playground
+
+Layout follows Houdini: network view on the left, Parameter panel for the selected node on the right, and (in the playground) the compiled ffmpeg command, `validate` problems and the graph JSON below. Prototype: branch `prototype/playground-stage1`.
+
+- **`packages/editor`** owns the network view, the Parameter panel and the Tab menu; none of them know about ffmpeg.
+- **`playground`** composes the editor with the ffmpeg adapter and shows the command (`compile` + `formatCommand`), problems and JSON. It never runs ffmpeg.
+- **Network view (stage 1)**: nodes as boxes with the bypass flag on the left edge and display on the right; wires flow top to bottom from an output dot to an input dot; problem nodes and empty required inputs are marked red; drag a node to move it; drag from an output to an input (or onto a node's body: its first empty input) to wire; pick a wire up by its input end to re-wire or drop it to disconnect; click a wire and press Delete to disconnect; Delete removes the selected node; Cmd+Z / Cmd+Shift+Z undo and redo.
+- **Tab menu**: opens at the cursor with a search field; the new node lands under the cursor and is wired to the selected node, in one transaction (one undo entry).
+- **Layout data**: node positions are editor state keyed by path, outside the graph (ADR 0003). They follow `node:renamed` and survive delete so undo restores them.
+- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, panning and zoom beyond what the renderer gives for free.
 
 ## adapters
 
@@ -123,7 +134,7 @@ Commands are a discriminated union on `type`. Stage 1:
 
 | Command | Payload | Effect | Inverse |
 |---|---|---|---|
-| `node/create` | `type`, `parent` (network path), `name?`, `parms?`, `flags?` | auto-names or suffixes the name; fills every parm from the type's defaults; the first node in a network gets display, and `flags.display` moves it here | `node/delete` of the path actually created, then `flag/set display true` on the previous holder if display moved |
+| `node/create` | `nodeType` (`type` is the command's own discriminant), `parent` (network path), `name?`, `parms?`, `flags?` | auto-names or suffixes the name; fills every parm from the type's defaults; the first node in a network gets display, and `flags.display` moves it here | `node/delete` of the path actually created, then `flag/set display true` on the previous holder if display moved |
 | `node/delete` | `path` | also removes every wire touching the node; deleting the display node moves display (see Flags) | `node/create` with the same type, parent, name, parms and flags (display included, which takes it back), then `wire/connect` for each removed wire |
 | `node/rename` | `path`, `name` | re-keys the node and its descendants, rewrites wires; suffixes a taken name | `node/rename` back (the old name is free) |
 | `wire/connect` | `from { node, output }`, `to { node, input }` | an occupied input is replaced, as in Houdini | `wire/disconnect`, or `wire/connect` of the replaced wire |
@@ -137,7 +148,7 @@ The catalog is closed under inversion: every inverse is built from these same co
 
 - `applyCommand(graph, command, types)` and `applyTransaction(graph, commands, types)` are pure (`types` is the immutable node type registry, needed to check types and fill parm defaults) and return `{ ok: true, graph, inverse: Command[], events } | { ok: false, error }`. They never throw on a bad command.
 - A transaction is all-or-nothing: commands apply in order; if one fails, the result is that error and the original graph is untouched, with no events. Its inverse is the commands' inverses concatenated in reverse order.
-- Errors are a discriminated union: path not found, parent is not a network, unknown node type, port index out of range, undeclared parm or wrong value kind, malformed name. A port type mismatch is not an error ([ADR 0004](adr/0004-hybrid-port-typing.md)).
+- Errors are a discriminated union: path not found, parent is not a network, unknown node type, port index out of range, wire across networks, wire that would create a loop (as in Houdini), undeclared parm or wrong value kind, malformed name, clearing the display flag. A port type mismatch is not an error ([ADR 0004](adr/0004-hybrid-port-typing.md)).
 - Invariant, tested for every command: applying a command and then its inverse returns the original graph.
 
 ### Store and undo
@@ -182,7 +193,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 - Core: model, commands, undo, events, JSON, traversals.
 - Editor: Tab search, wiring, flags, subnets.
 - ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip.
-- Compile to `filter_complex`; the playground shows the graph JSON and the compiled command, with a minimal non-canvas UI to create nodes, edit parms and toggle flags. No frame rendering (see ADR 0006).
+- Compile to `filter_complex`; the playground is a minimal Houdini-style editor (network view, Parameter panel, Tab menu) showing the compiled command, problems and JSON. No frame rendering (see ADR 0006).
 
 Later: network boxes, sticky notes, dots, digital assets (collapse to subnet + promote parms), the build123d adapter, the expression system.
 
