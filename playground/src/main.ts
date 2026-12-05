@@ -1,6 +1,6 @@
 import { compile, ffmpegTypes, formatCommand } from "@lovely-nodes/adapter-ffmpeg";
-import { createStore, nameOf, saveGraph, validate, type Command, type Graph, type Path, type Problem } from "@lovely-nodes/core";
-import { mountNetworkView } from "@lovely-nodes/editor";
+import { createStore, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
+import { describeProblem, mountNetworkView, mountParmPanel } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 
 function element(id: string): HTMLElement {
@@ -10,26 +10,8 @@ function element(id: string): HTMLElement {
 }
 
 const store = createStore({ graph: buildSampleGraph(), types: ffmpegTypes });
-mountNetworkView({ element: element("network"), store, types: ffmpegTypes });
-
-function describeProblem(problem: Problem): string {
-  switch (problem.type) {
-    case "empty-input":
-      return `input ${problem.input} is empty`;
-    case "port-type-mismatch":
-      return `input ${problem.input} gets ${problem.portType}, accepts ${problem.accepts.join(" | ")}`;
-    case "port-out-of-range":
-      return `no ${problem.port} ${problem.index}`;
-    case "unknown-node-type":
-      return `unknown node type ${problem.nodeType}`;
-    case "undeclared-parm":
-      return `undeclared parm ${problem.parm}`;
-    case "invalid-menu-token":
-      return `${problem.parm}: "${String(problem.value)}" is not a menu item`;
-    case "bypass-type-mismatch":
-      return `bypassed, but ${problem.inputType} in and ${problem.outputType} out`;
-  }
-}
+const network = mountNetworkView({ element: element("network"), store, types: ffmpegTypes });
+mountParmPanel({ element: element("parms"), store, types: ffmpegTypes, selection: network });
 
 function renderPanels(graph: Graph): void {
   const result = compile(graph, ffmpegTypes);
@@ -60,25 +42,8 @@ function renderPanels(graph: Graph): void {
   (element("redo") as HTMLButtonElement).disabled = !store.canRedo();
 }
 
-/** A sample rename to watch the view follow events; renaming in the Parameter panel arrives with #24. */
-function firstHflip(): Path | undefined {
-  return Object.keys(store.getGraph().nodes)
-    .filter((path) => nameOf(path).startsWith("hflip1") || nameOf(path).startsWith("flipped"))
-    .sort()[0];
-}
-
-function run(commands: readonly Command[]): void {
-  const result = store.dispatch(commands);
-  if (!result.ok) console.warn("command failed", result.error);
-}
-
 element("undo").addEventListener("click", () => store.undo());
 element("redo").addEventListener("click", () => store.redo());
-element("rename").addEventListener("click", () => {
-  const path = firstHflip();
-  if (path === undefined) return;
-  run([{ type: "node/rename", path, name: nameOf(path) === "hflip1" ? "flipped" : "hflip1" }]);
-});
 
 store.subscribe((batch) => renderPanels(batch.graph));
 renderPanels(store.getGraph());

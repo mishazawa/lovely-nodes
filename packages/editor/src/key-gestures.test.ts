@@ -42,6 +42,12 @@ describe("keyAction", () => {
     expect(keyAction(press("Z", { meta: true, shift: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "redo" });
   });
 
+  it("opens the Tab menu on a plain Tab", () => {
+    expect(keyAction(press("Tab"), EMPTY_SELECTION, graph)).toEqual({ kind: "tab-menu" });
+    expect(keyAction(press("Tab", { shift: true }), EMPTY_SELECTION, graph)).toBeNull();
+    expect(keyAction(press("Tab", { meta: true }), EMPTY_SELECTION, graph)).toBeNull();
+  });
+
   it("leaves other keys alone", () => {
     expect(keyAction(press("z"), EMPTY_SELECTION, graph)).toBeNull();
     expect(keyAction(press("a", { meta: true }), { node: "/src", wire: null }, graph)).toBeNull();

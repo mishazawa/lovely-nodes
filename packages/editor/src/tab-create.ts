@@ -1,0 +1,78 @@
+import {
+  acceptsPortType,
+  baseNameOfType,
+  childPath,
+  freeName,
+  getNodeType,
+  nameOf,
+  parentOf,
+  type Command,
+  type Graph,
+  type InputRef,
+  type NodeTypeRef,
+  type NodeTypeRegistry,
+  type Path,
+} from "@lovely-nodes/core";
+import { nodesIn } from "./auto-layout.js";
+import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
+import { setPosition, type Layout } from "./layout.js";
+import type { Selection } from "./scene.js";
+import { selectNode } from "./selection.js";
+
+export type TabCreateInput = {
+  readonly graph: Graph;
+  readonly types: NodeTypeRegistry;
+  readonly nodeType: NodeTypeRef;
+  /** The network the view shows; the node is created in it. */
+  readonly network: Path;
+  /** The cursor in network units; the new node is centred on it. */
+  readonly at: Point;
+  readonly selection: Selection;
+  readonly layout: Layout;
+};
+
+export type TabCreateResult = {
+  /** The path the new node gets. */
+  readonly path: Path;
+  /** One transaction: the create, and the wire from the selected node when there is one. */
+  readonly transaction: readonly Command[];
+  /** The layout with the new node placed under the cursor. */
+  readonly layout: Layout;
+  /** The new node, selected. */
+  readonly selection: Selection;
+};
+
+/**
+ * What picking a node type in the Tab menu does: create the node under the
+ * cursor and, as in Houdini, wire the selected node's output 0 into it, all as
+ * one transaction (one undo entry). The new node is named up front (the same
+ * name core would give it) so the wire can refer to it. The wire goes into
+ * the first input that accepts the output's port type, else input 0; there is
+ * none when the selected node has no output, the new type has no input, or the
+ * selected node is in another network.
+ */
+export function tabCreate(input: TabCreateInput): TabCreateResult {
+  const { graph, types, nodeType, network } = input;
+  const taken = new Set(nodesIn(graph, network).map(nameOf));
+  const path = childPath(network, freeName(baseNameOfType(nodeType), taken, true));
+
+  const transaction: Command[] = [{ type: "node/create", nodeType, parent: network, name: nameOf(path) }];
+  const to = wireTarget(input, path);
+  const from = input.selection.node;
+  if (from !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: from, output: 0 }, to });
+
+  const position = { x: input.at.x - NODE_WIDTH / 2, y: input.at.y - NODE_HEIGHT / 2 };
+  return { path, transaction, layout: setPosition(input.layout, path, position), selection: selectNode(path) };
+}
+
+function wireTarget(input: TabCreateInput, path: Path): InputRef | null {
+  const selected = input.selection.node;
+  if (selected === null || parentOf(selected) !== input.network) return null;
+  const node = input.graph.nodes[selected];
+  if (node === undefined) return null;
+  const output = getNodeType(input.types, node.type)?.outputs[0];
+  const inputs = getNodeType(input.types, input.nodeType)?.inputs ?? [];
+  if (output === undefined || inputs.length === 0) return null;
+  const accepting = inputs.findIndex((port) => acceptsPortType(port, output.type));
+  return { node: path, input: accepting === -1 ? 0 : accepting };
+}

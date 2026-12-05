@@ -1,4 +1,5 @@
 export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, nodesIn } from "./auto-layout.js";
+export { describeProblem } from "./describe-problem.js";
 export { drawScene } from "./draw-svg.js";
 export {
   FLAG_WIDTH,
@@ -18,6 +19,13 @@ export type { KeyAction, KeyPress } from "./key-gestures.js";
 export { followLayoutEvents, setPosition } from "./layout.js";
 export type { Layout } from "./layout.js";
 export { mountNetworkView } from "./network-view.js";
+export { panelEditCommands, parseParmInput } from "./parm-edit.js";
+export type { PanelEdit } from "./parm-edit.js";
+export { mountParmPanel } from "./parm-panel.js";
+export type { ParmPanel, ParmPanelOptions, SelectionSource } from "./parm-panel.js";
+export { parmPanelModel } from "./parm-panel-model.js";
+export type { PanelInput, PanelMenuOption, PanelParm, ParmPanelModel } from "./parm-panel-model.js";
+export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";
@@ -34,6 +42,12 @@ export type {
 } from "./scene.js";
 export { followSelection, selectNode, selectWire } from "./selection.js";
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
+export { tabCreate } from "./tab-create.js";
+export type { TabCreateInput, TabCreateResult } from "./tab-create.js";
+export { openTabMenu } from "./tab-menu.js";
+export type { TabMenu, TabMenuOptions } from "./tab-menu.js";
+export { stepHighlight, tabMenuItems } from "./tab-search.js";
+export type { TabMenuItem } from "./tab-search.js";
 export {
   FRAME_PADDING,
   MAX_FRAME_SCALE,
