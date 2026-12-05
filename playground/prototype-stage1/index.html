@@ -1,10 +1,10 @@
 <!doctype html>
 <!--
   PROTOTYPE — throwaway. Branch: prototype/playground-stage1. Ticket: mishazawa/lovely-nodes#11.
-  Question: what should the stage 1 playground look like (no canvas editor)?
-  Three structurally different variants on one page, switch with ?variant=A|B|C, the bottom bar, or ←/→.
-  The graph model, commands, undo, validate and compile below are a quick stand-in for packages/core and
-  packages/adapter-ffmpeg, written to the decisions in docs/ARCHITECTURE.md. Not production code.
+  Question: what should the stage 1 playground look like?
+  Round 2: one Houdini-style layout — network of nodes on the left, parameters on the right, ffmpeg command below.
+  The graph model, commands, undo, validate and compile are a quick stand-in for packages/core and
+  packages/adapter-ffmpeg, written to docs/ARCHITECTURE.md. Node positions live outside the graph (ADR 0003).
 -->
 <html lang="en">
 <head>
@@ -13,84 +13,70 @@
 <title>Playground prototype</title>
 <style>
   :root {
-    --bg: #1d1f23; --panel: #26292f; --panel2: #2e3238; --line: #3a3f47; --text: #d8dbe0; --dim: #8b929c;
-    --accent: #e8a33d; --display: #4d8fe0; --bypass: #d9c84a; --err: #e0605a; --ok: #6fbf73;
-    --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+    --bg: #1f2125; --panel: #2a2d32; --panel2: #33373d; --line: #41464e; --text: #d8dbe0; --dim: #8b929c;
+    --net: #2b2d31; --node: #4b5059; --node-hi: #5a606a; --accent: #f0a640; --display: #3f8be0; --bypass: #e3cf43;
+    --err: #e5605a; --wire: #aab1bb; --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   }
   * { box-sizing: border-box; }
-  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, sans-serif; padding-bottom: 64px; }
+  html, body { height: 100%; }
+  body { margin: 0; background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, -apple-system, sans-serif; overflow: hidden; }
   button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 3px 7px; }
-  button { cursor: pointer; }
-  button:hover { border-color: var(--dim); }
-  input[type=checkbox] { padding: 0; }
-  code, pre, .mono { font-family: var(--mono); font-size: 12px; }
-  pre { margin: 0; white-space: pre-wrap; word-break: break-all; }
+  button { cursor: pointer; } button:hover { border-color: var(--dim); } button:disabled { opacity: .4; cursor: default; }
+  pre { margin: 0; white-space: pre-wrap; word-break: break-all; font-family: var(--mono); font-size: 12px; }
   h3 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); font-weight: 600; }
-  .flag { display: inline-block; width: 20px; text-align: center; border-radius: 3px; font-size: 11px; font-weight: 700; padding: 1px 0; border: 1px solid var(--line); color: var(--dim); cursor: pointer; background: transparent; }
-  .flag.d.on { background: var(--display); color: #fff; border-color: var(--display); }
-  .flag.b.on { background: var(--bypass); color: #222; border-color: var(--bypass); }
-  .problem { color: var(--err); }
-  .errbar { background: #4a2523; color: #ffd6d3; padding: 6px 12px; font-size: 12px; }
+  .muted { color: var(--dim); } .problem { color: var(--err); }
+
+  .app { display: grid; grid-template-columns: 1fr 330px; grid-template-rows: auto 1fr 210px; height: 100vh; }
+  .top { grid-column: 1 / 3; display: flex; gap: 8px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .top .title { font-weight: 600; margin-right: 10px; }
+  .top .help { color: var(--dim); font-size: 12px; margin-left: auto; }
+  .netwrap { position: relative; background: var(--net); overflow: hidden; }
+  .netwrap .path { position: absolute; top: 8px; left: 12px; color: var(--dim); font-family: var(--mono); font-size: 12px; pointer-events: none; }
+  svg#net { width: 100%; height: 100%; display: block; user-select: none; }
+  .parms { background: var(--panel); border-left: 1px solid var(--line); overflow: auto; padding: 12px 14px; }
+  .parms table { border-collapse: collapse; width: 100%; }
+  .parms td { padding: 4px 0; vertical-align: middle; }
+  .parms td:first-child { color: var(--dim); text-align: right; padding-right: 10px; width: 90px; white-space: nowrap; }
+  .parms .namebox { font-weight: 600; width: 100%; }
+  .parms .toggle.on.d { background: var(--display); border-color: var(--display); color: #fff; }
+  .parms .toggle.on.b { background: var(--bypass); border-color: var(--bypass); color: #222; }
+  .bottom { grid-column: 1 / 3; display: grid; grid-template-columns: 1.4fr .7fr 1fr; border-top: 1px solid var(--line); min-height: 0; }
+  .bottom > div { padding: 10px 12px; overflow: auto; border-right: 1px solid var(--line); }
   .cmd { background: #15171a; border: 1px solid var(--line); border-radius: 4px; padding: 10px; color: #cfe3ff; }
-  .muted { color: var(--dim); }
-  .row { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }
+  .errbar { background: #4a2523; color: #ffd6d3; padding: 6px 10px; border-radius: 4px; margin-bottom: 10px; font-size: 12px; }
 
-  /* switcher (not part of the design being evaluated) */
-  #switcher { position: fixed; bottom: 14px; left: 50%; transform: translateX(-50%); display: flex; align-items: center; gap: 4px;
-    background: #fff; color: #111; border-radius: 999px; padding: 4px; box-shadow: 0 4px 18px rgba(0,0,0,.5); z-index: 99; font-weight: 600; }
-  #switcher button { background: #111; color: #fff; border: 0; border-radius: 999px; width: 30px; height: 30px; padding: 0; }
-  #switcher span { padding: 0 12px; min-width: 210px; text-align: center; }
+  /* network */
+  .wire { fill: none; stroke: var(--wire); stroke-width: 2; }
+  .wire.sel { stroke: var(--accent); stroke-width: 3; }
+  .wire.temp { stroke-dasharray: 5 4; }
+  .wirehit { fill: none; stroke: transparent; stroke-width: 12; cursor: pointer; }
+  .node .body { fill: var(--node); stroke: #1a1c1f; stroke-width: 1; cursor: grab; }
+  .node:hover .body { fill: var(--node-hi); }
+  .node.sel .body { stroke: var(--accent); stroke-width: 2; }
+  .node.bad .body { stroke: var(--err); stroke-width: 2; }
+  .node.byp .body { fill: #5a5630; }
+  .node .flag { fill: #3a3e45; stroke: #1a1c1f; cursor: pointer; }
+  .node .flag:hover { fill: #6a707a; }
+  .node .flag.b.on { fill: var(--bypass); }
+  .node .flag.d.on { fill: var(--display); }
+  .node .name { fill: #f1f3f5; font-size: 12px; font-weight: 600; pointer-events: none; }
+  .node .type { fill: var(--dim); font-size: 11px; pointer-events: none; }
+  .node .warn { fill: var(--err); font-size: 12px; font-weight: 700; pointer-events: none; }
+  .port { fill: #c9ced6; stroke: #1a1c1f; cursor: crosshair; }
+  .port:hover { fill: var(--accent); }
+  .port.empty.req { fill: var(--err); }
 
-  /* Variant A: panes */
-  .A { display: grid; grid-template-columns: 240px 1fr; grid-template-rows: auto 1fr 260px; height: calc(100vh - 64px); }
-  .A .top { grid-column: 1 / 3; display: flex; gap: 8px; align-items: center; padding: 8px 12px; border-bottom: 1px solid var(--line); background: var(--panel); }
-  .A .net { border-right: 1px solid var(--line); overflow: auto; padding: 10px; }
-  .A .net .item { display: flex; align-items: center; gap: 6px; padding: 4px 6px; border-radius: 4px; cursor: pointer; }
-  .A .net .item.sel { background: var(--panel2); outline: 1px solid var(--accent); }
-  .A .net .item .t { color: var(--dim); font-size: 11px; margin-left: auto; }
-  .A .parms { overflow: auto; padding: 14px 18px; }
-  .A .parms table { border-collapse: collapse; }
-  .A .parms td { padding: 4px 10px 4px 0; vertical-align: middle; }
-  .A .parms td:first-child { color: var(--dim); text-align: right; min-width: 110px; }
-  .A .bottom { grid-column: 1 / 3; display: grid; grid-template-columns: 1.3fr .8fr 1fr; border-top: 1px solid var(--line); min-height: 0; }
-  .A .bottom > div { padding: 10px; overflow: auto; border-right: 1px solid var(--line); }
-
-  /* Variant B: spreadsheet */
-  .B { padding: 14px 18px; }
-  .B .toolbar { margin-bottom: 10px; }
-  .B table.sheet { border-collapse: collapse; width: 100%; }
-  .B .sheet th { text-align: left; color: var(--dim); font-weight: 600; font-size: 11px; text-transform: uppercase; border-bottom: 1px solid var(--line); padding: 6px; }
-  .B .sheet td { border-bottom: 1px solid var(--line); padding: 6px; vertical-align: top; }
-  .B .sheet tr.bad td:first-child { box-shadow: inset 3px 0 var(--err); }
-  .B .sheet input[type=text] { width: 120px; }
-  .B .parmcell { display: flex; flex-wrap: wrap; gap: 6px 12px; }
-  .B .parmcell label { display: flex; gap: 4px; align-items: center; color: var(--dim); }
-  .B .out { display: grid; grid-template-columns: 1fr 1fr; gap: 14px; margin-top: 16px; }
-  .B details { margin-top: 14px; }
-
-  /* Variant C: chain + console */
-  .C { display: grid; grid-template-columns: 1fr 1fr; height: calc(100vh - 64px); }
-  .C .chain { overflow: auto; padding: 14px 18px; border-right: 1px solid var(--line); }
-  .C .card { background: var(--panel); border: 1px solid var(--line); border-radius: 6px; padding: 8px 10px; margin-bottom: 4px; cursor: pointer; }
-  .C .card.sel { border-color: var(--accent); }
-  .C .card.bypassed { opacity: .6; border-style: dashed; }
-  .C .card .from { color: var(--dim); font-size: 12px; }
-  .C .card .edit { margin-top: 8px; padding-top: 8px; border-top: 1px solid var(--line); display: grid; grid-template-columns: auto 1fr; gap: 4px 10px; align-items: center; cursor: default; }
-  .C .arrow { color: var(--dim); text-align: center; margin: 0 0 4px; }
-  .C .side { display: grid; grid-template-rows: auto 1fr auto; min-height: 0; }
-  .C .side .compiled { padding: 12px; border-bottom: 1px solid var(--line); }
-  .C .log { overflow: auto; padding: 10px 12px; font-family: var(--mono); font-size: 12px; background: #15171a; }
-  .C .log .in { color: var(--accent); }
-  .C .log .ev { color: var(--dim); }
-  .C .log .err { color: var(--err); }
-  .C .prompt { display: flex; border-top: 1px solid var(--line); background: #15171a; }
-  .C .prompt span { padding: 8px 4px 8px 12px; color: var(--accent); font-family: var(--mono); }
-  .C .prompt input { flex: 1; border: 0; background: transparent; font-family: var(--mono); padding: 8px; outline: none; }
+  /* tab menu */
+  #tabmenu { position: fixed; z-index: 50; width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.5); padding: 6px; display: none; }
+  #tabmenu input { width: 100%; margin-bottom: 4px; }
+  #tabmenu .it { padding: 4px 8px; border-radius: 4px; cursor: pointer; display: flex; justify-content: space-between; }
+  #tabmenu .it.hl, #tabmenu .it:hover { background: var(--panel2); }
+  #tabmenu .it span { color: var(--dim); font-size: 11px; }
 </style>
 </head>
 <body>
 <div id="app"></div>
-<div id="switcher"><button data-sw="-1" title="previous (←)">‹</button><span id="swlabel"></span><button data-sw="1" title="next (→)">›</button></div>
+<div id="tabmenu"><input id="tabfilter" placeholder="Search nodes…" autocomplete="off" spellcheck="false"><div id="tablist"></div></div>
 <script>
 "use strict";
 /* ===================== node types (adapter-ffmpeg stand-in) ===================== */
@@ -373,196 +359,248 @@ const saveGraph = g => ({ format: "lovely-nodes", version: 1,
   nodes: Object.fromEntries(Object.keys(g.nodes).sort().map(p => [p, g.nodes[p]])),
   wires: [...g.wires].sort((a, b) => pt(a.to).localeCompare(pt(b.to))) });
 
-/* ===================== shared widgets (variants arrange them differently) ===================== */
+
+/* ===================== editor-owned UI data (outside core, ADR 0003) ===================== */
+const NW = 150, NH = 30, FLAG = 14;
+const layout = {};                     // path → { x, y }; follows rename events, kept on delete so undo restores position
+Object.assign(ui, { selWire: null, drag: null, mouse: { x: 220, y: 160 }, pendingPos: null, menuPos: null, hl: 0 });
+
+// replaces the store's notification hook from the model section
+function afterChange(events) {
+  ui.error = null;
+  for (const e of events) {
+    if (e.type === "node:renamed") for (const r of e.renames) {
+      if (layout[r.from]) { layout[r.to] = layout[r.from]; delete layout[r.from]; }
+      if (ui.selected === r.from) ui.selected = r.to;
+    }
+    if (e.type === "node:created" && !layout[e.path]) {
+      const sel = ui.selected && layout[ui.selected];
+      layout[e.path] = ui.pendingPos ?? (sel ? { x: sel.x, y: sel.y + 80 } : { x: 60, y: 40 + Object.keys(store.graph.nodes).length * 60 });
+    }
+  }
+  ui.pendingPos = null;
+  if (ui.selected && !store.graph.nodes[ui.selected]) ui.selected = null;
+  if (ui.selWire && !wireInto(store.graph, ui.selWire.node, ui.selWire.input)) ui.selWire = null;
+  render();
+}
+
+/* ===================== geometry ===================== */
+const inX = (i, count) => (NW * (i + 1)) / (count + 1);
+const inPos = (p, i) => ({ x: layout[p].x + inX(i, TYPES[store.graph.nodes[p].type]?.inputs.length ?? 1), y: layout[p].y });
+const outPos = p => ({ x: layout[p].x + NW / 2, y: layout[p].y + NH });
+function curve(a, b) { const dy = Math.max(30, Math.abs(b.y - a.y) / 2); return `M${a.x},${a.y} C${a.x},${a.y + dy} ${b.x},${b.y - dy} ${b.x},${b.y}`; }
+function svgPoint(evt) { const r = document.getElementById("net").getBoundingClientRect(); return { x: evt.clientX - r.left, y: evt.clientY - r.top }; }
+
+/* ===================== rendering ===================== */
 const esc = s => String(s).replace(/[&<>"']/g, ch => ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch]));
-const problemsOf = path => validate(store.graph).filter(p => p.path === path);
-function flagButtons(path) {
-  const f = store.graph.nodes[path].flags;
-  return `<button class="flag d ${f.display ? "on" : ""}" data-act="display" data-node="${path}" title="display">D</button>` +
-         `<button class="flag b ${f.bypass ? "on" : ""}" data-act="bypass" data-node="${path}" title="bypass">B</button>`;
+function render() {
+  document.getElementById("app").innerHTML = `<div class="app">
+    <div class="top"><span class="title">lovely-nodes · playground</span>
+      <button data-act="undo" ${store.undo.length ? "" : "disabled"}>↶ Undo</button><button data-act="redo" ${store.redo.length ? "" : "disabled"}>↷ Redo</button>
+      <span class="help">Tab — new node · drag from a node's bottom dot to another's top dot — wire · click a wire + Delete — remove · left box — bypass, right box — display</span></div>
+    <div class="netwrap"><div class="path">/</div><svg id="net"></svg></div>
+    <div class="parms">${parmPane()}</div>
+    <div class="bottom"><div><h3>ffmpeg command (display node)</h3>${commandBlock()}</div><div><h3>Problems</h3>${problemsList()}</div><div><h3>Graph JSON</h3><pre>${esc(JSON.stringify(saveGraph(store.graph), null, 2))}</pre></div></div></div>`;
+  renderNet();
+}
+function renderNet() {
+  const g = store.graph, bad = new Set(validate(g).map(p => p.path));
+  let s = "";
+  for (const w of g.wires) {
+    const d = curve(outPos(w.from.node), inPos(w.to.node, w.to.input));
+    const sel = ui.selWire && ui.selWire.node === w.to.node && ui.selWire.input === w.to.input;
+    s += `<path class="wire ${sel ? "sel" : ""}" d="${d}"/><path class="wirehit" d="${d}" data-wire="${w.to.node}" data-input="${w.to.input}"/>`;
+  }
+  if (ui.drag?.kind === "wire") s += `<path class="wire temp" d="${curve(ui.drag.from, ui.mouse)}"/>`;
+  for (const p of Object.keys(g.nodes).sort()) {
+    const n = g.nodes[p], t = TYPES[n.type], { x, y } = layout[p];
+    const cls = ["node", p === ui.selected ? "sel" : "", bad.has(p) ? "bad" : "", n.flags.bypass ? "byp" : ""].join(" ");
+    let ports = "";
+    t.inputs.forEach((_, i) => {
+      const empty = !wireInto(g, p, i), req = i < minInputs(t);
+      ports += `<circle class="port ${empty ? "empty" : ""} ${req ? "req" : ""}" cx="${inX(i, t.inputs.length)}" cy="0" r="5" data-in="${i}"><title>input ${i}${req ? " (required)" : ""}</title></circle>`;
+    });
+    if (t.outputs.length) ports += `<circle class="port" cx="${NW / 2}" cy="${NH}" r="5" data-out="0"><title>output 0 — drag to wire</title></circle>`;
+    s += `<g class="${cls}" data-node="${p}" transform="translate(${x},${y})">
+      <rect class="body" width="${NW}" height="${NH}" rx="4"/>
+      <rect class="flag b ${n.flags.bypass ? "on" : ""}" x="0" y="0" width="${FLAG}" height="${NH}" rx="3" data-flag="bypass"><title>bypass</title></rect>
+      <rect class="flag d ${n.flags.display ? "on" : ""}" x="${NW - FLAG}" y="0" width="${FLAG}" height="${NH}" rx="3" data-flag="display"><title>display</title></rect>
+      <text class="name" x="${FLAG + 8}" y="19">${esc(nameOf(p))}</text>
+      ${bad.has(p) ? `<text class="warn" x="${NW - FLAG - 14}" y="19">!</text>` : ""}
+      <text class="type" x="${NW + 10}" y="19">${esc(t.label)}</text>${ports}</g>`;
+  }
+  document.getElementById("net").innerHTML = s;
 }
 function parmEditor(path, tmpl) {
   const v = store.graph.nodes[path].parms[tmpl.name];
   const data = `data-act="parm" data-node="${path}" data-parm="${tmpl.name}" data-ptype="${tmpl.type}"`;
   if (tmpl.type === "menu") return `<select ${data}>${tmpl.menuItems.map((it, i) => `<option value="${it}" ${it === v ? "selected" : ""}>${esc(tmpl.menuLabels?.[i] ?? it)}</option>`).join("")}</select>`;
   if (tmpl.type === "toggle") return `<input type="checkbox" ${data} ${v ? "checked" : ""}>`;
-  const w = tmpl.type === "string" ? 140 : 70;
-  return `<input type="${tmpl.type === "string" ? "text" : "number"}" ${tmpl.type === "float" ? 'step="any"' : ""} style="width:${w}px" value="${esc(v)}" ${data}>`;
+  return `<input type="${tmpl.type === "string" ? "text" : "number"}" ${tmpl.type === "float" ? 'step="any"' : ""} style="width:${tmpl.type === "string" ? 170 : 80}px" value="${esc(v)}" ${data}>`;
 }
-function inputSelect(path, i) {
-  const w = wireInto(store.graph, path, i);
-  const cands = Object.keys(store.graph.nodes).filter(p => p !== path && (TYPES[store.graph.nodes[p].type]?.outputs.length ?? 0) > 0).sort();
-  return `<select data-act="input" data-node="${path}" data-input="${i}"><option value="">— none —</option>${cands.map(p => `<option value="${p}" ${w && w.from.node === p ? "selected" : ""}>${esc(nameOf(p))}</option>`).join("")}</select>`;
+function parmPane() {
+  const g = store.graph, err = ui.error ? `<div class="errbar">${esc(ui.error)}</div>` : "";
+  if (ui.selWire) {
+    const w = wireInto(g, ui.selWire.node, ui.selWire.input);
+    return `${err}<h3>Wire</h3><p>${esc(nameOf(w.from.node))} → ${esc(nameOf(w.to.node))} (input ${w.to.input})</p><button data-act="unwire">Disconnect</button>`;
+  }
+  const p = ui.selected;
+  if (!p) return `${err}<h3>Parameters</h3><p class="muted">Click a node to see its parameters.<br><br>Tab over the network opens the node menu; a new node is wired to the selected one.</p>`;
+  const n = g.nodes[p], t = TYPES[n.type];
+  const inputs = t.inputs.map((_, i) => { const w = wireInto(g, p, i); return `<tr><td>Input ${i}${i < minInputs(t) ? " *" : ""}</td><td>${w ? esc(nameOf(w.from.node)) : `<span class="muted">not connected</span>`}</td></tr>`; }).join("");
+  return `${err}<h3>${esc(t.label)} <span style="text-transform:none">· ${n.type}</span></h3>
+    <table><tr><td>Name</td><td><input class="namebox" value="${esc(nameOf(p))}" data-act="rename" data-node="${p}"></td></tr>
+    <tr><td>Flags</td><td><button class="toggle d ${n.flags.display ? "on" : ""}" data-act="display" data-node="${p}">Display</button> <button class="toggle b ${n.flags.bypass ? "on" : ""}" data-act="bypass" data-node="${p}">Bypass</button></td></tr>
+    ${inputs}
+    ${t.parms.map(pp => `<tr><td>${esc(pp.label ?? pp.name)}</td><td>${parmEditor(p, pp)}</td></tr>`).join("")}</table>
+    ${problemsOf(p).map(pr => `<div class="problem" style="margin-top:8px">● ${esc(pr.msg)}</div>`).join("")}
+    <p><button data-act="delete" data-node="${p}">Delete node</button></p>`;
 }
-const typePicker = () => `<select id="newtype">${Object.entries(TYPES).map(([k, t]) => `<option value="${k}">${esc(t.label)} (${shortType(k)})</option>`).join("")}</select><button data-act="create">+ Create</button>`;
-const undoRedo = () => `<button data-act="undo" ${store.undo.length ? "" : "disabled"}>↶ Undo</button><button data-act="redo" ${store.redo.length ? "" : "disabled"}>↷ Redo</button>`;
+const problemsOf = path => validate(store.graph).filter(p => p.path === path);
 function commandBlock() {
   const r = compile(store.graph);
   return r.ok ? `<pre class="cmd">${esc(formatCommand(r.args))}</pre>`
-              : `<div class="cmd problem">Can't compile:<br>${r.problems.map(p => `${esc(p.path)}: ${esc(p.msg)}`).join("<br>")}</div>`;
+    : `<div class="cmd problem">Can't compile:<br>${r.problems.map(p => `${esc(p.path)}: ${esc(p.msg)}`).join("<br>")}</div>`;
 }
 function problemsList() {
   const ps = validate(store.graph);
-  return ps.length ? ps.map(p => `<div class="problem">● <a data-act="select" data-node="${p.path}" style="cursor:pointer;text-decoration:underline">${esc(p.path)}</a>: ${esc(p.msg)}</div>`).join("") : `<div class="muted">No problems.</div>`;
-}
-const jsonBlock = () => `<pre>${esc(JSON.stringify(saveGraph(store.graph), null, 2))}</pre>`;
-const errBar = () => (ui.error ? `<div class="errbar">${esc(ui.error)}</div>` : "");
-function topoOrder(g) {
-  const order = [], seen = new Set();
-  const visit = p => { if (seen.has(p)) return; seen.add(p); for (const w of g.wires) if (w.to.node === p) visit(w.from.node); order.push(p); };
-  Object.keys(g.nodes).sort().forEach(visit);
-  return order;
+  return ps.length ? ps.map(p => `<div class="problem">● <a data-act="select" data-node="${p.path}" style="cursor:pointer;text-decoration:underline">${esc(nameOf(p.path))}</a>: ${esc(p.msg)}</div>`).join("") : `<div class="muted">No problems.</div>`;
 }
 
-/* ===================== Variant A — Houdini-style panes ===================== */
-function variantA() {
-  const g = store.graph, sel = ui.selected && g.nodes[ui.selected] ? ui.selected : null;
-  const list = Object.keys(g.nodes).sort().map(p => {
-    const bad = problemsOf(p).length;
-    return `<div class="item ${p === sel ? "sel" : ""}" data-act="select" data-node="${p}">${flagButtons(p)}<span class="${bad ? "problem" : ""}">${esc(nameOf(p))}</span><span class="t">${shortType(g.nodes[p].type)}</span></div>`;
-  }).join("");
-  let parms = `<div class="muted">Select a node on the left.</div>`;
-  if (sel) {
-    const n = g.nodes[sel], t = TYPES[n.type];
-    parms = `<div class="row" style="margin-bottom:12px"><input type="text" value="${esc(nameOf(sel))}" data-act="rename" data-node="${sel}" style="font-weight:600;width:160px">
-      <span class="muted">${esc(t.label)} · ${n.type}</span> ${flagButtons(sel)} <button data-act="delete" data-node="${sel}">Delete</button></div>
-      <table>${t.inputs.map((_, i) => `<tr><td>Input ${i}${i < minInputs(t) ? " *" : ""}</td><td>${inputSelect(sel, i)}</td></tr>`).join("")}
-      ${t.parms.map(p => `<tr><td>${esc(p.label ?? p.name)}</td><td>${parmEditor(sel, p)} <span class="muted mono">${p.name}</span></td></tr>`).join("")}</table>
-      ${problemsOf(sel).map(p => `<div class="problem" style="margin-top:8px">● ${esc(p.msg)}</div>`).join("")}`;
+/* ===================== network interaction ===================== */
+document.addEventListener("pointerdown", e => {
+  const svg = e.target.closest("svg#net"); if (!svg) return;
+  closeMenu();
+  ui.mouse = svgPoint(e);
+  const nodeEl = e.target.closest("[data-node]"), path = nodeEl?.dataset.node;
+  const flag = e.target.closest("[data-flag]");
+  if (flag) return dispatch([{ type: "flag/set", path, flag: flag.dataset.flag, value: flag.dataset.flag === "display" ? true : !store.graph.nodes[path].flags.bypass }]);
+  if (e.target.closest("[data-out]")) { ui.drag = { kind: "wire", fromNode: path, from: outPos(path) }; return; }
+  const inEl = e.target.closest("[data-in]");
+  if (inEl) { // pick up an existing wire by its input end, as in Houdini
+    const w = wireInto(store.graph, path, +inEl.dataset.in);
+    if (w) { ui.drag = { kind: "wire", fromNode: w.from.node, from: outPos(w.from.node), detach: { node: path, input: w.to.input } }; renderNet(); }
+    return;
   }
-  return `<div class="A"><div class="top">${typePicker()}<span style="flex:1"></span>${undoRedo()}</div>
-    <div class="net"><h3>Network /</h3>${list}</div>
-    <div class="parms">${errBar()}<h3>Parameters</h3>${parms}</div>
-    <div class="bottom"><div><h3>ffmpeg command (display node)</h3>${commandBlock()}</div><div><h3>Problems</h3>${problemsList()}</div><div><h3>Graph JSON</h3>${jsonBlock()}</div></div></div>`;
-}
-
-/* ===================== Variant B — spreadsheet ===================== */
-function variantB() {
-  const g = store.graph;
-  const rows = Object.keys(g.nodes).sort().map(p => {
-    const n = g.nodes[p], t = TYPES[n.type], probs = problemsOf(p);
-    return `<tr class="${probs.length ? "bad" : ""}">
-      <td><input type="text" value="${esc(nameOf(p))}" data-act="rename" data-node="${p}"></td>
-      <td class="muted">${shortType(n.type)}</td>
-      <td>${flagButtons(p)}</td>
-      <td>${t.inputs.length ? t.inputs.map((_, i) => inputSelect(p, i)).join(" ") : `<span class="muted">—</span>`}</td>
-      <td><div class="parmcell">${t.parms.length ? t.parms.map(pp => `<label>${esc(pp.name)} ${parmEditor(p, pp)}</label>`).join("") : `<span class="muted">—</span>`}</div>
-        ${probs.map(pr => `<div class="problem">● ${esc(pr.msg)}</div>`).join("")}</td>
-      <td><button data-act="delete" data-node="${p}" title="delete">✕</button></td></tr>`;
-  }).join("");
-  return `<div class="B">${errBar()}<div class="toolbar row">${typePicker()}${undoRedo()}</div>
-    <table class="sheet"><tr><th>Name</th><th>Type</th><th>Flags</th><th>Input from</th><th>Parms</th><th></th></tr>${rows}</table>
-    <div class="out"><div><h3>ffmpeg command</h3>${commandBlock()}</div><div><h3>Problems</h3>${problemsList()}</div></div>
-    <details><summary class="muted">Graph JSON</summary>${jsonBlock()}</details></div>`;
-}
-
-/* ===================== Variant C — chain + console ===================== */
-function variantC() {
-  const g = store.graph;
-  const cards = topoOrder(g).map(p => {
-    const n = g.nodes[p], t = TYPES[n.type], open = ui.open === p, probs = problemsOf(p);
-    const froms = t.inputs.map((_, i) => { const w = wireInto(g, p, i); return w ? `⇐ ${nameOf(w.from.node)}` : `<span class="problem">⇐ (nothing)</span>`; }).join(" ");
-    const summary = t.parms.map(pp => `${pp.name}=${n.parms[pp.name]}`).join("  ");
-    const edit = open ? `<div class="edit" onclick="event.stopPropagation()">
-        <span class="muted">name</span><input type="text" value="${esc(nameOf(p))}" data-act="rename" data-node="${p}" style="width:140px">
-        ${t.inputs.map((_, i) => `<span class="muted">input ${i}</span>${inputSelect(p, i)}`).join("")}
-        ${t.parms.map(pp => `<span class="muted">${esc(pp.label ?? pp.name)}</span><span>${parmEditor(p, pp)}</span>`).join("")}
-        <span></span><span><button data-act="delete" data-node="${p}">Delete</button></span></div>` : "";
-    return `<div class="card ${open ? "sel" : ""} ${n.flags.bypass ? "bypassed" : ""}" data-act="toggleopen" data-node="${p}">
-      <div class="row">${flagButtons(p)}<b>${esc(nameOf(p))}</b><span class="muted">${shortType(n.type)}</span><span class="from">${froms}</span></div>
-      ${summary ? `<div class="mono muted" style="margin-top:4px">${esc(summary)}</div>` : ""}
-      ${probs.map(pr => `<div class="problem">● ${esc(pr.msg)}</div>`).join("")}${edit}</div>`;
-  }).join(`<div class="arrow">·</div>`);
-  const log = ui.log.slice(-200).map(l => `<div class="${l.k}">${esc(l.text)}</div>`).join("");
-  return `<div class="C"><div class="chain">${errBar()}<div class="row" style="margin-bottom:10px">${typePicker()}${undoRedo()}</div><h3>Nodes, upstream first</h3>${cards}</div>
-    <div class="side"><div class="compiled"><h3>ffmpeg command</h3>${commandBlock()}</div>
-      <div class="log" id="log">${log || `<div class="ev">Type "help". Commands mirror core commands, e.g. create transpose · connect testsrc1 transpose1 · set transpose1 dir cclock</div>`}</div>
-      <div class="prompt"><span>›</span><input id="console" placeholder="create vflip" autocomplete="off" spellcheck="false"></div></div></div>`;
-}
-function runConsole(line) {
-  ui.log.push({ k: "in", text: "› " + line });
-  const [cmd, ...a] = line.trim().split(/\s+/);
-  const P = n => (n && n.startsWith("/") ? n : "/" + n);
-  const typeFor = s => Object.keys(TYPES).find(k => k === s || shortType(k) === s);
-  const help = "create <type> [name] · delete <n> · rename <n> <new> · connect <src> <dst> [input] · disconnect <dst> [input] · set <n> <parm> <value> · display <n> · bypass <n> [on|off] · undo · redo · json · help";
-  switch (cmd) {
-    case "help": ui.log.push({ k: "ev", text: help }); return render();
-    case "json": ui.log.push({ k: "ev", text: JSON.stringify(saveGraph(store.graph), null, 2) }); return render();
-    case "undo": return undo();
-    case "redo": return redo();
-    case "create": { const t = typeFor(a[0]); if (!t) { ui.log.push({ k: "err", text: `  unknown type ${a[0]}` }); return render(); } return dispatch([{ type: "node/create", nodeType: t, parent: "/", ...(a[1] ? { name: a[1] } : {}) }]); }
-    case "delete": return dispatch([{ type: "node/delete", path: P(a[0]) }]);
-    case "rename": return dispatch([{ type: "node/rename", path: P(a[0]), name: a[1] }]);
-    case "connect": return dispatch([{ type: "wire/connect", from: { node: P(a[0]), output: 0 }, to: { node: P(a[1]), input: +(a[2] ?? 0) } }]);
-    case "disconnect": return dispatch([{ type: "wire/disconnect", to: { node: P(a[0]), input: +(a[1] ?? 0) } }]);
-    case "display": return dispatch([{ type: "flag/set", path: P(a[0]), flag: "display", value: true }]);
-    case "bypass": return dispatch([{ type: "flag/set", path: P(a[0]), flag: "bypass", value: a[1] !== "off" }]);
-    case "set": {
-      const n = store.graph.nodes[P(a[0])]; const tmpl = n && TYPES[n.type]?.parms.find(p => p.name === a[1]);
-      const raw = a.slice(2).join(" ");
-      const value = !tmpl ? raw : tmpl.type === "int" || tmpl.type === "float" ? Number(raw) : tmpl.type === "toggle" ? raw === "on" || raw === "true" : raw;
-      return dispatch([{ type: "parm/set", path: P(a[0]), parm: a[1], value }]);
+  const wire = e.target.closest("[data-wire]");
+  if (wire) { ui.selWire = { node: wire.dataset.wire, input: +wire.dataset.input }; ui.selected = null; return render(); }
+  if (nodeEl) {
+    ui.selWire = null;
+    if (ui.selected !== path) { ui.selected = path; render(); }
+    ui.drag = { kind: "node", path, dx: ui.mouse.x - layout[path].x, dy: ui.mouse.y - layout[path].y };
+    return;
+  }
+  ui.selected = null; ui.selWire = null; render();
+});
+document.addEventListener("pointermove", e => {
+  if (!document.getElementById("net")) return;
+  ui.mouse = svgPoint(e);
+  if (ui.drag?.kind === "node") { layout[ui.drag.path] = { x: ui.mouse.x - ui.drag.dx, y: ui.mouse.y - ui.drag.dy }; renderNet(); }
+  if (ui.drag?.kind === "wire") renderNet();
+});
+document.addEventListener("pointerup", e => {
+  const d = ui.drag; ui.drag = null;
+  if (d?.kind !== "wire") return;
+  const hit = document.elementFromPoint(e.clientX, e.clientY);
+  const nodeEl = hit?.closest("[data-node]"), inEl = hit?.closest("[data-in]");
+  let to = null;
+  if (nodeEl && nodeEl.dataset.node !== d.fromNode) {
+    const t = TYPES[store.graph.nodes[nodeEl.dataset.node].type];
+    if (inEl) to = { node: nodeEl.dataset.node, input: +inEl.dataset.in };
+    else if (t.inputs.length) { // dropped on the body: first empty input, else input 0
+      let i = t.inputs.findIndex((_, k) => !wireInto(store.graph, nodeEl.dataset.node, k)); if (i < 0) i = 0;
+      to = { node: nodeEl.dataset.node, input: i };
     }
   }
-  ui.log.push({ k: "err", text: `  unknown command "${cmd}". ${help}` }); render();
-}
+  const same = to && d.detach && to.node === d.detach.node && to.input === d.detach.input;
+  const cmds = [];
+  if (d.detach && !same) cmds.push({ type: "wire/disconnect", to: d.detach });
+  if (to && !same) cmds.push({ type: "wire/connect", from: { node: d.fromNode, output: 0 }, to });
+  if (cmds.length) dispatch(cmds); else renderNet();
+});
 
-/* ===================== wiring + switcher ===================== */
-const VARIANTS = { A: ["Panes", variantA], B: ["Spreadsheet", variantB], C: ["Chain + console", variantC] };
-const keys = Object.keys(VARIANTS);
-let variant = new URLSearchParams(location.search).get("variant");
-if (!VARIANTS[variant]) variant = "A";
-function render() {
-  const focusId = document.activeElement?.id;
-  document.getElementById("app").innerHTML = VARIANTS[variant][1]();
-  document.getElementById("swlabel").textContent = `${variant} (${VARIANTS[variant][0]})`;
-  const log = document.getElementById("log"); if (log) log.scrollTop = log.scrollHeight;
-  if (focusId === "console") document.getElementById("console")?.focus();
+/* ===================== tab menu ===================== */
+function openMenu(clientX, clientY) {
+  const m = document.getElementById("tabmenu");
+  ui.menuPos = { ...ui.mouse }; ui.hl = 0;
+  m.style.left = Math.min(clientX, innerWidth - 240) + "px"; m.style.top = Math.min(clientY, innerHeight - 260) + "px"; m.style.display = "block";
+  const f = document.getElementById("tabfilter"); f.value = ""; fillMenu(); f.focus();
 }
-function switchVariant(step) {
-  variant = keys[(keys.indexOf(variant) + step + keys.length) % keys.length];
-  const u = new URL(location.href); u.searchParams.set("variant", variant); history.replaceState(null, "", u);
-  render();
+function closeMenu() { document.getElementById("tabmenu").style.display = "none"; ui.menuPos = null; }
+function menuItems() {
+  const q = document.getElementById("tabfilter").value.trim().toLowerCase();
+  return Object.entries(TYPES).filter(([k, t]) => !q || t.label.toLowerCase().includes(q) || shortType(k).includes(q));
 }
+function fillMenu() {
+  document.getElementById("tablist").innerHTML = menuItems().map(([k, t], i) => `<div class="it ${i === ui.hl ? "hl" : ""}" data-type="${k}">${esc(t.label)}<span>${shortType(k)}</span></div>`).join("") || `<div class="muted" style="padding:4px 8px">No match</div>`;
+}
+function createFromMenu(nodeType) {
+  const pos = ui.menuPos; closeMenu();
+  const name = freeName(store.graph, "/", shortType(nodeType));
+  const path = joinPath("/", name);
+  const cmds = [{ type: "node/create", nodeType, parent: "/", name }];
+  const sel = ui.selected && store.graph.nodes[ui.selected];
+  if (sel && TYPES[sel.type]?.outputs.length && TYPES[nodeType].inputs.length) cmds.push({ type: "wire/connect", from: { node: ui.selected, output: 0 }, to: { node: path, input: 0 } });
+  ui.pendingPos = { x: pos.x - NW / 2, y: pos.y - NH / 2 };
+  const r = dispatch(cmds);
+  if (r.ok) { ui.selected = path; ui.selWire = null; render(); }
+}
+document.getElementById("tabfilter").addEventListener("input", () => { ui.hl = 0; fillMenu(); });
+document.getElementById("tablist").addEventListener("click", e => { const it = e.target.closest("[data-type]"); if (it) createFromMenu(it.dataset.type); });
+
+/* ===================== panel + keyboard ===================== */
 document.addEventListener("click", e => {
-  const sw = e.target.closest("[data-sw]"); if (sw) return switchVariant(+sw.dataset.sw);
   const el = e.target.closest("[data-act]"); if (!el) return;
   const { act, node } = el.dataset;
-  if (act === "select") { ui.selected = node; return render(); }
-  if (act === "toggleopen") { if (e.target.closest("button,select,input")) return; ui.open = ui.open === node ? null : node; return render(); }
-  if (act === "display") { e.stopPropagation(); return dispatch([{ type: "flag/set", path: node, flag: "display", value: true }]); }
-  if (act === "bypass") { e.stopPropagation(); return dispatch([{ type: "flag/set", path: node, flag: "bypass", value: !store.graph.nodes[node].flags.bypass }]); }
+  if (act === "select") { ui.selected = node; ui.selWire = null; return render(); }
+  if (act === "display") return dispatch([{ type: "flag/set", path: node, flag: "display", value: true }]);
+  if (act === "bypass") return dispatch([{ type: "flag/set", path: node, flag: "bypass", value: !store.graph.nodes[node].flags.bypass }]);
   if (act === "delete") return dispatch([{ type: "node/delete", path: node }]);
+  if (act === "unwire") return dispatch([{ type: "wire/disconnect", to: ui.selWire }]);
   if (act === "undo") return undo();
   if (act === "redo") return redo();
-  if (act === "create") {
-    const r = dispatch([{ type: "node/create", nodeType: document.getElementById("newtype").value, parent: "/" }]);
-    if (r.ok) { ui.selected = r.events[0].path; ui.open = ui.selected; render(); }
-  }
 });
 document.addEventListener("change", e => {
   const el = e.target.closest("[data-act]"); if (!el) return;
   const { act, node } = el.dataset;
   if (act === "rename") return dispatch([{ type: "node/rename", path: node, name: el.value.trim() }]);
-  if (act === "input") {
-    const to = { node, input: +el.dataset.input };
-    return dispatch([el.value ? { type: "wire/connect", from: { node: el.value, output: 0 }, to } : { type: "wire/disconnect", to }]);
-  }
   if (act === "parm") {
     const pt = el.dataset.ptype;
     const value = pt === "toggle" ? el.checked : pt === "int" ? parseInt(el.value, 10) : pt === "float" ? parseFloat(el.value) : el.value;
     return dispatch([{ type: "parm/set", path: node, parm: el.dataset.parm, value }]);
   }
 });
+let lastPointer = { x: 300, y: 200 };
+document.addEventListener("pointermove", e => { lastPointer = { x: e.clientX, y: e.clientY }; });
 document.addEventListener("keydown", e => {
-  if (e.target.id === "console" && e.key === "Enter" && e.target.value.trim()) { const v = e.target.value; e.target.value = ""; return runConsole(v); }
-  if (e.target.closest("input, select, textarea, [contenteditable]")) return;
-  if (e.key === "ArrowLeft") switchVariant(-1);
-  if (e.key === "ArrowRight") switchVariant(1);
-  if ((e.metaKey || e.ctrlKey) && e.key === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
+  const menuOpen = document.getElementById("tabmenu").style.display === "block";
+  if (menuOpen) {
+    const items = menuItems();
+    if (e.key === "Escape") { closeMenu(); return; }
+    if (e.key === "ArrowDown") { ui.hl = Math.min(ui.hl + 1, items.length - 1); fillMenu(); e.preventDefault(); return; }
+    if (e.key === "ArrowUp") { ui.hl = Math.max(ui.hl - 1, 0); fillMenu(); e.preventDefault(); return; }
+    if (e.key === "Enter" && items[ui.hl]) { createFromMenu(items[ui.hl][0]); return; }
+    if (e.key === "Tab") { e.preventDefault(); closeMenu(); }
+    return;
+  }
+  if (e.target.closest("input, select, textarea")) return;
+  if (e.key === "Tab") {
+    e.preventDefault();
+    const r = document.getElementById("net").getBoundingClientRect();
+    const inside = lastPointer.x >= r.left && lastPointer.x <= r.right && lastPointer.y >= r.top && lastPointer.y <= r.bottom;
+    const cx = inside ? lastPointer.x : r.left + r.width / 2, cy = inside ? lastPointer.y : r.top + r.height / 2;
+    ui.mouse = { x: cx - r.left, y: cy - r.top };
+    return openMenu(cx, cy);
+  }
+  if (e.key === "Delete" || e.key === "Backspace") {
+    if (ui.selWire) return dispatch([{ type: "wire/disconnect", to: ui.selWire }]);
+    if (ui.selected) return dispatch([{ type: "node/delete", path: ui.selected }]);
+  }
+  if ((e.metaKey || e.ctrlKey) && e.key.toLowerCase() === "z") { e.preventDefault(); e.shiftKey ? redo() : undo(); }
 });
 
 /* seed: testsrc1 → transpose1 → hflip1 (display) → output1, plus an unwired vflip1 to show a problem */
+Object.assign(layout, { "/testsrc1": { x: 80, y: 50 }, "/transpose1": { x: 80, y: 130 }, "/hflip1": { x: 80, y: 210 }, "/output1": { x: 80, y: 290 }, "/vflip1": { x: 360, y: 210 } });
 dispatch([
   { type: "node/create", nodeType: "ffmpeg::testsrc::v1", parent: "/" },
   { type: "node/create", nodeType: "ffmpeg::transpose::v1", parent: "/" },
@@ -574,7 +612,7 @@ dispatch([
   { type: "wire/connect", from: { node: "/hflip1", output: 0 }, to: { node: "/output1", input: 0 } },
   { type: "flag/set", path: "/hflip1", flag: "display", value: true },
 ]);
-store.undo = []; ui.log = []; ui.selected = "/transpose1";
+store.undo = []; ui.selected = "/transpose1";
 render();
 </script>
 </body>
