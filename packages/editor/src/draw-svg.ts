@@ -1,5 +1,5 @@
 import { FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
-import { wirePathData, type Scene, type SceneNode, type ScenePort, type SceneWire } from "./scene.js";
+import { wirePathData, type Scene, type SceneCurve, type SceneNode, type ScenePort, type SceneWire } from "./scene.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -12,6 +12,7 @@ export function drawScene(svg: SVGSVGElement, scene: Scene): void {
   const viewport = element(svg, "g", { class: "ln-viewport", transform: `translate(${view.x} ${view.y}) scale(${view.scale})` });
   const wires = element(svg, "g", { class: "ln-wires" });
   for (const wire of scene.wires) wires.append(drawWire(svg, wire));
+  if (scene.draft !== null) wires.append(drawDraft(svg, scene.draft));
   const nodes = element(svg, "g", { class: "ln-nodes" });
   for (const node of scene.nodes) nodes.append(drawNode(svg, node));
   viewport.append(wires, nodes);
@@ -28,6 +29,10 @@ function drawWire(svg: SVGSVGElement, wire: SceneWire): SVGElement {
     "data-to-node": wire.to.node,
     "data-to-input": String(wire.to.input),
   });
+}
+
+function drawDraft(svg: SVGSVGElement, draft: SceneCurve): SVGElement {
+  return element(svg, "path", { class: "ln-wire ln-draft", d: wirePathData(draft) });
 }
 
 function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {

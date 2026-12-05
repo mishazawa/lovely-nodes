@@ -10,13 +10,29 @@ export {
   portOffsetX,
 } from "./geometry.js";
 export type { Point, Rect } from "./geometry.js";
+export { IDLE } from "./gesture.js";
+export type { Drag, GestureContext, GestureResult, GestureState } from "./gesture.js";
 export { hitTest } from "./hit-test.js";
+export { keyAction } from "./key-gestures.js";
+export type { KeyAction, KeyPress } from "./key-gestures.js";
 export { followLayoutEvents, setPosition } from "./layout.js";
 export type { Layout } from "./layout.js";
 export { mountNetworkView } from "./network-view.js";
+export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";
-export type { HitRegion, Scene, SceneInput, SceneNode, ScenePort, SceneWire, Selection } from "./scene.js";
+export type {
+  HitRegion,
+  Scene,
+  SceneCurve,
+  SceneInput,
+  SceneNode,
+  ScenePort,
+  SceneWire,
+  Selection,
+  WireDraft,
+} from "./scene.js";
+export { followSelection, selectNode, selectWire } from "./selection.js";
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
 export {
   FRAME_PADDING,

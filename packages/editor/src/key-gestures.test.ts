@@ -1,0 +1,50 @@
+import { createStore } from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { keyAction, type KeyPress } from "./key-gestures.js";
+import { EMPTY_SELECTION } from "./scene.js";
+import { graphOf, node, types, wire } from "./test/fixtures.js";
+
+const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }) }, [wire("/src", "/f")]);
+
+function press(key: string, modifiers: Partial<Omit<KeyPress, "key">> = {}): KeyPress {
+  return { key, meta: false, ctrl: false, shift: false, ...modifiers };
+}
+
+describe("keyAction", () => {
+  it("deletes the selected wire in one transaction", () => {
+    const action = keyAction(press("Delete"), { node: null, wire: { node: "/f", input: 0 } }, graph);
+    expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/f", input: 0 } }] });
+  });
+
+  it("deletes the selected node in one transaction, with Backspace too", () => {
+    const action = keyAction(press("Backspace"), { node: "/src", wire: null }, graph);
+    expect(action).toEqual({ kind: "transaction", commands: [{ type: "node/delete", path: "/src" }] });
+
+    const store = createStore({ graph, types });
+    if (action?.kind !== "transaction") throw new Error("expected a transaction");
+    expect(store.dispatch(action.commands).ok).toBe(true);
+    expect(store.getGraph().nodes["/src"]).toBeUndefined();
+    expect(store.getGraph().wires).toEqual([]);
+    store.undo();
+    expect(store.getGraph()).toEqual(graph);
+    expect(store.canUndo()).toBe(false);
+  });
+
+  it("does nothing without a selection or when the selection is stale", () => {
+    expect(keyAction(press("Delete"), EMPTY_SELECTION, graph)).toBeNull();
+    expect(keyAction(press("Delete"), { node: "/gone", wire: null }, graph)).toBeNull();
+    expect(keyAction(press("Delete"), { node: null, wire: { node: "/src", input: 0 } }, graph)).toBeNull();
+  });
+
+  it("maps Cmd+Z and Ctrl+Z to undo, and with Shift to redo", () => {
+    expect(keyAction(press("z", { meta: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "undo" });
+    expect(keyAction(press("z", { ctrl: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "undo" });
+    expect(keyAction(press("Z", { meta: true, shift: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "redo" });
+  });
+
+  it("leaves other keys alone", () => {
+    expect(keyAction(press("z"), EMPTY_SELECTION, graph)).toBeNull();
+    expect(keyAction(press("a", { meta: true }), { node: "/src", wire: null }, graph)).toBeNull();
+    expect(keyAction(press("Backspace", { meta: true }), { node: "/src", wire: null }, graph)).toBeNull();
+  });
+});
