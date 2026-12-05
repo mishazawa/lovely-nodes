@@ -7,6 +7,11 @@ export type { CommandResult } from "./command-result.js";
 export type { GraphEvent, StoreEvent } from "./event.js";
 export { emptyGraph } from "./graph.js";
 export type { FlagName, Flags, Graph, GraphNode, InputRef, OutputRef, ParmValue, Wire } from "./graph.js";
+export { FORMAT_MARKER, FORMAT_VERSION } from "./json-format.js";
+export type { GraphDocument, SavedNode, SavedWire } from "./json-format.js";
+export { loadGraph } from "./load-graph.js";
+export type { LoadResult } from "./load-graph.js";
+export type { LoadError } from "./load-error.js";
 export { createRegistry, getNodeType } from "./node-type.js";
 export type {
   InputPort,
@@ -25,3 +30,4 @@ export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
 export { createStore } from "./store.js";
 export type { Store, StoreBatch, StoreListener, StoreSource } from "./store.js";
+export { saveGraph } from "./save-graph.js";
