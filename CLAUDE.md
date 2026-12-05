@@ -18,13 +18,13 @@ npx vitest run -t "name of test"           # tests matching a name
 npm run dev -w playground                  # Vite playground
 ```
 
-Done means green: `npm test` and `tsc --noEmit` both pass. Update this section when scripts change.
+Done means green: `npm test` and `tsc --noEmit` both pass, run locally with ffmpeg installed so the integration tests actually run (CI has no ffmpeg and skips them). Update this section when scripts change.
 
 ## Stack
 
 - TypeScript `strict: true`, ES modules. npm workspaces: `packages/core`, `packages/editor`, `packages/adapter-ffmpeg`, `playground`.
 - `core` depends on no other workspace package and uses only standard JS (runs in browser and Node). DOM APIs belong in `editor`; Node APIs in adapters and tooling.
-- Library packages compile with `tsc`. Vite builds `playground/`: one test page per scenario (graph editing, ffmpeg compile, transform fusion), checked by hand.
+- Library packages compile with `tsc`. Vite builds `playground/`: one test page per scenario (graph editing, ffmpeg compile), checked by hand. The playground never runs ffmpeg; it shows the compiled command.
 - Runtime dependencies: none. Dev dependencies: `typescript`, `vite`, `vitest`.
 - **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer.
 
@@ -33,7 +33,7 @@ Done means green: `npm test` and `tsc --noEmit` both pass. Update this section w
 Goal: a human opens any file and edits it without learning a framework.
 - Data is plain objects described by `type`s. Commands and events are discriminated unions: `{ type: "node/create", ... }`.
 - Logic is pure functions, e.g. `applyCommand(graph, command) → { graph, inverse, events }`. Updates return new objects with structural sharing; never mutate inputs.
-- Side effects live at the edges: the store (current graph + event dispatch), DOM rendering, running ffmpeg.
+- Side effects live at the edges: the store (current graph + event dispatch), DOM rendering, running ffmpeg in tests.
 - Modules and closures carry behaviour; a class only where a platform API requires one.
 - One concept per file, named exports, small functions with descriptive names.
 - Readable beats clever: prefer a plain loop to a chained one-liner that takes effort to follow.
@@ -45,7 +45,7 @@ Goal: a human opens any file and edits it without learning a framework.
 - `core` tests run headless, with no DOM.
 - Commands: applying a command then its inverse returns the original graph.
 - Serialization: save → load round-trips, and fixtures from older format versions still load.
-- ffmpeg adapter: golden tests on the compiled command string, plus integration tests that run real ffmpeg and compare frame md5 (skipped when ffmpeg is absent).
+- ffmpeg adapter: golden tests on the compiled command string, plus integration tests that run real ffmpeg on `lavfi` generators and compare frame md5 of two runs within the same test (e.g. compiled graph vs a hand-written equivalent command), never a stored md5, since hashes drift across ffmpeg versions. They are skipped when ffmpeg is absent, so they run only locally; whoever finishes a ticket runs them.
 
 ## Branches and CI/CD
 
@@ -67,7 +67,7 @@ Rules for every workflow file:
 
 ## How we work
 
-- Tracer bullets: get one thin end-to-end slice working (graph → compile → ffmpeg run, visible in the playground) before widening any layer.
+- Tracer bullets: get one thin end-to-end slice working (graph → compile → ffmpeg run in local integration tests, command visible in the playground) before widening any layer.
 - A change that shifts the architecture updates `ARCHITECTURE.md` and adds an ADR in the same change.
 - When a task seems to require breaking the documented architecture, stop and ask the developer, with options.
 - Settle the open decisions listed in `ARCHITECTURE.md` with the developer before building on them.

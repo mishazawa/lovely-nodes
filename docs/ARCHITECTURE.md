@@ -22,8 +22,8 @@ npm workspaces (see [ADR 0001](adr/0001-stack-and-package-layout.md)):
 |---|---|---|---|
 | `packages/core` | headless graph model | no workspace package | standard JS only (runs in browser and Node) |
 | `packages/editor` | canvas + panels | `core` | DOM |
-| `packages/adapter-ffmpeg` | ffmpeg domain | `core` | Node (running ffmpeg) |
-| `playground` | Vite test pages per scenario | any | browser |
+| `packages/adapter-ffmpeg` | ffmpeg domain | `core` | standard JS (compile runs in the browser); Node only in its integration tests |
+| `playground` | Vite test pages per scenario; never runs ffmpeg | any | browser |
 
 No runtime dependencies. Layering is enforced by package dependencies.
 
@@ -64,7 +64,7 @@ Canvas2D network view, DOM Parameter panel generated from param schemas, Tab sea
 ## adapters
 
 Own all domain knowledge: node types, port types, compile/evaluate strategy, rewrite rules.
-1. **ffmpeg** (built first): compiles a graph into an ffmpeg `-filter_complex` command.
+1. **ffmpeg** (built first): compiles a graph into an ffmpeg `-filter_complex` command. Compiling is pure and browser-safe; ffmpeg itself runs only in the adapter's local integration tests (Node `child_process`), never in the playground. Sources are `lavfi` generators (a generator node type such as `ffmpeg::testsrc::v1`); a file `input` node only compiles to `-i <file>`. Rationale: [ADR 0006](adr/0006-ffmpeg-runs-only-in-local-tests.md).
 2. **build123d** (later, but core is designed for it from day one): evaluates node by node in a Python backend with caching; the display flag shows the node's shape in a 3D viewer.
 
 ### Reference case: transform fusion (ffmpeg)
@@ -170,7 +170,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 - Core: model, commands, undo, events, JSON, traversals.
 - Editor: Tab search, wiring, flags, subnets.
 - ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip.
-- Compile to `filter_complex`, plus a display-flag preview that renders one frame.
+- Compile to `filter_complex`; the playground shows the graph JSON and the compiled command, with a minimal non-canvas UI to create nodes, edit params and toggle flags. No frame rendering (see ADR 0006).
 
 Later: network boxes, sticky notes, dots, digital assets (collapse to subnet + promote params), the build123d adapter, the expression system.
 
