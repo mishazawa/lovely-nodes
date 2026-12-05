@@ -1,8 +1,10 @@
 export { applyCommand } from "./apply-command.js";
+export { applyTransaction } from "./apply-transaction.js";
+export type { TransactionResult } from "./apply-transaction.js";
 export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, ParmSet, WireConnect, WireDisconnect } from "./command.js";
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
-export type { GraphEvent } from "./event.js";
+export type { GraphEvent, StoreEvent } from "./event.js";
 export { emptyGraph } from "./graph.js";
 export type { FlagName, Flags, Graph, GraphNode, InputRef, OutputRef, ParmValue, Wire } from "./graph.js";
 export { createRegistry, getNodeType } from "./node-type.js";
@@ -21,3 +23,5 @@ export type { Path } from "./path.js";
 export { effectiveSource } from "./effective-source.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
+export { createStore } from "./store.js";
+export type { Store, StoreBatch, StoreListener, StoreSource } from "./store.js";
