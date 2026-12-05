@@ -1,0 +1,74 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+A TypeScript library for building Houdini-style node-graph editors (web first). It models and edits graphs; it ships no evaluation engine.
+
+**Before every task, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and check the plan against it.** It is the single source of truth for layers, module responsibilities, data model, command/event catalog and dependency rules. Decisions are recorded in `docs/adr/NNNN-title.md` (context, decision, consequences).
+
+## Commands
+
+The workspace is not scaffolded yet. Intended commands once it is:
+
+```bash
+npm test                                   # Vitest, all workspaces
+npx tsc --noEmit                           # type-check
+npx vitest run packages/core/src/foo.test.ts   # one test file
+npx vitest run -t "name of test"           # tests matching a name
+npm run dev -w playground                  # Vite playground
+```
+
+Done means green: `npm test` and `tsc --noEmit` both pass. Update this section when scripts change.
+
+## Stack
+
+- TypeScript `strict: true`, ES modules. npm workspaces: `packages/core`, `packages/editor`, `packages/adapter-ffmpeg`, `playground`.
+- `core` depends on no other workspace package and uses only standard JS (runs in browser and Node). DOM APIs belong in `editor`; Node APIs in adapters and tooling.
+- Library packages compile with `tsc`. Vite builds `playground/`: one test page per scenario (graph editing, ffmpeg compile, transform fusion), checked by hand.
+- Runtime dependencies: none. Dev dependencies: `typescript`, `vite`, `vitest`.
+- **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer.
+
+## Code style: moderate functional
+
+Goal: a human opens any file and edits it without learning a framework.
+- Data is plain objects described by `type`s. Commands and events are discriminated unions: `{ type: "node/create", ... }`.
+- Logic is pure functions, e.g. `applyCommand(graph, command) → { graph, inverse, events }`. Updates return new objects with structural sharing; never mutate inputs.
+- Side effects live at the edges: the store (current graph + event dispatch), DOM rendering, running ffmpeg.
+- Modules and closures carry behaviour; a class only where a platform API requires one.
+- One concept per file, named exports, small functions with descriptive names.
+- Readable beats clever: prefer a plain loop to a chained one-liner that takes effort to follow.
+- No `any`; use `unknown` plus narrowing at boundaries (JSON loading, ffmpeg output).
+
+## Tests
+
+- Every function in `core` and the adapters ships with its tests in the same change. Core is developed test-first.
+- `core` tests run headless, with no DOM.
+- Commands: applying a command then its inverse returns the original graph.
+- Serialization: save → load round-trips, and fixtures from older format versions still load.
+- ffmpeg adapter: golden tests on the compiled command string, plus integration tests that run real ffmpeg and compare frame md5 (skipped when ffmpeg is absent).
+
+## Branches and CI/CD
+
+- `develop` is the default working branch; feature branches merge into `develop`. `main` is the release branch: merging `develop` into `main` publishes the playground.
+- GitHub Actions run **only on push to `main`**. PRs and other branches run nothing in CI, so local `npm test` and `tsc --noEmit` are the gate.
+
+Deploy workflow, `.github/workflows/deploy.yml` (on push to `main`):
+1. `npm ci`, then `tsc --noEmit` and `npm test`. Any failure stops the workflow before deploy.
+2. Build the playground with Vite.
+3. Deploy `playground/dist` to Cloudflare Workers static assets via `cloudflare/wrangler-action`. `wrangler.jsonc` lives in `playground/`; wrangler stays out of `package.json`.
+- Secrets: `CLOUDFLARE_API_TOKEN` (Workers edit permission only), `CLOUDFLARE_ACCOUNT_ID`.
+- No caching: no `actions/cache`, no `cache:` option on `actions/setup-node`.
+- `concurrency` group per branch with `cancel-in-progress: true`, so only the newest push deploys.
+- `permissions: contents: read`.
+
+Rules for every workflow file:
+- Every `actions/upload-artifact` step sets `retention-days: 1`.
+- Pass files between steps inside one job; upload an artifact only when another job or a human needs it.
+
+## How we work
+
+- Tracer bullets: get one thin end-to-end slice working (graph → compile → ffmpeg run, visible in the playground) before widening any layer.
+- A change that shifts the architecture updates `ARCHITECTURE.md` and adds an ADR in the same change.
+- When a task seems to require breaking the documented architecture, stop and ask the developer, with options.
+- Settle the open decisions listed in `ARCHITECTURE.md` with the developer before building on them.
+- Houdini is the UX reference; names, icons and visual identity are our own.
