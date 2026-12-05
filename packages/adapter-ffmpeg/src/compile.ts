@@ -1,34 +1,18 @@
-import {
-  ROOT,
-  getNodeType,
-  nameOf,
-  parentOf,
-  type Graph,
-  type NodeTypeRef,
-  type NodeTypeRegistry,
-  type Path,
-} from "@lovely-nodes/core";
-import { emitFilter } from "./emit.js";
-
-export type CompileProblem =
-  | { readonly type: "no-target" }
-  | { readonly type: "path-not-found"; readonly path: Path }
-  | { readonly type: "unknown-node-type"; readonly path: Path; readonly nodeType: NodeTypeRef }
-  | { readonly type: "no-emitter"; readonly path: Path; readonly nodeType: NodeTypeRef }
-  | { readonly type: "empty-input"; readonly path: Path; readonly input: number }
-  | { readonly type: "not-linear"; readonly path: Path }
-  | { readonly type: "loop"; readonly path: Path };
+import { ROOT, parentOf, validate, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import type { CompileResult } from "./compile-result.js";
+import { emitCommand } from "./emit-command.js";
+import { ffmpegEmitters, type EmitTable } from "./emit.js";
+import { applyRewritePasses, ffmpegRewritePasses, type RewritePass } from "./rewrite-passes.js";
+import { upstreamSubgraph } from "./upstream-subgraph.js";
 
 export type CompileOptions = {
-  /** Node whose output is the result; defaults to the root network's display node. */
+  /** Node whose result is compiled; defaults to the root network's display node. */
   readonly target?: Path;
   /** Where the result goes when the target is not a file writer; defaults to `-f null -`. */
   readonly sink?: readonly string[];
 };
 
-export type CompileResult =
-  | { readonly ok: true; readonly args: readonly string[] }
-  | { readonly ok: false; readonly problems: readonly CompileProblem[] };
+export type Compile = (graph: Graph, types: NodeTypeRegistry, options?: CompileOptions) => CompileResult;
 
 const DEFAULT_SINK = ["-f", "null", "-"];
 
@@ -39,63 +23,30 @@ function displayNodeOf(graph: Graph, network: Path): Path | undefined {
   return undefined;
 }
 
-function outputLabel(path: Path, output: number): string {
-  return `${nameOf(path)}_o${output}`;
-}
-
-type ChainResult = { ok: true; chain: Path[] } | { ok: false; problem: CompileProblem };
-
 /**
- * The target and every node upstream of it, sources first.
- * Stage 1 tracer bullet: only linear chains of nodes with at most one input.
+ * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
+ * it and everything upstream, `validate` that subgraph (problems elsewhere don't block),
+ * run the rewrite passes, then emit.
  */
-function upstreamChain(graph: Graph, types: NodeTypeRegistry, target: Path): ChainResult {
-  const chain: Path[] = [];
-  let path: Path | undefined = target;
-  while (path !== undefined) {
-    if (chain.includes(path)) return { ok: false, problem: { type: "loop", path } };
-    const node = graph.nodes[path];
-    if (node === undefined) return { ok: false, problem: { type: "path-not-found", path } };
-    const nodeType = getNodeType(types, node.type);
-    if (nodeType === undefined) return { ok: false, problem: { type: "unknown-node-type", path, nodeType: node.type } };
-    if (nodeType.inputs.length > 1) return { ok: false, problem: { type: "not-linear", path } };
+export function createCompiler(emitters: EmitTable, passes: readonly RewritePass[] = []): Compile {
+  return (graph, types, options = {}) => {
+    const target = options.target ?? displayNodeOf(graph, ROOT);
+    if (target === undefined) return { ok: false, problems: [{ type: "no-target" }] };
+    if (graph.nodes[target] === undefined) return { ok: false, problems: [{ type: "path-not-found", path: target }] };
 
-    chain.unshift(path);
-    if (nodeType.inputs.length === 0) {
-      path = undefined;
-    } else {
-      const current: Path = path;
-      const wire = graph.wires.find((w) => w.to.node === current && w.to.input === 0);
-      if (wire === undefined) return { ok: false, problem: { type: "empty-input", path, input: 0 } };
-      path = wire.from.node;
-    }
-  }
-  return { ok: true, chain };
-}
+    const upstream = upstreamSubgraph(graph, target);
+    if (!upstream.ok) return { ok: false, problems: [{ type: "loop", path: upstream.loop }] };
 
-/** Compiles the graph up to its target into ffmpeg arguments (without the `ffmpeg` program name). */
-export function compile(graph: Graph, types: NodeTypeRegistry, options: CompileOptions = {}): CompileResult {
-  const target = options.target ?? displayNodeOf(graph, ROOT);
-  if (target === undefined) return { ok: false, problems: [{ type: "no-target" }] };
+    const problems = validate(upstream.graph, types);
+    if (problems.length > 0) return { ok: false, problems };
 
-  const upstream = upstreamChain(graph, types, target);
-  if (!upstream.ok) return { ok: false, problems: [upstream.problem] };
-
-  const filters: string[] = [];
-  let previousLabel: string | undefined;
-  for (const path of upstream.chain) {
-    const node = graph.nodes[path];
-    if (node === undefined) return { ok: false, problems: [{ type: "path-not-found", path }] };
-    const filter = emitFilter(node.type, node.parms);
-    if (filter === undefined) return { ok: false, problems: [{ type: "no-emitter", path, nodeType: node.type }] };
-    const label = outputLabel(path, 0);
-    const input = previousLabel === undefined ? "" : `[${previousLabel}]`;
-    filters.push(`${input}${filter}[${label}]`);
-    previousLabel = label;
-  }
-
-  return {
-    ok: true,
-    args: ["-filter_complex", filters.join(";"), "-map", `[${outputLabel(target, 0)}]`, ...(options.sink ?? DEFAULT_SINK)],
+    const rewritten = applyRewritePasses(upstream.graph, types, passes);
+    return emitCommand(rewritten, types, emitters, target, options.sink ?? DEFAULT_SINK);
   };
 }
+
+/**
+ * Compiles the graph up to its target into ffmpeg arguments (without the `ffmpeg`
+ * program name). Pure and browser-safe.
+ */
+export const compile: Compile = createCompiler(ffmpegEmitters, ffmpegRewritePasses);
