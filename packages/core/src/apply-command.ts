@@ -3,6 +3,7 @@ import type { CommandResult } from "./command-result.js";
 import { connectWire } from "./connect-wire.js";
 import { createNode } from "./create-node.js";
 import { deleteNode } from "./delete-node.js";
+import { renameNode } from "./rename-node.js";
 import { disconnectWire } from "./disconnect-wire.js";
 import { setFlag } from "./set-flag.js";
 import { setParm } from "./set-parm.js";
@@ -19,6 +20,8 @@ export function applyCommand(graph: Graph, command: Command, types: NodeTypeRegi
       return createNode(graph, command, types);
     case "node/delete":
       return deleteNode(graph, command);
+    case "node/rename":
+      return renameNode(graph, command);
     case "wire/connect":
       return connectWire(graph, command, types);
     case "wire/disconnect":

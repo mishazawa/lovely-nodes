@@ -6,6 +6,11 @@ import type { Path } from "./path.js";
 export type GraphEvent =
   | { readonly type: "node:created"; readonly path: Path; readonly nodeType: NodeTypeRef }
   | { readonly type: "node:deleted"; readonly path: Path }
+  | {
+      readonly type: "node:renamed";
+      /** The node first, then every descendant, sorted by old path. */
+      readonly renames: readonly { readonly from: Path; readonly to: Path }[];
+    }
   | { readonly type: "wire:connected"; readonly from: OutputRef; readonly to: InputRef }
   | { readonly type: "wire:disconnected"; readonly from: OutputRef; readonly to: InputRef }
   | {

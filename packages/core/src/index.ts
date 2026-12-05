@@ -1,5 +1,5 @@
 export { applyCommand } from "./apply-command.js";
-export type { Command, FlagSet, NodeCreate, NodeDelete, ParmSet, WireConnect, WireDisconnect } from "./command.js";
+export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, ParmSet, WireConnect, WireDisconnect } from "./command.js";
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
 export type { GraphEvent } from "./event.js";

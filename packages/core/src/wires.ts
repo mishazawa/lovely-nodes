@@ -26,3 +26,20 @@ export function withWire(wires: readonly Wire[], wire: Wire): Wire[] {
 export function wiresTouching(wires: readonly Wire[], path: Path): Wire[] {
   return wires.filter((wire) => wire.from.node === path || wire.to.node === path);
 }
+
+/** Whether `to` is `from` or lies downstream of it, following wires from outputs to inputs. */
+export function reaches(wires: readonly Wire[], from: Path, to: Path): boolean {
+  const seen = new Set<Path>([from]);
+  const pending: Path[] = [from];
+  while (pending.length > 0) {
+    const current = pending.pop();
+    if (current === to) return true;
+    for (const wire of wires) {
+      if (wire.from.node === current && !seen.has(wire.to.node)) {
+        seen.add(wire.to.node);
+        pending.push(wire.to.node);
+      }
+    }
+  }
+  return false;
+}
