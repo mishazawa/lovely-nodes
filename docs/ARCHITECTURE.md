@@ -71,7 +71,11 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **Network view (stage 1)**: nodes as boxes with the bypass flag on the left edge and display on the right; wires flow top to bottom from an output dot to an input dot; problem nodes and empty required inputs are marked red; drag a node to move it; drag from an output to an input (or onto a node's body: its first empty input) to wire; pick a wire up by its input end to re-wire or drop it to disconnect; click a wire and press Delete to disconnect; Delete removes the selected node; Cmd+Z / Cmd+Shift+Z undo and redo.
 - **Tab menu**: opens at the cursor with a search field; the new node lands under the cursor and is wired to the selected node, in one transaction (one undo entry).
 - **Layout data**: node positions are editor state keyed by path, outside the graph (ADR 0003). They follow `node:renamed` and survive delete so undo restores them.
-- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, panning and zoom beyond what the renderer gives for free.
+- **Rendering** ([ADR 0007](adr/0007-svg-network-view-behind-a-scene.md)): a pure `scene(graph, layout, view, selection) → scene` function computes node boxes, wire curves and hit regions; a thin SVG drawer renders the scene. Swapping in Canvas2D or WebGL later replaces only the drawer.
+- **Pan and zoom**: pan by dragging empty space with the middle button or with Space held; zoom with the wheel towards the cursor; **H** frames the whole network. The view is one translate + scale applied to the scene.
+- **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
+- **Persistence (playground)**: the graph (format v1 JSON) and the editor state (positions keyed by path, view translate/scale) are kept in `localStorage` under two keys and restored on reload; Load / Save buttons read and write the graph JSON as a file. Layout files and other storage come later.
+- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select.
 
 ## adapters
 
@@ -201,6 +205,5 @@ Later: network boxes, sticky notes, dots, digital assets (collapse to subnet + p
 
 Settle with the developer before building on them; record each as an ADR when settled.
 - Port typing: strict or optional per domain (ffmpeg: video/audio; build123d: Part/Sketch/Curve/Location).
-- Renderer: Canvas2D now, WebGL if node counts demand it.
 - ffmpeg execution host: local server/CLI or ffmpeg.wasm.
 - Expression syntax.
