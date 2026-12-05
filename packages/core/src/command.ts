@@ -1,4 +1,4 @@
-import type { InputRef, OutputRef, ParmValue } from "./graph.js";
+import type { FlagName, Flags, InputRef, OutputRef, ParmValue } from "./graph.js";
 import type { NodeTypeRef } from "./node-type.js";
 import type { Path } from "./path.js";
 
@@ -11,6 +11,8 @@ export type NodeCreate = {
   readonly name?: string;
   /** Overrides for the type's defaults. */
   readonly parms?: Readonly<Record<string, ParmValue>>;
+  /** Flags the node starts with; `display` takes the display flag from its siblings. */
+  readonly flags?: Flags;
 };
 
 export type NodeDelete = {
@@ -29,6 +31,21 @@ export type WireDisconnect = {
   readonly to: InputRef;
 };
 
+export type ParmSet = {
+  readonly type: "parm/set";
+  readonly path: Path;
+  readonly parm: string;
+  readonly value: ParmValue;
+};
+
+export type FlagSet = {
+  readonly type: "flag/set";
+  readonly path: Path;
+  readonly flag: FlagName;
+  /** `display: false` is refused: display moves by setting it on another node. */
+  readonly value: boolean;
+};
+
 /** The only way to change a graph. Closed under inversion. */
-export type Command = NodeCreate | NodeDelete | WireConnect | WireDisconnect;
+export type Command = NodeCreate | NodeDelete | WireConnect | WireDisconnect | ParmSet | FlagSet;
 
