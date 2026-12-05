@@ -190,7 +190,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 ### Delivery
 
 - Batched per transaction: each listener is called once per successful dispatch, undo or redo, after the new graph is in place, with `{ events, graph, source: "dispatch" | "undo" | "redo" | "replace" }`. A failed dispatch notifies nobody.
-- Synchronous. A dispatch from inside a listener is queued and runs after every listener has seen the current batch, so all listeners see batches in the same order.
+- Synchronous. A dispatch (or undo, redo, replace) from inside a listener applies at once and returns its result, but its batch is queued and delivered after every listener has seen the current batch, so all listeners see batches in the same order. A listener that throws aborts the rest of that delivery, including queued batches; the error reaches the outer caller and the graph change stays.
 
 ## MVP scope
 

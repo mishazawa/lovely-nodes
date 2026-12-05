@@ -21,3 +21,6 @@ export type GraphEvent =
       readonly previous: ParmValue;
     }
   | { readonly type: "flag:changed"; readonly path: Path; readonly flag: FlagName; readonly value: boolean };
+
+/** What store listeners receive: command events plus the store's own `graph:replaced`. */
+export type StoreEvent = GraphEvent | { readonly type: "graph:replaced" };
