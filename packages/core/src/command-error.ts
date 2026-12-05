@@ -1,0 +1,14 @@
+import type { InputRef } from "./graph.js";
+import type { NodeTypeRef, ParmKind } from "./node-type.js";
+import type { Path } from "./path.js";
+
+/** Why a command was refused. Commands never throw. */
+export type CommandError =
+  | { readonly type: "path-not-found"; readonly path: Path }
+  | { readonly type: "parent-not-network"; readonly path: Path }
+  | { readonly type: "unknown-node-type"; readonly nodeType: NodeTypeRef }
+  | { readonly type: "malformed-name"; readonly name: string }
+  | { readonly type: "undeclared-parm"; readonly nodeType: NodeTypeRef; readonly parm: string }
+  | { readonly type: "wrong-parm-kind"; readonly parm: string; readonly expected: ParmKind }
+  | { readonly type: "port-out-of-range"; readonly path: Path; readonly port: "input" | "output"; readonly index: number }
+  | { readonly type: "no-wire"; readonly to: InputRef };

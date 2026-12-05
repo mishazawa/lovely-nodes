@@ -1,0 +1,12 @@
+{
+  // Type-checks every workspace from source in one program (`npx tsc --noEmit`).
+  // The "source" condition resolves workspace packages to their src/ instead of dist/.
+  // Each package's own tsconfig.json builds it with its narrower lib (core: no DOM).
+  "extends": "./tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "customConditions": ["source"],
+    "noEmit": true
+  },
+  "include": ["packages/*/src", "playground/src", "vitest.config.ts", "playground/vite.config.ts"]
+}

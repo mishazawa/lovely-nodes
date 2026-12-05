@@ -8,15 +8,16 @@ A TypeScript library for building Houdini-style node-graph editors (web first). 
 
 ## Commands
 
-The workspace is not scaffolded yet. Intended commands once it is:
-
 ```bash
-npm test                                   # Vitest, all workspaces
-npx tsc --noEmit                           # type-check
+npm test                                   # Vitest, all workspaces (one root vitest.config.ts)
+npx tsc --noEmit                           # type-check every workspace from source (also: npm run typecheck)
 npx vitest run packages/core/src/foo.test.ts   # one test file
 npx vitest run -t "name of test"           # tests matching a name
-npm run dev -w playground                  # Vite playground
+npm run dev -w playground                  # Vite playground (also: npm run dev)
+npm run build                              # tsc-build the libraries into dist/, then Vite-build the playground
 ```
+
+Node comes from nvm and is not on PATH in non-interactive shells; prefix `PATH=~/.nvm/versions/node/<version>/bin:$PATH` if `node` is missing.
 
 Done means green: `npm test` and `tsc --noEmit` both pass, run locally with ffmpeg installed so the integration tests actually run (CI has no ffmpeg and skips them). Update this section when scripts change.
 
@@ -25,7 +26,8 @@ Done means green: `npm test` and `tsc --noEmit` both pass, run locally with ffmp
 - TypeScript `strict: true`, ES modules. npm workspaces: `packages/core`, `packages/editor`, `packages/adapter-ffmpeg`, `playground`.
 - `core` depends on no other workspace package and uses only standard JS (runs in browser and Node). DOM APIs belong in `editor`; Node APIs in adapters and tooling.
 - Library packages compile with `tsc`. Vite builds `playground/`: one test page per scenario (graph editing, ffmpeg compile), checked by hand. The playground never runs ffmpeg; it shows the compiled command.
-- Runtime dependencies: none. Dev dependencies: `typescript`, `vite`, `vitest`.
+- Workspace packages export a `"source"` condition pointing at `src/index.ts`. The root `tsconfig.json`, `vitest.config.ts` and `playground/vite.config.ts` resolve it, so tests, type-check and the playground use sources with no build step; `dist/` is only for publishing. Each package's own `tsconfig.json` builds it with lib `ES2022` only (no DOM, no Node types), which keeps `core` honest. Imports use `.js` extensions (`NodeNext`).
+- Runtime dependencies: none. Dev dependencies: `typescript`, `vite`, `vitest`. There is no `@types/node`: test-only Node code declares the slice it uses by hand (`packages/adapter-ffmpeg/src/test/node-child-process.d.ts`).
 - **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer.
 
 ## Code style: moderate functional
