@@ -10,6 +10,7 @@
   },
   "dependencies": {
     "@lovely-nodes/adapter-ffmpeg": "0.0.0",
-    "@lovely-nodes/core": "0.0.0"
+    "@lovely-nodes/core": "0.0.0",
+    "@lovely-nodes/editor": "0.0.0"
   }
 }
