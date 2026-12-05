@@ -96,7 +96,7 @@ The catalog is closed under inversion: every inverse is built from these same co
 
 ### Applying commands
 
-- `applyCommand(graph, command)` and `applyTransaction(graph, commands)` are pure and return `{ ok: true, graph, inverse: Command[], events } | { ok: false, error }`. They never throw on a bad command.
+- `applyCommand(graph, command, types)` and `applyTransaction(graph, commands, types)` are pure (`types` is the immutable node type registry, needed to check types and fill param defaults) and return `{ ok: true, graph, inverse: Command[], events } | { ok: false, error }`. They never throw on a bad command.
 - A transaction is all-or-nothing: commands apply in order; if one fails, the result is that error and the original graph is untouched, with no events. Its inverse is the commands' inverses concatenated in reverse order.
 - Errors are a discriminated union: path not found, parent is not a network, unknown node type, port index out of range, undeclared param or wrong value kind, malformed name. A port type mismatch is not an error ([ADR 0004](adr/0004-hybrid-port-typing.md)).
 - Invariant, tested for every command: applying a command and then its inverse returns the original graph.
@@ -106,9 +106,37 @@ The catalog is closed under inversion: every inverse is built from these same co
 - The store holds the current graph and an undo and a redo stack of transactions. `dispatch(commands)` applies one transaction and pushes one undo entry; a new dispatch clears the redo stack. No size limit in stage 1.
 - Undo applies the entry's inverse as a transaction (so it emits ordinary events) and pushes the original onto the redo stack; redo is symmetric.
 
+API:
+
+```ts
+createStore({ graph, types })
+store.getGraph()
+store.dispatch(commands)        // → transaction result (ok or error)
+store.undo(); store.redo()      // → false when there is nothing to undo/redo
+store.canUndo(); store.canRedo()
+store.subscribe(listener)       // → unsubscribe
+store.replace(graph)            // e.g. after loading a file: clears history, emits graph:replaced
+```
+
 ## Event catalog
 
-_None yet. Each event: `type`, payload, which commands emit it._
+Events are past-tense facts, discriminated on `type` with a colon (`node:created`); commands use a slash (`node/create`). One command can emit several events. Each event carries enough to update a view without reading the graph.
+
+| Event | Payload | Emitted by |
+|---|---|---|
+| `node:created` | `path`, `type` | `node/create` |
+| `node:deleted` | `path` | `node/delete`, after a `wire:disconnected` for each of its wires |
+| `node:renamed` | `renames: { from, to }[]` (the node and every descendant) | `node/rename`; rewritten wires get no events of their own |
+| `wire:connected` | `from`, `to` | `wire/connect` |
+| `wire:disconnected` | `from`, `to` | `wire/disconnect`; `wire/connect` replacing a wire; `node/delete` |
+| `param:changed` | `path`, `param`, `value`, `previous` | `param/set` |
+| `flag:changed` | `path`, `flag`, `value` | `flag/set`; a display move emits one per affected node |
+| `graph:replaced` | — | `store.replace` |
+
+### Delivery
+
+- Batched per transaction: each listener is called once per successful dispatch, undo or redo, after the new graph is in place, with `{ events, graph, source: "dispatch" | "undo" | "redo" | "replace" }`. A failed dispatch notifies nobody.
+- Synchronous. A dispatch from inside a listener is queued and runs after every listener has seen the current batch, so all listeners see batches in the same order.
 
 ## MVP scope
 
