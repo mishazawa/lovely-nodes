@@ -30,7 +30,7 @@ No runtime dependencies. Layering is enforced by package dependencies.
 ## core
 
 - **Graph model**: nodes, wires, subnets, paths, flags, parms. Leave room for expressions in the parm data model (later: `ch("../box1/sizey")`-style references).
-- **Commands** are the only way to mutate the graph. Pure: `applyCommand(graph, command) → { graph, inverse, events }`. One user gesture = one transaction = one undo entry.
+- **Commands** are the only way to mutate the graph. Pure: `applyCommand(graph, command, types) → { graph, inverse, events }`. One user gesture = one transaction = one undo entry.
 - **Events**: structural (`node:created`, `wire:connected`, `flag:changed`, `parm:changed`, ...).
 - **Store**: the one stateful edge in core — holds the current graph, applies commands, keeps undo history, dispatches events.
 - **Node type registry**: node types are data (schema of inputs, outputs, parms, port types). Adapters register them, often generated from an external source (`ffmpeg -h filter=<name>`, Python introspection of build123d).
@@ -115,7 +115,7 @@ Rationale: [ADR 0005](adr/0005-json-format-v1.md).
   "version": 1,
   "nodes": {
     "/in1":     { "type": "ffmpeg::input::v1",     "parms": { "file": "a.mp4" } },
-    "/rotate1": { "type": "ffmpeg::transpose::v1", "parms": { "dir": 1 }, "flags": { "display": true } }
+    "/rotate1": { "type": "ffmpeg::transpose::v1", "parms": { "dir": "clock" }, "flags": { "display": true } }
   },
   "wires": [
     { "from": { "node": "/in1", "output": 0 }, "to": { "node": "/rotate1", "input": 0 } }
@@ -178,7 +178,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 
 | Event | Payload | Emitted by |
 |---|---|---|
-| `node:created` | `path`, `type` | `node/create` |
+| `node:created` | `path`, `nodeType` | `node/create` |
 | `node:deleted` | `path` | `node/delete`, after a `wire:disconnected` for each of its wires |
 | `node:renamed` | `renames: { from, to }[]` (the node and every descendant) | `node/rename`; rewritten wires get no events of their own |
 | `wire:connected` | `from`, `to` | `wire/connect` |
@@ -204,6 +204,4 @@ Later: network boxes, sticky notes, dots, digital assets (collapse to subnet + p
 ## Open decisions
 
 Settle with the developer before building on them; record each as an ADR when settled.
-- Port typing: strict or optional per domain (ffmpeg: video/audio; build123d: Part/Sketch/Curve/Location).
-- ffmpeg execution host: local server/CLI or ffmpeg.wasm.
 - Expression syntax.
