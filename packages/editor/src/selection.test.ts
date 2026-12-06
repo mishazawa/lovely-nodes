@@ -1,8 +1,9 @@
-import { applyTransaction, type Command } from "@lovely-nodes/core";
+import { applyCommand, applyTransaction, type Command } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SELECTION, type Selection } from "./scene.js";
 import { addNodes, followSelection, removeNodes, selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
+import { subnet, subnetTypes } from "./test/subnet-fixtures.js";
 
 const graph = graphOf({ "/src": node("source"), "/f": node("filter") }, [wire("/src", "/f")]);
 
@@ -51,6 +52,23 @@ describe("followSelection", () => {
     });
     expect(followSelection(selectWire({ node: "/f", input: 0 }), events, renamed, types)).toEqual(selectWire({ node: "/g", input: 0 }));
   });
+
+  it("follows a reparent of the selected node or a wire inside the moved subtree, and back on undo", () => {
+    const before = graphOf({ "/net": subnet(), "/net/a": node("source"), "/net/b": node("filter"), "/dest": subnet() }, [
+      wire("/net/a", "/net/b"),
+    ]);
+    const result = applyCommand(before, { type: "node/reparent", path: "/net", parent: "/dest" }, subnetTypes);
+    if (!result.ok) throw new Error("fixture");
+    expect(followSelection(selectNode("/net"), result.events, result.graph, subnetTypes)).toEqual(selectNode("/dest/net"));
+    const onWire: Selection = selectWire({ node: "/net/b", input: 0 });
+    const moved = followSelection(onWire, result.events, result.graph, subnetTypes);
+    expect(moved).toEqual(selectWire({ node: "/dest/net/b", input: 0 }));
+
+    const undo = applyTransaction(result.graph, result.inverse, subnetTypes);
+    if (!undo.ok) throw new Error("fixture");
+    expect(followSelection(moved, undo.events, undo.graph, subnetTypes)).toEqual(onWire);
+  });
+
 
   it("drops deleted nodes (the current one passes to the last remaining) and a disconnected wire", () => {
     const without = graphOf({ "/f": node("filter") });

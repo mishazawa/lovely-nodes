@@ -19,5 +19,13 @@ export function describeProblem(problem: Problem): string {
       return `${problem.parm}: "${String(problem.value)}" is not a menu item`;
     case "bypass-type-mismatch":
       return `bypassed, but ${problem.inputType} in and ${problem.outputType} out`;
+    case "parent-not-subnet":
+      return `inside ${problem.parent}, which is not a subnet`;
+    case "outside-subnet":
+      return "works only inside a subnet";
+    case "subnet-port-out-of-range":
+      return `${problem.parm} ${String(problem.value)} is not in 1..${problem.count}`;
+    case "missing-subnet-output":
+      return `output ${problem.output + 1} has no subnet output inside`;
   }
 }

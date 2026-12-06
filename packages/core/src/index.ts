@@ -1,7 +1,7 @@
 export { applyCommand } from "./apply-command.js";
 export { applyTransaction } from "./apply-transaction.js";
 export type { TransactionResult } from "./apply-transaction.js";
-export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
+export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, NodeReparent, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
 export type { GraphEvent, StoreEvent } from "./event.js";
@@ -30,9 +30,27 @@ export type { Path } from "./path.js";
 export { inputPortAt } from "./multi-input.js";
 export { portsOf } from "./ports.js";
 export type { NodePorts } from "./ports.js";
-export { effectiveSource } from "./effective-source.js";
+export { effectiveSource, sourceThroughSubnets } from "./effective-source.js";
+export {
+  MIN_SUBNET_INPUTS,
+  MIN_SUBNET_OUTPUTS,
+  SUBNET_INPUT_TYPE,
+  SUBNET_OUTPUT_TYPE,
+  SUBNET_TYPE,
+  coreNodeTypes,
+  isSubnet,
+  isSubnetBoundary,
+  subnetPortCounts,
+} from "./subnet.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
 export { createStore } from "./store.js";
 export type { Store, StoreBatch, StoreListener, StoreSource } from "./store.js";
 export { saveGraph } from "./save-graph.js";
+export { findChains } from "./find-chains.js";
+export type { Chain, IsFoldable } from "./find-chains.js";
+export { replaceChain } from "./replace-chain.js";
+export { composeRewrites, rewrittenPath, unchangedRewrite } from "./rewrite.js";
+export type { Rewrite } from "./rewrite.js";
+export { DEFAULT_REWRITE_ROUNDS, runRewritePasses } from "./rewrite-passes.js";
+export type { RewriteLimitError, RewritePass, RewritePassesResult } from "./rewrite-passes.js";

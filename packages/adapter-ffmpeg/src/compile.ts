@@ -1,9 +1,22 @@
-import { ROOT, parentOf, validate, type Graph, type NodeTypeRef, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
-import type { CompileResult } from "./compile-result.js";
+import {
+  ROOT,
+  parentOf,
+  rewrittenPath,
+  runRewritePasses,
+  unchangedRewrite,
+  validate,
+  type Graph,
+  type NodeTypeRef,
+  type NodeTypeRegistry,
+  type Path,
+  type RewritePass,
+  type RewritePassesResult,
+} from "@lovely-nodes/core";
+import type { CompileResult, FilterSource, SourceMap } from "./compile-result.js";
 import { concatCheck, type CompileCheck } from "./concat-check.js";
 import { emitCommand } from "./emit-command.js";
 import { ffmpegEmitters, type EmitTable } from "./emit.js";
-import { applyRewritePasses, ffmpegRewritePasses, type RewritePass } from "./rewrite-passes.js";
+import { ffmpegRewritePasses } from "./rewrite-passes.js";
 import { separateSequentialBranches } from "./separate-branches.js";
 import { ffmpegStreamRules, inferStreams, type StreamRules } from "./stream-properties.js";
 import { upstreamSubgraph } from "./upstream-subgraph.js";
@@ -13,6 +26,8 @@ export type CompileOptions = {
   readonly target?: Path;
   /** Where the result goes when the target is not a file writer; defaults to `-f null -`. */
   readonly sink?: readonly string[];
+  /** `false` skips the rewrite passes and compiles the graph as drawn; they run by default. */
+  readonly passes?: boolean;
 };
 
 export type Compile = (graph: Graph, types: NodeTypeRegistry, options?: CompileOptions) => CompileResult;
@@ -51,11 +66,24 @@ export const ffmpegGeneratorTypes: ReadonlySet<NodeTypeRef> = new Set(["ffmpeg::
 /** The ffmpeg adapter's checks: concat segments must agree in size, pixel aspect and frame rate. */
 export const ffmpegChecks: readonly CompileCheck[] = [concatCheck(new Set(["ffmpeg::concat::v1"]))];
 
+/** The source map with each filter of a node a rewrite pass created naming every user node it replaces. */
+function withRewriteOrigins(sourceMap: SourceMap, origins: Readonly<Record<Path, readonly Path[]>>): SourceMap {
+  const result: Record<string, FilterSource> = {};
+  for (const [instance, source] of Object.entries(sourceMap)) {
+    const replaced = Object.hasOwn(origins, source.node) ? origins[source.node] : undefined;
+    result[instance] = replaced === undefined ? source : { ...source, origins: replaced };
+  }
+  return result;
+}
+
 /**
  * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
  * it and everything upstream, `validate` that subgraph (problems elsewhere don't block),
- * run the rewrite passes, infer stream properties and run the checks, give segments of
- * sequential nodes their own generator copies (or warn about a shared file), then emit.
+ * run the rewrite passes until a round changes nothing (skipped with `{ passes: false }`;
+ * a runaway pass is a `rewrite-limit` problem; a fused target hands over to its stand-in),
+ * infer stream properties and run the checks, give segments of sequential nodes their
+ * own generator copies (or warn about a shared file), then emit. The source map names
+ * the user nodes behind every fused filter.
  */
 export function createCompiler(emitters: EmitTable, passes: readonly RewritePass[] = [], options: CompilerOptions = {}): Compile {
   const streamRules = options.streamRules ?? ffmpegStreamRules;
@@ -73,7 +101,13 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     const problems = validate(upstream.graph, types);
     if (problems.length > 0) return { ok: false, problems };
 
-    const rewritten = applyRewritePasses(upstream.graph, types, passes);
+    const ran: RewritePassesResult =
+      compileOptions.passes === false ? { ok: true, rewrite: unchangedRewrite(upstream.graph) } : runRewritePasses(upstream.graph, types, passes);
+    if (!ran.ok) return { ok: false, problems: [ran.error] };
+    const rewritten = ran.rewrite.graph;
+    const rewrittenTarget = rewrittenPath(ran.rewrite, target);
+    if (rewrittenTarget === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
+
     const streams = inferStreams(rewritten, types, streamRules);
     const checked = checks.flatMap((check) => check(rewritten, types, streams));
     if (checked.length > 0) return { ok: false, problems: checked };
@@ -84,8 +118,10 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
       streamsOf: (subgraph) => (subgraph === rewritten ? streams : inferStreams(subgraph, types, streamRules)),
     });
     const emitStreams = separated.graph === rewritten ? streams : inferStreams(separated.graph, types, streamRules);
-    const emitted = emitCommand(separated.graph, types, emitters, target, compileOptions.sink ?? DEFAULT_SINK, emitStreams, separated.origins);
-    return emitted.ok ? { ...emitted, warnings: separated.warnings } : emitted;
+    const sink = compileOptions.sink ?? DEFAULT_SINK;
+    const emitted = emitCommand(separated.graph, types, emitters, rewrittenTarget, sink, emitStreams, separated.origins);
+    if (!emitted.ok) return emitted;
+    return { ...emitted, sourceMap: withRewriteOrigins(emitted.sourceMap, ran.rewrite.origins), warnings: separated.warnings };
   };
 }
 

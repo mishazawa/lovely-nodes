@@ -29,7 +29,19 @@ export type PanelParm = {
   readonly value: ParmValue;
   /** Empty unless `kind` is `menu`. */
   readonly menu: readonly PanelMenuOption[];
+  /** The slider beside an int or float field; null for other kinds. */
+  readonly slider: PanelSlider | null;
 };
+
+/** Bounds and step of a parm's slider. */
+export type PanelSlider = {
+  readonly min: number;
+  readonly max: number;
+  readonly step: number;
+};
+
+/** Steps across a float slider's range. */
+export const FLOAT_SLIDER_STEPS = 100;
 
 export type PanelInput = {
   readonly index: number;
@@ -146,7 +158,39 @@ function panelParm(template: ParmTemplate, value: ParmValue): PanelParm {
     kind: template.type,
     value,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
+    slider: sliderOf(template, value),
   };
+}
+
+/**
+ * The slider of an int or float parm, or null for other kinds. The range is
+ * the template's `range`; without one it is 0–1 for a float (0–10 for an int)
+ * when the default lies there, otherwise 0 to twice the default (Houdini's
+ * defaults, stretched to fit larger or negative defaults). The range always
+ * grows to take in the current value, so the thumb never sits pinned at an end
+ * for a value typed outside it. An int steps by 1, a float by a hundredth of
+ * the range.
+ */
+export function sliderOf(template: ParmTemplate, value: ParmValue): PanelSlider | null {
+  if (template.type !== "int" && template.type !== "float") return null;
+  let [min, max] = template.range ?? defaultRange(template.type, template.default);
+  if (typeof value === "number" && Number.isFinite(value)) {
+    min = Math.min(min, value);
+    max = Math.max(max, value);
+  }
+  if (template.type === "int") {
+    min = Math.floor(min);
+    max = Math.ceil(max);
+  }
+  if (max <= min) max = min + 1;
+  return { min, max, step: template.type === "int" ? 1 : (max - min) / FLOAT_SLIDER_STEPS };
+}
+
+function defaultRange(kind: "int" | "float", fallback: ParmValue): readonly [number, number] {
+  const top = kind === "int" ? 10 : 1;
+  const value = typeof fallback === "number" && Number.isFinite(fallback) ? fallback : 0;
+  if (value >= 0 && value <= top) return [0, top];
+  return [Math.min(0, value * 2), Math.max(0, value * 2)];
 }
 
 function menuOptions(template: ParmTemplate, value: ParmValue): PanelMenuOption[] {

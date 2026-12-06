@@ -1,5 +1,8 @@
 import { describe, expect, it } from "vitest";
+import { applyCommand, applyTransaction } from "@lovely-nodes/core";
 import { followLayoutEvents, setPosition } from "./layout.js";
+import { graphOf, node } from "./test/fixtures.js";
+import { subnet, subnetTypes } from "./test/subnet-fixtures.js";
 
 describe("followLayoutEvents", () => {
   it("re-keys a renamed node and its descendants", () => {
@@ -14,6 +17,19 @@ describe("followLayoutEvents", () => {
       },
     ]);
     expect(next).toEqual({ "/c": { x: 1, y: 2 }, "/c/inner": { x: 3, y: 4 }, "/b": { x: 5, y: 6 } });
+  });
+
+  it("carries a reparented node and its subtree into the new network, and back on undo", () => {
+    const graph = graphOf({ "/net": subnet(), "/net/inner": node("source"), "/dest": subnet() });
+    const result = applyCommand(graph, { type: "node/reparent", path: "/net", parent: "/dest" }, subnetTypes);
+    if (!result.ok) throw new Error("fixture");
+    const layout = { "/net": { x: 1, y: 2 }, "/net/inner": { x: 3, y: 4 }, "/dest": { x: 5, y: 6 } };
+    const moved = followLayoutEvents(layout, result.events);
+    expect(moved).toEqual({ "/dest/net": { x: 1, y: 2 }, "/dest/net/inner": { x: 3, y: 4 }, "/dest": { x: 5, y: 6 } });
+
+    const undo = applyTransaction(result.graph, result.inverse, subnetTypes);
+    if (!undo.ok) throw new Error("fixture");
+    expect(followLayoutEvents(moved, undo.events)).toEqual(layout);
   });
 
   it("handles a swap through renames in one batch", () => {

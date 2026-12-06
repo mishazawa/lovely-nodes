@@ -27,6 +27,19 @@ export type NodeRename = {
   readonly name: string;
 };
 
+/**
+ * Moves a node and its subtree into another network (the root or a subnet).
+ * Refused while the node has wires to nodes outside the moved subtree.
+ */
+export type NodeReparent = {
+  readonly type: "node/reparent";
+  readonly path: Path;
+  /** The network it moves into: `/` or a subnet outside the moved subtree. */
+  readonly parent: Path;
+  /** Keeps the node's name when absent; suffixed when a node in `parent` already has it. */
+  readonly name?: string;
+};
+
 export type WireConnect = {
   readonly type: "wire/connect";
   readonly from: OutputRef;
@@ -69,6 +82,7 @@ export type Command =
   | NodeCreate
   | NodeDelete
   | NodeRename
+  | NodeReparent
   | WireConnect
   | WireDisconnect
   | WireReorder
