@@ -15,8 +15,20 @@ The nodes and wires at one level of a graph. The root network's path is `/`.
 _Avoid_: level, layer, canvas
 
 **Subnet**:
-A node that contains a network of its own.
+A node that contains a network of its own. It has 4 inputs and 1 output.
 _Avoid_: group, compound node
+
+**Subnet input**:
+A node inside a subnet that stands for one of the subnet's inputs; wires inside start from it.
+_Avoid_: indirect input, socket
+
+**Subnet output**:
+The node inside a subnet whose input is what the subnet outputs; without one, the inner display node is used.
+_Avoid_: output node (that is a file writer in ffmpeg)
+
+**Atomic node**:
+A node implemented directly by its adapter, with no network inside to dive into, like Houdini's built-in operators.
+_Avoid_: primitive, compiled node
 
 **Node**:
 One instance of a node type inside a network, with its own name, parms and flags.
