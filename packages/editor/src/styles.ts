@@ -34,6 +34,10 @@ export const networkViewCss = `
 .ln-port { fill: var(--ln-port); stroke: var(--ln-node-edge); }
 .ln-port.ln-problem { fill: var(--ln-problem); }
 .ln-port:hover { fill: var(--ln-accent); }
+.ln-multi { fill: var(--ln-flag); stroke: var(--ln-port); stroke-width: 1; }
+.ln-multi.ln-problem { stroke: var(--ln-problem); }
+.ln-multi:hover { stroke: var(--ln-accent); }
+.ln-multi-slot { fill: none; stroke: var(--ln-dim); stroke-dasharray: 2 2; pointer-events: none; }
 .ln-tab-menu { position: absolute; z-index: 10; width: 230px; padding: 6px; background: #2a2d32; color: var(--ln-name);
   border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   font: 13px system-ui, -apple-system, sans-serif; }

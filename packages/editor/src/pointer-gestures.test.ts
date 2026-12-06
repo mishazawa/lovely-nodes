@@ -45,9 +45,9 @@ const move = (point: Point): Step => ({ kind: "move", point });
 const up = (point: Point): Step => ({ kind: "up", point });
 
 /** Plays pointer steps the way the network view does, rebuilding the scene after each. */
-function play(steps: readonly Step[], start: GestureState = IDLE, from: Graph = graph) {
+function play(steps: readonly Step[], start: GestureState = IDLE, from: Graph = graph, startLayout: Layout = layout) {
   let state = start;
-  let current: Layout = layout;
+  let current: Layout = startLayout;
   const transactions: (readonly Command[])[] = [];
   for (const step of steps) {
     const drawn = sceneFor(from, current, state);
@@ -74,8 +74,8 @@ function sceneFor(from: Graph, current: Layout, state: GestureState): Scene {
 }
 
 /** Dispatches each transaction to a store; checks one undo entry each and that undo restores the graph. */
-function applied(transactions: readonly (readonly Command[])[]): Graph {
-  const store = createStore({ graph, types });
+function applied(transactions: readonly (readonly Command[])[], start: Graph = graph): Graph {
+  const store = createStore({ graph: start, types });
   for (const transaction of transactions) {
     const result = store.dispatch(transaction);
     expect(result.ok).toBe(true);
@@ -83,7 +83,7 @@ function applied(transactions: readonly (readonly Command[])[]): Graph {
   const after = store.getGraph();
   for (const _ of transactions) expect(store.undo()).toBe(true);
   expect(store.canUndo()).toBe(false);
-  expect(store.getGraph()).toEqual(graph);
+  expect(store.getGraph()).toEqual(start);
   return after;
 }
 
@@ -205,5 +205,137 @@ describe("wiring", () => {
     const result = play([down(at.input("/o", 0, 3)), up(at.empty)]);
     expect(result.transactions).toEqual([]);
     expect(result.state.drag).toBeNull();
+  });
+});
+
+/*
+ *   /a (0,0)   /b (200,0)   /c (400,0)   /d (600,0)   /s audio (800,0)
+ *
+ *        /m merge (100,100): a, b, c         /x mix (500,100): one fixed video input, then audio tracks
+ */
+describe("multi-inputs", () => {
+  const multiGraph = graphOf(
+    {
+      "/a": node("source"),
+      "/b": node("source"),
+      "/c": node("source"),
+      "/d": node("source"),
+      "/s": node("audio"),
+      "/m": node("merge", { display: true }),
+      "/x": node("mix"),
+    },
+    [wire("/a", "/m", 0), wire("/b", "/m", 1), wire("/c", "/m", 2)],
+  );
+  const multiLayout: Layout = {
+    "/a": { x: 0, y: 0 },
+    "/b": { x: 200, y: 0 },
+    "/c": { x: 400, y: 0 },
+    "/d": { x: 600, y: 0 },
+    "/s": { x: 800, y: 0 },
+    "/m": { x: 100, y: 100 },
+    "/x": { x: 500, y: 100 },
+  };
+
+  function drawn(from: Graph = multiGraph) {
+    return sceneFor(from, multiLayout, IDLE);
+  }
+  function outputOf(path: string): Point {
+    const port = drawn().nodes.find((n) => n.path === path)?.outputs[0];
+    if (port === undefined) throw new Error(`no output on ${path}`);
+    return { x: port.x, y: port.y };
+  }
+  function endOf(path: string, input: number, from: Graph = multiGraph): Point {
+    const port = drawn(from).nodes.find((n) => n.path === path)?.inputs[input];
+    if (port === undefined) throw new Error(`no input ${input} on ${path}`);
+    return { x: port.x, y: port.y };
+  }
+  function slotOf(path: string, from: Graph = multiGraph): Point {
+    const slot = drawn(from).nodes.find((n) => n.path === path)?.multiInput?.slot;
+    if (slot === undefined) throw new Error(`no multi-input on ${path}`);
+    return slot;
+  }
+  function bodyOf(path: string): Point {
+    const position = multiLayout[path];
+    if (position === undefined) throw new Error(`no layout for ${path}`);
+    return { x: position.x + 60, y: position.y + 15 };
+  }
+  function run(steps: readonly Step[], from: Graph = multiGraph) {
+    return play(steps, IDLE, from, multiLayout);
+  }
+  /** Sources wired into `/m`, in input order. */
+  function mergeOrder(after: Graph): string[] {
+    const into = after.wires.filter((w) => w.to.node === "/m");
+    return into.sort((p, q) => p.to.input - q.to.input).map((w) => w.from.node);
+  }
+  const connect = (from: string, to: string, input: number): Command => ({
+    type: "wire/connect",
+    from: { node: from, output: 0 },
+    to: { node: to, input },
+  });
+  const disconnect = (to: string, input: number): Command => ({ type: "wire/disconnect", to: { node: to, input } });
+
+  it("appends a wire dropped on the bar, in one transaction", () => {
+    const result = run([down(outputOf("/d")), move({ x: 200, y: 90 }), up(slotOf("/m"))]);
+    expect(result.transactions).toEqual([[connect("/d", "/m", 3)]]);
+    expect(mergeOrder(applied(result.transactions, multiGraph))).toEqual(["/a", "/b", "/c", "/d"]);
+  });
+
+  it("appends a wire dropped on the body of a node with no empty fixed input", () => {
+    expect(run([down(outputOf("/d")), up(bodyOf("/m"))]).transactions).toEqual([[connect("/d", "/m", 3)]]);
+    const mixed = graphOf(multiGraph.nodes, [...multiGraph.wires, wire("/a", "/x", 0)]);
+    expect(run([down(outputOf("/s")), up(bodyOf("/x"))], mixed).transactions).toEqual([[connect("/s", "/x", 1)]]);
+  });
+
+  it("fills an empty fixed input before appending to the multi-input", () => {
+    expect(run([down(outputOf("/d")), up(bodyOf("/x"))]).transactions).toEqual([[connect("/d", "/x", 0)]]);
+  });
+
+  it("replaces the wire whose end it is dropped on", () => {
+    const result = run([down(outputOf("/d")), up(endOf("/m", 1))]);
+    expect(result.transactions).toEqual([[connect("/d", "/m", 1)]]);
+    expect(mergeOrder(applied(result.transactions, multiGraph))).toEqual(["/a", "/d", "/c"]);
+  });
+
+  it("removes a wire picked up by its end and dropped on empty space; the list compacts", () => {
+    const result = run([down(endOf("/m", 1)), move({ x: 700, y: 700 }), up({ x: 700, y: 700 })]);
+    expect(result.transactions).toEqual([[disconnect("/m", 1)]]);
+    const after = applied(result.transactions, multiGraph);
+    expect(after.wires.filter((w) => w.to.node === "/m")).toEqual([wire("/a", "/m", 0), wire("/c", "/m", 1)]);
+  });
+
+  it("moves a picked-up wire to the end when it is dropped back on its own bar", () => {
+    const result = run([down(endOf("/m", 0)), move({ x: 300, y: 80 }), up(slotOf("/m"))]);
+    expect(result.transactions).toEqual([[disconnect("/m", 0), connect("/a", "/m", 2)]]);
+    expect(mergeOrder(applied(result.transactions, multiGraph))).toEqual(["/b", "/c", "/a"]);
+  });
+
+  it("does nothing when the last wire is dropped back on its bar or its own end", () => {
+    expect(run([down(endOf("/m", 2)), up(slotOf("/m"))]).transactions).toEqual([]);
+    expect(run([down(endOf("/m", 2)), up(endOf("/m", 2))]).transactions).toEqual([]);
+  });
+
+  it("renumbers a drop on a later end of the same list for after the pick-up", () => {
+    // Picking up a (input 0) shifts c from input 2 to 1; dropping on c's end replaces c.
+    const result = run([down(endOf("/m", 0)), up(endOf("/m", 2))]);
+    expect(result.transactions).toEqual([[disconnect("/m", 0), connect("/a", "/m", 1)]]);
+    expect(mergeOrder(applied(result.transactions, multiGraph))).toEqual(["/b", "/a"]);
+  });
+
+  it("moves a wire from one multi-input to another in one transaction", () => {
+    const result = run([down(endOf("/m", 1)), up(bodyOf("/x"))]);
+    expect(result.transactions).toEqual([[disconnect("/m", 1), connect("/b", "/x", 0)]]);
+  });
+
+  it("selects the node when the bar is pressed between its ends", () => {
+    const between = { x: (endOf("/m", 2).x + slotOf("/m").x) / 2, y: 100 };
+    const result = run([down(between), up(between)]);
+    expect(result.state.selection).toEqual({ node: "/m", wire: null });
+    expect(result.transactions).toEqual([]);
+  });
+
+  it("appends to an empty multi-input with no fixed inputs", () => {
+    const empty = graphOf({ "/a": node("source"), "/m": node("merge") });
+    const result = run([down(outputOf("/a")), up(slotOf("/m", empty))], empty);
+    expect(result.transactions).toEqual([[connect("/a", "/m", 0)]]);
   });
 });

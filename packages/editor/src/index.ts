@@ -7,7 +7,10 @@ export {
   NODE_WIDTH,
   PORT_HIT_RADIUS,
   PORT_RADIUS,
+  MULTI_BAR_HEIGHT,
   WIRE_HIT_WIDTH,
+  multiInputLayout,
+  multiSlotOffset,
   portOffsetX,
 } from "./geometry.js";
 export type { Point, Rect } from "./geometry.js";
@@ -34,6 +37,7 @@ export type {
   Scene,
   SceneCurve,
   SceneInput,
+  SceneMultiInput,
   SceneNode,
   ScenePort,
   SceneWire,

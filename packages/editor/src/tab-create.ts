@@ -47,9 +47,10 @@ export type TabCreateResult = {
  * cursor and, as in Houdini, wire the selected node's output 0 into it, all as
  * one transaction (one undo entry). The new node is named up front (the same
  * name core would give it) so the wire can refer to it. The wire goes into
- * the first input that accepts the output's port type, else input 0; there is
- * none when the selected node has no output, the new type has no input, or the
- * selected node is in another network.
+ * the first fixed input that accepts the output's port type, else onto the
+ * multi-input (appended, as its first wire) when that accepts it, else input 0;
+ * there is none when the selected node has no output, the new type has no
+ * input, or the selected node is in another network.
  */
 export function tabCreate(input: TabCreateInput): TabCreateResult {
   const { graph, types, nodeType, network } = input;
@@ -71,8 +72,13 @@ function wireTarget(input: TabCreateInput, path: Path): InputRef | null {
   const node = input.graph.nodes[selected];
   if (node === undefined) return null;
   const output = getNodeType(input.types, node.type)?.outputs[0];
-  const inputs = getNodeType(input.types, input.nodeType)?.inputs ?? [];
-  if (output === undefined || inputs.length === 0) return null;
+  const created = getNodeType(input.types, input.nodeType);
+  if (output === undefined || created === undefined) return null;
+  const { inputs, multiInput } = created;
+  if (inputs.length === 0 && multiInput === undefined) return null;
   const accepting = inputs.findIndex((port) => acceptsPortType(port, output.type));
-  return { node: path, input: accepting === -1 ? 0 : accepting };
+  if (accepting !== -1) return { node: path, input: accepting };
+  // The new node's multi-input is empty, so its first wire is input `inputs.length`.
+  if (multiInput !== undefined && acceptsPortType(multiInput, output.type)) return { node: path, input: inputs.length };
+  return { node: path, input: 0 };
 }

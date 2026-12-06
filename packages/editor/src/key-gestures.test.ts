@@ -30,6 +30,21 @@ describe("keyAction", () => {
     expect(store.canUndo()).toBe(false);
   });
 
+  it("disconnects a selected multi-input wire in one transaction; the list compacts", () => {
+    const merged = graphOf({ "/a": node("source"), "/b": node("source"), "/m": node("merge", { display: true }) }, [
+      wire("/a", "/m", 0),
+      wire("/b", "/m", 1),
+    ]);
+    const action = keyAction(press("Delete"), { node: null, wire: { node: "/m", input: 0 } }, merged);
+    expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/m", input: 0 } }] });
+    const store = createStore({ graph: merged, types });
+    if (action?.kind !== "transaction") throw new Error("expected a transaction");
+    expect(store.dispatch(action.commands).ok).toBe(true);
+    expect(store.getGraph().wires).toEqual([wire("/b", "/m", 0)]);
+    store.undo();
+    expect(store.getGraph()).toEqual(merged);
+  });
+
   it("does nothing without a selection or when the selection is stale", () => {
     expect(keyAction(press("Delete"), EMPTY_SELECTION, graph)).toBeNull();
     expect(keyAction(press("Delete"), { node: "/gone", wire: null }, graph)).toBeNull();

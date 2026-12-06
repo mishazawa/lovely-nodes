@@ -14,6 +14,7 @@ function contains(hit: HitRegion, point: Point): boolean {
   switch (hit.kind) {
     case "node":
     case "flag":
+    case "multi-input":
       return rectContains(hit.rect, point);
     case "input":
     case "output":

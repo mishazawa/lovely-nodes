@@ -1,5 +1,13 @@
 import { FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
-import { wirePathData, type Scene, type SceneCurve, type SceneNode, type ScenePort, type SceneWire } from "./scene.js";
+import {
+  wirePathData,
+  type Scene,
+  type SceneCurve,
+  type SceneMultiInput,
+  type SceneNode,
+  type ScenePort,
+  type SceneWire,
+} from "./scene.js";
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
@@ -58,6 +66,7 @@ function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
     warn.append(titleOf(svg, node.problems.map((problem) => problem.type).join(", ")));
     group.append(warn);
   }
+  if (node.multiInput !== null) group.append(...drawMultiInput(svg, node, node.multiInput));
   for (const port of node.inputs) group.append(drawPort(svg, node, port, `input ${port.index}${port.required ? " (required)" : ""}`));
   for (const port of node.outputs) group.append(drawPort(svg, node, port, `output ${port.index}`));
   return group;
@@ -74,6 +83,26 @@ function flagRect(svg: SVGSVGElement, flag: "bypass" | "display", on: boolean, x
   });
   rect.append(titleOf(svg, flag));
   return rect;
+}
+
+/** The multi-input bar and its free slot, relative to the node group; the wire ends are drawn as ports. */
+function drawMultiInput(svg: SVGSVGElement, node: SceneNode, multi: SceneMultiInput): SVGElement[] {
+  const bar = element(svg, "rect", {
+    class: multi.problem ? "ln-multi ln-problem" : "ln-multi",
+    x: String(multi.bar.x - node.box.x),
+    y: String(multi.bar.y - node.box.y),
+    width: String(multi.bar.width),
+    height: String(multi.bar.height),
+    rx: String(multi.bar.height / 2),
+  });
+  bar.append(titleOf(svg, `inputs ${multi.first}+ (${multi.count} wired)`));
+  const slot = element(svg, "circle", {
+    class: "ln-multi-slot",
+    cx: String(multi.slot.x - node.box.x),
+    cy: String(multi.slot.y - node.box.y),
+    r: String(PORT_RADIUS - 1),
+  });
+  return [bar, slot];
 }
 
 /** Ports are drawn relative to the node group. */

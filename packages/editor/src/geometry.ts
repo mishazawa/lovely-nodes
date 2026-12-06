@@ -14,9 +14,38 @@ export const PORT_HIT_RADIUS = 8;
 /** How far from a wire's curve a click still picks the wire. */
 export const WIRE_HIT_WIDTH = 6;
 
+/** Drawn thickness of a multi-input bar. */
+export const MULTI_BAR_HEIGHT = 6;
+
 /** Ports are spread evenly along the top (inputs) or bottom (outputs) edge. */
 export function portOffsetX(index: number, count: number): number {
   return (NODE_WIDTH * (index + 1)) / (count + 1);
+}
+
+/**
+ * Top-edge layout of a node type with a multi-input (Houdini's Merge): between
+ * the flag strips, each of the `fixed` inputs gets one column and the
+ * multi-input bar two, to its right. With no fixed inputs the bar spans the
+ * whole edge between the flags.
+ */
+export function multiInputLayout(fixed: number): { fixedX: (index: number) => number; barX: number; barWidth: number } {
+  const inner = NODE_WIDTH - 2 * FLAG_WIDTH;
+  const column = inner / (fixed + 2);
+  const barX = fixed === 0 ? FLAG_WIDTH : FLAG_WIDTH + column * fixed;
+  return {
+    fixedX: (index) => FLAG_WIDTH + column * (index + 0.5),
+    barX,
+    barWidth: NODE_WIDTH - FLAG_WIDTH - barX,
+  };
+}
+
+/**
+ * Offset along a multi-input bar of wire end `position` (0 for its first wire)
+ * when it holds `count` wires: `count + 1` evenly spread slots, the last one
+ * left free for the next wire.
+ */
+export function multiSlotOffset(position: number, count: number, barWidth: number): number {
+  return (barWidth * (position + 1)) / (count + 2);
 }
 
 export function rectContains(rect: Rect, point: Point): boolean {

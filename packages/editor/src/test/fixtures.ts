@@ -11,6 +11,16 @@ export const types: NodeTypeRegistry = createRegistry([
     minInputs: 2,
     parms: [],
   },
+  // Houdini's Merge: only a multi-input.
+  { type: "test::merge::v1", inputs: [], multiInput: { accepts: ["video"], min: 1 }, outputs: [{ type: "video" }], parms: [] },
+  // One fixed input, then a multi-input (flat numbering: its wires are inputs 1, 2, …).
+  {
+    type: "test::mix::v1",
+    inputs: [{ accepts: ["video"] }],
+    multiInput: { accepts: ["audio"], label: "Track" },
+    outputs: [{ type: "audio" }],
+    parms: [],
+  },
 ]);
 
 export function node(type: string, flags: GraphNode["flags"] = {}): GraphNode {

@@ -13,10 +13,13 @@ import {
 import { nodesIn } from "./auto-layout.js";
 import {
   FLAG_WIDTH,
+  MULTI_BAR_HEIGHT,
   NODE_HEIGHT,
   NODE_WIDTH,
   PORT_HIT_RADIUS,
   WIRE_HIT_WIDTH,
+  multiInputLayout,
+  multiSlotOffset,
   portOffsetX,
   type Point,
   type Rect,
@@ -64,6 +67,23 @@ export type ScenePort = {
   readonly problem: boolean;
 };
 
+/**
+ * A multi-input drawn as a wide bar (Houdini's Merge) holding one wire end per
+ * wire, in order, plus a free slot where the next wire lands. Its wire ends are
+ * the node's `inputs` from `first` on (flat numbering, ADR 0008).
+ */
+export type SceneMultiInput = {
+  /** Flat index of its first wire: the number of fixed inputs. */
+  readonly first: number;
+  /** How many wires it holds. */
+  readonly count: number;
+  readonly bar: Rect;
+  /** Centre of the free slot after the last wire end. */
+  readonly slot: Point;
+  /** Fewer wires than the type's `min` (`too-few-inputs`). */
+  readonly problem: boolean;
+};
+
 export type SceneNode = {
   readonly path: Path;
   readonly name: string;
@@ -76,8 +96,11 @@ export type SceneNode = {
   readonly display: boolean;
   readonly selected: boolean;
   readonly problems: readonly Problem[];
+  /** Indexed by flat input index: the fixed inputs, then the multi-input's wire ends. */
   readonly inputs: readonly ScenePort[];
   readonly outputs: readonly ScenePort[];
+  /** Null unless the node type declares a multi-input. */
+  readonly multiInput: SceneMultiInput | null;
 };
 
 /** A cubic Bézier running down from `start` to `end`. */
@@ -101,6 +124,8 @@ export type HitRegion =
   | { readonly kind: "wire"; readonly to: InputRef; readonly points: readonly Point[]; readonly width: number }
   | { readonly kind: "node"; readonly path: Path; readonly rect: Rect }
   | { readonly kind: "flag"; readonly path: Path; readonly flag: FlagName; readonly rect: Rect }
+  /** A multi-input bar; `append` is the flat index the next wire gets. */
+  | { readonly kind: "multi-input"; readonly path: Path; readonly append: number; readonly rect: Rect }
   | { readonly kind: "input"; readonly path: Path; readonly input: number; readonly centre: Point; readonly radius: number }
   | { readonly kind: "output"; readonly path: Path; readonly output: number; readonly centre: Point; readonly radius: number };
 
@@ -179,16 +204,32 @@ function sceneNode(
   const counts = portCounts(graph, types, path, node.type);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
+  const multi = counts.multi;
+  const top = multi === null ? null : multiInputLayout(multi.first);
   const inputs: ScenePort[] = [];
   for (let index = 0; index < counts.inputs; index++) {
+    let x = box.x + portOffsetX(index, counts.inputs);
+    if (multi !== null && top !== null) {
+      x = box.x + (index < multi.first ? top.fixedX(index) : top.barX + multiSlotOffset(index - multi.first, multi.count, top.barWidth));
+    }
     inputs.push({
       index,
-      x: box.x + portOffsetX(index, counts.inputs),
+      x,
       y: box.y,
       connected: graph.wires.some((wire) => wire.to.node === path && wire.to.input === index),
       required: index < counts.minInputs,
       problem: problems.some((problem) => isInputProblem(problem, index)),
     });
+  }
+  let multiInput: SceneMultiInput | null = null;
+  if (multi !== null && top !== null) {
+    multiInput = {
+      first: multi.first,
+      count: multi.count,
+      bar: { x: box.x + top.barX, y: box.y - MULTI_BAR_HEIGHT / 2, width: top.barWidth, height: MULTI_BAR_HEIGHT },
+      slot: { x: box.x + top.barX + multiSlotOffset(multi.count, multi.count, top.barWidth), y: box.y },
+      problem: problems.some((problem) => problem.type === "too-few-inputs"),
+    };
   }
   const outputs: ScenePort[] = [];
   for (let index = 0; index < counts.outputs; index++) {
@@ -215,19 +256,24 @@ function sceneNode(
     problems,
     inputs,
     outputs,
+    multiInput,
   };
 }
 
+type PortCounts = {
+  readonly inputs: number;
+  readonly outputs: number;
+  readonly minInputs: number;
+  /** Where the multi-input starts and how many wire ends it shows; null without one. */
+  readonly multi: { readonly first: number; readonly count: number } | null;
+};
+
 /**
  * Port counts from the node type, widened to cover every wired port so wires
- * to an unknown type or an out-of-range port still have an end to draw.
+ * to an unknown type or an out-of-range port still have an end to draw. A
+ * multi-input shows one end per index up to its highest wired one.
  */
-function portCounts(
-  graph: Graph,
-  types: NodeTypeRegistry,
-  path: Path,
-  ref: NodeTypeRef,
-): { inputs: number; outputs: number; minInputs: number } {
+function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, ref: NodeTypeRef): PortCounts {
   const nodeType = getNodeType(types, ref);
   let inputs = nodeType?.inputs.length ?? 0;
   let outputs = nodeType?.outputs.length ?? 0;
@@ -236,7 +282,12 @@ function portCounts(
     if (wire.from.node === path) outputs = Math.max(outputs, wire.from.output + 1);
   }
   const minInputs = nodeType === undefined ? 0 : (nodeType.minInputs ?? nodeType.inputs.length);
-  return { inputs, outputs, minInputs };
+  let multi: PortCounts["multi"] = null;
+  if (nodeType?.multiInput !== undefined) {
+    const first = nodeType.inputs.length;
+    multi = { first, count: inputs - first };
+  }
+  return { inputs, outputs, minInputs, multi };
 }
 
 /** Vertical pull of the curve's control points; never flatter than 30 units. */
@@ -288,7 +339,7 @@ function bezierPoint(wire: SceneCurve, t: number): Point {
   };
 }
 
-/** Wires underneath, then each node's body, flags and ports on top. */
+/** Wires underneath, then each node's body, flags, multi-input bar and ports on top. */
 function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): HitRegion[] {
   const hits: HitRegion[] = [];
   for (const wire of wires) hits.push({ kind: "wire", to: wire.to, points: sampleWire(wire), width: WIRE_HIT_WIDTH });
@@ -296,6 +347,11 @@ function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): H
     hits.push({ kind: "node", path: node.path, rect: node.box });
     hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
     hits.push({ kind: "flag", path: node.path, flag: "display", rect: node.displayFlag });
+    const multi = node.multiInput;
+    if (multi !== null) {
+      const rect = { x: multi.bar.x, y: node.box.y - PORT_HIT_RADIUS, width: multi.bar.width, height: 2 * PORT_HIT_RADIUS };
+      hits.push({ kind: "multi-input", path: node.path, append: multi.first + multi.count, rect });
+    }
     for (const port of node.inputs) {
       hits.push({ kind: "input", path: node.path, input: port.index, centre: { x: port.x, y: port.y }, radius: PORT_HIT_RADIUS });
     }

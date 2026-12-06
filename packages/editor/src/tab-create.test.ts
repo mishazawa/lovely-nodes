@@ -71,6 +71,22 @@ describe("tabCreate", () => {
     expect(result.transaction[1]).toEqual({ type: "wire/connect", from: { node: "/a1", output: 0 }, to: { node: "/filter2", input: 0 } });
   });
 
+  it("appends to the multi-input when that is the matching port", () => {
+    const merged = tabCreate(input({ nodeType: "test::merge::v1", selection: selectNode("/source1") }));
+    expect(merged.transaction[1]).toEqual({ type: "wire/connect", from: { node: "/source1", output: 0 }, to: { node: "/merge1", input: 0 } });
+    // mix: fixed input 0 takes video, the multi-input (inputs 1, 2, …) takes audio.
+    const mixedAudio = tabCreate(input({ nodeType: "test::mix::v1", selection: selectNode("/a1") }));
+    expect(mixedAudio.transaction[1]).toEqual({ type: "wire/connect", from: { node: "/a1", output: 0 }, to: { node: "/mix1", input: 1 } });
+    const mixedVideo = tabCreate(input({ nodeType: "test::mix::v1", selection: selectNode("/source1") }));
+    expect(mixedVideo.transaction[1]).toMatchObject({ to: { node: "/mix1", input: 0 } });
+
+    const store = createStore({ graph, types });
+    expect(store.dispatch(mixedAudio.transaction).ok).toBe(true);
+    expect(store.getGraph().wires).toContainEqual(wire("/a1", "/mix1", 1));
+    expect(store.undo()).toBe(true);
+    expect(store.getGraph()).toEqual(graph);
+  });
+
   it("creates the node alone without a selection, or when one side has no port", () => {
     expect(tabCreate(input({ selection: EMPTY_SELECTION })).transaction).toHaveLength(1);
     expect(tabCreate(input({ nodeType: "test::source::v1" })).transaction).toHaveLength(1);
