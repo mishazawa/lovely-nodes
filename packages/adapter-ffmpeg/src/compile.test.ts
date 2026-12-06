@@ -1,10 +1,9 @@
-import { createRegistry, emptyGraph, loadGraph, type Command, type Graph } from "@lovely-nodes/core";
+import { createRegistry, emptyGraph, loadGraph, unchangedRewrite, type Command, type Graph, type RewritePass } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { compile, createCompiler } from "./compile.js";
 import { ffmpegEmitters, optionsFilter } from "./emit.js";
 import { formatCommand } from "./format-command.js";
 import { ffmpegNodeTypes, ffmpegTypes } from "./node-types.js";
-import type { RewritePass } from "./rewrite-passes.js";
 import { buildGraph, bypass, create, display, wire } from "./test/build-graph.js";
 
 /** The default testsrc, as filter instance `name`. */
@@ -637,9 +636,12 @@ describe("compile details", () => {
 
   it("runs the rewrite passes on the upstream subgraph before emit", () => {
     const seen: string[][] = [];
-    const record: RewritePass = (graph) => {
-      seen.push(Object.keys(graph.nodes).sort());
-      return graph;
+    const record: RewritePass = {
+      name: "record",
+      run: (graph) => {
+        seen.push(Object.keys(graph.nodes).sort());
+        return unchangedRewrite(graph);
+      },
     };
     const compileWithPass = createCompiler(ffmpegEmitters, [record]);
     const graph = buildGraph([...chainCommands]);

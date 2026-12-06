@@ -13,6 +13,8 @@ export type CompileProblem =
    * nothing (a bypassed source, or an empty input 0), or an output with no input wired.
    */
   | { readonly type: "nothing-to-compile"; readonly path: Path }
+  /** The rewrite passes still changed the graph after `rounds` rounds; `pass` is the runaway (ADR 0011). */
+  | { readonly type: "rewrite-limit"; readonly pass: string; readonly rounds: number }
   /** A file writer that is not the target; it has no output to feed anything with. */
   | { readonly type: "misplaced-output"; readonly path: Path }
   /**
@@ -46,6 +48,11 @@ export type FilterSource = {
   readonly role: "node" | "split";
   /** The graph node; for a cloned copy (`testsrc1_c1`), the node it was copied from. */
   readonly node: Path;
+  /**
+   * For a node a rewrite pass created (`hflip1_fused`): every node of the user's graph
+   * it replaces, in chain order (ADR 0011). Absent for the user's own nodes.
+   */
+  readonly origins?: readonly Path[];
   readonly output?: number;
   /** One per input pad, in pad order. */
   readonly inputs: readonly PadSource[];
