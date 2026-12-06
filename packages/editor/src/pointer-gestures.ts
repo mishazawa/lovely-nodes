@@ -13,6 +13,7 @@ import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./sel
 import { shakeLoose } from "./shake-loose.js";
 import { DEFAULT_SHAKE, startShake, trackShake } from "./shake.js";
 import { toScreen } from "./view.js";
+import { extendWireStroke, finishWireStroke, startWireStroke } from "./wire-stroke.js";
 
 type NodeDrag = Extract<Drag, { kind: "nodes" }>;
 
@@ -20,6 +21,7 @@ type NodeDrag = Extract<Drag, { kind: "nodes" }>;
  * Primary-button press at `point` (network space). Pure: decides from the
  * scene's hit regions what the press grabs.
  * - with the knife key held: starts the knife wherever the press lands (see `knife.ts`);
+ * - with the wire-stroke key held: starts the wire stroke likewise (see `wire-stroke.ts`);
  * - empty space: starts a selection box (a click with no drag clears the
  *   selection; with Shift or Cmd it keeps it);
  * - a flag box: toggles bypass, or moves display here (one transaction);
@@ -37,6 +39,7 @@ export function pointerDown(
   modifiers: Modifiers = NO_MODIFIERS,
 ): GestureResult {
   if (state.hold === "knife") return startKnife(state, context, point);
+  if (state.hold === "wireStroke") return startWireStroke(state, context, point);
   const hit = hitTest(context.scene, point);
   const idle: GestureState = { ...state, drag: null };
   if (hit === null) {
@@ -142,6 +145,8 @@ export function pointerMove(
       return dragItem(state, context, drag, point);
     case "knife":
       return extendKnife(state, context, drag, point);
+    case "wireStroke":
+      return extendWireStroke(state, context, drag, point);
   }
 }
 
@@ -156,7 +161,7 @@ export function pointerMove(
  * puts its disconnects and heal first in that transaction. A box or note drag ends as
  * `releaseItem` says. A box ends with the selection it shows. A wire ends as one
  * transaction: the picked-up wire is disconnected and/or the new one connected.
- * The knife ends as `finishKnife` says.
+ * The knife ends as `finishKnife` says, the wire stroke as `finishWireStroke`.
  */
 export function pointerUp(state: GestureState, context: GestureContext, point: Point, modifiers: Modifiers = NO_MODIFIERS): GestureResult {
   const drag = state.drag;
@@ -164,6 +169,7 @@ export function pointerUp(state: GestureState, context: GestureContext, point: P
   if (drag === null || drag.kind === "box") return unchanged(released, context);
   if (drag.kind === "item") return releaseItem(released, context, drag);
   if (drag.kind === "knife") return finishKnife(state, context, drag, point);
+  if (drag.kind === "wireStroke") return finishWireStroke(state, context, drag, point);
   if (drag.kind === "nodes") {
     if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
     if (!drag.moved) return unchanged(released, context);

@@ -15,6 +15,7 @@ import {
   type OutputRef,
   type Path,
   type Problem,
+  type Wire,
 } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
 import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
@@ -91,6 +92,23 @@ export type SceneInput = {
   readonly selectedItem?: NetworkItemRef | null;
   /** The knife stroke being drawn and the input ends of the wires it has crossed, if any. */
   readonly knife?: KnifeStroke | null;
+  /** The wire stroke being drawn, the nodes it has visited and the wires it would make, if any. */
+  readonly wireStroke?: WireStroke | null;
+};
+
+/** A wire stroke in network space: the nodes visited, in order, and the wires releasing would make. */
+export type WireStroke = {
+  readonly stroke: readonly Point[];
+  readonly visited: readonly Path[];
+  readonly wires: readonly Wire[];
+};
+
+/** The wire stroke as drawn: its polyline, the visited nodes (highlighted) and the planned wires (dashed). */
+export type SceneWireStroke = {
+  readonly stroke: readonly Point[];
+  readonly visited: readonly Path[];
+  /** One curve per planned wire; a wire onto a multi-input ends at its free slot. */
+  readonly wires: readonly SceneCurve[];
 };
 
 /** A knife stroke in network space and the wires it has crossed so far, by input end. */
@@ -222,6 +240,8 @@ export type Scene = {
   readonly box: Rect | null;
   /** The knife stroke being drawn, a polyline; never a hit region. */
   readonly knife: readonly Point[] | null;
+  /** The wire stroke being drawn; never a hit region. */
+  readonly wireStroke: SceneWireStroke | null;
 };
 
 /** Points sampled along each wire curve for hit-testing. */
@@ -282,7 +302,21 @@ export function scene(input: SceneInput): Scene {
     draft: draftCurve(byPath, wireDraft),
     box: input.box ?? null,
     knife: knife === null ? null : knife.stroke,
+    wireStroke: sceneWireStroke(byPath, input.wireStroke ?? null),
   };
+}
+
+function sceneWireStroke(byPath: ReadonlyMap<Path, SceneNode>, stroke: WireStroke | null): SceneWireStroke | null {
+  if (stroke === null) return null;
+  const wires: SceneCurve[] = [];
+  for (const wire of stroke.wires) {
+    const start = byPath.get(wire.from.node)?.outputs[wire.from.output];
+    const target = byPath.get(wire.to.node);
+    const multi = target?.multiInput ?? null;
+    const end = target?.inputs[wire.to.input] ?? (multi !== null && wire.to.input >= multi.first ? multi.slot : undefined);
+    if (start !== undefined && end !== undefined) wires.push(curve(start, end));
+  }
+  return { stroke: stroke.stroke, visited: stroke.visited, wires };
 }
 
 function draftCurve(byPath: ReadonlyMap<Path, SceneNode>, draft: WireDraft | null): SceneCurve | null {

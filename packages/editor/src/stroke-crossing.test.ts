@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import type { Point } from "./geometry.js";
 import type { SceneCurve } from "./scene.js";
-import { segmentsIntersect, strokeCrossesCurve, wiresCrossed } from "./stroke-crossing.js";
+import { segmentEntersRect, segmentsIntersect, strokeCrossesCurve, strokeCrossesRect, wiresCrossed } from "./stroke-crossing.js";
 
 const p = (x: number, y: number): Point => ({ x, y });
 
@@ -78,5 +78,39 @@ describe("wiresCrossed", () => {
   it("finds nothing when a self-crossing stroke stays clear of every wire", () => {
     const stroke = [p(20, 20), p(60, 60), p(60, 20), p(20, 60)];
     expect(wiresCrossed(stroke, [left, right])).toEqual([]);
+  });
+});
+
+describe("segmentEntersRect / strokeCrossesRect", () => {
+  const box = { x: 10, y: 10, width: 20, height: 10 };
+
+  it("gives the fraction of the way where the segment enters", () => {
+    expect(segmentEntersRect(p(0, 15), p(40, 15), box)).toBe(0.25);
+    expect(segmentEntersRect(p(20, 0), p(20, 40), box)).toBe(0.25);
+  });
+
+  it("is 0 when the segment starts inside the box", () => {
+    expect(segmentEntersRect(p(15, 15), p(100, 100), box)).toBe(0);
+  });
+
+  it("counts touching an edge or a corner", () => {
+    expect(segmentEntersRect(p(0, 10), p(40, 10), box)).toBe(0.25);
+    expect(segmentEntersRect(p(0, 0), p(10, 10), box)).toBe(1);
+  });
+
+  it("misses a segment that passes by, or stops short", () => {
+    expect(segmentEntersRect(p(0, 25), p(40, 25), box)).toBeNull();
+    expect(segmentEntersRect(p(0, 0), p(40, 5), box)).toBeNull();
+    expect(segmentEntersRect(p(0, 15), p(5, 15), box)).toBeNull();
+  });
+
+  it("a zero-length segment crosses nothing, even inside", () => {
+    expect(segmentEntersRect(p(15, 15), p(15, 15), box)).toBeNull();
+  });
+
+  it("a stroke crosses the box when any of its segments does", () => {
+    expect(strokeCrossesRect([p(0, 0), p(5, 25), p(40, 15)], box)).toBe(true);
+    expect(strokeCrossesRect([p(0, 0), p(5, 25), p(40, 25)], box)).toBe(false);
+    expect(strokeCrossesRect([p(15, 15)], box)).toBe(false);
   });
 });

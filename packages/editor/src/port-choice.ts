@@ -37,6 +37,48 @@ export function chooseInput(ports: NodePorts, portType: PortType | null): InputC
   return { input: 0, accepted: false };
 }
 
+/** Which inputs of a node are taken, for `chooseFreeInput`. */
+export type InputOccupancy = {
+  /** Fixed inputs that have a wire. */
+  readonly occupied: ReadonlySet<number>;
+  /** Fixed inputs whose wire may not be replaced (e.g. made earlier in the same gesture). */
+  readonly kept: ReadonlySet<number>;
+  /** How many wires the multi-input holds now. */
+  readonly multiWires: number;
+};
+
+/**
+ * Which input of a node that may already have wires a new wire carrying
+ * `portType` goes into (the wire stroke's rule, ARCHITECTURE "Wire many nodes
+ * in one stroke"): the first free fixed input that accepts the type, else the
+ * multi-input when it accepts it (appended after its `multiWires` wires),
+ * else the first occupied fixed input that accepts it, replacing its wire (the
+ * Tab-menu rule); an input in `kept` is never replaced. When no input accepts
+ * the type at all: input 0, not accepted (ADR 0004), or for a node with only a
+ * multi-input, appended there. A null `portType` (unknown) is accepted by
+ * every input. Null when the node has no input, or every candidate is kept.
+ */
+export function chooseFreeInput(ports: NodePorts, portType: PortType | null, occupancy: InputOccupancy): InputChoice | null {
+  const { inputs, multiInput } = ports;
+  if (inputs.length === 0 && multiInput === undefined) return null;
+  const accepts = (port: InputPort | undefined): boolean =>
+    port !== undefined && (portType === null || acceptsPortType(port, portType));
+  const append = inputs.length + occupancy.multiWires;
+  for (let index = 0; index < inputs.length; index++) {
+    if (!occupancy.occupied.has(index) && accepts(inputs[index])) return { input: index, accepted: true };
+  }
+  if (accepts(multiInput)) return { input: append, accepted: true };
+  let anyAccepts = false;
+  for (let index = 0; index < inputs.length; index++) {
+    if (!accepts(inputs[index])) continue;
+    anyAccepts = true;
+    if (!occupancy.kept.has(index)) return { input: index, accepted: true };
+  }
+  if (anyAccepts) return null;
+  if (inputs.length === 0) return { input: append, accepted: false };
+  return occupancy.kept.has(0) ? null : { input: 0, accepted: false };
+}
+
 /**
  * Which output of a node with `ports` feeds an input `consumer`: the first
  * output whose type it accepts, else output 0. An unknown consumer input

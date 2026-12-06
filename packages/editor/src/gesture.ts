@@ -1,4 +1,4 @@
-import type { Command, Graph, InputRef, NodeTypeRegistry, Path } from "@lovely-nodes/core";
+import type { Command, Graph, InputRef, NodeTypeRegistry, Path, Wire } from "@lovely-nodes/core";
 import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
 import type { HoldAction } from "./keymap.js";
@@ -74,6 +74,16 @@ export type Drag =
       readonly stroke: readonly Point[];
       /** Input ends of the wires the stroke has crossed so far, in the order it crossed them. */
       readonly cut: readonly InputRef[];
+    }
+  | {
+      /** The wire stroke (hold key `wireStroke`): a free-hand stroke wiring the nodes it visits. */
+      readonly kind: "wireStroke";
+      /** The stroke so far, in network space, from the press on. */
+      readonly stroke: readonly Point[];
+      /** The nodes whose box the stroke has crossed, in visit order, each once. */
+      readonly visited: readonly Path[];
+      /** The wires releasing now would make (`planWireStroke`), drawn dashed. */
+      readonly wires: readonly Wire[];
     };
 
 /** Editor-side interaction state of the network view. */
@@ -87,7 +97,8 @@ export type GestureState = {
   readonly item?: NetworkItemRef | null;
   /**
    * The hold key down right now (`knife` or `wireStroke`, see the keymap), or
-   * none. While `knife` is held a press starts the knife wherever it lands.
+   * none. While `knife` or `wireStroke` is held a press starts that stroke
+   * wherever it lands.
    */
   readonly hold?: HoldAction | null;
 };
