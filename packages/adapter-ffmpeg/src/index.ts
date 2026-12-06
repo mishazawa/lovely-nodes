@@ -43,7 +43,6 @@ export {
   vflip,
   volume,
 } from "./node-types.js";
-export { applyRewritePasses, ffmpegRewritePasses } from "./rewrite-passes.js";
+export { ffmpegRewritePasses } from "./rewrite-passes.js";
 export { separateSequentialBranches } from "./separate-branches.js";
 export type { BranchOptions, BranchSeparation } from "./separate-branches.js";
-export type { RewritePass } from "./rewrite-passes.js";

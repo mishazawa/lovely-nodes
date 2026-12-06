@@ -12,10 +12,15 @@ const INSTANCE_MENTION = /\b[A-Za-z0-9_]+@[A-Za-z0-9_]+\b/g;
 const CONCAT_MISMATCH =
   /^Input link in(\d+):[va]\d+ parameters \(size (\d+)x(\d+), SAR (\d+):(\d+)\) do not match the corresponding output link \S+ parameters \((\d+)x(\d+), SAR (\d+):(\d+)\)/;
 
-/** How a filter instance reads in a message: its node's name, or which output a split fans out. */
+/**
+ * How a filter instance reads in a message: its node's name, or which output a split
+ * fans out. A node a rewrite pass created also names the user nodes it replaces:
+ * `hflip1_fused (hflip1, transpose1, vflip1)`.
+ */
 function describeSource(source: FilterSource): string {
-  if (source.role === "split") return `split of ${nameOf(source.node)}`;
-  return nameOf(source.node);
+  const replaced = source.origins === undefined ? "" : ` (${source.origins.map(nameOf).join(", ")})`;
+  const name = `${nameOf(source.node)}${replaced}`;
+  return source.role === "split" ? `split of ${name}` : name;
 }
 
 function padLabel(pad: PadSource): string {

@@ -48,6 +48,8 @@ export function describeCompileProblem(problem: CompileProblem): string {
       return `${nameOf(problem.path)}: ${problem.nodeType} has no ffmpeg filter`;
     case "nothing-to-compile":
       return `${nameOf(problem.path)}: bypassed with nothing to pass through`;
+    case "rewrite-limit":
+      return `rewrite pass ${problem.pass} still changed the graph after ${String(problem.rounds)} rounds`;
     case "misplaced-output":
       return `${nameOf(problem.path)}: an output node only writes a file; it can't feed other nodes`;
     case "stream-mismatch":
