@@ -40,8 +40,10 @@ export {
   coreNodeTypes,
   isSubnet,
   isSubnetBoundary,
+  subnetOutputNode,
   subnetPortCounts,
 } from "./subnet.js";
+export { displayHolder } from "./display.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
 export { createStore } from "./store.js";
@@ -50,6 +52,7 @@ export { saveGraph } from "./save-graph.js";
 export { findChains } from "./find-chains.js";
 export type { Chain, IsFoldable } from "./find-chains.js";
 export { replaceChain } from "./replace-chain.js";
+export { flattenSubnets } from "./flatten-subnets.js";
 export { composeRewrites, rewrittenPath, unchangedRewrite } from "./rewrite.js";
 export type { Rewrite } from "./rewrite.js";
 export { DEFAULT_REWRITE_ROUNDS, runRewritePasses } from "./rewrite-passes.js";

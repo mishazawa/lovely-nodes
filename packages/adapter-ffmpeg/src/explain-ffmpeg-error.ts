@@ -1,16 +1,21 @@
-import { nameOf } from "@lovely-nodes/core";
+import { ROOT, nameOf, parentOf, type Path } from "@lovely-nodes/core";
 import type { CompileResult, FilterSource, PadSource, SourceMap } from "./compile-result.js";
 import { formatRatio } from "./stream-properties.js";
 
 /** ffmpeg's log prefix for a filter: `[crop@crop1 @ 0x6000012c4000] `. */
-const FILTER_PREFIX = /^\[([A-Za-z0-9_]+@[A-Za-z0-9_]+) @ 0x[0-9a-fA-F]+\] (.*)$/;
+const FILTER_PREFIX = /^\[([A-Za-z0-9_]+@[A-Za-z0-9_.]+) @ 0x[0-9a-fA-F]+\] (.*)$/;
 
 /** A filter instance mentioned in the message itself, as in "Failed to configure output pad on concat@concat1". */
-const INSTANCE_MENTION = /\b[A-Za-z0-9_]+@[A-Za-z0-9_]+\b/g;
+const INSTANCE_MENTION = /\b[A-Za-z0-9_]+@[A-Za-z0-9_]+(?:\.[A-Za-z0-9_]+)*\b/g;
 
 /** concat's "Input link inN:v0 parameters (size WxH, SAR a:b) do not match the corresponding output link ... (WxH, SAR a:b)". */
 const CONCAT_MISMATCH =
   /^Input link in(\d+):[va]\d+ parameters \(size (\d+)x(\d+), SAR (\d+):(\d+)\) do not match the corresponding output link \S+ parameters \((\d+)x(\d+), SAR (\d+):(\d+)\)/;
+
+/** A node as a message names it: a root node by its name, a node inside a subnet by its path (`/grade/crop1`). */
+function nodeLabel(path: Path): string {
+  return parentOf(path) === ROOT ? nameOf(path) : path;
+}
 
 /**
  * How a filter instance reads in a message: its node's name, or which output a split
@@ -18,13 +23,13 @@ const CONCAT_MISMATCH =
  * `hflip1_fused (hflip1, transpose1, vflip1)`.
  */
 function describeSource(source: FilterSource): string {
-  const replaced = source.origins === undefined ? "" : ` (${source.origins.map(nameOf).join(", ")})`;
-  const name = `${nameOf(source.node)}${replaced}`;
+  const replaced = source.origins === undefined ? "" : ` (${source.origins.map(nodeLabel).join(", ")})`;
+  const name = `${nodeLabel(source.node)}${replaced}`;
   return source.role === "split" ? `split of ${name}` : name;
 }
 
 function padLabel(pad: PadSource): string {
-  return `input ${String(pad.input)} (${nameOf(pad.node)})`;
+  return `input ${String(pad.input)} (${nodeLabel(pad.node)})`;
 }
 
 /**

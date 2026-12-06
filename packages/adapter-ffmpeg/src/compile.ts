@@ -1,13 +1,17 @@
 import {
   ROOT,
+  flattenSubnets,
+  isSubnet,
   parentOf,
   rewrittenPath,
   runRewritePasses,
+  sourceThroughSubnets,
   unchangedRewrite,
   validate,
   type Graph,
   type NodeTypeRef,
   type NodeTypeRegistry,
+  type OutputRef,
   type Path,
   type RewritePass,
   type RewritePassesResult,
@@ -39,6 +43,16 @@ function displayNodeOf(graph: Graph, network: Path): Path | undefined {
     if (parentOf(path) === network && node.flags.display === true) return path;
   }
   return undefined;
+}
+
+/**
+ * The output a compile of `target` sends to the sink, as a node of the flattened graph:
+ * a subnet compiles what really feeds its output 0 (ADR 0012), any other target itself.
+ * Undefined when a subnet's output leads to nothing.
+ */
+function compiledOutputOf(graph: Graph, target: Path): OutputRef | undefined {
+  if (!isSubnet(graph.nodes[target])) return { node: target, output: 0 };
+  return sourceThroughSubnets(graph, { node: target, output: 0 });
 }
 
 /** What a compiler knows besides its emit table and rewrite passes. */
@@ -78,9 +92,11 @@ function withRewriteOrigins(sourceMap: SourceMap, origins: Readonly<Record<Path,
 
 /**
  * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
- * it and everything upstream, `validate` that subgraph (problems elsewhere don't block),
- * run the rewrite passes until a round changes nothing (skipped with `{ passes: false }`;
- * a runaway pass is a `rewrite-limit` problem; a fused target hands over to its stand-in),
+ * it and everything upstream (across subnet boundaries), `validate` that subgraph
+ * (problems elsewhere don't block), flatten subnets (a subnet target compiles what feeds
+ * its output; nested nodes keep their paths), run the rewrite passes until a round
+ * changes nothing (skipped with `{ passes: false }`; a runaway pass is a
+ * `rewrite-limit` problem; a fused target hands over to its stand-in),
  * infer stream properties and run the checks, give segments of sequential nodes their
  * own generator copies (or warn about a shared file), then emit. The source map names
  * the user nodes behind every fused filter.
@@ -101,11 +117,15 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     const problems = validate(upstream.graph, types);
     if (problems.length > 0) return { ok: false, problems };
 
+    const compiledOutput = compiledOutputOf(upstream.graph, target);
+    if (compiledOutput === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
+    const flat = flattenSubnets(upstream.graph, types).graph;
+
     const ran: RewritePassesResult =
-      compileOptions.passes === false ? { ok: true, rewrite: unchangedRewrite(upstream.graph) } : runRewritePasses(upstream.graph, types, passes);
+      compileOptions.passes === false ? { ok: true, rewrite: unchangedRewrite(flat) } : runRewritePasses(flat, types, passes);
     if (!ran.ok) return { ok: false, problems: [ran.error] };
     const rewritten = ran.rewrite.graph;
-    const rewrittenTarget = rewrittenPath(ran.rewrite, target);
+    const rewrittenTarget = rewrittenPath(ran.rewrite, compiledOutput.node);
     if (rewrittenTarget === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
 
     const streams = inferStreams(rewritten, types, streamRules);
@@ -119,7 +139,7 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     });
     const emitStreams = separated.graph === rewritten ? streams : inferStreams(separated.graph, types, streamRules);
     const sink = compileOptions.sink ?? DEFAULT_SINK;
-    const emitted = emitCommand(separated.graph, types, emitters, rewrittenTarget, sink, emitStreams, separated.origins);
+    const emitted = emitCommand(separated.graph, types, emitters, rewrittenTarget, sink, emitStreams, separated.origins, compiledOutput.output);
     if (!emitted.ok) return emitted;
     return { ...emitted, sourceMap: withRewriteOrigins(emitted.sourceMap, ran.rewrite.origins), warnings: separated.warnings };
   };
