@@ -1,6 +1,11 @@
 export { applyCommand } from "./apply-command.js";
 export { applyTransaction } from "./apply-transaction.js";
 export type { TransactionResult } from "./apply-transaction.js";
+export { collapseIntoSubnetCommands, compareOutputRefs } from "./collapse-into-subnet.js";
+export type { CollapseOptions, CollapseResult } from "./collapse-into-subnet.js";
+export { extractSubnetCommands } from "./extract-subnet.js";
+export type { ExtractResult } from "./extract-subnet.js";
+export type { PlanError, PlanResult } from "./plan-result.js";
 export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, NodeReparent, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
