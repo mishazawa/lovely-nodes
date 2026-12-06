@@ -180,6 +180,12 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 
 **Reordering multi-input wires** (map ticket #80): there is no drag gesture for it. Reorder stays with the Parameter panel's up/down controls; a wire end on the bar keeps its pick-up/rewire/disconnect behaviour.
 
+**Wire many nodes in one stroke** (map ticket #81)
+- **Trigger:** hold the wire key (default J, as in Houdini; the keymap table fixes it) and drag a free-hand stroke. A node is visited when the stroke crosses its box; revisits are ignored, so the gesture cannot close a loop.
+- **Wiring in visit order:** each node with inputs receives the output of the node visited before it. Nodes without inputs accumulate, and the next node with inputs takes all of them: onto its multi-input in visit order, or one per free fixed input that accepts the type. Accumulated sources left over after that stay unconnected.
+- **Port choice:** the input is a free fixed input accepting the type, else the multi-input (appended), else an occupied input replaced by the Tab-menu rule; when no input accepts the type, input 0 (ADR 0004). The output is the first output whose type that input accepts, else output 0.
+- **Feedback and transaction:** visited nodes are highlighted and the wires to be made are drawn dashed. Esc, or letting go of the key before the mouse, cancels. Release makes one history entry of `wire/connect` commands.
+
 ## adapters
 
 Own all domain knowledge: node types, port types, compile/evaluate strategy, rewrite rules.
