@@ -5,7 +5,7 @@ import type { Graph, Path, Wire } from "@lovely-nodes/core";
  * with exactly one wire coming in from outside, into the top, and exactly one
  * going out, from the bottom: the wire to make from that incoming wire's
  * source to the outgoing wire's input. Otherwise null. Shared by Delete and
- * the shake (ARCHITECTURE "Selection", "Shake a node out of a chain").
+ * the shake (docs/editor/selection.md, gestures.md "Shake a node out of a chain").
  */
 export function chainBridge(graph: Graph, paths: readonly Path[]): Wire | null {
   const inside = new Set(paths);

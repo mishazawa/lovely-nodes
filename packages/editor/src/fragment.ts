@@ -3,7 +3,7 @@ import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 
 /**
- * What the clipboard holds (ARCHITECTURE "Copy and paste"): copied nodes as a
+ * What the clipboard holds (docs/editor/selection.md "Copy and paste"): copied nodes as a
  * graph whose root `/` stands for the network they were copied from, so
  * `/blur1` is a node copied from that network and `/sub1/in1` a node inside a
  * copied subnet; plus their positions, keyed the same way. Top-level positions

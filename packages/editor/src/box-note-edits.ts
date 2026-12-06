@@ -25,8 +25,8 @@ import { NODE_HEIGHT, NODE_WIDTH, type Point, type Rect } from "./geometry.js";
 import type { Layout } from "./layout.js";
 
 /*
- * Pure edits of boxes and notes (ARCHITECTURE "Network boxes, sticky notes,
- * dots"). Each takes the whole editor data and the network it edits and
+ * Pure edits of boxes and notes (docs/editor/boxes-notes-dots.md). Each
+ * takes the whole editor data and the network it edits and
  * returns new data; an edit that changes nothing returns `data` itself, so a
  * caller can tell by reference whether there is anything to record.
  */

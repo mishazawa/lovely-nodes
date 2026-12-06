@@ -4,7 +4,7 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 
 A TypeScript library for building Houdini-style node-graph editors (web first). It models and edits graphs; it ships no evaluation engine.
 
-**Before every task, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and check the plan against it.** It is the single source of truth for layers, module responsibilities, data model, command/event catalog and dependency rules. Decisions are recorded in `docs/adr/NNNN-title.md` (context, decision, consequences).
+**Before every task, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and check the plan against it.** It is the single source of truth for layers, module responsibilities, data model, command/event catalog and dependency rules. For a task in `packages/editor`, also read the spec of the part it touches in [docs/editor/](docs/editor/) (listed under "editor" in `ARCHITECTURE.md`) and update it in the same change as the code; other parts' specs stay unread. Decisions are recorded in `docs/adr/NNNN-title.md` (context, decision, consequences).
 
 ## Commands
 

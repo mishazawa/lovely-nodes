@@ -38,7 +38,7 @@ import type { Layout } from "./layout.js";
 import type { View } from "./view.js";
 
 /**
- * What is selected in the current network (ARCHITECTURE "Selection"): a set of
+ * What is selected in the current network (docs/editor/selection.md): a set of
  * nodes with one current node (the last clicked, always in the set), or a
  * single wire identified by its input end. The two exclude each other: when
  * `wire` is set, `nodes` is empty. `nodes` keeps selection order, without repeats.
