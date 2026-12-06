@@ -1,0 +1,10 @@
+// Cloudflare Workers static assets for the playground (ADR 0002).
+// Deployed by .github/workflows/deploy.yml after `npm run build -w playground`.
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  // The Worker that served the stage 1 prototype; keeps its URL
+  // https://lovely-nodes-prototype.mishazawa.workers.dev
+  "name": "lovely-nodes-prototype",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
