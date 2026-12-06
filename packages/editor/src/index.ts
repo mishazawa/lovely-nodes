@@ -1,8 +1,13 @@
 export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, nodesIn } from "./auto-layout.js";
 export { boxRect, boxSelection, nodesTouching } from "./box-select.js";
+export { createClipboardIO } from "./clipboard-io.js";
+export type { ClipboardIO, SystemClipboard } from "./clipboard-io.js";
 export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
 export { describeProblem } from "./describe-problem.js";
 export { drawScene } from "./draw-svg.js";
+export { duplicateDrag } from "./duplicate-drag.js";
+export { copyFragment, fragmentText, parseFragment, topLevelCorner } from "./fragment.js";
+export type { Fragment } from "./fragment.js";
 export {
   FLAG_WIDTH,
   NODE_HEIGHT,
@@ -69,6 +74,8 @@ export type { PanelInput, PanelMenuOption, PanelParm, PanelSlider, ParmPanelMode
 export { DEFAULT_PARM_UPDATE, parmEntryKey, startParmSliderDrag } from "./parm-slider.js";
 export type { ParmSliderDrag, ParmSliderDragOptions, ParmUpdate } from "./parm-slider.js";
 export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
+export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
+export type { PasteInput, PasteResult } from "./paste-fragment.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";

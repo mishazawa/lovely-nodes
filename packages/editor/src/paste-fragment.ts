@@ -1,0 +1,224 @@
+import {
+  applyTransaction,
+  childPath,
+  freeName,
+  getNodeType,
+  nameOf,
+  parentOf,
+  portsOf,
+  ROOT,
+  type Command,
+  type Flags,
+  type Graph,
+  type GraphNode,
+  type NodeTypeRegistry,
+  type ParmTemplate,
+  type ParmValue,
+  type Path,
+  type Wire,
+} from "@lovely-nodes/core";
+import { nodesIn } from "./auto-layout.js";
+import { topLevelCorner, type Fragment } from "./fragment.js";
+import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
+import type { Layout } from "./layout.js";
+import type { Selection } from "./scene.js";
+import { selectNodes } from "./selection.js";
+
+export type PasteInput = {
+  readonly graph: Graph;
+  readonly types: NodeTypeRegistry;
+  readonly fragment: Fragment;
+  /** The network pasted into: the current network. */
+  readonly network: Path;
+  readonly layout: Layout;
+  /** Where the top-left corner of the pasted top-level nodes' bounding box lands. */
+  readonly corner: Point;
+};
+
+export type PasteResult = {
+  /** One transaction: every `node/create` (parents before children), then every `wire/connect`. */
+  readonly transaction: readonly Command[];
+  /** The pasted top-level nodes, as named in `network`. */
+  readonly paths: readonly Path[];
+  /** `layout` with every pasted node that had a position placed. */
+  readonly layout: Layout;
+  /** The pasted top-level nodes; the last one is current. */
+  readonly selection: Selection;
+};
+
+/**
+ * Plans pasting `fragment` into `network` as one transaction of ordinary
+ * commands. Top-level nodes keep their names when free and are suffixed
+ * otherwise (as core would, named up front so the wires can refer to them);
+ * nodes inside a pasted subnet keep theirs. Their display flags are dropped
+ * unless `network` is empty, so a paste never takes display from the nodes
+ * already there. Nodes of a type `types` lacks are left out with everything
+ * inside them and their wires, and so are parms the type does not declare (or
+ * of the wrong kind) and wires to ports a node does not have. Null when nothing
+ * is left to paste or core would refuse the transaction.
+ */
+export function pasteFragment(input: PasteInput): PasteResult | null {
+  const { graph, types, fragment, network } = input;
+  const fragmentPaths = pastablePaths(fragment.graph, types);
+  if (fragmentPaths.length === 0) return null;
+
+  const taken = new Set(nodesIn(graph, network).map(nameOf));
+  const keepDisplay = taken.size === 0;
+  const renamed = new Map<Path, Path>();
+  const transaction: Command[] = [];
+  const tops: Path[] = [];
+
+  // Sorted paths put every parent before its children.
+  for (const path of fragmentPaths) {
+    const node = fragment.graph.nodes[path];
+    if (node === undefined) continue;
+    const top = parentOf(path) === ROOT;
+    let target: Path;
+    let parent: Path;
+    if (top) {
+      const name = freeName(nameOf(path), taken, false);
+      taken.add(name);
+      parent = network;
+      target = childPath(network, name);
+      tops.push(target);
+    } else {
+      parent = renamed.get(parentOf(path)) ?? ROOT;
+      target = childPath(parent, nameOf(path));
+    }
+    renamed.set(path, target);
+    transaction.push(createCommand(node, parent, nameOf(target), declaredParms(node, types), pastedFlags(node.flags, top && !keepDisplay)));
+  }
+
+  for (const wire of wiresInPasteOrder(fragment.graph.wires)) {
+    const from = renamed.get(wire.from.node);
+    const to = renamed.get(wire.to.node);
+    if (from === undefined || to === undefined || !portsExist(fragment.graph, types, wire)) continue;
+    transaction.push({ type: "wire/connect", from: { node: from, output: wire.from.output }, to: { node: to, input: wire.to.input } });
+  }
+
+  if (!applyTransaction(graph, transaction, types).ok) return null;
+  return {
+    transaction,
+    paths: tops,
+    layout: placedLayout(input, renamed),
+    selection: selectNodes(tops),
+  };
+}
+
+/**
+ * Where the pasted block's corner goes so the block is centred on `cursor`:
+ * the bounding box of the fragment's top-level nodes (their boxes included).
+ */
+export function cornerUnderCursor(fragment: Fragment, cursor: Point): Point {
+  let width = 0;
+  let height = 0;
+  for (const [path, position] of Object.entries(fragment.positions)) {
+    if (parentOf(path) !== ROOT) continue;
+    width = Math.max(width, position.x + NODE_WIDTH);
+    height = Math.max(height, position.y + NODE_HEIGHT);
+  }
+  if (width === 0 && height === 0) return { x: cursor.x - NODE_WIDTH / 2, y: cursor.y - NODE_HEIGHT / 2 };
+  return { x: cursor.x - width / 2, y: cursor.y - height / 2 };
+}
+
+/** The fragment's node paths, sorted, without nodes of an unknown type and anything inside them. */
+function pastablePaths(fragment: Graph, types: NodeTypeRegistry): Path[] {
+  const skipped: Path[] = [];
+  const paths: Path[] = [];
+  for (const path of Object.keys(fragment.nodes).sort()) {
+    const node = fragment.nodes[path];
+    if (node === undefined) continue;
+    if (skipped.some((root) => path.startsWith(`${root}/`))) continue;
+    if (getNodeType(types, node.type) === undefined) {
+      skipped.push(path);
+      continue;
+    }
+    paths.push(path);
+  }
+  return paths;
+}
+
+function createCommand(
+  node: GraphNode,
+  parent: Path,
+  name: string,
+  parms: Readonly<Record<string, ParmValue>>,
+  flags: Flags,
+): Command {
+  const command: Command = { type: "node/create", nodeType: node.type, parent, name, parms };
+  return Object.keys(flags).length === 0 ? command : { ...command, flags };
+}
+
+/** The node's parms its type declares with a value of the right kind. */
+function declaredParms(node: GraphNode, types: NodeTypeRegistry): Record<string, ParmValue> {
+  const templates = getNodeType(types, node.type)?.parms ?? [];
+  const parms: Record<string, ParmValue> = {};
+  for (const template of templates) {
+    const value = node.parms[template.name];
+    if (value !== undefined && fitsTemplate(value, template)) parms[template.name] = value;
+  }
+  return parms;
+}
+
+function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
+  switch (template.type) {
+    case "int":
+      return Number.isInteger(value);
+    case "float":
+      return typeof value === "number" && Number.isFinite(value);
+    case "string":
+    case "menu":
+      return typeof value === "string";
+    case "toggle":
+      return typeof value === "boolean";
+  }
+}
+
+function pastedFlags(flags: Flags, dropDisplay: boolean): Flags {
+  const result: { display?: true; bypass?: true } = {};
+  if (flags.display === true && !dropDisplay) result.display = true;
+  if (flags.bypass === true) result.bypass = true;
+  return result;
+}
+
+/** By input node, then input index, so a multi-input's wires append in order. */
+function wiresInPasteOrder(wires: readonly Wire[]): Wire[] {
+  return [...wires].sort((a, b) => {
+    if (a.to.node !== b.to.node) return a.to.node < b.to.node ? -1 : 1;
+    return a.to.input - b.to.input;
+  });
+}
+
+/** Whether both ends of `wire` are ports their nodes have (any index of a multi-input). */
+function portsExist(fragment: Graph, types: NodeTypeRegistry, wire: Wire): boolean {
+  const fromNode = fragment.nodes[wire.from.node];
+  const toNode = fragment.nodes[wire.to.node];
+  const fromPorts = fromNode === undefined ? undefined : portsOf(fromNode, types);
+  const toPorts = toNode === undefined ? undefined : portsOf(toNode, types);
+  if (fromPorts === undefined || toPorts === undefined) return false;
+  if (wire.from.output >= fromPorts.outputs.length) return false;
+  return wire.to.input < toPorts.inputs.length || toPorts.multiInput !== undefined;
+}
+
+/**
+ * Top-level positions moved to `corner`, keeping their relative layout;
+ * positions inside subnets as they were.
+ */
+function placedLayout(input: PasteInput, renamed: ReadonlyMap<Path, Path>): Layout {
+  const positions = input.fragment.positions;
+  const origin = topLevelCorner(positions) ?? { x: 0, y: 0 };
+  const layout: Record<Path, Point> = { ...input.layout };
+  for (const [from, to] of renamed) {
+    const position = positions[from];
+    if (position === undefined) {
+      // A position left behind by a deleted node of the same path must not place this one.
+      delete layout[to];
+      continue;
+    }
+    layout[to] =
+      parentOf(from) === ROOT
+        ? { x: input.corner.x + position.x - origin.x, y: input.corner.y + position.y - origin.y }
+        : position;
+  }
+  return layout;
+}
