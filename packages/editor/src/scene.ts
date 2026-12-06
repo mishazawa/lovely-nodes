@@ -17,6 +17,8 @@ import {
   type Problem,
 } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
+import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
+import { barInlet, barOutlet, itemHitRegions, sceneItems, type ItemHit, type SceneBox, type SceneNote } from "./boxes-notes-scene.js";
 import {
   DOT_RADIUS,
   FLAG_WIDTH,
@@ -72,6 +74,10 @@ export type SceneInput = {
   readonly wireDraft?: WireDraft | null;
   /** The selection box being dragged, in network space, if any. */
   readonly box?: Rect | null;
+  /** Network boxes and sticky notes (editor data, ADR 0015); none when absent. */
+  readonly boxes?: BoxesAndNotes;
+  /** The box or note selected in place of nodes, if any. */
+  readonly selectedItem?: NetworkItemRef | null;
 };
 
 export type ScenePort = {
@@ -167,15 +173,21 @@ export type HitRegion =
   /** A multi-input bar; `append` is the flat index the next wire gets. */
   | { readonly kind: "multi-input"; readonly path: Path; readonly append: number; readonly rect: Rect }
   | { readonly kind: "input"; readonly path: Path; readonly input: number; readonly centre: Point; readonly radius: number }
-  | { readonly kind: "output"; readonly path: Path; readonly output: number; readonly centre: Point; readonly radius: number };
+  | { readonly kind: "output"; readonly path: Path; readonly output: number; readonly centre: Point; readonly radius: number }
+  /** A part of a network box or sticky note; these lie under everything else. */
+  | ItemHit;
 
 export type Scene = {
   /** The view's translate + scale; everything else is in network space. */
   readonly view: View;
   readonly nodes: readonly SceneNode[];
   readonly wires: readonly SceneWire[];
+  /** Network boxes of the network, drawn under everything. */
+  readonly boxes: readonly SceneBox[];
+  /** Sticky notes not hidden in a collapsed box, drawn over boxes and under wires. */
+  readonly notes: readonly SceneNote[];
   readonly hits: readonly HitRegion[];
-  /** Bounding box of the drawn nodes, for framing; null when there are none. */
+  /** Bounding box of the drawn nodes, boxes and notes, for framing; null when there are none. */
   readonly bounds: Rect | null;
   /** The dragged wire from its output dot to the pointer; never a hit region. */
   readonly draft: SceneCurve | null;
@@ -189,18 +201,21 @@ const WIRE_SAMPLES = 16;
 /**
  * Computes everything the drawer needs for the network `view.network`. Pure.
  * Nodes without a layout position are left out (run `autoLayout` first), and so
- * are wires touching them.
+ * are wires touching them. Nodes in a collapsed box are hidden; a wire to or
+ * from one runs to the box's bar instead, and a wire between two nodes of the
+ * same collapsed box is not drawn.
  */
 export function scene(input: SceneInput): Scene {
   const { graph, types, layout, view, selection, problems } = input;
   const wireDraft = input.wireDraft ?? null;
   const problemsByPath = groupProblems(problems);
+  const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
 
   const nodes: SceneNode[] = [];
   const byPath = new Map<Path, SceneNode>();
   for (const path of nodesIn(graph, view.network)) {
     const position = layout[path];
-    if (position === undefined) continue;
+    if (position === undefined || items.hidden.has(path)) continue;
     const built = sceneNode(graph, types, path, position, selection, problemsByPath.get(path) ?? []);
     nodes.push(built);
     byPath.set(path, built);
@@ -208,17 +223,17 @@ export function scene(input: SceneInput): Scene {
 
   const wires: SceneWire[] = [];
   for (const wire of graph.wires) {
-    const fromNode = byPath.get(wire.from.node);
-    const toNode = byPath.get(wire.to.node);
-    if (fromNode === undefined || toNode === undefined) continue;
+    const fromBox = items.hidden.get(wire.from.node);
+    const toBox = items.hidden.get(wire.to.node);
+    if (fromBox !== undefined && fromBox === toBox) continue;
     if (wireDraft !== null && wireDraft.detach !== null && sameInput(wireDraft.detach, wire.to)) continue;
-    const startPort = fromNode.outputs[wire.from.output];
-    const endPort = toNode.inputs[wire.to.input];
-    if (startPort === undefined || endPort === undefined) continue;
+    const start = fromBox !== undefined ? barOutlet(fromBox) : byPath.get(wire.from.node)?.outputs[wire.from.output];
+    const end = toBox !== undefined ? barInlet(toBox) : byPath.get(wire.to.node)?.inputs[wire.to.input];
+    if (start === undefined || end === undefined) continue;
     wires.push(
-      sceneWire(wire.from, wire.to, startPort, endPort, {
+      sceneWire(wire.from, wire.to, start, end, {
         selected: selection.wire !== null && sameInput(selection.wire, wire.to),
-        problem: hasMismatch(toNode.problems, wire.to.input),
+        problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
       }),
     );
   }
@@ -227,8 +242,10 @@ export function scene(input: SceneInput): Scene {
     view,
     nodes,
     wires,
-    hits: hitRegions(nodes, wires),
-    bounds: boundsOf(nodes),
+    boxes: items.boxes,
+    notes: items.notes,
+    hits: [...itemHitRegions(items), ...hitRegions(nodes, wires)],
+    bounds: boundsOf([...nodes.map((node) => node.box), ...items.boxes.map((box) => box.rect), ...items.notes.map((note) => note.rect)]),
     draft: draftCurve(byPath, wireDraft),
     box: input.box ?? null,
   };
@@ -509,17 +526,17 @@ function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): H
   return hits;
 }
 
-function boundsOf(nodes: readonly SceneNode[]): Rect | null {
-  if (nodes.length === 0) return null;
+function boundsOf(rects: readonly Rect[]): Rect | null {
+  if (rects.length === 0) return null;
   let minX = Number.POSITIVE_INFINITY;
   let minY = Number.POSITIVE_INFINITY;
   let maxX = Number.NEGATIVE_INFINITY;
   let maxY = Number.NEGATIVE_INFINITY;
-  for (const node of nodes) {
-    minX = Math.min(minX, node.box.x);
-    minY = Math.min(minY, node.box.y);
-    maxX = Math.max(maxX, node.box.x + node.box.width);
-    maxY = Math.max(maxY, node.box.y + node.box.height);
+  for (const rect of rects) {
+    minX = Math.min(minX, rect.x);
+    minY = Math.min(minY, rect.y);
+    maxX = Math.max(maxX, rect.x + rect.width);
+    maxY = Math.max(maxY, rect.y + rect.height);
   }
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }

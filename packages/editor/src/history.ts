@@ -1,4 +1,5 @@
 import type { Command, Path } from "@lovely-nodes/core";
+import type { BoxesAndNotes } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 
@@ -12,7 +13,18 @@ export type LayoutChange = {
 };
 
 /**
- * One step of the editor history (ADR 0013): a graph part and/or a layout part.
+ * Boxes and notes (ADR 0015) before and after an entry: whole snapshots, which
+ * structural sharing keeps cheap. History is linear and every change to them
+ * is an entry, so a snapshot always matches the graph it is restored next to.
+ */
+export type BoxesChange = {
+  readonly before: BoxesAndNotes;
+  readonly after: BoxesAndNotes;
+};
+
+/**
+ * One step of the editor history (ADR 0013): a graph part, a layout part
+ * and/or a boxes-and-notes part.
  * `graph` holds the commands that take the graph the other way: on the undo
  * stack the inverse to dispatch for undo, on the redo stack the inverse that
  * undo's dispatch returned, which redo dispatches.
@@ -20,6 +32,8 @@ export type LayoutChange = {
 export type HistoryEntry = {
   readonly graph: readonly Command[] | null;
   readonly layout: LayoutChange | null;
+  /** Absent when the entry leaves boxes and notes alone. */
+  readonly boxes?: BoxesChange | null;
 };
 
 /** A continuous gesture whose steps join one entry, e.g. `parm:/eq1/contrast`. */
@@ -97,7 +111,7 @@ export function undone(history: History, inverse: readonly Command[] | null): Hi
   if (entry === null) return history;
   return {
     undo: history.undo.slice(0, -1),
-    redo: [...history.redo, { graph: inverse, layout: entry.layout }],
+    redo: [...history.redo, withGraph(entry, inverse)],
     open: null,
   };
 }
@@ -107,19 +121,38 @@ export function redone(history: History, inverse: readonly Command[] | null): Hi
   const entry = entryToRedo(history);
   if (entry === null) return history;
   return {
-    undo: [...history.undo, { graph: inverse, layout: entry.layout }],
+    undo: [...history.undo, withGraph(entry, inverse)],
     redo: history.redo.slice(0, -1),
     open: null,
   };
 }
 
+/** `entry` with its graph part swapped for `inverse`; the other parts carry over. */
+function withGraph(entry: HistoryEntry, inverse: readonly Command[] | null): HistoryEntry {
+  const moved: HistoryEntry = { graph: inverse, layout: entry.layout };
+  return entry.boxes === undefined || entry.boxes === null ? moved : { ...moved, boxes: entry.boxes };
+}
+
 /**
  * `older` followed by `newer` as one entry: undo runs the newer inverse first,
- * restores the positions from before the older step, and redo lands on the
- * positions after the newer one.
+ * restores the positions (and boxes and notes) from before the older step, and
+ * redo lands on those after the newer one.
  */
 export function mergeEntries(older: HistoryEntry, newer: HistoryEntry): HistoryEntry {
-  return { graph: mergeGraph(older.graph, newer.graph), layout: mergeLayout(older.layout, newer.layout) };
+  const merged: HistoryEntry = { graph: mergeGraph(older.graph, newer.graph), layout: mergeLayout(older.layout, newer.layout) };
+  const boxes = mergeBoxes(older.boxes ?? null, newer.boxes ?? null);
+  return boxes === null ? merged : { ...merged, boxes };
+}
+
+function mergeBoxes(older: BoxesChange | null, newer: BoxesChange | null): BoxesChange | null {
+  if (older === null) return newer;
+  if (newer === null) return older;
+  return { before: older.before, after: newer.after };
+}
+
+/** The change from `before` to `after`, or null when they are the same data. */
+export function boxesChange(before: BoxesAndNotes, after: BoxesAndNotes): BoxesChange | null {
+  return before === after ? null : { before, after };
 }
 
 function mergeGraph(older: readonly Command[] | null, newer: readonly Command[] | null): readonly Command[] | null {

@@ -11,13 +11,19 @@ import {
 import { autoLayout } from "./auto-layout.js";
 import { boxRect } from "./box-select.js";
 import { createClipboardIO } from "./clipboard-io.js";
+import { setItemText } from "./box-note-edits.js";
+import { boxNoteKeyAction } from "./box-note-gestures.js";
+import { BOX_TITLE_HEIGHT, EMPTY_BOXES_AND_NOTES, itemsIn, sameItem, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
+import { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
 import { drawScene } from "./draw-svg.js";
 import { duplicateDrag } from "./duplicate-drag.js";
 import type { EditorHistory } from "./editor-history.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import type { Point } from "./geometry.js";
 import { IDLE, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
-import { deletedPositions, layoutChange, restorePositions } from "./history.js";
+import { boxesChange, deletedPositions, layoutChange, restorePositions } from "./history.js";
+import { hitTest } from "./hit-test.js";
+import { openItemTextEditor, type ItemTextEditor } from "./item-text-editor.js";
 import { keyAction } from "./key-gestures.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
 import {
@@ -43,7 +49,7 @@ import { installNetworkViewStyles } from "./styles.js";
 import { tabCreate } from "./tab-create.js";
 import { tabFilterOutputType } from "./tab-filter.js";
 import { openTabMenu, type TabMenu } from "./tab-menu.js";
-import { frameView, initialView, panView, toNetwork, zoomView, type View } from "./view.js";
+import { frameView, initialView, panView, toNetwork, toScreen, zoomView, type View } from "./view.js";
 
 export type NetworkViewOptions = {
   /** The element the view fills; it gets the `ln-network` class and an `<svg>` child. */
@@ -60,10 +66,14 @@ export type NetworkViewOptions = {
    * mount; without `navigation` the view starts at the root, framed.
    */
   readonly navigation?: Navigation;
+  /** Network boxes and sticky notes to start from (ADR 0015). */
+  readonly boxes?: BoxesAndNotes;
 };
 
 export type NetworkView = {
   readonly getLayout: () => Layout;
+  /** Network boxes and sticky notes of every network, keyed by network path. */
+  readonly getBoxes: () => BoxesAndNotes;
   /** The current network's view. */
   readonly getView: () => View;
   /** The current network and the view of every network seen, the current one included: what to persist. */
@@ -111,6 +121,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const startTransform = views[startNetwork];
   let view: View = startTransform === undefined ? initialView(startNetwork) : { network: startNetwork, ...startTransform };
   let layout: Layout = options.layout ?? {};
+  let boxes: BoxesAndNotes = options.boxes ?? EMPTY_BOXES_AND_NOTES;
+  /** Boxes and notes when the current pointer gesture began; what its history entry goes back to. */
+  let boxesAtPress: BoxesAndNotes = boxes;
+  let itemEditor: ItemTextEditor | null = null;
+  /** The last primary press on an editable part of a box or note, to tell a double-click. */
+  let lastItemPress: { item: NetworkItemRef; time: number } | null = null;
   let gesture: GestureState = IDLE;
   let gesturePointer: number | null = null;
   const selectionListeners = new Set<(selection: Selection) => void>();
@@ -139,7 +155,18 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const drag = gesture.drag;
     const wireDraft = drag?.kind === "wire" ? drag.draft : null;
     const box = drag?.kind === "box" ? boxRect(drag.origin, drag.pointer) : null;
-    return scene({ graph, types, layout, view, selection: gesture.selection, problems, wireDraft, box });
+    return scene({
+      graph,
+      types,
+      layout,
+      view,
+      selection: gesture.selection,
+      problems,
+      wireDraft,
+      box,
+      boxes,
+      selectedItem: gesture.item ?? null,
+    });
   }
 
   function drawCurrent(): void {
@@ -198,22 +225,29 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function applyGesture(result: GestureResult): void {
     setGesture(result.state);
     layout = result.layout;
+    if (result.boxes !== undefined) boxes = result.boxes;
     if (result.transaction !== null) dispatch(result.transaction);
     render();
   }
 
-  /** Dispatches through the history; a delete also records the deleted nodes' positions. */
+  /**
+   * Dispatches through the history; a delete also records the deleted nodes'
+   * positions, and the boxes and notes as they were before the events were
+   * followed (memberships a delete or reparent dropped), so undo restores both.
+   */
   function dispatch(commands: readonly Command[]): void {
-    const result = history.dispatch(commands, deletedPositions(layout, commands));
+    const before = boxes;
+    const result = history.dispatch(commands, deletedPositions(layout, commands), () => boxesChange(before, boxes));
     if (!result.ok) console.warn("lovely-nodes: gesture refused", result.error);
   }
 
   function gestureContext(): GestureContext {
-    return { graph: store.getGraph(), scene: current, layout };
+    return { graph: store.getGraph(), scene: current, layout, boxes };
   }
 
   const unsubscribe = store.subscribe((batch) => {
     layout = followLayoutEvents(layout, batch.events);
+    boxes = followBoxesAndNotesEvents(boxes, batch.events);
     problems = validate(batch.graph, types);
     // Renames carry the selection along; nodes that are gone (with the network they were in) drop out of it.
     setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph, types) });
@@ -234,6 +268,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const unsubscribeHistory = history.subscribe((change) => {
     if (change.kind !== "undo" && change.kind !== "redo") return;
     layout = restorePositions(layout, change.positions);
+    if (change.boxes !== undefined) boxes = change.boxes;
     render();
   });
 
@@ -244,6 +279,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     event.preventDefault();
     element.focus({ preventScroll: true });
     if (pan !== null || gesturePointer !== null) return;
+    if (primary && !spaceHeld && isDoubleClickOnItem(event)) return;
     svg.setPointerCapture(event.pointerId);
     if (middle || spaceHeld) {
       pan = { pointerId: event.pointerId, last: localPoint(event) };
@@ -257,6 +293,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     gesturePointer = event.pointerId;
     // Cmd on macOS; Ctrl stands in for it elsewhere.
     const modifiers = { shift: event.shiftKey, command: event.metaKey || event.ctrlKey };
+    boxesAtPress = boxes;
     if (event.altKey && primary) {
       const duplicate = duplicateDrag(gesture, gestureContext(), types, view.network, networkPoint(event));
       if (duplicate !== null) {
@@ -267,6 +304,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       }
     }
     applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event), modifiers));
+    // A box or note toggled or recoloured by the press: one entry, right away.
+    if (gesture.drag === null) history.record(null, boxesChange(boxesAtPress, boxes));
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -287,10 +326,11 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       gesturePointer = null;
       const drag = gesture.drag;
       applyGesture(pointerUp(gesture, gestureContext(), networkPoint(event)));
-      // The whole set moved together: one history entry.
-      if (drag?.kind === "nodes") {
-        const moved = layoutChange(drag.start, layout, drag.paths);
-        if (moved !== null) history.record(moved);
+      // The whole set moved together (joining or leaving boxes): one history entry.
+      if (drag?.kind === "nodes") history.record(layoutChange(drag.start, layout, drag.paths), boxesChange(boxesAtPress, boxes));
+      // A box with its nodes and notes, or a note, moved or resized: one entry.
+      if (drag?.kind === "item") {
+        history.record(layoutChange(drag.start, layout, Object.keys(drag.start)), boxesChange(drag.startBoxes, boxes));
       }
       endDuplicate();
       return;
@@ -304,7 +344,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       gesturePointer = null;
       // A cancelled node drag goes back to where it started; a cancelled box to the selection before it.
       const drag = gesture.drag;
-      if (drag?.kind === "nodes") layout = { ...layout, ...drag.start };
+      if (drag?.kind === "nodes" || drag?.kind === "item") layout = { ...layout, ...drag.start };
+      if (drag?.kind === "item") boxes = drag.startBoxes;
       setGesture({ selection: drag?.kind === "box" ? drag.base : gesture.selection, drag: null });
       endDuplicate();
       render();
@@ -336,6 +377,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onKeyDown(event: KeyboardEvent): void {
     if (!hovered && document.activeElement !== element) return;
     if (isTyping(event.target)) return;
+    if (boxNoteKey(event)) return;
     const action = keyAction(
       { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey },
       gesture.selection,
@@ -413,6 +455,67 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     }
     setGesture({ selection: result.selection, drag: null });
     render();
+  }
+
+  /** Shift+O, Shift+P and Delete on a selected box or note: one history entry each. Returns true when handled. */
+  function boxNoteKey(event: KeyboardEvent): boolean {
+    const result = boxNoteKeyAction(
+      { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey },
+      { selection: gesture.selection, item: gesture.item ?? null, boxes, layout, network: view.network, at: cursorPoint() },
+    );
+    if (result === null) return false;
+    event.preventDefault();
+    if (gesture.drag !== null) return true;
+    history.record(null, boxesChange(boxes, result.boxes));
+    boxes = result.boxes;
+    gesture = { ...gesture, item: result.item };
+    render();
+    return true;
+  }
+
+  /**
+   * Double-click on a box's title bar or a note edits its title or text in
+   * place (one history entry). Detected from presses, as for subnets: every
+   * press redraws, so the browser never fires `dblclick`.
+   */
+  function isDoubleClickOnItem(event: PointerEvent): boolean {
+    const hit = itemEditor === null ? hitTest(current, networkPoint(event)) : null;
+    const editable = hit !== null && hit.kind === "item" && (hit.item.type === "note" ? hit.part === "body" : hit.part === "title");
+    const item = editable ? hit.item : null;
+    const previous = lastItemPress;
+    lastItemPress = item === null ? null : { item, time: event.timeStamp };
+    if (item === null || previous === null || !sameItem(previous.item, item) || event.timeStamp - previous.time > DOUBLE_CLICK_MS) {
+      return false;
+    }
+    lastItemPress = null;
+    editItemText(item);
+    return true;
+  }
+
+  function editItemText(item: NetworkItemRef): void {
+    const network = view.network;
+    const items = itemsIn(boxes, network);
+    const box = item.type === "box" ? items.boxes[item.id] : undefined;
+    const note = item.type === "note" ? items.notes[item.id] : undefined;
+    const area = box !== undefined ? { ...box.rect, height: BOX_TITLE_HEIGHT } : note?.rect;
+    if (area === undefined) return;
+    const corner = toScreen(view, { x: area.x, y: area.y });
+    itemEditor = openItemTextEditor({
+      container: element,
+      rect: { x: corner.x, y: corner.y, width: area.width * view.scale, height: Math.max(BOX_TITLE_HEIGHT, area.height * view.scale) },
+      multiline: item.type === "note",
+      value: box?.title ?? note?.text ?? "",
+      onCommit: (text) => {
+        const next = setItemText(boxes, network, item, text);
+        history.record(null, boxesChange(boxes, next));
+        boxes = next;
+        render();
+      },
+      onClose: () => {
+        itemEditor = null;
+        element.focus({ preventScroll: true });
+      },
+    });
   }
 
   /** Opens the Tab menu at the pointer, or in the middle of the view when the pointer is elsewhere. */
@@ -515,6 +618,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   return {
     getLayout: () => layout,
+    getBoxes: () => boxes,
     getView: () => view,
     getNavigation: () => ({ network: view.network, views: rememberView(views, view) }),
     goToNetwork,
@@ -529,6 +633,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     frameAll,
     destroy() {
       tabMenu?.close();
+      itemEditor?.close();
       unsubscribe();
       unsubscribeHistory();
       selectionListeners.clear();

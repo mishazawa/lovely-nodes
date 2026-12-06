@@ -57,6 +57,25 @@ export const networkViewCss = `
 .ln-multi.ln-problem { stroke: var(--ln-problem); }
 .ln-multi:hover { stroke: var(--ln-accent); }
 .ln-multi-slot { fill: none; stroke: var(--ln-dim); stroke-dasharray: 2 2; pointer-events: none; }
+.ln-netbox-frame { fill-opacity: 0.18; stroke: none; }
+.ln-netbox-title { fill-opacity: 0.85; stroke: none; }
+.ln-netbox.ln-selected .ln-netbox-frame, .ln-netbox.ln-selected .ln-netbox-title { stroke: var(--ln-accent); stroke-width: 2; }
+.ln-netbox-label { fill: var(--ln-name); font: 600 12px system-ui, -apple-system, sans-serif; pointer-events: none; }
+.ln-note-body { stroke: rgba(0, 0, 0, 0.35); stroke-width: 1; }
+.ln-note.ln-selected .ln-note-body { stroke: var(--ln-accent); stroke-width: 2; }
+.ln-note-text { pointer-events: none; overflow: hidden; }
+.ln-note-line { fill: #22252a; font: 12px system-ui, -apple-system, sans-serif; white-space: pre; }
+.ln-collapse-hit { fill: transparent; }
+.ln-collapse-mark { fill: rgba(0, 0, 0, 0.55); pointer-events: none; }
+.ln-netbox .ln-collapse-mark { fill: var(--ln-name); }
+.ln-collapse:hover .ln-collapse-mark { fill: var(--ln-accent); }
+.ln-swatch { stroke: rgba(255, 255, 255, 0.7); stroke-width: 1; }
+.ln-swatch:hover { stroke: var(--ln-accent); stroke-width: 2; }
+.ln-resize { fill: rgba(0, 0, 0, 0.25); }
+.ln-resize:hover { fill: var(--ln-accent); }
+.ln-item-editor { position: absolute; z-index: 10; box-sizing: border-box; margin: 0; padding: 2px 6px; resize: none;
+  font: 12px system-ui, -apple-system, sans-serif; color: #f1f3f5; background: #2a2d32; border: 1px solid var(--ln-accent);
+  border-radius: 4px; outline: none; }
 .ln-tab-menu { position: absolute; z-index: 10; width: 230px; padding: 6px; background: #2a2d32; color: var(--ln-name);
   border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   font: 13px system-ui, -apple-system, sans-serif; }
