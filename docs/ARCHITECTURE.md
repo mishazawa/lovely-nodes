@@ -147,7 +147,7 @@ Settled in the map ticket "Network boxes, sticky notes and dots" (#65); ADR 0015
 
 Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 - **Collapse**: Shift+C collapses the selection into a subnet (one transaction from `collapseIntoSubnetCommands`). The moved nodes keep their relative layout inside; the subnet lands at their centre and becomes the selection.
-- **Extract**: an "Extract contents" button in a subnet's Parameter panel runs `extractSubnetCommands`; the children land where the subnet was, keeping their relative layout, and become the selection. A key and a context menu come with the separate map "Editor gestures" (#76).
+- **Extract**: an "Extract contents" button in a subnet's Parameter panel runs `extractSubnetCommands`; the children land where the subnet was, keeping their relative layout, and become the selection. It is also in the subnet's context menu; it has no key (see "Editor gestures").
 - **New subnet** from the Tab menu: one transaction creates the subnet with 4 `subnet_input` nodes (1–4) in a row at the top and one `subnet_output` at the bottom.
 - **Undo inside a subnet** stays in the current network, as Houdini does; if that network no longer exists (undoing a collapse), the view goes up to the nearest existing ancestor. An undo or redo that changed another network shows a short note naming it ("Undo: delete hflip1 in /"): `historyNote` derives it from the entry's commands and moved positions, and shows it when none of them is in the network the view shows after the step. Planner refusals (collapse of a loop, of a boundary node) show the same kind of transient note.
 
@@ -185,6 +185,17 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 - **Wiring in visit order:** each node with inputs receives the output of the node visited before it. Nodes without inputs accumulate, and the next node with inputs takes all of them: onto its multi-input in visit order, or one per free fixed input that accepts the type. Accumulated sources left over after that stay unconnected.
 - **Port choice:** the input is a free fixed input accepting the type, else the multi-input (appended), else an occupied input replaced by the Tab-menu rule; when no input accepts the type, input 0 (ADR 0004). The output is the first output whose type that input accepts, else output 0.
 - **Feedback and transaction:** visited nodes are highlighted and the wires to be made are drawn dashed. Esc, or letting go of the key before the mouse, cancels. Release makes one history entry of `wire/connect` commands.
+
+**Context menu** (map ticket #82)
+- **Right-click on a node** opens the editor's own menu in place of the browser's. Each item shows its key.
+  - **Items:** Display and Bypass (not on a dot), Rename…, Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box around selection. A subnet also gets Enter and Extract contents.
+  - **Selection:** right-clicking an unselected node makes it the only selected node; right-clicking a selected node keeps the selection and makes that node current.
+  - **What each item acts on:** set actions (clipboard, Delete, Collapse, Network box) act on the selection; node actions (flags, Rename, Enter, Extract) act on the node that was clicked.
+  - **Behaviour:** an item runs the same transaction as its key. Unavailable items are greyed out. Esc or a click elsewhere closes the menu.
+- **Right-click on empty space** opens the Tab menu at the click point.
+- **Wires:** right-clicking a wire does nothing. **Alt+click on a wire** inserts a dot at the click point, in one history entry (`node/create` then two `wire/connect`).
+- **Boxes and notes:** right-clicking them does nothing yet.
+- **Extract contents** has no key.
 
 ## adapters
 
