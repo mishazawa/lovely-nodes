@@ -1,16 +1,17 @@
 import { displayHolder } from "./display.js";
+import { isDot } from "./dot.js";
 import type { Graph, InputRef, OutputRef } from "./graph.js";
 import { parentOf, type Path } from "./path.js";
 import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, isSubnet, subnetOutputNode } from "./subnet.js";
 import { wireInto } from "./wires.js";
 
 /**
- * The output that really feeds `to` once bypassed nodes and subnet boundaries are
+ * The output that really feeds `to` once bypassed nodes, dots and subnet boundaries are
  * followed: a bypassed node forwards whatever reaches its input 0, whichever of its
- * outputs is read; a `subnet_input` stands for what feeds that input of its subnet
+ * outputs is read; a dot forwards what reaches its input; a `subnet_input` stands for what feeds that input of its subnet
  * outside; a subnet output is what feeds its `subnet_output` inside (output 0 falls back
  * to the inner display node). Undefined when the input is unwired, something on the way
- * leads to nothing (an empty input 0, an unwired subnet input, no `subnet_output`), or
+ * leads to nothing (an empty input 0 or dot input, an unwired subnet input, no `subnet_output`), or
  * the way loops.
  */
 export function effectiveSource(graph: Graph, to: InputRef): OutputRef | undefined {
@@ -19,9 +20,10 @@ export function effectiveSource(graph: Graph, to: InputRef): OutputRef | undefin
 }
 
 /**
- * The output `ref` stands for once subnet boundaries are crossed, following bypass only
- * on subnets (a subnet has no output type of its own); a bypassed ordinary node is
- * returned as it is. This is the output whose type a consumer of `ref` sees.
+ * The output `ref` stands for once subnet boundaries and dots are crossed, following
+ * bypass only on subnets (neither a subnet nor a dot has an output type of its own); a
+ * bypassed ordinary node is returned as it is. This is the output whose type a consumer
+ * of `ref` sees.
  */
 export function sourceThroughSubnets(graph: Graph, ref: OutputRef): OutputRef | undefined {
   return resolveOutput(graph, ref, false);
@@ -37,7 +39,9 @@ function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean): O
 
     const node = graph.nodes[ref.node];
     if (node === undefined) return ref;
-    if (node.flags.bypass === true && (followBypass || isSubnet(node))) {
+    if (isDot(node)) {
+      ref = sourceInto(graph, { node: ref.node, input: 0 });
+    } else if (node.flags.bypass === true && (followBypass || isSubnet(node))) {
       ref = sourceInto(graph, { node: ref.node, input: 0 });
     } else if (isSubnet(node)) {
       ref = subnetOutputSource(graph, ref);

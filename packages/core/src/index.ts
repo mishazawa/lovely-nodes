@@ -48,6 +48,7 @@ export {
   subnetOutputNode,
   subnetPortCounts,
 } from "./subnet.js";
+export { DOT_TYPE, dotNodeType, isDot } from "./dot.js";
 export { displayHolder } from "./display.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";

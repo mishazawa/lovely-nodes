@@ -1,6 +1,7 @@
 import {
   ROOT,
   flattenSubnets,
+  isDot,
   isSubnet,
   parentOf,
   rewrittenPath,
@@ -47,11 +48,12 @@ function displayNodeOf(graph: Graph, network: Path): Path | undefined {
 
 /**
  * The output a compile of `target` sends to the sink, as a node of the flattened graph:
- * a subnet compiles what really feeds its output 0 (ADR 0012), any other target itself.
- * Undefined when a subnet's output leads to nothing.
+ * a subnet or dot compiles what really feeds its output 0 (ADR 0012, 0015), any other
+ * target itself. Undefined when a subnet's output or a dot's input leads to nothing.
  */
 function compiledOutputOf(graph: Graph, target: Path): OutputRef | undefined {
-  if (!isSubnet(graph.nodes[target])) return { node: target, output: 0 };
+  const node = graph.nodes[target];
+  if (!isSubnet(node) && !isDot(node)) return { node: target, output: 0 };
   return sourceThroughSubnets(graph, { node: target, output: 0 });
 }
 
@@ -93,8 +95,8 @@ function withRewriteOrigins(sourceMap: SourceMap, origins: Readonly<Record<Path,
 /**
  * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
  * it and everything upstream (across subnet boundaries), `validate` that subgraph
- * (problems elsewhere don't block), flatten subnets (a subnet target compiles what feeds
- * its output; nested nodes keep their paths), run the rewrite passes until a round
+ * (problems elsewhere don't block), flatten subnets and remove dots (a subnet or dot
+ * target compiles what feeds its output; nested nodes keep their paths), run the rewrite passes until a round
  * changes nothing (skipped with `{ passes: false }`; a runaway pass is a
  * `rewrite-limit` problem; a fused target hands over to its stand-in),
  * infer stream properties and run the checks, give segments of sequential nodes their

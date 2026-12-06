@@ -1,3 +1,4 @@
+import { isDot } from "./dot.js";
 import { normalizeFlags } from "./flags.js";
 import type { Flags, Graph, GraphNode, ParmValue, Wire } from "./graph.js";
 import { FORMAT_MARKER, FORMAT_VERSION } from "./json-format.js";
@@ -14,7 +15,8 @@ export type LoadResult = { ok: true; graph: Graph } | { ok: false; errors: reado
  * Reads a saved document: the parsed JSON value, or its text. Migrates older format
  * versions, then rejects only broken structure (see ARCHITECTURE.md, Serialization).
  * Unknown node types and undeclared parms are kept as they are; parms missing from
- * the file get their type's defaults; missing flags are off.
+ * the file get their type's defaults; missing flags are off. A dot's flags are dropped,
+ * since a dot never carries one (ADR 0015).
  */
 export function loadGraph(json: unknown, types: NodeTypeRegistry): LoadResult {
   const parsed = typeof json === "string" ? parseJson(json) : { ok: true as const, value: json };
@@ -102,7 +104,7 @@ function readNode(value: unknown, at: string, types: NodeTypeRegistry, errors: L
   const flags = readFlags(value["flags"], pointer(at, "flags"), errors);
   if (fileParms === undefined || flags === undefined) return undefined;
 
-  return { type, parms: withDefaults(fileParms, type, types), flags };
+  return { type, parms: withDefaults(fileParms, type, types), flags: isDot({ type }) ? {} : flags };
 }
 
 function readParms(value: unknown, at: string, errors: LoadError[]): Record<string, ParmValue> | undefined {
