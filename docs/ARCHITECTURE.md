@@ -167,6 +167,12 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
   - **Result:** the new node lands under the cursor, is inserted by the same port rules, and becomes the selection. The transaction is `node/create` followed by the same two connects.
 - Neighbouring nodes are never moved to make room. No new core commands.
 
+**Cut wires with a stroke** (map ticket #78)
+- **Trigger:** hold the cut key (default Y, as in Houdini; the keymap table fixes it) and left-drag. While the key is held the knife takes precedence over box select and over dragging nodes and wires, so the stroke may start anywhere.
+- **Stroke:** a free-hand polyline following the pointer. Every wire it has crossed so far is drawn dashed in the problem colour. Releasing the mouse disconnects exactly those wires. Esc, or letting go of the key before the mouse, cancels. A click without movement cuts nothing.
+- **Transaction:** one history entry of `wire/disconnect` commands. Several wires into one multi-input are disconnected highest input first (ADR 0008), so indices stay valid and undo restores the order.
+- **Edge cases:** a wire drawn to a collapsed network box's bar can be cut. A cut selected wire clears the selection.
+
 ## adapters
 
 Own all domain knowledge: node types, port types, compile/evaluate strategy, rewrite rules.
