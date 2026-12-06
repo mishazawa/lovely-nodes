@@ -20,6 +20,9 @@ export const parmPanelCss = `
   border: 1px solid var(--ln-panel-line); border-radius: 4px; padding: 2px 6px; }
 .ln-parm-panel input[type="text"] { width: 100%; }
 .ln-parm-panel input[type="number"] { width: 90px; }
+.ln-parm-panel .ln-slider-field { display: flex; align-items: center; gap: 8px; }
+.ln-parm-panel input[type="range"].ln-slider {
+  flex: 1; min-width: 60px; margin: 0; padding: 0; border: none; background: transparent; accent-color: var(--ln-panel-accent); }
 .ln-parm-panel input:focus, .ln-parm-panel select:focus { outline: none; border-color: var(--ln-panel-accent); }
 .ln-parm-panel input.ln-name-field { font-weight: 600; }
 .ln-parm-panel button { cursor: pointer; margin-right: 4px; }

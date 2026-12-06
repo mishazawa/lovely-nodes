@@ -36,6 +36,12 @@ export type ParmTemplate = {
   /** Menu tokens; a menu value is stored as one of these. */
   readonly menuItems?: readonly string[];
   readonly menuLabels?: readonly string[];
+  /**
+   * Slider range `[min, max]` of an int or float parm in the editor. A soft
+   * range, as in Houdini: a typed value outside it is still valid. Without it
+   * the editor picks a range around the default.
+   */
+  readonly range?: readonly [number, number];
 };
 
 /** The schema an adapter registers for a kind of node. */

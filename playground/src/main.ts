@@ -7,6 +7,7 @@ import {
   mountParmPanel,
   type NetworkView,
   type ParmPanel,
+  type ParmUpdate,
 } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeLoadErrors } from "./describe.js";
@@ -47,6 +48,8 @@ const history = createEditorHistory(store);
 const networkElement = element("network");
 
 type Editor = { readonly network: NetworkView; readonly panel: ParmPanel };
+/** The toolbar's "Sliders update" choice; kept across a remount. */
+let parmUpdate: ParmUpdate = "live";
 let editor: Editor = mountEditor(restored.editor);
 
 /** Mounts the network view and the Parameter panel; positions not in `state` are auto-laid out. */
@@ -59,7 +62,7 @@ function mountEditor(state: EditorState): Editor {
     layout: state.layout,
     ...(state.view === null ? {} : { view: state.view }),
   });
-  const panel = mountParmPanel({ element: element("parms"), store, history, types, selection: network });
+  const panel = mountParmPanel({ element: element("parms"), store, history, types, selection: network, parmUpdate });
   return { network, panel };
 }
 
@@ -152,6 +155,14 @@ button("save").addEventListener("click", () => {
   const text = `${JSON.stringify(saveGraph(store.getGraph()), null, 2)}\n`;
   downloadText(document, "graph.json", text);
   showStatus("Saved graph.json.");
+});
+
+const parmUpdateSelect = element("parm-update");
+if (!(parmUpdateSelect instanceof HTMLSelectElement)) throw new Error("#parm-update is not a select");
+parmUpdateSelect.value = parmUpdate;
+parmUpdateSelect.addEventListener("change", () => {
+  parmUpdate = parmUpdateSelect.value === "release" ? "release" : "live";
+  editor.panel.setParmUpdate(parmUpdate);
 });
 
 const fileInput = element("file");
