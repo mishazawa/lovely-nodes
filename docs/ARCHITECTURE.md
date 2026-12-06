@@ -78,7 +78,7 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **Gestures**: pure functions turn a pointer or key event, the current scene's hit regions and the editor's gesture state (selection + drag) into new state, new layout and at most one transaction (`pointerDown` / `pointerMove` / `pointerUp`, `keyAction`); the network view only wires DOM events to them and dispatches the transaction. Moving a node changes layout only and dispatches nothing; it is undone through the editor history (stage 2).
 - **Pan and zoom**: pan by dragging empty space with the middle button or with Space held; zoom with the wheel towards the cursor; **H** frames the whole network. The view is one translate + scale applied to the scene.
 - **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
-- **Persistence (playground)**: the graph (format v1 JSON) and the editor state (positions keyed by path, the current network and the view translate/scale per network path) are kept in `localStorage` under two keys and restored on reload; Load / Save buttons read and write the graph JSON as a file. Layout files and other storage come later. Stage 2: Save writes one scene file `{ graph, editor }` (ADR 0015); Load accepts it or a bare graph.
+- **Persistence (playground)**: the session is one scene file `{ graph, editor }` (ADR 0015; see "Scene file" below) kept in `localStorage` under one key and restored on reload; a session stored before the scene file (the graph and the version 1/2 editor state under two keys) still restores, its editor state migrated. Save downloads the scene file (`scene.json`); Load accepts a scene file or a bare graph (auto-laid out). A scene whose editor section cannot be read opens its graph laid out afresh and says why.
 - **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select. Drop-onto-wire, cut, shake, drag-reorder on the multi-input bar, one-stroke wiring, a context menu and the keymap table are planned in the map "Editor gestures" (#76), not in stage 2.
 
 ### Selection (stage 2)
@@ -129,7 +129,19 @@ Settled in the map ticket "Network boxes, sticky notes and dots" (#65); ADR 0015
 - **Dot**: a core node (see core "Dots"), drawn as a small circle without name or flags, centred where a node box would sit (its input on top, its output below; no flag hit regions); the Tab menu lists it as `dot` once `coreNodeTypes` are registered, as the playground does. Plugging a new source into a dot rewires everything after it in one transaction, because the wires really start at the dot.
 - Every change to boxes and notes is one entry in the editor history. A transaction that drops memberships (deleting or reparenting a member) records the boxes and notes from before it, so undo restores them.
 - **Gestures**: a drag on a box's title bar or body moves the box (not a selection box); the title-bar triangle collapses, the swatch cycles the colour, the corner handle resizes. A press selects the box or note in place of nodes; Delete removes it. Shift+P puts a note at the pointer. Double-click a box title or a note to edit it in place.
-- **Scene file**: `{ graph, editor }`; `editor` carries its own `version`, positions, boxes, notes and per-network views.
+- **Scene file**: `{ graph, editor }`; `graph` is format v1 JSON exactly as `saveGraph` writes it; `editor` carries its own `version`, positions, boxes, notes and per-network views:
+  ```json
+  { "graph": { "format": "lovely-nodes", "version": 1, "nodes": { … }, "wires": [ … ] },
+    "editor": { "version": 3, "network": "/sub1",
+                "views": { "/": { "x": 0, "y": 0, "scale": 1 } },
+                "positions": { "/src1": { "x": 0, "y": 0 } },
+                "boxes": { "/": { "boxes": { "box1": { "rect": { … }, "title": "…", "colour": "#3f6690", "collapsed": false } },
+                                  "notes": { "note1": { "rect": { … }, "text": "…", "colour": "#e9d870", "collapsed": false, "box": null } },
+                                  "members": { "/src1": "box1" } } } } }
+  ```
+  - **Pure pieces** in `editor`: `EditorData = { layout, boxes, navigation }`; `saveEditorSection(data, graph)` / `parseEditorSection(unknown) → { ok, data } | { ok: false, error }`; `saveSceneFile(graph, data)` / `loadSceneFile(unknown | text, types)`; `fitEditorData(data, graph)` drops entries for nodes and networks not in the graph and moves a missing current network up to its nearest ancestor (save and load both apply it).
+  - **Editor section versions**, independent of core's format version: 1 and 2 were the playground's stored editor state (one view; then current network + per-network views), 3 adds boxes and notes. `EDITOR_SECTION_MIGRATIONS` is the hook: a chain of pure `migrateNtoN+1` functions run before reading, as core does for its format. Save always writes the latest.
+  - **Load** takes a scene file (an object with `graph` and no `format` key) or a bare format v1 graph, which gets empty editor data and is auto-laid out, as is a scene without `editor`. Results: `ok`; `failed: "graph"` with core's load errors (nothing loaded); `failed: "editor"` (missing, invalid or newer `version`, or not an object) which still carries the graph and empty editor data, so the caller can open the graph laid out afresh and report the error. Inside a readable section, broken entries are dropped, never fatal: a broken position is auto-laid out, a broken view framed, a broken box or note left out, a membership or note box naming a missing box cleared.
 
 ### Subnet editing (stage 2)
 
