@@ -366,7 +366,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   });
 
   const unsubscribeHistory = history.subscribe((change) => {
-    if (change.kind !== "undo" && change.kind !== "redo") return;
+    if (change.kind !== "undo" && change.kind !== "redo" && change.kind !== "discard") return;
     layout = restorePositions(layout, change.positions);
     if (change.boxes !== undefined) boxes = change.boxes;
     render();

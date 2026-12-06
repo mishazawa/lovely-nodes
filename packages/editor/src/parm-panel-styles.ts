@@ -36,6 +36,21 @@ export const parmPanelCss = `
 .ln-parm-panel button.ln-extract { margin-top: 12px; }
 .ln-parm-panel .ln-panel-problems { margin-top: 10px; }
 .ln-parm-panel .ln-panel-problem { color: var(--ln-panel-problem); }
+.ln-parm-panel input.ln-ladder-active { border-color: var(--ln-panel-accent); }
+.ln-parm-ladder {
+  --ln-ladder-bg: #2a2d32ee; --ln-ladder-text: #d8dbe0; --ln-ladder-line: #41464e; --ln-ladder-accent: #f0a640;
+  position: fixed; z-index: 1000; box-sizing: border-box; pointer-events: none; user-select: none;
+  background: var(--ln-ladder-bg); border: 1px solid var(--ln-ladder-line); border-radius: 4px;
+  color: var(--ln-ladder-text); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  box-shadow: 0 4px 14px #0008; }
+.ln-parm-ladder .ln-ladder-rung {
+  box-sizing: border-box; display: flex; align-items: center; justify-content: center;
+  border-bottom: 1px solid var(--ln-ladder-line); }
+.ln-parm-ladder .ln-ladder-rung:last-of-type { border-bottom: none; }
+.ln-parm-ladder .ln-ladder-rung.ln-selected { background: var(--ln-ladder-accent); color: #222; font-weight: 600; }
+.ln-parm-ladder .ln-ladder-value {
+  position: absolute; left: 100%; margin-left: 6px; padding: 0 6px; display: flex; align-items: center;
+  white-space: nowrap; background: var(--ln-ladder-bg); border: 1px solid var(--ln-ladder-accent); border-radius: 4px; box-sizing: border-box; }
 `;
 
 const STYLE_ID = "ln-parm-panel-styles";
