@@ -6,6 +6,7 @@ import { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./dro
 import type { Point } from "./geometry.js";
 import { NO_MODIFIERS, selectMode, type Drag, type GestureContext, type GestureResult, type GestureState, type Modifiers } from "./gesture.js";
 import { hitTest } from "./hit-test.js";
+import { extendKnife, finishKnife, startKnife } from "./knife.js";
 import type { Layout } from "./layout.js";
 import type { HitRegion, InsertTarget, Scene, SceneNode, Selection, WireDraft } from "./scene.js";
 import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./selection.js";
@@ -13,6 +14,7 @@ import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./sel
 /**
  * Primary-button press at `point` (network space). Pure: decides from the
  * scene's hit regions what the press grabs.
+ * - with the knife key held: starts the knife wherever the press lands (see `knife.ts`);
  * - empty space: starts a selection box (a click with no drag clears the
  *   selection; with Shift or Cmd it keeps it);
  * - a flag box: toggles bypass, or moves display here (one transaction);
@@ -29,6 +31,7 @@ export function pointerDown(
   point: Point,
   modifiers: Modifiers = NO_MODIFIERS,
 ): GestureResult {
+  if (state.hold === "knife") return startKnife(state, context, point);
   const hit = hitTest(context.scene, point);
   const idle: GestureState = { ...state, drag: null };
   if (hit === null) {
@@ -120,6 +123,8 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
     }
     case "item":
       return dragItem(state, context, drag, point);
+    case "knife":
+      return extendKnife(state, context, drag, point);
   }
 }
 
@@ -133,12 +138,14 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
  * the view records with the move as one entry. A box or note drag ends as
  * `releaseItem` says. A box ends with the selection it shows. A wire ends as one
  * transaction: the picked-up wire is disconnected and/or the new one connected.
+ * The knife ends as `finishKnife` says.
  */
 export function pointerUp(state: GestureState, context: GestureContext, point: Point, modifiers: Modifiers = NO_MODIFIERS): GestureResult {
   const drag = state.drag;
   const released: GestureState = { ...state, drag: null };
   if (drag === null || drag.kind === "box") return unchanged(released, context);
   if (drag.kind === "item") return releaseItem(released, context, drag);
+  if (drag.kind === "knife") return finishKnife(state, context, drag, point);
   if (drag.kind === "nodes") {
     if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
     if (!drag.moved) return unchanged(released, context);

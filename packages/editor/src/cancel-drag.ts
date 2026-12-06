@@ -6,7 +6,8 @@ import type { GestureContext, GestureResult, GestureState } from "./gesture.js";
  * - moved nodes go back to where they started;
  * - a moved or resized box or note goes back, with the nodes it carried;
  * - a selection box gives back the selection from before it;
- * - a wire being dragged is dropped, the graph untouched.
+ * - a wire being dragged is dropped, the graph untouched;
+ * - a knife stroke is dropped and cuts nothing.
  * Without a drag the state is returned as it is.
  */
 export function cancelDrag(state: GestureState, context: GestureContext): GestureResult {
@@ -21,6 +22,7 @@ export function cancelDrag(state: GestureState, context: GestureContext): Gestur
     case "box":
       return { state: { ...idle, selection: drag.base }, layout: context.layout, transaction: null };
     case "wire":
+    case "knife":
       return { state: idle, layout: context.layout, transaction: null };
   }
 }

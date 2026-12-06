@@ -89,6 +89,14 @@ export type SceneInput = {
   readonly boxes?: BoxesAndNotes;
   /** The box or note selected in place of nodes, if any. */
   readonly selectedItem?: NetworkItemRef | null;
+  /** The knife stroke being drawn and the input ends of the wires it has crossed, if any. */
+  readonly knife?: KnifeStroke | null;
+};
+
+/** A knife stroke in network space and the wires it has crossed so far, by input end. */
+export type KnifeStroke = {
+  readonly stroke: readonly Point[];
+  readonly cut: readonly InputRef[];
 };
 
 export type ScenePort = {
@@ -180,6 +188,8 @@ export type SceneWire = SceneCurve & {
    * accepts the wire's type (`mismatch`). Null for every other wire.
    */
   readonly insert: "accepted" | "mismatch" | null;
+  /** Crossed by the knife stroke being drawn: releasing cuts it. */
+  readonly cut: boolean;
 };
 
 /** Where a pointer can land, topmost last. Interactions (#23) hit-test these. */
@@ -210,6 +220,8 @@ export type Scene = {
   readonly draft: SceneCurve | null;
   /** The selection box being dragged; never a hit region. */
   readonly box: Rect | null;
+  /** The knife stroke being drawn, a polyline; never a hit region. */
+  readonly knife: readonly Point[] | null;
 };
 
 /** Points sampled along each wire curve for hit-testing. */
@@ -226,6 +238,7 @@ export function scene(input: SceneInput): Scene {
   const { graph, types, layout, view, selection, problems } = input;
   const wireDraft = input.wireDraft ?? null;
   const insertTarget = input.insertTarget ?? null;
+  const knife = input.knife ?? null;
   const problemsByPath = groupProblems(problems);
   const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
 
@@ -253,6 +266,7 @@ export function scene(input: SceneInput): Scene {
         selected: selection.wire !== null && sameInput(selection.wire, wire.to),
         problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
         insert: insertTarget !== null && sameInput(insertTarget.wire, wire.to) ? (insertTarget.accepted ? "accepted" : "mismatch") : null,
+        cut: knife !== null && knife.cut.some((to) => sameInput(to, wire.to)),
       }),
     );
   }
@@ -267,6 +281,7 @@ export function scene(input: SceneInput): Scene {
     bounds: boundsOf([...nodes.map((node) => node.box), ...items.boxes.map((box) => box.rect), ...items.notes.map((note) => note.rect)]),
     draft: draftCurve(byPath, wireDraft),
     box: input.box ?? null,
+    knife: knife === null ? null : knife.stroke,
   };
 }
 
@@ -481,7 +496,7 @@ function sceneWire(
   to: InputRef,
   start: Point,
   end: Point,
-  state: { selected: boolean; problem: boolean; insert: SceneWire["insert"] },
+  state: { selected: boolean; problem: boolean; insert: SceneWire["insert"]; cut: boolean },
 ): SceneWire {
   return { from, to, ...curve(start, end), ...state };
 }

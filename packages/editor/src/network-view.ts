@@ -183,6 +183,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const drag = gesture.drag;
     const wireDraft = drag?.kind === "wire" ? drag.draft : null;
     const box = drag?.kind === "box" ? boxRect(drag.origin, drag.pointer) : null;
+    const knife = drag?.kind === "knife" ? { stroke: drag.stroke, cut: drag.cut } : null;
     return scene({
       graph,
       types,
@@ -195,6 +196,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       boxes,
       selectedItem: gesture.item ?? null,
       insertTarget: drag?.kind === "nodes" ? drag.insert : null,
+      knife,
     });
   }
 
@@ -359,14 +361,17 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     event.preventDefault();
     element.focus({ preventScroll: true });
     if (pan !== null || gesturePointer !== null) return;
-    if (primary && !spaceHeld && isDoubleClickOnItem(event)) return;
+    // With the knife key held the press starts the knife wherever it lands: no double-click,
+    // no Alt+drag duplicate, no Alt+click dot.
+    const knife = primary && !spaceHeld && gesture.hold === "knife";
+    if (primary && !spaceHeld && !knife && isDoubleClickOnItem(event)) return;
     svg.setPointerCapture(event.pointerId);
     if (middle || spaceHeld) {
       pan = { pointerId: event.pointerId, last: localPoint(event) };
       element.classList.add("ln-panning");
       return;
     }
-    if (isDoubleClickOnSubnet(event)) {
+    if (!knife && isDoubleClickOnSubnet(event)) {
       svg.releasePointerCapture(event.pointerId);
       return;
     }
@@ -374,7 +379,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     // Cmd on macOS; Ctrl stands in for it elsewhere.
     const modifiers = { shift: event.shiftKey, command: event.metaKey || event.ctrlKey };
     boxesAtPress = boxes;
-    if (event.altKey && primary) {
+    if (event.altKey && primary && !knife) {
       const duplicate = duplicateDrag(gesture, gestureContext(), types, view.network, networkPoint(event));
       if (duplicate !== null) {
         selectionBeforeDuplicate = gesture.selection;
@@ -524,7 +529,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       return;
     }
     if (isHoldAction(action)) {
-      // Plumbing only: the knife and wire-stroke gestures read it in their own tickets.
+      // The knife reads it on the next press; the wire stroke will in its own ticket.
       setGesture({ ...gesture, hold: action });
       return;
     }
@@ -715,12 +720,16 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onKeyUp(event: KeyboardEvent): void {
     if (event.code === "Space") releaseSpace();
     const held = gesture.hold ?? null;
-    if (held !== null && releasesHold(keyPress(event), keymap, held)) setGesture({ ...gesture, hold: null });
+    if (held === null || !releasesHold(keyPress(event), keymap, held)) return;
+    // Letting go of the knife key before the button cancels the stroke.
+    if (gesture.drag?.kind === "knife") cancelPointerGesture();
+    setGesture({ ...gesture, hold: null });
   }
 
   /** Keys held when the window loses focus never come up here: let go of them. */
   function releaseKeys(): void {
     releaseSpace();
+    if (gesture.drag?.kind === "knife") cancelPointerGesture();
     if ((gesture.hold ?? null) !== null) setGesture({ ...gesture, hold: null });
   }
 

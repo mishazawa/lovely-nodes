@@ -29,6 +29,10 @@ export function drawScene(svg: SVGSVGElement, scene: Scene): void {
     const { x, y, width, height } = scene.box;
     viewport.append(element(svg, "rect", { class: "ln-select-box", x: String(x), y: String(y), width: String(width), height: String(height) }));
   }
+  if (scene.knife !== null) {
+    const points = scene.knife.map((point) => `${point.x},${point.y}`).join(" ");
+    viewport.append(element(svg, "polyline", { class: "ln-knife", points }));
+  }
   svg.replaceChildren(viewport);
 }
 
@@ -37,6 +41,7 @@ function drawWire(svg: SVGSVGElement, wire: SceneWire): SVGElement {
   if (wire.selected) classes.push("ln-selected");
   if (wire.problem) classes.push("ln-problem");
   if (wire.insert !== null) classes.push(wire.insert === "accepted" ? "ln-insert" : "ln-insert ln-insert-mismatch");
+  if (wire.cut) classes.push("ln-cut");
   return element(svg, "path", {
     class: classes.join(" "),
     d: wirePathData(wire),
