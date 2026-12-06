@@ -99,6 +99,16 @@ export const networkViewCss = `
 .ln-tab-item.ln-highlight, .ln-tab-item:hover { background: #3a3f47; }
 .ln-tab-ref, .ln-tab-none { color: var(--ln-dim); font-size: 11px; }
 .ln-tab-none { padding: 4px 8px; }
+.ln-context-menu { position: absolute; z-index: 10; width: 240px; box-sizing: border-box; padding: 4px; background: #2a2d32;
+  color: var(--ln-name); border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font: 13px system-ui, -apple-system, sans-serif; outline: none; user-select: none; }
+.ln-context-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.ln-context-item.ln-highlight { background: #3a3f47; }
+.ln-context-item.ln-disabled { color: var(--ln-dim); opacity: 0.55; cursor: default; }
+.ln-context-check { width: 12px; color: var(--ln-accent); }
+.ln-context-label { flex: 1; }
+.ln-context-key { color: var(--ln-dim); font-size: 11px; }
+.ln-context-separator { height: 1px; margin: 4px 6px; background: #41464e; }
 `;
 
 const STYLE_ID = "ln-network-view-styles";
