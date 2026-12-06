@@ -18,5 +18,5 @@ Paths and the flat node table already allow nesting (ADR 0003), but nothing said
 
 ## Consequences
 - Collapsing a selection into a subnet assigns distinct outer wires to distinct inputs (up to 4): map ticket "Subnet commands and undo".
-- Node references (Houdini spare inputs: a parm holding a path to any node) are a separate map ticket; they must survive flattening.
+- Node references (Houdini spare inputs: a parm holding a path to any node) come with the expression system, not stage 2 (map ticket #71); when they come they must survive flattening.
 - Compile blocks, if they come, are likely a flag on a subnet rather than a Begin/End node pair.

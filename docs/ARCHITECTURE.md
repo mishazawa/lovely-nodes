@@ -264,7 +264,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 - ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip. Built so far: testsrc, input, output, transpose, hflip, vflip (stage 1); scale, crop, trim, fps, overlay, drawtext, sine, volume, and audio through input and output (stage 2).
 - Compile to `filter_complex`; the playground is a minimal Houdini-style editor (network view, Parameter panel, Tab menu) showing the compiled command, problems and JSON. No frame rendering (see ADR 0006).
 
-Later: inline expand of subnets as an alternative view (prototype variant C, branch `prototype/subnet-navigation`), nested network boxes, digital assets (collapse to subnet + promote parms), the build123d adapter, the expression system.
+Later: inline expand of subnets as an alternative view (prototype variant C, branch `prototype/subnet-navigation`), nested network boxes, digital assets (collapse to subnet + promote parms), the build123d adapter, the expression system together with node references (Houdini spare inputs).
 
 ## Open decisions
 
