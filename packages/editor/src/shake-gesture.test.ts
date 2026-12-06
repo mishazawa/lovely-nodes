@@ -239,6 +239,17 @@ describe("shake a node out of a chain", () => {
     expect(graphWhileDragging(view.state, view.store.getGraph())).toBe(graph);
   });
 
+  it("does not drag or shake while the wire-stroke key is held: the press starts the wire stroke", () => {
+    const view = editor({ selection: IDLE.selection, drag: null, hold: "wireStroke" });
+    view.press(body("/b"));
+    view.shake(body("/b"));
+    expect(view.state.drag?.kind).toBe("wireStroke");
+    expect(view.state.selection.nodes).toEqual([]);
+    expect(graphWhileDragging(view.state, view.store.getGraph())).toBe(graph);
+    view.release(body("/b"));
+    expect(view.store.getGraph()).toBe(graph);
+  });
+
   it("takes the thresholds from the context: a slow wobble is not a shake", () => {
     const view = editor();
     view.press(body("/b"));

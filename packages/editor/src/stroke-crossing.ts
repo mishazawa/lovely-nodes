@@ -1,13 +1,15 @@
-import type { Point } from "./geometry.js";
+import type { Point, Rect } from "./geometry.js";
 import { sampleWire, type SceneCurve } from "./scene.js";
 
 /**
- * Where a free-hand stroke (a polyline in network space) crosses wire curves.
- * Pure geometry, shared by the knife (cut wires) and the wire stroke. A wire
+ * Where a free-hand stroke (a polyline in network space) crosses wire curves
+ * and node boxes. Pure geometry, shared by the knife (cut wires) and the wire
+ * stroke (visit nodes). A wire
  * curve is tested as the polyline `sampleWire` gives, the same one clicking
  * a wire hit-tests. Touching counts as crossing: a stroke that ends on a wire,
- * or runs through a wire's end, crosses it. A zero-length stroke segment (a
- * click without movement) crosses nothing.
+ * or runs through a wire's end, crosses it; a stroke that touches a box's edge,
+ * or starts inside it, crosses the box. A zero-length stroke segment (a click
+ * without movement) crosses nothing.
  */
 
 /** True when segments `a1`–`a2` and `b1`–`b2` meet, ends included. A zero-length `a` meets nothing. */
@@ -62,6 +64,53 @@ export function strokeCrossesCurve(stroke: readonly Point[], curve: SceneCurve):
  */
 export function wiresCrossed<W extends SceneCurve>(stroke: readonly Point[], wires: readonly W[]): W[] {
   return wires.filter((wire) => strokeCrossesCurve(stroke, wire));
+}
+
+/**
+ * Where the segment `a`–`b` first meets the rectangle, edges included, as the
+ * fraction of the way from `a` to `b` (0 when `a` lies inside). Null when it
+ * misses, or the segment has zero length. Clips the segment against each of
+ * the rectangle's four sides in turn (Liang–Barsky).
+ */
+export function segmentEntersRect(a: Point, b: Point, rect: Rect): number | null {
+  if (a.x === b.x && a.y === b.y) return null;
+  const dx = b.x - a.x;
+  const dy = b.y - a.y;
+  // Each side as (p, q): the segment stays inside that side while p·t ≤ q.
+  const sides: readonly (readonly [number, number])[] = [
+    [-dx, a.x - rect.x],
+    [dx, rect.x + rect.width - a.x],
+    [-dy, a.y - rect.y],
+    [dy, rect.y + rect.height - a.y],
+  ];
+  let enter = 0;
+  let leave = 1;
+  for (const [p, q] of sides) {
+    if (p === 0) {
+      // Parallel to this side: wholly outside it, or never crossing it.
+      if (q < 0) return null;
+      continue;
+    }
+    const t = q / p;
+    if (p < 0) {
+      if (t > leave) return null;
+      if (t > enter) enter = t;
+    } else {
+      if (t < enter) return null;
+      if (t < leave) leave = t;
+    }
+  }
+  return enter;
+}
+
+/** True when the stroke meets the rectangle anywhere. */
+export function strokeCrossesRect(stroke: readonly Point[], rect: Rect): boolean {
+  for (let index = 1; index < stroke.length; index++) {
+    const a = stroke[index - 1];
+    const b = stroke[index];
+    if (a !== undefined && b !== undefined && segmentEntersRect(a, b, rect) !== null) return true;
+  }
+  return false;
 }
 
 /** Sign of the turn from `p`→`q` to `p`→`r`: positive, negative, or 0 when the three are collinear. */

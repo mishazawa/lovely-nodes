@@ -177,8 +177,8 @@ export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
-export { chooseInput, chooseOutput, wireSourceType } from "./port-choice.js";
-export type { InputChoice } from "./port-choice.js";
+export { chooseFreeInput, chooseInput, chooseOutput, wireSourceType } from "./port-choice.js";
+export type { InputChoice, InputOccupancy } from "./port-choice.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { loadSceneFile, saveSceneFile } from "./scene-file.js";
 export type { SceneFile, SceneLoadResult } from "./scene-file.js";
@@ -195,15 +195,19 @@ export type {
   SceneNode,
   ScenePort,
   SceneWire,
+  SceneWireStroke,
   Selection,
   WireDraft,
+  WireStroke,
 } from "./scene.js";
 export {
   segmentCrossesCurve,
   segmentCrossesPolyline,
+  segmentEntersRect,
   segmentsIntersect,
   strokeCrossesCurve,
   strokeCrossesPolyline,
+  strokeCrossesRect,
   wiresCrossed,
 } from "./stroke-crossing.js";
 export { graphWhileDragging, shakeLoose, shakeLooseCommands } from "./shake-loose.js";
@@ -233,3 +237,6 @@ export {
   zoomView,
 } from "./view.js";
 export type { View, ViewportSize } from "./view.js";
+export { extendWireStroke, finishWireStroke, startWireStroke } from "./wire-stroke.js";
+export { planWireStroke, wireStrokeCommands } from "./wire-stroke-plan.js";
+export type { WireStrokePlanInput } from "./wire-stroke-plan.js";

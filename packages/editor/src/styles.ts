@@ -31,6 +31,9 @@ export const networkViewCss = `
 .ln-wire.ln-insert.ln-insert-mismatch { stroke: var(--ln-problem); }
 .ln-wire.ln-draft { stroke-dasharray: 5 4; pointer-events: none; }
 .ln-wire.ln-cut { stroke: var(--ln-problem); stroke-dasharray: 6 4; }
+.ln-wire.ln-planned { stroke: var(--ln-accent); stroke-dasharray: 6 4; pointer-events: none; }
+.ln-wire-stroke { fill: none; stroke: var(--ln-accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-knife { fill: none; stroke: var(--ln-problem); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
   vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-node .ln-body { fill: var(--ln-node); stroke: var(--ln-node-edge); stroke-width: 1; }
@@ -42,6 +45,7 @@ export const networkViewCss = `
 .ln-node.ln-problem .ln-body { stroke: var(--ln-problem); stroke-width: 2; }
 .ln-node.ln-selected .ln-body { stroke: var(--ln-accent); stroke-width: 2; }
 .ln-node.ln-current .ln-body { stroke-width: 3.5; }
+.ln-node.ln-visited .ln-body { fill: #5b4a2c; stroke: var(--ln-accent); stroke-width: 2; }
 .ln-select-box { fill: rgba(240, 166, 64, 0.08); stroke: var(--ln-accent); stroke-width: 1; stroke-dasharray: 4 3;
   vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-flag { fill: var(--ln-flag); stroke: var(--ln-node-edge); }
