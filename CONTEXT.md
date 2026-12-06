@@ -38,6 +38,22 @@ _Avoid_: group, wrap
 Replacing a subnet with its contents, one level, wiring them straight to the outside.
 _Avoid_: expand, ungroup, explode
 
+**Dot**:
+A node that passes its input through unchanged so one source can fan out from a convenient spot; it never appears in compiled output.
+_Avoid_: reroute, elbow, knot
+
+**Network box**:
+A titled, coloured frame grouping nodes of one network on screen; it can collapse to a bar. Cosmetic only.
+_Avoid_: group, frame, backdrop
+
+**Sticky note**:
+A text note placed in a network. Cosmetic only.
+_Avoid_: comment, annotation
+
+**Scene file**:
+The saved file holding a graph together with the editor's data for it (positions, boxes, notes, views).
+_Avoid_: project, hip
+
 **Atomic node**:
 A node implemented directly by its adapter, with no network inside to dive into, like Houdini's built-in operators.
 _Avoid_: primitive, compiled node
