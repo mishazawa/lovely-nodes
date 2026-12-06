@@ -1,4 +1,4 @@
-import { getNodeType, type Graph, type InputRef, type NodeTypeRegistry, type Path, type StoreEvent } from "@lovely-nodes/core";
+import { portsOf, type Graph, type InputRef, type NodeTypeRegistry, type Path, type StoreEvent } from "@lovely-nodes/core";
 import { EMPTY_SELECTION, type Selection } from "./scene.js";
 
 /**
@@ -63,11 +63,11 @@ function afterDisconnect(wire: InputRef, removed: number, first: number | null):
   return wire;
 }
 
-/** The flat index where `path`'s multi-input starts, or null when its type has none. */
+/** The flat index where `path`'s multi-input starts, or null when it has none. */
 function multiInputStart(graph: Graph, types: NodeTypeRegistry, path: Path): number | null {
   const found = graph.nodes[path];
-  const nodeType = found === undefined ? undefined : getNodeType(types, found.type);
-  return nodeType?.multiInput === undefined ? null : nodeType.inputs.length;
+  const ports = found === undefined ? undefined : portsOf(found, types);
+  return ports?.multiInput === undefined ? null : ports.inputs.length;
 }
 
 function hasWireInto(graph: Graph, to: InputRef): boolean {

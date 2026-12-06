@@ -2,7 +2,8 @@ import type { Command, WireDisconnect } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
 import type { Graph } from "./graph.js";
 import { compactMultiInput, isMultiIndex, multiWireCount, reinsertCommands } from "./multi-input.js";
-import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
+import type { NodeTypeRegistry } from "./node-type.js";
+import { portsOf } from "./ports.js";
 import { wireInto, withoutWireInto } from "./wires.js";
 
 /**
@@ -14,11 +15,11 @@ export function disconnectWire(graph: Graph, command: WireDisconnect, types: Nod
   if (wire === undefined) return refuse({ type: "no-wire", to: command.to });
 
   const node = graph.nodes[command.to.node];
-  const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
+  const ports = node === undefined ? undefined : portsOf(node, types);
   let wires = withoutWireInto(graph.wires, command.to);
   let inverse: Command[] = [{ type: "wire/connect", from: wire.from, to: wire.to }];
-  if (nodeType !== undefined && isMultiIndex(nodeType, command.to.input)) {
-    const first = nodeType.inputs.length;
+  if (ports !== undefined && isMultiIndex(ports, command.to.input)) {
+    const first = ports.inputs.length;
     wires = compactMultiInput(wires, command.to.node, first);
     inverse = reinsertCommands(wire, first + multiWireCount(wires, command.to.node, first));
   }

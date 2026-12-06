@@ -1,6 +1,7 @@
 import {
   getNodeType,
   nameOf,
+  portsOf,
   type Graph,
   type MultiInputPort,
   type NodeTypeRef,
@@ -72,12 +73,13 @@ export function parmPanelModel(
   const node = graph.nodes[path];
   if (node === undefined) return null;
   const nodeType = getNodeType(types, node.type);
+  const ports = portsOf(node, types);
 
   const inputs: PanelInput[] = [];
   const parms: PanelParm[] = [];
-  if (nodeType !== undefined) {
-    const required = nodeType.minInputs ?? nodeType.inputs.length;
-    nodeType.inputs.forEach((port, index) => {
+  if (ports !== undefined) {
+    const required = ports.minInputs ?? ports.inputs.length;
+    ports.inputs.forEach((port, index) => {
       inputs.push({
         index,
         label: port.label ?? `Input ${index}`,
@@ -88,7 +90,9 @@ export function parmPanelModel(
         canMoveDown: false,
       });
     });
-    if (nodeType.multiInput !== undefined) inputs.push(...multiInputRows(graph, path, nodeType.inputs.length, nodeType.multiInput));
+    if (ports.multiInput !== undefined) inputs.push(...multiInputRows(graph, path, ports.inputs.length, ports.multiInput));
+  }
+  if (nodeType !== undefined) {
     for (const template of nodeType.parms) {
       parms.push(panelParm(template, node.parms[template.name] ?? template.default));
     }

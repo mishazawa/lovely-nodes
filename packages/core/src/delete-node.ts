@@ -4,8 +4,9 @@ import { displaySuccessor, moveDisplayTo } from "./display.js";
 import type { GraphEvent } from "./event.js";
 import type { Graph, GraphNode, Wire } from "./graph.js";
 import { compactMultiInput, isMultiIndex, multiWireCount, reinsertCommands } from "./multi-input.js";
-import { getNodeType, type NodeType, type NodeTypeRegistry } from "./node-type.js";
+import type { NodeTypeRegistry } from "./node-type.js";
 import { nameOf, parentOf, type Path } from "./path.js";
+import { portsOf, type NodePorts } from "./ports.js";
 import { wiresTouching } from "./wires.js";
 
 /**
@@ -24,10 +25,10 @@ export function deleteNode(graph: Graph, command: NodeDelete, types: NodeTypeReg
   const compacted = new Set<Path>();
   for (const wire of removedWires) {
     const target = wire.to.node;
-    const targetType = typeOf(graph, types, target);
-    if (target === command.path || targetType === undefined || compacted.has(target)) continue;
-    if (!isMultiIndex(targetType, wire.to.input)) continue;
-    wires = compactMultiInput(wires, target, targetType.inputs.length);
+    const targetPorts = portsAt(graph, types, target);
+    if (target === command.path || targetPorts === undefined || compacted.has(target)) continue;
+    if (!isMultiIndex(targetPorts, wire.to.input)) continue;
+    wires = compactMultiInput(wires, target, targetPorts.inputs.length);
     compacted.add(target);
   }
 
@@ -78,12 +79,12 @@ function reconnectCommands(
   const ends = new Map<Path, number>();
   for (const wire of removed) {
     const target = wire.to.node;
-    const targetType = typeOf(graph, types, target);
-    if (targetType === undefined || !isMultiIndex(targetType, wire.to.input)) {
+    const targetPorts = portsAt(graph, types, target);
+    if (targetPorts === undefined || !isMultiIndex(targetPorts, wire.to.input)) {
       commands.push({ type: "wire/connect", from: wire.from, to: wire.to });
       continue;
     }
-    const first = targetType.inputs.length;
+    const first = targetPorts.inputs.length;
     const end = ends.get(target) ?? first + multiWireCount(remaining, target, first);
     commands.push(...reinsertCommands(wire, end));
     ends.set(target, end + 1);
@@ -91,9 +92,9 @@ function reconnectCommands(
   return commands;
 }
 
-function typeOf(graph: Graph, types: NodeTypeRegistry, path: Path): NodeType | undefined {
+function portsAt(graph: Graph, types: NodeTypeRegistry, path: Path): NodePorts | undefined {
   const node = graph.nodes[path];
-  return node === undefined ? undefined : getNodeType(types, node.type);
+  return node === undefined ? undefined : portsOf(node, types);
 }
 
 function highestInputFirst(a: Wire, b: Wire): number {

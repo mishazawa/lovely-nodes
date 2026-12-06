@@ -5,6 +5,7 @@ import type { LoadError } from "./load-error.js";
 import { migrateToLatest } from "./migrations.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { isValidName, parentOf, ROOT, type Path } from "./path.js";
+import { portsOf } from "./ports.js";
 import { compareWires } from "./wires.js";
 
 export type LoadResult = { ok: true; graph: Graph } | { ok: false; errors: readonly LoadError[] };
@@ -249,9 +250,9 @@ function checkMultiInputs(
   errors: LoadError[],
 ): void {
   for (const [path, node] of Object.entries(nodes)) {
-    const nodeType = getNodeType(types, node.type);
-    if (nodeType?.multiInput === undefined) continue;
-    const first = nodeType.inputs.length;
+    const ports = portsOf(node, types);
+    if (ports?.multiInput === undefined) continue;
+    const first = ports.inputs.length;
     const taken = new Set<number>();
     let highest = first - 1;
     for (const wire of wires) {

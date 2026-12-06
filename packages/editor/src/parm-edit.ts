@@ -2,6 +2,7 @@ import {
   getNodeType,
   isValidName,
   nameOf,
+  portsOf,
   type Command,
   type FlagName,
   type Graph,
@@ -75,9 +76,9 @@ function reorderCommands(
   direction: "up" | "down",
 ): readonly Command[] | null {
   const node = graph.nodes[path];
-  const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
-  if (nodeType?.multiInput === undefined) return null;
-  const first = nodeType.inputs.length;
+  const ports = node === undefined ? undefined : portsOf(node, types);
+  if (ports?.multiInput === undefined) return null;
+  const first = ports.inputs.length;
   const to = direction === "up" ? input - 1 : input + 1;
   if (input < first || to < first || !hasWireInto(graph, path, input) || !hasWireInto(graph, path, to)) return null;
   return [{ type: "wire/reorder", node: path, from: input, to }];

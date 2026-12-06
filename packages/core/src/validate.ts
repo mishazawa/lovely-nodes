@@ -3,6 +3,7 @@ import type { Graph, GraphNode, OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
 import { inputPortAt, multiWireCount } from "./multi-input.js";
 import type { Path } from "./path.js";
+import { portsOf, type NodePorts } from "./ports.js";
 import type { Problem } from "./problem.js";
 
 /** Whether an input takes an output of `portType`; `*` accepts anything. */
@@ -26,12 +27,14 @@ export function validate(graph: Graph, types: NodeTypeRegistry): Problem[] {
       continue;
     }
     problems.push(...parmProblems(path, node, nodeType));
-    problems.push(...portRangeProblems(graph, path, nodeType));
-    problems.push(...portTypeProblems(graph, types, path, nodeType));
+    const ports = portsOf(node, types);
+    if (ports === undefined) continue;
+    problems.push(...portRangeProblems(graph, path, ports));
+    problems.push(...portTypeProblems(graph, types, path, ports));
     if (node.flags.bypass === true) {
-      problems.push(...bypassProblems(graph, types, path, nodeType));
+      problems.push(...bypassProblems(graph, types, path, ports));
     } else {
-      problems.push(...emptyInputProblems(graph, path, nodeType));
+      problems.push(...emptyInputProblems(graph, path, ports));
     }
   }
   return problems;
@@ -54,16 +57,16 @@ function parmProblems(path: Path, node: GraphNode, nodeType: NodeType): Problem[
   return problems;
 }
 
-/** Wires into or out of this node at a port index its type does not declare. */
-function portRangeProblems(graph: Graph, path: Path, nodeType: NodeType): Problem[] {
+/** Wires into or out of this node at a port index it does not have. */
+function portRangeProblems(graph: Graph, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
   for (const wire of graph.wires) {
-    if (wire.to.node === path && inputPortAt(nodeType, wire.to.input) === undefined) {
+    if (wire.to.node === path && inputPortAt(ports, wire.to.input) === undefined) {
       problems.push({ type: "port-out-of-range", path, port: "input", index: wire.to.input });
     }
   }
   for (const wire of graph.wires) {
-    if (wire.from.node === path && wire.from.output >= nodeType.outputs.length) {
+    if (wire.from.node === path && wire.from.output >= ports.outputs.length) {
       problems.push({ type: "port-out-of-range", path, port: "output", index: wire.from.output });
     }
   }
@@ -71,11 +74,11 @@ function portRangeProblems(graph: Graph, path: Path, nodeType: NodeType): Proble
 }
 
 /** Wires into this node whose source's declared output type the input does not accept. */
-function portTypeProblems(graph: Graph, types: NodeTypeRegistry, path: Path, nodeType: NodeType): Problem[] {
+function portTypeProblems(graph: Graph, types: NodeTypeRegistry, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
   for (const wire of graph.wires) {
     if (wire.to.node !== path) continue;
-    const input = inputPortAt(nodeType, wire.to.input);
+    const input = inputPortAt(ports, wire.to.input);
     const portType = outputTypeOf(graph, types, wire.from);
     if (input === undefined || portType === undefined) continue;
     if (!acceptsPortType(input, portType)) {
@@ -97,17 +100,17 @@ function portTypeProblems(graph: Graph, types: NodeTypeRegistry, path: Path, nod
  * either unwired or fed by a bypassed node that forwards an empty input 0; and a
  * multi-input with fewer than `min` wires that receive something.
  */
-function emptyInputProblems(graph: Graph, path: Path, nodeType: NodeType): Problem[] {
+function emptyInputProblems(graph: Graph, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
-  const required = Math.min(nodeType.minInputs ?? nodeType.inputs.length, nodeType.inputs.length);
+  const required = Math.min(ports.minInputs ?? ports.inputs.length, ports.inputs.length);
   for (let input = 0; input < required; input++) {
     if (effectiveSource(graph, { node: path, input }) === undefined) {
       problems.push({ type: "empty-input", path, input });
     }
   }
-  const min = nodeType.multiInput?.min ?? 0;
+  const min = ports.multiInput?.min ?? 0;
   if (min > 0) {
-    const first = nodeType.inputs.length;
+    const first = ports.inputs.length;
     const end = first + multiWireCount(graph.wires, path, first);
     let count = 0;
     for (let input = first; input < end; input++) {
@@ -123,9 +126,9 @@ function emptyInputProblems(graph: Graph, path: Path, nodeType: NodeType): Probl
  * problem when that type differs from the output 0 type. A bypassed node's own empty
  * inputs are not its problem: the consumer that ends up with nothing reports it.
  */
-function bypassProblems(graph: Graph, types: NodeTypeRegistry, path: Path, nodeType: NodeType): Problem[] {
-  const output = nodeType.outputs[0];
-  if (inputPortAt(nodeType, 0) === undefined || output === undefined) return [];
+function bypassProblems(graph: Graph, types: NodeTypeRegistry, path: Path, ports: NodePorts): Problem[] {
+  const output = ports.outputs[0];
+  if (inputPortAt(ports, 0) === undefined || output === undefined) return [];
   const source = effectiveSource(graph, { node: path, input: 0 });
   if (source === undefined) return [];
   const inputType = outputTypeOf(graph, types, source);
@@ -137,5 +140,5 @@ function bypassProblems(graph: Graph, types: NodeTypeRegistry, path: Path, nodeT
 function outputTypeOf(graph: Graph, types: NodeTypeRegistry, ref: OutputRef): PortType | undefined {
   const node = graph.nodes[ref.node];
   if (node === undefined) return undefined;
-  return getNodeType(types, node.type)?.outputs[ref.output]?.type;
+  return portsOf(node, types)?.outputs[ref.output]?.type;
 }

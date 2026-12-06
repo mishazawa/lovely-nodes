@@ -1,8 +1,9 @@
 import {
-  getNodeType,
   nameOf,
+  portsOf,
   type FlagName,
   type Graph,
+  type GraphNode,
   type InputRef,
   type NodeTypeRef,
   type NodeTypeRegistry,
@@ -201,7 +202,7 @@ function sceneNode(
 ): SceneNode {
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
-  const counts = portCounts(graph, types, path, node.type);
+  const counts = portCounts(graph, types, path, node);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
   const multi = counts.multi;
@@ -269,22 +270,22 @@ type PortCounts = {
 };
 
 /**
- * Port counts from the node type, widened to cover every wired port so wires
+ * Port counts from the node's ports, widened to cover every wired port so wires
  * to an unknown type or an out-of-range port still have an end to draw. A
  * multi-input shows one end per index up to its highest wired one.
  */
-function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, ref: NodeTypeRef): PortCounts {
-  const nodeType = getNodeType(types, ref);
-  let inputs = nodeType?.inputs.length ?? 0;
-  let outputs = nodeType?.outputs.length ?? 0;
+function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, node: GraphNode): PortCounts {
+  const ports = portsOf(node, types);
+  let inputs = ports?.inputs.length ?? 0;
+  let outputs = ports?.outputs.length ?? 0;
   for (const wire of graph.wires) {
     if (wire.to.node === path) inputs = Math.max(inputs, wire.to.input + 1);
     if (wire.from.node === path) outputs = Math.max(outputs, wire.from.output + 1);
   }
-  const minInputs = nodeType === undefined ? 0 : (nodeType.minInputs ?? nodeType.inputs.length);
+  const minInputs = ports === undefined ? 0 : (ports.minInputs ?? ports.inputs.length);
   let multi: PortCounts["multi"] = null;
-  if (nodeType?.multiInput !== undefined) {
-    const first = nodeType.inputs.length;
+  if (ports?.multiInput !== undefined) {
+    const first = ports.inputs.length;
     multi = { first, count: inputs - first };
   }
   return { inputs, outputs, minInputs, multi };
