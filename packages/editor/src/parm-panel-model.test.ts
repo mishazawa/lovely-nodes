@@ -33,6 +33,20 @@ describe("parmPanelModel", () => {
     expect(model?.parms.find((parm) => parm.name === "count")?.slider).not.toBeNull();
   });
 
+  it("names the type by its label and carries its description and each parm's help", () => {
+    const model = parmPanelModel(knobsGraph(), parmTypes, "/knobs", []);
+    expect(model?.typeLabel).toBe("Knob Box");
+    expect(model?.description).toBe("Every kind of parm, for tests.");
+    expect(model?.parms.map((parm) => parm.help)).toEqual(["How many copies.", null, null, null, null]);
+  });
+
+  it("falls back to the short type name without a label, and to no description", () => {
+    expect(parmPanelModel(graphOf({ "/net": subnet() }), subnetTypes, "/net", [])?.typeLabel).toBe("Subnetwork");
+    const unknown = parmPanelModel(graphOf({ "/x": { type: "nope::thing::v1", parms: {}, flags: {} } }), parmTypes, "/x", []);
+    expect(unknown?.typeLabel).toBe("thing");
+    expect(unknown?.description).toBeNull();
+  });
+
   it("is null without a selected node or for a path that is gone", () => {
     expect(parmPanelModel(knobsGraph(), parmTypes, null, [])).toBeNull();
     expect(parmPanelModel(knobsGraph(), parmTypes, "/gone", [])).toBeNull();

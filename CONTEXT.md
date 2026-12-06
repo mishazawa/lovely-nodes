@@ -66,6 +66,10 @@ _Avoid_: operator instance, block
 The schema an adapter registers for a kind of node: its ports, parms and their defaults. Identified by namespace, name and version, e.g. `ffmpeg::transpose::v1`.
 _Avoid_: operator, node class, template
 
+**Type label**:
+The readable name of a node type, e.g. `Flip Horizontal` for `ffmpeg::hflip::v1`. Shown and searched in the Tab menu; nodes are still named after the type (`hflip1`).
+_Avoid_: display name, title
+
 **Path**:
 A node's address, made of the names of the nodes that lead to it, e.g. `/video/rotate1`. A node is identified by its path; renaming a node changes its path.
 _Avoid_: id, URI
@@ -111,7 +115,7 @@ A named value on a node, declared by its node type (Houdini's term).
 _Avoid_: param, parameter, attribute, property, setting
 
 **Parm template**:
-The description of a parm in a node type: its name, label, kind of value, default and, for menus, the allowed items.
+The description of a parm in a node type: its name, label, kind of value, default, help text and, for menus, the allowed items.
 _Avoid_: parm schema, parm definition
 
 **Flag**:

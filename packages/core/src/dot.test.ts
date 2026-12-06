@@ -50,7 +50,7 @@ function applyAll(commands: readonly Command[]): Graph {
 describe("the dot node type", () => {
   it("is a core type with one input and one output, both `*`, the input optional", () => {
     const dotType = types[DOT_TYPE];
-    expect(dotType).toEqual({ type: DOT_TYPE, inputs: [{ accepts: ["*"] }], outputs: [{ type: "*" }], minInputs: 0, parms: [] });
+    expect(dotType).toMatchObject({ type: DOT_TYPE, label: "Dot", inputs: [{ accepts: ["*"] }], outputs: [{ type: "*" }], minInputs: 0, parms: [] });
     expect(isDot(dot)).toBe(true);
     expect(isDot(video)).toBe(false);
     expect(isDot(undefined)).toBe(false);
