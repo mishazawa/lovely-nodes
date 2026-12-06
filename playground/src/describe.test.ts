@@ -12,6 +12,9 @@ describe("describeLoadError", () => {
     expect(describeLoadError({ type: "missing-wire-node", end: "from", node: "/x1" })).toBe(
       "a wire's from end refers to missing node /x1",
     );
+    expect(describeLoadError({ type: "multi-input-gap", node: "/merge1", input: 2 })).toBe(
+      "/merge1: multi-input has no wire at input 2",
+    );
   });
 });
 

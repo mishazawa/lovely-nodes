@@ -23,5 +23,6 @@ describe("describeProblem", () => {
     expect(describeProblem({ type: "bypass-type-mismatch", path: "/a", inputType: "audio", outputType: "video" })).toBe(
       "bypassed, but audio in and video out",
     );
+    expect(describeProblem({ type: "too-few-inputs", path: "/a", min: 2, count: 1 })).toBe("needs at least 2 inputs, has 1");
   });
 });

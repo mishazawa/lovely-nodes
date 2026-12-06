@@ -38,6 +38,8 @@ export function loadGraph(json: unknown, types: NodeTypeRegistry): LoadResult {
   checkParents(nodes, errors);
   checkWires(nodes, wires, errors);
   if (errors.length > 0) return { ok: false, errors };
+  checkMultiInputs(nodes, wires, types, errors);
+  if (errors.length > 0) return { ok: false, errors };
 
   wires.sort(compareWires);
   return { ok: true, graph: { nodes, wires } };
@@ -236,5 +238,32 @@ function checkWires(nodes: Record<Path, GraphNode>, wires: readonly Wire[], erro
       errors.push({ type: "duplicate-input-wire", to: { node: wire.to.node, input: wire.to.input } });
     }
     takenInputs.add(inputKey);
+  }
+}
+
+/** Wires into a multi-input must fill its positions from the first one on, with no gap. */
+function checkMultiInputs(
+  nodes: Record<Path, GraphNode>,
+  wires: readonly Wire[],
+  types: NodeTypeRegistry,
+  errors: LoadError[],
+): void {
+  for (const [path, node] of Object.entries(nodes)) {
+    const nodeType = getNodeType(types, node.type);
+    if (nodeType?.multiInput === undefined) continue;
+    const first = nodeType.inputs.length;
+    const taken = new Set<number>();
+    let highest = first - 1;
+    for (const wire of wires) {
+      if (wire.to.node !== path || wire.to.input < first) continue;
+      taken.add(wire.to.input);
+      highest = Math.max(highest, wire.to.input);
+    }
+    for (let input = first; input <= highest; input++) {
+      if (!taken.has(input)) {
+        errors.push({ type: "multi-input-gap", node: path, input });
+        break;
+      }
+    }
   }
 }

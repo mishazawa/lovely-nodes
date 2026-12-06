@@ -21,6 +21,8 @@ export function describeLoadError(error: LoadError): string {
       return `${error.path}: parent ${error.parent} does not exist`;
     case "duplicate-input-wire":
       return `two wires into ${error.to.node} input ${error.to.input}`;
+    case "multi-input-gap":
+      return `${error.node}: multi-input has no wire at input ${error.input}`;
     case "missing-wire-node":
       return `a wire's ${error.end} end refers to missing node ${error.node}`;
   }

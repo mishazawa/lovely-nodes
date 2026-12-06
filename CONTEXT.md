@@ -44,6 +44,14 @@ _Avoid_: data type, socket type
 Something wrong with a graph reported against a node, such as a wire whose port types don't match. A graph with problems still loads and edits.
 _Avoid_: warning, lint, validation error
 
+**Multi-input**:
+A node's last input when it takes an ordered list of wires instead of one (Houdini's Merge). Its wires continue the input numbering after the fixed inputs, and the list closes up when a wire is removed.
+_Avoid_: variadic input, array input, dynamic port
+
+**Fixed input**:
+An input that takes at most one wire and keeps its index, even when an earlier one is empty.
+_Avoid_: static input, single input
+
 **Wire**:
 A connection from one node's output port to another node's input port in the same network.
 _Avoid_: edge, link, connection

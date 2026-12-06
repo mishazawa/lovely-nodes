@@ -5,6 +5,8 @@ export function describeProblem(problem: Problem): string {
   switch (problem.type) {
     case "empty-input":
       return `input ${problem.input} is empty`;
+    case "too-few-inputs":
+      return `needs at least ${problem.min} inputs, has ${problem.count}`;
     case "port-type-mismatch":
       return `input ${problem.input} gets ${problem.portType}, accepts ${problem.accepts.join(" | ")}`;
     case "port-out-of-range":

@@ -12,7 +12,10 @@ export type GraphEvent =
       readonly renames: readonly { readonly from: Path; readonly to: Path }[];
     }
   | { readonly type: "wire:connected"; readonly from: OutputRef; readonly to: InputRef }
+  /** Into a multi-input, the wires after `to` have shifted down by one. */
   | { readonly type: "wire:disconnected"; readonly from: OutputRef; readonly to: InputRef }
+  /** The wire at multi-input position `from` moved to `to`; the ones between shifted by one. */
+  | { readonly type: "wire:reordered"; readonly node: Path; readonly from: number; readonly to: number }
   | {
       readonly type: "parm:changed";
       readonly path: Path;

@@ -14,4 +14,6 @@ export type LoadError =
   | { readonly type: "bad-path"; readonly path: string }
   | { readonly type: "missing-parent"; readonly path: Path; readonly parent: Path }
   | { readonly type: "duplicate-input-wire"; readonly to: InputRef }
+  /** A multi-input's wires must be inputs `first`, `first + 1`, … with none missing; `input` is the first missing. */
+  | { readonly type: "multi-input-gap"; readonly node: Path; readonly input: number }
   | { readonly type: "missing-wire-node"; readonly end: "from" | "to"; readonly node: Path };

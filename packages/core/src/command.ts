@@ -38,6 +38,17 @@ export type WireDisconnect = {
   readonly to: InputRef;
 };
 
+/**
+ * Moves the wire at multi-input position `from` to position `to`; the wires between
+ * shift by one. Both are flat input indices of wires already in the multi-input.
+ */
+export type WireReorder = {
+  readonly type: "wire/reorder";
+  readonly node: Path;
+  readonly from: number;
+  readonly to: number;
+};
+
 export type ParmSet = {
   readonly type: "parm/set";
   readonly path: Path;
@@ -60,6 +71,7 @@ export type Command =
   | NodeRename
   | WireConnect
   | WireDisconnect
+  | WireReorder
   | ParmSet
   | FlagSet;
 
