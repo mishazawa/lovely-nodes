@@ -79,7 +79,7 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **Pan and zoom**: pan by dragging empty space with the middle button or with Space held; zoom with the wheel towards the cursor; **H** frames the whole network. The view is one translate + scale applied to the scene.
 - **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
 - **Persistence (playground)**: the session is one scene file `{ graph, editor }` (ADR 0015; see "Scene file" below) kept in `localStorage` under one key and restored on reload; a session stored before the scene file (the graph and the version 1/2 editor state under two keys) still restores, its editor state migrated. Save downloads the scene file (`scene.json`); Load accepts a scene file or a bare graph (auto-laid out). A scene whose editor section cannot be read opens its graph laid out afresh and says why.
-- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select. Drop-onto-wire, cut, shake, drag-reorder on the multi-input bar, one-stroke wiring, a context menu and the keymap table are planned in the map "Editor gestures" (#76), not in stage 2.
+- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select. Drop-onto-wire, cut, shake, one-stroke wiring, a context menu and the keymap table are planned in the map "Editor gestures" (#76), not in stage 2.
 
 ### Selection (stage 2)
 
@@ -177,6 +177,8 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 - **Detection:** while dragging, 3 direction reversals on the horizontal or vertical axis, each at least 20 screen px, all within 600 ms. These are defaults of the editor option `shake: { reversals, minPx, windowMs }`.
 - **Effect:** the dragged node, or the whole dragged set, comes loose. Wires inside the set stay; wires to the outside are disconnected. When the node or set is one unbroken chain with one wire in at the top and one consumer at the bottom, the source is reconnected to the consumer, as Delete does it. A node without wires ignores the shake.
 - **Transaction:** the shake is previewed while dragging. On release, the disconnects, the heal and the move are one history entry, and so is a drop onto a wire that follows the shake. Esc cancels all of it.
+
+**Reordering multi-input wires** (map ticket #80): there is no drag gesture for it. Reorder stays with the Parameter panel's up/down controls; a wire end on the bar keeps its pick-up/rewire/disconnect behaviour.
 
 ## adapters
 
