@@ -173,6 +173,11 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 - **Transaction:** one history entry of `wire/disconnect` commands. Several wires into one multi-input are disconnected highest input first (ADR 0008), so indices stay valid and undo restores the order.
 - **Edge cases:** a wire drawn to a collapsed network box's bar can be cut. A cut selected wire clears the selection.
 
+**Shake a node out of a chain** (map ticket #79)
+- **Detection:** while dragging, 3 direction reversals on the horizontal or vertical axis, each at least 20 screen px, all within 600 ms. These are defaults of the editor option `shake: { reversals, minPx, windowMs }`.
+- **Effect:** the dragged node, or the whole dragged set, comes loose. Wires inside the set stay; wires to the outside are disconnected. When the node or set is one unbroken chain with one wire in at the top and one consumer at the bottom, the source is reconnected to the consumer, as Delete does it. A node without wires ignores the shake.
+- **Transaction:** the shake is previewed while dragging. On release, the disconnects, the heal and the move are one history entry, and so is a drop onto a wire that follows the shake. Esc cancels all of it.
+
 ## adapters
 
 Own all domain knowledge: node types, port types, compile/evaluate strategy, rewrite rules.
