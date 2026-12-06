@@ -30,6 +30,9 @@ export const networkViewCss = `
 .ln-wire.ln-insert { stroke: var(--ln-accent); stroke-width: 5; }
 .ln-wire.ln-insert.ln-insert-mismatch { stroke: var(--ln-problem); }
 .ln-wire.ln-draft { stroke-dasharray: 5 4; pointer-events: none; }
+.ln-wire.ln-cut { stroke: var(--ln-problem); stroke-dasharray: 6 4; }
+.ln-knife { fill: none; stroke: var(--ln-problem); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-node .ln-body { fill: var(--ln-node); stroke: var(--ln-node-edge); stroke-width: 1; }
 .ln-node:hover .ln-body { fill: var(--ln-node-hover); }
 .ln-node.ln-subnet .ln-body { fill: var(--ln-subnet); stroke: var(--ln-subnet-edge); stroke-width: 1.5; }

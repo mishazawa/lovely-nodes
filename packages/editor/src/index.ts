@@ -112,6 +112,7 @@ export { historyNote, touchedNetworks } from "./history-note.js";
 export { hitTest, wireUnder } from "./hit-test.js";
 export { insertIntoWire } from "./insert-into-wire.js";
 export type { InsertIntoWireInput, InsertIntoWirePlan } from "./insert-into-wire.js";
+export { cutCommands, extendKnife, finishKnife, startKnife } from "./knife.js";
 export { keyAction } from "./key-gestures.js";
 export type { KeyAction } from "./key-gestures.js";
 export {
@@ -169,6 +170,7 @@ export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from 
 export type {
   HitRegion,
   InsertTarget,
+  KnifeStroke,
   NodeRole,
   Scene,
   SceneCurve,
@@ -180,6 +182,14 @@ export type {
   Selection,
   WireDraft,
 } from "./scene.js";
+export {
+  segmentCrossesCurve,
+  segmentCrossesPolyline,
+  segmentsIntersect,
+  strokeCrossesCurve,
+  strokeCrossesPolyline,
+  wiresCrossed,
+} from "./stroke-crossing.js";
 export { addNodes, followSelection, isSelected, removeNodes, selectNode, selectNodes, selectWire } from "./selection.js";
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
 export { tabCreate } from "./tab-create.js";
