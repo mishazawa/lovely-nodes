@@ -77,3 +77,17 @@ _Avoid_: output flag, render flag
 **Bypass flag**:
 The flag that makes a node pass its input through unchanged.
 _Avoid_: disable, mute
+
+### Compiling
+
+**Rewrite pass**:
+An adapter rule that simplifies a copy of the graph during compile without changing what it produces; the user's graph never changes.
+_Avoid_: optimisation, transform
+
+**Foldable chain**:
+A run of nodes, each feeding only the next, that one rewrite pass can collapse into fewer nodes.
+_Avoid_: pattern, match
+
+**D4**:
+The 8 ways to place a picture using only quarter turns and mirror flips (the dihedral group of the square). Any chain of `transpose`, `hflip` and `vflip` lands in one of them.
+_Avoid_: rotation group, orientation set
