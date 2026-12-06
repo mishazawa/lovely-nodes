@@ -3,6 +3,7 @@ import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { keyAction, type KeyPress } from "./key-gestures.js";
 import { EMPTY_SELECTION } from "./scene.js";
+import { selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
 
 const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }) }, [wire("/src", "/f")]);
@@ -13,12 +14,12 @@ function press(key: string, modifiers: Partial<Omit<KeyPress, "key">> = {}): Key
 
 describe("keyAction", () => {
   it("deletes the selected wire in one transaction", () => {
-    const action = keyAction(press("Delete"), { node: null, wire: { node: "/f", input: 0 } }, graph);
+    const action = keyAction(press("Delete"), selectWire({ node: "/f", input: 0 }), graph, "/");
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/f", input: 0 } }] });
   });
 
   it("deletes the selected node in one transaction, with Backspace too", () => {
-    const action = keyAction(press("Backspace"), { node: "/src", wire: null }, graph);
+    const action = keyAction(press("Backspace"), selectNode("/src"), graph, "/");
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "node/delete", path: "/src" }] });
 
     const store = createStore({ graph, types });
@@ -32,12 +33,23 @@ describe("keyAction", () => {
     expect(history.canUndo()).toBe(false);
   });
 
+  it("deletes every selected node in one transaction", () => {
+    const action = keyAction(press("Delete"), selectNodes(["/src", "/f"]), graph, "/");
+    expect(action).toEqual({
+      kind: "transaction",
+      commands: [
+        { type: "node/delete", path: "/src" },
+        { type: "node/delete", path: "/f" },
+      ],
+    });
+  });
+
   it("disconnects a selected multi-input wire in one transaction; the list compacts", () => {
     const merged = graphOf({ "/a": node("source"), "/b": node("source"), "/m": node("merge", { display: true }) }, [
       wire("/a", "/m", 0),
       wire("/b", "/m", 1),
     ]);
-    const action = keyAction(press("Delete"), { node: null, wire: { node: "/m", input: 0 } }, merged);
+    const action = keyAction(press("Delete"), selectWire({ node: "/m", input: 0 }), merged, "/");
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/m", input: 0 } }] });
     const store = createStore({ graph: merged, types });
     const history = createEditorHistory(store);
@@ -49,26 +61,43 @@ describe("keyAction", () => {
   });
 
   it("does nothing without a selection or when the selection is stale", () => {
-    expect(keyAction(press("Delete"), EMPTY_SELECTION, graph)).toBeNull();
-    expect(keyAction(press("Delete"), { node: "/gone", wire: null }, graph)).toBeNull();
-    expect(keyAction(press("Delete"), { node: null, wire: { node: "/src", input: 0 } }, graph)).toBeNull();
+    expect(keyAction(press("Delete"), EMPTY_SELECTION, graph, "/")).toBeNull();
+    expect(keyAction(press("Delete"), selectNode("/gone"), graph, "/")).toBeNull();
+    expect(keyAction(press("Delete"), selectWire({ node: "/src", input: 0 }), graph, "/")).toBeNull();
   });
 
   it("maps Cmd+Z and Ctrl+Z to undo, and with Shift to redo", () => {
-    expect(keyAction(press("z", { meta: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "undo" });
-    expect(keyAction(press("z", { ctrl: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "undo" });
-    expect(keyAction(press("Z", { meta: true, shift: true }), EMPTY_SELECTION, graph)).toEqual({ kind: "redo" });
+    expect(keyAction(press("z", { meta: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "undo" });
+    expect(keyAction(press("z", { ctrl: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "undo" });
+    expect(keyAction(press("Z", { meta: true, shift: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "redo" });
+  });
+
+  it("selects every node of the network with Cmd+A (or Ctrl+A), keeping the current node", () => {
+    const nested = graphOf({ ...graph.nodes, "/src/inner": node("source") }, [...graph.wires]);
+    expect(keyAction(press("a", { meta: true }), selectNode("/src"), nested, "/")).toEqual({
+      kind: "select",
+      selection: { nodes: ["/f", "/src"], current: "/src", wire: null },
+    });
+    expect(keyAction(press("a", { ctrl: true }), selectWire({ node: "/f", input: 0 }), nested, "/")).toEqual({
+      kind: "select",
+      selection: { nodes: ["/f", "/src"], current: "/src", wire: null },
+    });
+    expect(keyAction(press("a", { meta: true }), EMPTY_SELECTION, nested, "/src")).toEqual({
+      kind: "select",
+      selection: selectNode("/src/inner"),
+    });
   });
 
   it("opens the Tab menu on a plain Tab", () => {
-    expect(keyAction(press("Tab"), EMPTY_SELECTION, graph)).toEqual({ kind: "tab-menu" });
-    expect(keyAction(press("Tab", { shift: true }), EMPTY_SELECTION, graph)).toBeNull();
-    expect(keyAction(press("Tab", { meta: true }), EMPTY_SELECTION, graph)).toBeNull();
+    expect(keyAction(press("Tab"), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "tab-menu" });
+    expect(keyAction(press("Tab", { shift: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
+    expect(keyAction(press("Tab", { meta: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
   });
 
   it("leaves other keys alone", () => {
-    expect(keyAction(press("z"), EMPTY_SELECTION, graph)).toBeNull();
-    expect(keyAction(press("a", { meta: true }), { node: "/src", wire: null }, graph)).toBeNull();
-    expect(keyAction(press("Backspace", { meta: true }), { node: "/src", wire: null }, graph)).toBeNull();
+    expect(keyAction(press("z"), EMPTY_SELECTION, graph, "/")).toBeNull();
+    expect(keyAction(press("a"), selectNode("/src"), graph, "/")).toBeNull();
+    expect(keyAction(press("b", { meta: true }), selectNode("/src"), graph, "/")).toBeNull();
+    expect(keyAction(press("Backspace", { meta: true }), selectNode("/src"), graph, "/")).toBeNull();
   });
 });

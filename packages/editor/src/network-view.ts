@@ -1,5 +1,6 @@
 import { validate, type Command, type NodeTypeRef, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
+import { boxRect } from "./box-select.js";
 import { drawScene } from "./draw-svg.js";
 import type { EditorHistory } from "./editor-history.js";
 import type { Point } from "./geometry.js";
@@ -70,8 +71,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let layout: Layout = options.layout ?? {};
   let gesture: GestureState = IDLE;
   let gesturePointer: number | null = null;
-  /** The layout when the current node drag started; its move is recorded on release. */
-  let layoutAtGrab: Layout | null = null;
   const selectionListeners = new Set<(selection: Selection) => void>();
   let problems: readonly Problem[] = validate(store.getGraph(), types);
   let current: Scene = buildScene();
@@ -88,8 +87,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function buildScene(): Scene {
     const graph = store.getGraph();
     layout = autoLayout(graph, layout, view.network);
-    const wireDraft = gesture.drag?.kind === "wire" ? gesture.drag.draft : null;
-    return scene({ graph, types, layout, view, selection: gesture.selection, problems, wireDraft });
+    const drag = gesture.drag;
+    const wireDraft = drag?.kind === "wire" ? drag.draft : null;
+    const box = drag?.kind === "box" ? boxRect(drag.origin, drag.pointer) : null;
+    return scene({ graph, types, layout, view, selection: gesture.selection, problems, wireDraft, box });
   }
 
   function drawCurrent(): void {
@@ -168,9 +169,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       return;
     }
     gesturePointer = event.pointerId;
-    const before = layout;
-    applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event)));
-    layoutAtGrab = gesture.drag?.kind === "node" ? before : null;
+    // Cmd on macOS; Ctrl stands in for it elsewhere.
+    const modifiers = { shift: event.shiftKey, command: event.metaKey || event.ctrlKey };
+    applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event), modifiers));
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -191,11 +192,11 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       gesturePointer = null;
       const drag = gesture.drag;
       applyGesture(pointerUp(gesture, gestureContext(), networkPoint(event)));
-      if (drag?.kind === "node" && layoutAtGrab !== null) {
-        const moved = layoutChange(layoutAtGrab, layout, [drag.path]);
+      // The whole set moved together: one history entry.
+      if (drag?.kind === "nodes") {
+        const moved = layoutChange(drag.start, layout, drag.paths);
         if (moved !== null) history.record(moved);
       }
-      layoutAtGrab = null;
       return;
     }
     endPan(event);
@@ -205,10 +206,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerCancel(event: PointerEvent): void {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
-      // A cancelled node drag goes back to where it started.
-      if (layoutAtGrab !== null) layout = layoutAtGrab;
-      layoutAtGrab = null;
-      setGesture({ ...gesture, drag: null });
+      // A cancelled node drag goes back to where it started; a cancelled box to the selection before it.
+      const drag = gesture.drag;
+      if (drag?.kind === "nodes") layout = { ...layout, ...drag.start };
+      setGesture({ selection: drag?.kind === "box" ? drag.base : gesture.selection, drag: null });
       render();
       return;
     }
@@ -235,6 +236,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey },
       gesture.selection,
       store.getGraph(),
+      view.network,
     );
     if (action !== null) {
       event.preventDefault();
@@ -243,7 +245,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       if (action.kind === "undo") history.undo();
       else if (action.kind === "redo") history.redo();
       else if (action.kind === "tab-menu") openMenu();
-      else dispatch(action.commands);
+      else if (action.kind === "select") {
+        setGesture({ selection: action.selection, drag: null });
+        render();
+      } else dispatch(action.commands);
       return;
     }
     if (event.code === "Space") {

@@ -3,10 +3,36 @@ import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, type Scene, type Selection, type WireDraft } from "./scene.js";
 
+/** How a box or click combines with the selection: Shift adds, Cmd (Ctrl off macOS) removes. */
+export type SelectMode = "replace" | "add" | "remove";
+
 /** What the pointer is dragging, between pointer down and pointer up. */
 export type Drag =
-  | { readonly kind: "node"; readonly path: Path; /** Pointer minus the node's position at grab time. */ readonly offset: Point }
-  | { readonly kind: "wire"; readonly draft: WireDraft };
+  | {
+      readonly kind: "nodes";
+      /** The nodes that move together: the selection when the press landed on it. */
+      readonly paths: readonly Path[];
+      /** Where the press landed. */
+      readonly origin: Point;
+      /** The moving nodes' positions at the press. */
+      readonly start: Layout;
+      /**
+       * The node to select alone when the button comes up without a move: a
+       * plain press on a node of a larger selection keeps the set for a drag,
+       * and a plain click selects just that node. Null otherwise.
+       */
+      readonly clickSelects: Path | null;
+      readonly moved: boolean;
+    }
+  | { readonly kind: "wire"; readonly draft: WireDraft }
+  | {
+      readonly kind: "box";
+      readonly origin: Point;
+      readonly pointer: Point;
+      readonly mode: SelectMode;
+      /** The selection when the box started; the box's nodes are combined with it. */
+      readonly base: Selection;
+    };
 
 /** Editor-side interaction state of the network view. */
 export type GestureState = {
@@ -15,6 +41,21 @@ export type GestureState = {
 };
 
 export const IDLE: GestureState = { selection: EMPTY_SELECTION, drag: null };
+
+/** The modifier keys a pointer press reads. `command` is Cmd on macOS (metaKey); Ctrl counts too. */
+export type Modifiers = {
+  readonly shift: boolean;
+  readonly command: boolean;
+};
+
+export const NO_MODIFIERS: Modifiers = { shift: false, command: false };
+
+/** Shift adds, Cmd removes (Cmd wins when both are held), neither replaces. */
+export function selectMode(modifiers: Modifiers): SelectMode {
+  if (modifiers.command) return "remove";
+  if (modifiers.shift) return "add";
+  return "replace";
+}
 
 /** What a gesture step reads; `scene` must be the one currently drawn. */
 export type GestureContext = {

@@ -24,6 +24,10 @@ export function drawScene(svg: SVGSVGElement, scene: Scene): void {
   const nodes = element(svg, "g", { class: "ln-nodes" });
   for (const node of scene.nodes) nodes.append(drawNode(svg, node));
   viewport.append(wires, nodes);
+  if (scene.box !== null) {
+    const { x, y, width, height } = scene.box;
+    viewport.append(element(svg, "rect", { class: "ln-select-box", x: String(x), y: String(y), width: String(width), height: String(height) }));
+  }
   svg.replaceChildren(viewport);
 }
 
@@ -46,6 +50,7 @@ function drawDraft(svg: SVGSVGElement, draft: SceneCurve): SVGElement {
 function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
   const classes = ["ln-node"];
   if (node.selected) classes.push("ln-selected");
+  if (node.current) classes.push("ln-current");
   if (node.bypass) classes.push("ln-bypassed");
   if (node.problems.length > 0) classes.push("ln-problem");
   const group = element(svg, "g", {

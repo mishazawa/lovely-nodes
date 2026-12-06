@@ -1,27 +1,37 @@
 import type { Command, FlagName, Graph, InputRef, OutputRef, Path } from "@lovely-nodes/core";
+import { boxRect, boxSelection, nodesTouching } from "./box-select.js";
 import type { Point } from "./geometry.js";
-import type { GestureContext, GestureResult, GestureState } from "./gesture.js";
+import { NO_MODIFIERS, selectMode, type Drag, type GestureContext, type GestureResult, type GestureState, type Modifiers } from "./gesture.js";
 import { hitTest } from "./hit-test.js";
-import { setPosition } from "./layout.js";
-import { EMPTY_SELECTION, type HitRegion, type Scene, type SceneNode, type WireDraft } from "./scene.js";
-import { selectNode, selectWire } from "./selection.js";
+import type { Layout } from "./layout.js";
+import type { HitRegion, Scene, SceneNode, Selection, WireDraft } from "./scene.js";
+import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./selection.js";
 
 /**
  * Primary-button press at `point` (network space). Pure: decides from the
  * scene's hit regions what the press grabs.
- * - empty space: clears the selection;
+ * - empty space: starts a selection box (a click with no drag clears the
+ *   selection; with Shift or Cmd it keeps it);
  * - a flag box: toggles bypass, or moves display here (one transaction);
  * - an output dot: starts a wire;
  * - a wired input dot (a multi-input's wire ends included): picks that wire up
  *   by its input end;
- * - a wire: selects it;
- * - a node body or a multi-input bar between its wire ends: selects the node
- *   and starts moving it.
+ * - a wire: selects it alone;
+ * - a node body or a multi-input bar between its wire ends: see `pressNode`.
  */
-export function pointerDown(state: GestureState, context: GestureContext, point: Point): GestureResult {
+export function pointerDown(
+  state: GestureState,
+  context: GestureContext,
+  point: Point,
+  modifiers: Modifiers = NO_MODIFIERS,
+): GestureResult {
   const hit = hitTest(context.scene, point);
   const idle: GestureState = { ...state, drag: null };
-  if (hit === null) return unchanged({ selection: EMPTY_SELECTION, drag: null }, context);
+  if (hit === null) {
+    const mode = selectMode(modifiers);
+    const drag: Drag = { kind: "box", origin: point, pointer: point, mode, base: state.selection };
+    return unchanged({ selection: boxSelection(state.selection, [], mode), drag }, context);
+  }
 
   switch (hit.kind) {
     case "flag":
@@ -36,37 +46,98 @@ export function pointerDown(state: GestureState, context: GestureContext, point:
     case "wire":
       return unchanged({ selection: selectWire(hit.to), drag: null }, context);
     case "node":
-    case "multi-input": {
-      const position = context.layout[hit.path] ?? { x: hit.rect.x, y: hit.rect.y };
-      const offset = { x: point.x - position.x, y: point.y - position.y };
-      return unchanged({ selection: selectNode(hit.path), drag: { kind: "node", path: hit.path, offset } }, context);
+    case "multi-input":
+      return pressNode(state, context, hit.path, point, modifiers);
+  }
+}
+
+/**
+ * A press on a node:
+ * - plain, on an unselected node: selects only it and starts moving it;
+ * - plain, on a selected node: makes it current and starts moving the whole
+ *   set; released without a move, it selects only that node;
+ * - Shift: adds it (as current) and starts moving the set;
+ * - Cmd: takes it out of the selection, nothing moves.
+ */
+function pressNode(state: GestureState, context: GestureContext, path: Path, point: Point, modifiers: Modifiers): GestureResult {
+  const mode = selectMode(modifiers);
+  if (mode === "remove") return unchanged({ selection: removeNodes(state.selection, [path]), drag: null }, context);
+
+  let selection: Selection;
+  let clickSelects: Path | null = null;
+  if (mode === "add" || isSelected(state.selection, path)) {
+    selection = addNodes(state.selection, [path], path);
+    if (mode === "replace" && selection.nodes.length > 1) clickSelects = path;
+  } else {
+    selection = selectNode(path);
+  }
+  const drag: Drag = {
+    kind: "nodes",
+    paths: selection.nodes,
+    origin: point,
+    start: positionsOf(context.layout, selection.nodes),
+    clickSelects,
+    moved: false,
+  };
+  return unchanged({ selection, drag }, context);
+}
+
+/**
+ * Pointer moved to `point` while the button is held: moves the grabbed nodes
+ * together, the wire's loose end, or the selection box (whose nodes are
+ * selected as it goes).
+ */
+export function pointerMove(state: GestureState, context: GestureContext, point: Point): GestureResult {
+  const drag = state.drag;
+  if (drag === null) return unchanged(state, context);
+  switch (drag.kind) {
+    case "nodes": {
+      const dx = point.x - drag.origin.x;
+      const dy = point.y - drag.origin.y;
+      const layout: Record<Path, Point> = { ...context.layout };
+      for (const path of Object.keys(drag.start)) {
+        const position = drag.start[path];
+        if (position !== undefined) layout[path] = { x: position.x + dx, y: position.y + dy };
+      }
+      const moved = drag.moved || dx !== 0 || dy !== 0;
+      return { state: { ...state, drag: { ...drag, moved } }, layout, transaction: null };
+    }
+    case "wire":
+      return unchanged({ ...state, drag: { kind: "wire", draft: { ...drag.draft, pointer: point } } }, context);
+    case "box": {
+      const touched = nodesTouching(context.scene, boxRect(drag.origin, point));
+      return unchanged({ selection: boxSelection(drag.base, touched, drag.mode), drag: { ...drag, pointer: point } }, context);
     }
   }
 }
 
-/** Pointer moved to `point` while the button is held: moves the node or the wire's loose end. */
-export function pointerMove(state: GestureState, context: GestureContext, point: Point): GestureResult {
-  const drag = state.drag;
-  if (drag === null) return unchanged(state, context);
-  if (drag.kind === "node") {
-    const position = { x: point.x - drag.offset.x, y: point.y - drag.offset.y };
-    return { state, layout: setPosition(context.layout, drag.path, position), transaction: null };
-  }
-  return unchanged({ ...state, drag: { kind: "wire", draft: { ...drag.draft, pointer: point } } }, context);
-}
-
 /**
  * Button released at `point`. A node move ends with no transaction (positions
- * are editor data; the view records the move in the editor history). A wire
- * ends as one transaction: the picked-up wire is disconnected and/or the new
- * one connected.
+ * are editor data; the view records the move in the editor history as one
+ * entry); a click with no move on a node of a larger selection selects only
+ * that node. A box ends with the selection it shows. A wire ends as one
+ * transaction: the picked-up wire is disconnected and/or the new one connected.
  */
 export function pointerUp(state: GestureState, context: GestureContext, point: Point): GestureResult {
   const drag = state.drag;
   const released: GestureState = { ...state, drag: null };
-  if (drag === null || drag.kind === "node") return unchanged(released, context);
+  if (drag === null || drag.kind === "box") return unchanged(released, context);
+  if (drag.kind === "nodes") {
+    if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
+    return unchanged(released, context);
+  }
   const hit = hitTest(context.scene, point);
   return { state: released, layout: context.layout, transaction: wireDrop(context.graph, context.scene, drag.draft, hit) };
+}
+
+/** The positions of `paths` that have one. */
+function positionsOf(layout: Layout, paths: readonly Path[]): Layout {
+  const positions: Record<Path, Point> = {};
+  for (const path of paths) {
+    const position = layout[path];
+    if (position !== undefined) positions[path] = position;
+  }
+  return positions;
 }
 
 /** The commands that finish a wire drag dropped on `hit`, or null when nothing changes. */

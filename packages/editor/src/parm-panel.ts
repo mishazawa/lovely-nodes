@@ -13,7 +13,7 @@ import { installParmPanelStyles } from "./parm-panel-styles.js";
 import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
 import type { Selection } from "./scene.js";
 
-/** Where the panel reads the selected node from, e.g. the network view. */
+/** Where the panel reads the selection from (it shows the current node), e.g. the network view. */
 export type SelectionSource = {
   readonly getSelection: () => Selection;
   readonly onSelectionChange: (listener: (selection: Selection) => void) => () => void;
@@ -40,7 +40,7 @@ export type ParmPanel = {
 };
 
 /**
- * The Parameter panel for the selected node: name, flags, input sources, one
+ * The Parameter panel for the current node (with a note when more are selected): name, flags, input sources, one
  * field per parm template and the node's problems. Redrawn from
  * `parmPanelModel` after every store batch and selection change; each edit is
  * turned into a transaction by `panelEditCommands` and dispatched through the editor history.
@@ -60,8 +60,12 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function render(): void {
     const focused = focusedField();
     const graph = store.getGraph();
-    const model = parmPanelModel(graph, types, selection.getSelection().node, validate(graph, types));
-    element.replaceChildren(...(model === null ? emptyContent() : nodeContent(model)));
+    const selected = selection.getSelection();
+    const model = parmPanelModel(graph, types, selected.current, validate(graph, types));
+    const content = model === null ? emptyContent() : nodeContent(model);
+    const more = selected.nodes.length - 1;
+    if (model !== null && more > 0) content.splice(2, 0, moreSelectedNote(more));
+    element.replaceChildren(...content);
     if (focused !== null) element.querySelector<HTMLElement>(`[data-field="${focused}"]`)?.focus({ preventScroll: true });
   }
 
@@ -91,6 +95,14 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     hint.className = "ln-panel-empty";
     hint.textContent = "Select a node to see its parms. Tab over the network opens the node menu.";
     return [hint];
+  }
+
+  /** The panel shows the current node only; this says how many others are selected. */
+  function moreSelectedNote(count: number): HTMLElement {
+    const note = document.createElement("p");
+    note.className = "ln-panel-more";
+    note.textContent = `${count} more selected`;
+    return note;
   }
 
   function nodeContent(model: ParmPanelModel): HTMLElement[] {

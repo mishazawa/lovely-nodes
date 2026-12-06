@@ -34,7 +34,7 @@ export type TabCreateInput = {
 export type TabCreateResult = {
   /** The path the new node gets. */
   readonly path: Path;
-  /** One transaction: the create, and the wire from the selected node when there is one. */
+  /** One transaction: the create, and the wire from the current node when there is one. */
   readonly transaction: readonly Command[];
   /** The layout with the new node placed under the cursor. */
   readonly layout: Layout;
@@ -44,13 +44,13 @@ export type TabCreateResult = {
 
 /**
  * What picking a node type in the Tab menu does: create the node under the
- * cursor and, as in Houdini, wire the selected node's output 0 into it, all as
+ * cursor and, as in Houdini, wire the current node's output 0 into it, all as
  * one transaction (one undo entry). The new node is named up front (the same
  * name core would give it) so the wire can refer to it. The wire goes into
  * the first fixed input that accepts the output's port type, else onto the
  * multi-input (appended, as its first wire) when that accepts it, else input 0;
- * there is none when the selected node has no output, the new type has no
- * input, or the selected node is in another network.
+ * there is none when the current node has no output, the new type has no
+ * input, or the current node is in another network.
  */
 export function tabCreate(input: TabCreateInput): TabCreateResult {
   const { graph, types, nodeType, network } = input;
@@ -59,7 +59,7 @@ export function tabCreate(input: TabCreateInput): TabCreateResult {
 
   const transaction: Command[] = [{ type: "node/create", nodeType, parent: network, name: nameOf(path) }];
   const to = wireTarget(input, path);
-  const from = input.selection.node;
+  const from = input.selection.current;
   if (from !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: from, output: 0 }, to });
 
   const position = { x: input.at.x - NODE_WIDTH / 2, y: input.at.y - NODE_HEIGHT / 2 };
@@ -67,7 +67,7 @@ export function tabCreate(input: TabCreateInput): TabCreateResult {
 }
 
 function wireTarget(input: TabCreateInput, path: Path): InputRef | null {
-  const selected = input.selection.node;
+  const selected = input.selection.current;
   if (selected === null || parentOf(selected) !== input.network) return null;
   const node = input.graph.nodes[selected];
   if (node === undefined) return null;
