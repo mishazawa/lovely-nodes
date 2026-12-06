@@ -1,3 +1,4 @@
+import { createEditorHistory } from "./editor-history.js";
 import { createStore, type ParmValue } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { panelEditCommands, parseParmInput, type PanelEdit } from "./parm-edit.js";
@@ -23,6 +24,7 @@ describe("panelEditCommands: parms", () => {
 
   it("produces values the store accepts, as one undo entry each", () => {
     const store = createStore({ graph: knobsGraph(), types: parmTypes });
+    const history = createEditorHistory(store);
     const edits: PanelEdit[] = [
       { kind: "parm", parm: "count", input: "7" },
       { kind: "parm", parm: "gain", input: "2" },
@@ -33,10 +35,10 @@ describe("panelEditCommands: parms", () => {
     for (const edit of edits) {
       const commands = panelEditCommands(store.getGraph(), parmTypes, "/knobs", edit);
       if (commands === null) throw new Error(`no commands for ${JSON.stringify(edit)}`);
-      expect(store.dispatch(commands).ok).toBe(true);
+      expect(history.dispatch(commands).ok).toBe(true);
     }
     expect(store.getGraph().nodes["/knobs"]?.parms).toEqual({ count: 7, gain: 2, title: "42", loop: true, dir: "cclock" });
-    for (let i = 0; i < edits.length; i++) expect(store.undo()).toBe(true);
+    for (let i = 0; i < edits.length; i++) expect(history.undo()).toBe(true);
     expect(store.getGraph()).toEqual(knobsGraph());
   });
 
@@ -110,13 +112,14 @@ describe("panelEditCommands: multi-input reorder", () => {
 
   it("dispatches as one undo entry that the store applies", () => {
     const store = createStore({ graph: blendGraph(), types: parmTypes });
+    const history = createEditorHistory(store);
     const commands = reorder(3, "up");
     if (commands === null) throw new Error("expected a reorder");
-    expect(store.dispatch(commands).ok).toBe(true);
+    expect(history.dispatch(commands).ok).toBe(true);
     const layers = store.getGraph().wires.filter((wire) => wire.to.input > 0);
     expect(layers.sort((a, b) => a.to.input - b.to.input).map((wire) => wire.from.node)).toEqual(["/a", "/c", "/b"]);
-    expect(store.undo()).toBe(true);
-    expect(store.canUndo()).toBe(false);
+    expect(history.undo()).toBe(true);
+    expect(history.canUndo()).toBe(false);
     expect(store.getGraph()).toEqual(blendGraph());
   });
 });

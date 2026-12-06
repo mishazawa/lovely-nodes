@@ -1,3 +1,4 @@
+import { createEditorHistory } from "./editor-history.js";
 import { createStore, validate, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH, portOffsetX, type Point } from "./geometry.js";
@@ -76,13 +77,14 @@ function sceneFor(from: Graph, current: Layout, state: GestureState): Scene {
 /** Dispatches each transaction to a store; checks one undo entry each and that undo restores the graph. */
 function applied(transactions: readonly (readonly Command[])[], start: Graph = graph): Graph {
   const store = createStore({ graph: start, types });
+  const history = createEditorHistory(store);
   for (const transaction of transactions) {
-    const result = store.dispatch(transaction);
+    const result = history.dispatch(transaction);
     expect(result.ok).toBe(true);
   }
   const after = store.getGraph();
-  for (const _ of transactions) expect(store.undo()).toBe(true);
-  expect(store.canUndo()).toBe(false);
+  for (const _ of transactions) expect(history.undo()).toBe(true);
+  expect(history.canUndo()).toBe(false);
   expect(store.getGraph()).toEqual(start);
   return after;
 }

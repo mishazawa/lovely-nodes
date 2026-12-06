@@ -1,8 +1,10 @@
 import { validate, type Command, type NodeTypeRef, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
 import { drawScene } from "./draw-svg.js";
+import type { EditorHistory } from "./editor-history.js";
 import type { Point } from "./geometry.js";
 import { IDLE, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
+import { deletedPositions, layoutChange, restorePositions } from "./history.js";
 import { keyAction } from "./key-gestures.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
@@ -18,6 +20,8 @@ export type NetworkViewOptions = {
   /** The element the view fills; it gets the `ln-network` class and an `<svg>` child. */
   readonly element: HTMLElement;
   readonly store: Store;
+  /** The editor's one undo history; every graph change and node move of the view goes through it. */
+  readonly history: EditorHistory;
   readonly types: NodeTypeRegistry;
   /** Positions to start from (e.g. restored from storage); missing ones are auto-laid out. */
   readonly layout?: Layout;
@@ -45,11 +49,11 @@ const WHEEL_ZOOM_RATE = 0.002;
  * The stateful edge of the network view: holds layout, view and gesture state,
  * follows the store's events, draws the scene, handles pan and zoom, and feeds
  * pointer and key events to the pure gesture functions. Each gesture that
- * changes the graph is dispatched as one transaction. Talks to core only
- * through the store.
+ * changes the graph is dispatched through the editor history as one entry,
+ * and so is each node move. Talks to core only through the store.
  */
 export function mountNetworkView(options: NetworkViewOptions): NetworkView {
-  const { element, store, types } = options;
+  const { element, store, history, types } = options;
   const document = element.ownerDocument;
   const window = document.defaultView;
   if (window === null) throw new Error("mountNetworkView: element is not in a window");
@@ -66,6 +70,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let layout: Layout = options.layout ?? {};
   let gesture: GestureState = IDLE;
   let gesturePointer: number | null = null;
+  /** The layout when the current node drag started; its move is recorded on release. */
+  let layoutAtGrab: Layout | null = null;
   const selectionListeners = new Set<(selection: Selection) => void>();
   let problems: readonly Problem[] = validate(store.getGraph(), types);
   let current: Scene = buildScene();
@@ -125,8 +131,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     render();
   }
 
+  /** Dispatches through the history; a delete also records the deleted nodes' positions. */
   function dispatch(commands: readonly Command[]): void {
-    const result = store.dispatch(commands);
+    const result = history.dispatch(commands, deletedPositions(layout, commands));
     if (!result.ok) console.warn("lovely-nodes: gesture refused", result.error);
   }
 
@@ -138,6 +145,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     layout = followLayoutEvents(layout, batch.events);
     setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph, types) });
     problems = validate(batch.graph, types);
+    render();
+  });
+
+  const unsubscribeHistory = history.subscribe((change) => {
+    if (change.kind !== "undo" && change.kind !== "redo") return;
+    layout = restorePositions(layout, change.positions);
     render();
   });
 
@@ -155,7 +168,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       return;
     }
     gesturePointer = event.pointerId;
+    const before = layout;
     applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event)));
+    layoutAtGrab = gesture.drag?.kind === "node" ? before : null;
   }
 
   function onPointerMove(event: PointerEvent): void {
@@ -174,7 +189,13 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerUp(event: PointerEvent): void {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
+      const drag = gesture.drag;
       applyGesture(pointerUp(gesture, gestureContext(), networkPoint(event)));
+      if (drag?.kind === "node" && layoutAtGrab !== null) {
+        const moved = layoutChange(layoutAtGrab, layout, [drag.path]);
+        if (moved !== null) history.record(moved);
+      }
+      layoutAtGrab = null;
       return;
     }
     endPan(event);
@@ -184,6 +205,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerCancel(event: PointerEvent): void {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
+      // A cancelled node drag goes back to where it started.
+      if (layoutAtGrab !== null) layout = layoutAtGrab;
+      layoutAtGrab = null;
       setGesture({ ...gesture, drag: null });
       render();
       return;
@@ -216,8 +240,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       event.preventDefault();
       // Undo or a delete in the middle of a drag would pull the graph from under it.
       if (gesture.drag !== null) return;
-      if (action.kind === "undo") store.undo();
-      else if (action.kind === "redo") store.redo();
+      if (action.kind === "undo") history.undo();
+      else if (action.kind === "redo") history.redo();
       else if (action.kind === "tab-menu") openMenu();
       else dispatch(action.commands);
       return;
@@ -268,7 +292,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       layout,
     });
     layout = result.layout;
-    const outcome = store.dispatch(result.transaction);
+    const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, [result.path]));
     if (!outcome.ok) {
       layout = previousLayout;
       console.warn("lovely-nodes: Tab menu create refused", outcome.error);
@@ -328,6 +352,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     destroy() {
       tabMenu?.close();
       unsubscribe();
+      unsubscribeHistory();
       selectionListeners.clear();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);

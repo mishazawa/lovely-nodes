@@ -1,5 +1,6 @@
 import { nameOf, validate, type FlagName, type NodeTypeRegistry, type Path, type Store } from "@lovely-nodes/core";
 import { describeProblem } from "./describe-problem.js";
+import type { EditorHistory } from "./editor-history.js";
 import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
 import { parmPanelModel, type PanelInput, type PanelParm, type ParmPanelModel } from "./parm-panel-model.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
@@ -15,6 +16,8 @@ export type ParmPanelOptions = {
   /** The element the panel fills; it gets the `ln-parm-panel` class. */
   readonly element: HTMLElement;
   readonly store: Store;
+  /** The editor's one undo history; every edit is dispatched through it. */
+  readonly history: EditorHistory;
   readonly types: NodeTypeRegistry;
   readonly selection: SelectionSource;
 };
@@ -28,10 +31,10 @@ export type ParmPanel = {
  * The Parameter panel for the selected node: name, flags, input sources, one
  * field per parm template and the node's problems. Redrawn from
  * `parmPanelModel` after every store batch and selection change; each edit is
- * turned into a transaction by `panelEditCommands` and dispatched to the store.
+ * turned into a transaction by `panelEditCommands` and dispatched through the editor history.
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
-  const { element, store, types, selection } = options;
+  const { element, store, history, types, selection } = options;
   const document = element.ownerDocument;
   installParmPanelStyles(document);
   element.classList.add("ln-parm-panel");
@@ -58,7 +61,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       render();
       return;
     }
-    const result = store.dispatch(commands);
+    const result = history.dispatch(commands);
     if (!result.ok) {
       console.warn("lovely-nodes: panel edit refused", result.error);
       render();

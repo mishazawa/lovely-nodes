@@ -1,6 +1,7 @@
 import { compile, ffmpegTypes, formatCommand } from "@lovely-nodes/adapter-ffmpeg";
 import { createStore, emptyGraph, loadGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
 import {
+  createEditorHistory,
   describeProblem,
   mountNetworkView,
   mountParmPanel,
@@ -41,6 +42,8 @@ function browserStorage(): KeyValueStorage | null {
 const storage = browserStorage();
 const restored = restoreSession(storage, types, buildSampleGraph);
 const store = createStore({ graph: restored.graph, types });
+/** The one undo history for graph and layout (ADR 0013); the network view and the panel dispatch through it. */
+const history = createEditorHistory(store);
 const networkElement = element("network");
 
 type Editor = { readonly network: NetworkView; readonly panel: ParmPanel };
@@ -51,16 +54,17 @@ function mountEditor(state: EditorState): Editor {
   const network = mountNetworkView({
     element: networkElement,
     store,
+    history,
     types,
     layout: state.layout,
     ...(state.view === null ? {} : { view: state.view }),
   });
-  const panel = mountParmPanel({ element: element("parms"), store, types, selection: network });
+  const panel = mountParmPanel({ element: element("parms"), store, history, types, selection: network });
   return { network, panel };
 }
 
 /**
- * Swaps in a whole graph (a loaded file, or New): clears undo history and
+ * Swaps in a whole graph (a loaded file, or New): clears the editor history and
  * starts the editor afresh, so every node is auto-laid out and the view frames
  * the network.
  */
@@ -68,6 +72,7 @@ function replaceGraph(graph: Graph): void {
   editor.panel.destroy();
   editor.network.destroy();
   store.replace(graph);
+  history.clear();
   editor = mountEditor({ layout: {}, view: null });
   persistNow();
 }
@@ -120,8 +125,11 @@ function renderPanels(graph: Graph): void {
   for (const warning of warnings) addRow("warning", `▲ ${describeCompileWarning(warning)}`);
 
   element("graph").textContent = JSON.stringify(saveGraph(graph), null, 2);
-  button("undo").disabled = !store.canUndo();
-  button("redo").disabled = !store.canRedo();
+}
+
+function renderHistoryButtons(): void {
+  button("undo").disabled = !history.canUndo();
+  button("redo").disabled = !history.canRedo();
 }
 
 function showStatus(message: string, isError = false): void {
@@ -132,8 +140,8 @@ function showStatus(message: string, isError = false): void {
 
 // ---- toolbar ----
 
-button("undo").addEventListener("click", () => store.undo());
-button("redo").addEventListener("click", () => store.redo());
+button("undo").addEventListener("click", () => history.undo());
+button("redo").addEventListener("click", () => history.redo());
 
 button("new").addEventListener("click", () => {
   replaceGraph(emptyGraph());
@@ -169,11 +177,17 @@ store.subscribe((batch) => {
   renderPanels(batch.graph);
   schedulePersist();
 });
+// The history changes after the store batch it records, and a node move changes it without one.
+history.subscribe(() => {
+  renderHistoryButtons();
+  schedulePersist();
+});
 for (const type of ["pointerup", "wheel", "keyup"] as const) {
   networkElement.addEventListener(type, schedulePersist, { passive: true });
 }
 window.addEventListener("pagehide", persistNow);
 
 renderPanels(store.getGraph());
+renderHistoryButtons();
 if (restored.notice !== null) showStatus(restored.notice, true);
 persistNow();

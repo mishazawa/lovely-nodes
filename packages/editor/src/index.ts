@@ -16,6 +16,25 @@ export {
 export type { Point, Rect } from "./geometry.js";
 export { IDLE } from "./gesture.js";
 export type { Drag, GestureContext, GestureResult, GestureState } from "./gesture.js";
+export { createEditorHistory } from "./editor-history.js";
+export type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
+export {
+  EMPTY_HISTORY,
+  canRedo,
+  canUndo,
+  closeEntry,
+  deletedPositions,
+  entryToRedo,
+  entryToUndo,
+  layoutChange,
+  mergeEntries,
+  openEntry,
+  pushEntry,
+  redone,
+  restorePositions,
+  undone,
+} from "./history.js";
+export type { History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
 export { hitTest } from "./hit-test.js";
 export { keyAction } from "./key-gestures.js";
 export type { KeyAction, KeyPress } from "./key-gestures.js";

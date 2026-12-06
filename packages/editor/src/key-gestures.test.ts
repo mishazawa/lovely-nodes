@@ -1,3 +1,4 @@
+import { createEditorHistory } from "./editor-history.js";
 import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { keyAction, type KeyPress } from "./key-gestures.js";
@@ -21,13 +22,14 @@ describe("keyAction", () => {
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "node/delete", path: "/src" }] });
 
     const store = createStore({ graph, types });
+    const history = createEditorHistory(store);
     if (action?.kind !== "transaction") throw new Error("expected a transaction");
-    expect(store.dispatch(action.commands).ok).toBe(true);
+    expect(history.dispatch(action.commands).ok).toBe(true);
     expect(store.getGraph().nodes["/src"]).toBeUndefined();
     expect(store.getGraph().wires).toEqual([]);
-    store.undo();
+    history.undo();
     expect(store.getGraph()).toEqual(graph);
-    expect(store.canUndo()).toBe(false);
+    expect(history.canUndo()).toBe(false);
   });
 
   it("disconnects a selected multi-input wire in one transaction; the list compacts", () => {
@@ -38,10 +40,11 @@ describe("keyAction", () => {
     const action = keyAction(press("Delete"), { node: null, wire: { node: "/m", input: 0 } }, merged);
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/m", input: 0 } }] });
     const store = createStore({ graph: merged, types });
+    const history = createEditorHistory(store);
     if (action?.kind !== "transaction") throw new Error("expected a transaction");
-    expect(store.dispatch(action.commands).ok).toBe(true);
+    expect(history.dispatch(action.commands).ok).toBe(true);
     expect(store.getGraph().wires).toEqual([wire("/b", "/m", 0)]);
-    store.undo();
+    history.undo();
     expect(store.getGraph()).toEqual(merged);
   });
 
