@@ -1,6 +1,6 @@
 import { validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { parmPanelModel } from "./parm-panel-model.js";
+import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
 import { blendGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 describe("parmPanelModel", () => {
@@ -81,5 +81,42 @@ describe("parmPanelModel", () => {
     const model = parmPanelModel(graph, parmTypes, "/odd", validate(graph, parmTypes));
     expect(model).toMatchObject({ known: false, inputs: [], parms: [] });
     expect(model?.problems.map((problem) => problem.type)).toContain("unknown-node-type");
+  });
+
+  it("gives int and float parms a slider and other kinds none", () => {
+    const sliders = parmPanelModel(knobsGraph(), parmTypes, "/knobs", [])?.parms.map((parm) => [parm.name, parm.slider]);
+    expect(sliders).toEqual([
+      ["count", { min: 0, max: 10, step: 1 }],
+      ["gain", { min: 0, max: 1, step: 0.01 }],
+      ["title", null],
+      ["loop", null],
+      ["dir", null],
+    ]);
+  });
+});
+
+describe("sliderOf", () => {
+  it("uses the template's range", () => {
+    expect(sliderOf({ name: "f", type: "float", default: 0, range: [-2, 2] }, 0)).toEqual({ min: -2, max: 2, step: 0.04 });
+    expect(sliderOf({ name: "i", type: "int", default: 0, range: [1, 5] }, 2)).toEqual({ min: 1, max: 5, step: 1 });
+  });
+
+  it("without a range, spans 0 to twice a default outside 0-1 (float) or 0-10 (int)", () => {
+    expect(sliderOf({ name: "rate", type: "float", default: 25 }, 25)).toEqual({ min: 0, max: 50, step: 0.5 });
+    expect(sliderOf({ name: "size", type: "int", default: 24 }, 24)).toEqual({ min: 0, max: 48, step: 1 });
+    expect(sliderOf({ name: "shift", type: "float", default: -3 }, -3)).toEqual({ min: -6, max: 0, step: 0.06 });
+  });
+
+  it("grows the range to take in a value outside it", () => {
+    expect(sliderOf({ name: "f", type: "float", default: 0.5 }, 4)).toEqual({ min: 0, max: 4, step: 0.04 });
+    expect(sliderOf({ name: "i", type: "int", default: 3, range: [0, 10] }, -2)).toEqual({ min: -2, max: 10, step: 1 });
+  });
+
+  it("never gives an empty range", () => {
+    expect(sliderOf({ name: "f", type: "float", default: 0, range: [2, 2] }, 2)).toEqual({ min: 2, max: 3, step: 0.01 });
+  });
+
+  it("gives other kinds no slider", () => {
+    expect(sliderOf({ name: "s", type: "string", default: "" }, "")).toBeNull();
   });
 });

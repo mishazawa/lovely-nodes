@@ -2,8 +2,15 @@ import { nameOf, validate, type FlagName, type NodeTypeRegistry, type Path, type
 import { describeProblem } from "./describe-problem.js";
 import type { EditorHistory } from "./editor-history.js";
 import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
-import { parmPanelModel, type PanelInput, type PanelParm, type ParmPanelModel } from "./parm-panel-model.js";
+import {
+  parmPanelModel,
+  type PanelInput,
+  type PanelParm,
+  type PanelSlider,
+  type ParmPanelModel,
+} from "./parm-panel-model.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
+import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
 import type { Selection } from "./scene.js";
 
 /** Where the panel reads the selected node from, e.g. the network view. */
@@ -20,9 +27,14 @@ export type ParmPanelOptions = {
   readonly history: EditorHistory;
   readonly types: NodeTypeRegistry;
   readonly selection: SelectionSource;
+  /** Whether a slider drag dispatches every step (`"live"`, the default) or only on release. */
+  readonly parmUpdate?: ParmUpdate;
 };
 
 export type ParmPanel = {
+  /** Changes when slider drags dispatch; takes effect from the next drag. */
+  readonly setParmUpdate: (mode: ParmUpdate) => void;
+  readonly getParmUpdate: () => ParmUpdate;
   /** Removes listeners and the panel's content. */
   readonly destroy: () => void;
 };
@@ -32,12 +44,18 @@ export type ParmPanel = {
  * field per parm template and the node's problems. Redrawn from
  * `parmPanelModel` after every store batch and selection change; each edit is
  * turned into a transaction by `panelEditCommands` and dispatched through the editor history.
+ * Int and float parms get a slider beside the field; a drag is one keyed
+ * history entry (`startParmSliderDrag`), and the panel is not redrawn until it
+ * ends, so the slider under the pointer stays in place.
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   const { element, store, history, types, selection } = options;
   const document = element.ownerDocument;
   installParmPanelStyles(document);
   element.classList.add("ln-parm-panel");
+  let parmUpdate: ParmUpdate = options.parmUpdate ?? DEFAULT_PARM_UPDATE;
+  /** The slider drag in progress, if any. */
+  let drag: ParmSliderDrag | null = null;
 
   function render(): void {
     const focused = focusedField();
@@ -185,12 +203,52 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
     const field = parmControl(parm);
+    const fieldElement = editableField(path, parm, field);
+    if (parm.slider === null || !(field instanceof HTMLInputElement)) return fieldElement;
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-slider-field";
+    wrapper.append(fieldElement, sliderControl(path, parm, parm.slider, field));
+    return wrapper;
+  }
+
+  function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement): HTMLElement {
     field.dataset["field"] = `parm-${parm.name}`;
     field.addEventListener("change", () => {
       const input = field instanceof HTMLInputElement && field.type === "checkbox" ? field.checked : field.value;
       apply(path, { kind: "parm", parm: parm.name, input });
     });
     return field;
+  }
+
+  /**
+   * The slider beside a number field. The first `input` event starts a drag;
+   * each one is a step and shows the value in the field; `change`, pointer up
+   * anywhere or losing focus ends it and redraws the panel.
+   */
+  function sliderControl(path: Path, parm: PanelParm, slider: PanelSlider, field: HTMLInputElement): HTMLElement {
+    const input = document.createElement("input");
+    input.type = "range";
+    input.className = "ln-slider";
+    input.min = String(slider.min);
+    input.max = String(slider.max);
+    input.step = String(slider.step);
+    input.value = String(parm.value);
+    input.dataset["field"] = `slider-${parm.name}`;
+    input.addEventListener("input", () => {
+      if (drag === null) drag = startParmSliderDrag({ store, history, types, path, parm: parm.name, mode: parmUpdate });
+      field.value = input.value;
+      drag.step(input.value);
+    });
+    for (const type of ["change", "blur"] as const) input.addEventListener(type, endDrag);
+    return input;
+  }
+
+  function endDrag(): void {
+    if (drag === null) return;
+    const ended = drag;
+    drag = null;
+    ended.release();
+    render();
   }
 
   function parmControl(parm: PanelParm): HTMLInputElement | HTMLSelectElement {
@@ -222,12 +280,33 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return input;
   }
 
-  const unsubscribeStore = store.subscribe(() => render());
-  const unsubscribeSelection = selection.onSelectionChange(() => render());
+  // During a drag the slider's own field already shows the value; redraw when it ends.
+  const unsubscribeStore = store.subscribe(() => {
+    if (drag === null) render();
+  });
+  const unsubscribeSelection = selection.onSelectionChange(() => endDragOrRender());
+  // A drag released back on its start value fires no `change`.
+  document.addEventListener("pointerup", endDrag);
+  document.addEventListener("pointercancel", endDrag);
   render();
 
+  function endDragOrRender(): void {
+    if (drag === null) render();
+    else endDrag();
+  }
+
   return {
+    setParmUpdate(mode) {
+      parmUpdate = mode;
+    },
+    getParmUpdate: () => parmUpdate,
     destroy() {
+      if (drag !== null) {
+        drag.release();
+        drag = null;
+      }
+      document.removeEventListener("pointerup", endDrag);
+      document.removeEventListener("pointercancel", endDrag);
       unsubscribeStore();
       unsubscribeSelection();
       element.replaceChildren();
