@@ -181,6 +181,46 @@ export const volume: NodeType = {
   parms: [{ name: "volume", label: "Volume", type: "string", default: "0.5" }],
 };
 
+/**
+ * Mixes every audio stream of its multi-input into one; `duration` picks which input's
+ * length the mix takes, `normalize` scales the inputs so the sum doesn't clip.
+ */
+export const amix: NodeType = {
+  type: "ffmpeg::amix::v1",
+  inputs: [],
+  multiInput: { accepts: ["audio"], min: 1 },
+  outputs: [AUDIO_OUT],
+  parms: [
+    {
+      name: "duration",
+      label: "Duration",
+      type: "menu",
+      default: "longest",
+      menuItems: ["longest", "shortest", "first"],
+      menuLabels: ["Longest input", "Shortest input", "First input"],
+    },
+    { name: "normalize", label: "Normalize", type: "toggle", default: true },
+  ],
+};
+
+/** Plays the video streams of its multi-input one after another, in wire order. */
+export const concat: NodeType = {
+  type: "ffmpeg::concat::v1",
+  inputs: [],
+  multiInput: { accepts: ["video"], min: 1 },
+  outputs: [VIDEO_OUT],
+  parms: [],
+};
+
+/** Plays the audio streams of its multi-input one after another, in wire order. */
+export const aconcat: NodeType = {
+  type: "ffmpeg::aconcat::v1",
+  inputs: [],
+  multiInput: { accepts: ["audio"], min: 1 },
+  outputs: [AUDIO_OUT],
+  parms: [],
+};
+
 export const ffmpegNodeTypes: readonly NodeType[] = [
   testsrc,
   input,
@@ -196,6 +236,9 @@ export const ffmpegNodeTypes: readonly NodeType[] = [
   drawtext,
   sine,
   volume,
+  amix,
+  concat,
+  aconcat,
 ];
 
 export const ffmpegTypes = createRegistry(ffmpegNodeTypes);

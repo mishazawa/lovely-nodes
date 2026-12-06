@@ -47,6 +47,19 @@ describe("emissionOrder", () => {
     expect(emissionOrder(graph, types, ["/s"])).toEqual(["/src", "/y", "/x", "/s"]);
   });
 
+  it("visits every multi-input wire, in multi-input order", () => {
+    const concat: GraphNode = { type: "ffmpeg::concat::v1", parms: {}, flags: {} };
+    const graph: Graph = {
+      nodes: { "/a": source, "/b": source, "/c": source, "/cat": concat },
+      wires: [
+        { from: { node: "/a", output: 0 }, to: { node: "/cat", input: 2 } },
+        { from: { node: "/b", output: 0 }, to: { node: "/cat", input: 0 } },
+        { from: { node: "/c", output: 0 }, to: { node: "/cat", input: 1 } },
+      ],
+    };
+    expect(emissionOrder(graph, types, ["/cat"])).toEqual(["/b", "/c", "/a", "/cat"]);
+  });
+
   it("lists each result's producers in turn, a shared node once", () => {
     const graph: Graph = {
       nodes: { "/src": source, "/a": flip, "/b": flip },

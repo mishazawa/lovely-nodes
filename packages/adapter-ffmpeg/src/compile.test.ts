@@ -1,4 +1,4 @@
-import { createRegistry, emptyGraph, loadGraph, type Graph } from "@lovely-nodes/core";
+import { createRegistry, emptyGraph, loadGraph, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { compile, createCompiler } from "./compile.js";
 import { ffmpegEmitters, optionsFilter } from "./emit.js";
@@ -361,6 +361,165 @@ describe("compile golden commands for audio", () => {
         },
       ],
     });
+  });
+});
+
+describe("compile golden commands for multi-input nodes", () => {
+  const sine = (frequency: number): string => `sine=frequency=${String(frequency)}:duration=1:sample_rate=44100`;
+  const reorder = (node: string, from: number, to: number): Command => ({ type: "wire/reorder", node, from, to });
+
+  it("mixes two sines with amix=inputs=2, wires in multi-input order", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1", { frequency: 440 }),
+      create("ffmpeg::sine::v1", { frequency: 660 }),
+      create("ffmpeg::amix::v1"),
+      wire("/sine1", "/amix1", 0),
+      wire("/sine2", "/amix1", 1),
+      display("/amix1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
+        `[sine1_o0][sine2_o0]amix=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
+    );
+  });
+
+  it("mixes three sines with amix=inputs=3 and its parms", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1", { frequency: 440 }),
+      create("ffmpeg::sine::v1", { frequency: 660 }),
+      create("ffmpeg::sine::v1", { frequency: 880 }),
+      create("ffmpeg::amix::v1", { duration: "first", normalize: false }),
+      wire("/sine1", "/amix1", 0),
+      wire("/sine2", "/amix1", 1),
+      wire("/sine3", "/amix1", 2),
+      display("/amix1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];${sine(880)}[sine3_o0];` +
+        `[sine1_o0][sine2_o0][sine3_o0]amix=inputs=3:duration=first:normalize=0[amix1_o0]' -map '[amix1_o0]' -f null -`,
+    );
+  });
+
+  it("concatenates two testsrc clips with concat=n=2:v=1:a=0", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::testsrc::v1", { duration: 2 }),
+      create("ffmpeg::concat::v1"),
+      wire("/testsrc1", "/concat1", 0),
+      wire("/testsrc2", "/concat1", 1),
+      display("/concat1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];testsrc2=size=320x240:rate=25:duration=2[testsrc2_o0];` +
+        `[testsrc1_o0][testsrc2_o0]concat=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+    );
+  });
+
+  it("concatenates audio with aconcat as concat=n=N:v=0:a=1", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1", { frequency: 440 }),
+      create("ffmpeg::sine::v1", { frequency: 660 }),
+      create("ffmpeg::aconcat::v1"),
+      wire("/sine1", "/aconcat1", 0),
+      wire("/sine2", "/aconcat1", 1),
+      display("/aconcat1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
+        `[sine1_o0][sine2_o0]concat=n=2:v=0:a=1[aconcat1_o0]' -map '[aconcat1_o0]' -f null -`,
+    );
+  });
+
+  it("emits the wires in their new order after a reorder", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1", { frequency: 440 }),
+      create("ffmpeg::sine::v1", { frequency: 660 }),
+      create("ffmpeg::sine::v1", { frequency: 880 }),
+      create("ffmpeg::aconcat::v1"),
+      wire("/sine1", "/aconcat1", 0),
+      wire("/sine2", "/aconcat1", 1),
+      wire("/sine3", "/aconcat1", 2),
+      reorder("/aconcat1", 2, 0),
+      display("/aconcat1"),
+    ]);
+    // Sources are emitted in the (new) input order too: sine3 now feeds input 0.
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(880)}[sine3_o0];${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
+        `[sine3_o0][sine1_o0][sine2_o0]concat=n=3:v=0:a=1[aconcat1_o0]' -map '[aconcat1_o0]' -f null -`,
+    );
+  });
+
+  it("splits one video source fanned out into a concat", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::concat::v1"),
+      wire("/testsrc1", "/concat1", 0),
+      wire("/testsrc1", "/hflip1"),
+      wire("/hflip1", "/concat1", 1),
+      display("/concat1"),
+    ]);
+    // Branches go to consumers in path order: /concat1 before /hflip1.
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
+        `[testsrc1_o0_s1]hflip[hflip1_o0];[testsrc1_o0_s0][hflip1_o0]concat=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+    );
+  });
+
+  it("splits one sine fanned out twice into the same amix", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1"),
+      create("ffmpeg::amix::v1"),
+      wire("/sine1", "/amix1", 0),
+      wire("/sine1", "/amix1", 1),
+      display("/amix1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];[sine1_o0]asplit=2[sine1_o0_s0][sine1_o0_s1];` +
+        `[sine1_o0_s0][sine1_o0_s1]amix=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
+    );
+  });
+
+  it("forwards input 0 of a bypassed amix", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1", { frequency: 440 }),
+      create("ffmpeg::sine::v1", { frequency: 660 }),
+      create("ffmpeg::amix::v1"),
+      create("ffmpeg::volume::v1"),
+      wire("/sine1", "/amix1", 0),
+      wire("/sine2", "/amix1", 1),
+      wire("/amix1", "/volume1"),
+      bypass("/amix1"),
+      display("/volume1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];[sine1_o0]volume=volume=0.5[volume1_o0]' -map '[volume1_o0]' -f null -`,
+    );
+  });
+
+  it("counts only wires that receive a stream: one fed nothing through a bypass is left out of N", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1", { frequency: 440 }),
+      create("ffmpeg::volume::v1"),
+      create("ffmpeg::sine::v1", { frequency: 660 }),
+      create("ffmpeg::amix::v1"),
+      wire("/sine1", "/amix1", 0),
+      wire("/volume1", "/amix1", 1),
+      wire("/sine2", "/amix1", 2),
+      bypass("/volume1"),
+      display("/amix1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
+        `[sine1_o0][sine2_o0]amix=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
+    );
+  });
+
+  it("reports an amix with no wires", () => {
+    const graph = buildGraph([create("ffmpeg::amix::v1"), display("/amix1")]);
+    const result = compile(graph, ffmpegTypes);
+    expect(result.ok).toBe(false);
+    expect(!result.ok && result.problems.map((problem) => problem.type)).toEqual(["too-few-inputs"]);
   });
 });
 
