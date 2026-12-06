@@ -118,14 +118,13 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 
 ### Reference case: transform fusion (ffmpeg)
 
-`transpose`, `hflip`, `vflip` form the dihedral group D4 (see `CONTEXT.md`): any chain collapses to one of 8 states, each expressible as 0–2 filters. The pass multiplies 2×2 matrices along the chain and emits the minimal filter.
+`transpose`, `hflip`, `vflip` form the dihedral group D4 (see `CONTEXT.md`): any chain collapses to one of 8 states, each expressible as 0–2 filters. The pass multiplies 2×2 matrices along the chain and emits the minimal filter. Settled in the stage 2 map ticket "Transform fusion rules (ffmpeg)" (#58), with the encoding table from "Minimal ffmpeg encoding of the 8 D4 states" (#59, branch `research/d4-minimal-encoding`).
+- **Foldable**: `hflip`, `vflip`, and `transpose` without `passthrough`. A bypassed node inside a chain folds as the identity.
+- **Barriers**: every other node (`scale` and `crop` included: transforms are never moved past them), any output with more than one consumer, and `transpose` with `passthrough` (whether it rotates depends on the input's aspect).
+- **Replacement**: the row of the 8-state table, with symbolic `dir` names: identity → no node (wires rejoined), `hflip`, `vflip`, rot180 → `hflip,vflip`, the four w/h-swapping states → one `transpose`. Fused nodes are named `<first chain node>_fused` and keep origins of every node they replace (ADR 0011).
+- **Always on**: `compile` runs the pass by default; `{ passes: false }` turns rewrite passes off. The playground shows the optimised command, highlights fused filters with their origin nodes, and has a "without optimisations" toggle.
+- **Tests**: golden strings, plus md5 of fused vs unfused output in the same test on `testsrc` in yuv420p, rgb24 and an odd size (formats `transpose` can't take directly convert and break md5 equality).
 - Known identities: `transpose=1,hflip,transpose=1` ≡ `hflip`; `transpose=1,hflip,transpose=2` ≡ `vflip`.
-- Fuse only linear chains whose intermediate outputs have no other consumers.
-- Compile per target: a display flag on a mid-chain node compiles the graph up to that node.
-- `scale` after `transpose` refers to rotated dimensions, so a pass that moves past a `scale` must recompute its parms.
-- Test: frame md5 of fused output equals unfused (`ffmpeg ... -f md5 -`).
-
-The same pass infrastructure later serves build123d (a chain of Rotate/Move collapses into one `Location`).
 
 ## Serialization (JSON format v1)
 
