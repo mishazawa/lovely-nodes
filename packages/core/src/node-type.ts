@@ -42,11 +42,23 @@ export type ParmTemplate = {
    * the editor picks a range around the default.
    */
   readonly range?: readonly [number, number];
+  /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
+  readonly help?: string;
 };
 
 /** The schema an adapter registers for a kind of node. */
 export type NodeType = {
   readonly type: NodeTypeRef;
+  /**
+   * The name people read, e.g. `Flip Horizontal` for `ffmpeg::hflip::v1`. The
+   * Tab menu shows and searches it, and also finds it by the initials of its
+   * words (`fh`). New nodes are still named after the type (`hflip1`).
+   */
+  readonly label?: string;
+  /** What the node does, in a sentence or a short paragraph, for the editor and the node reference. */
+  readonly description?: string;
+  /** More names the Tab menu finds the type by, e.g. `mirror` for a horizontal flip. */
+  readonly aliases?: readonly string[];
   /** Fixed inputs, numbered from 0; each keeps its index. */
   readonly inputs: readonly InputPort[];
   /** At most one, always after the fixed inputs: its wires are inputs `inputs.length`, `inputs.length + 1`, … */
