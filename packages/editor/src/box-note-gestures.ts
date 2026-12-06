@@ -14,7 +14,7 @@ import { EMPTY_BOXES_AND_NOTES, itemsIn, membersOf, type BoxesAndNotes, type Net
 import type { ItemHit } from "./boxes-notes-scene.js";
 import type { Point } from "./geometry.js";
 import type { Drag, GestureContext, GestureResult, GestureState } from "./gesture.js";
-import type { KeyPress } from "./key-gestures.js";
+import type { KeymapAction } from "./keymap.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, type Selection } from "./scene.js";
 import { removeNodes } from "./selection.js";
@@ -96,24 +96,21 @@ export type BoxNoteKeyInput = {
 };
 
 /**
- * Keys for boxes and notes, or null for keys they leave alone (Houdini's):
- * - Shift+O boxes the selected nodes (an empty box at the pointer when none are selected);
- * - Shift+P puts a new sticky note at the pointer and selects it;
- * - Delete / Backspace removes the selected box (its nodes stay) or note.
+ * Keymap actions for boxes and notes, or null for actions they leave alone:
+ * - `networkBox` boxes the selected nodes (an empty box at the pointer when none are selected);
+ * - `stickyNote` puts a new sticky note at the pointer and selects it;
+ * - `delete` removes the selected box (its nodes stay) or note.
  */
-export function boxNoteKeyAction(press: KeyPress, input: BoxNoteKeyInput): BoxNoteKeyResult | null {
-  const command = press.meta || press.ctrl;
-  if (command) return null;
-  const key = press.key.toLowerCase();
-  if (press.shift && key === "o") {
+export function boxNoteKeyAction(action: KeymapAction | null, input: BoxNoteKeyInput): BoxNoteKeyResult | null {
+  if (action === "networkBox") {
     const created = boxAroundNodes(input.boxes, input.network, input.selection.nodes, input.layout, input.at);
     return { boxes: created.data, item: null };
   }
-  if (press.shift && key === "p") {
+  if (action === "stickyNote") {
     const created = createNote(input.boxes, input.network, input.at);
     return { boxes: created.data, item: { type: "note", id: created.id } };
   }
-  if ((press.key === "Delete" || press.key === "Backspace") && input.item !== null) {
+  if (action === "delete" && input.item !== null) {
     return { boxes: deleteItem(input.boxes, input.network, input.item), item: null };
   }
   return null;

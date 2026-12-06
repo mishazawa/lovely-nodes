@@ -18,6 +18,7 @@ export {
 } from "./box-note-edits.js";
 export { boxNoteKeyAction, dragItem, pressItem, releaseItem } from "./box-note-gestures.js";
 export type { BoxNoteKeyInput, BoxNoteKeyResult } from "./box-note-gestures.js";
+export { cancelDrag } from "./cancel-drag.js";
 export {
   BOX_COLOURS,
   BOX_PADDING,
@@ -108,7 +109,19 @@ export type { BoxesChange, History, HistoryEntry, LayoutChange, OpenEntry } from
 export { historyNote, touchedNetworks } from "./history-note.js";
 export { hitTest } from "./hit-test.js";
 export { keyAction } from "./key-gestures.js";
-export type { KeyAction, KeyPress } from "./key-gestures.js";
+export type { KeyAction } from "./key-gestures.js";
+export {
+  DEFAULT_KEYMAP,
+  isHoldAction,
+  isKeymapAction,
+  matchKey,
+  normalizeKey,
+  parseCombo,
+  platformOf,
+  releasesHold,
+  resolveKeymap,
+} from "./keymap.js";
+export type { HoldAction, KeyBinding, KeyCombo, KeyPress, Keymap, KeymapAction, Platform, ResolvedKeymap } from "./keymap.js";
 export { ROW_GAP, followLayoutEvents, layoutBounds, nodeBoxAt, nodeRow, rectCentre, setPosition } from "./layout.js";
 export type { Layout } from "./layout.js";
 export { mountNetworkView } from "./network-view.js";
