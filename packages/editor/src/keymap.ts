@@ -217,3 +217,33 @@ function physicalKey(code: string | undefined): string | null {
   const digit = /^Digit([0-9])$/.exec(code);
   return digit !== null ? digit[1]! : null;
 }
+
+/** Readable names for normalized keys that are not a single character. */
+const KEY_LABELS: Readonly<Record<string, string>> = {
+  " ": "Space",
+  escape: "Esc",
+  arrowup: "Up",
+  arrowdown: "Down",
+  arrowleft: "Left",
+  arrowright: "Right",
+};
+
+/** How a combo is shown beside a menu item: `"Cmd+C"`, `"Shift+C"`, `"Delete"`. */
+export function comboLabel(combo: KeyCombo): string {
+  const parts: string[] = [];
+  if (combo.ctrl) parts.push("Ctrl");
+  if (combo.alt) parts.push("Alt");
+  if (combo.shift) parts.push("Shift");
+  if (combo.meta) parts.push("Cmd");
+  const named = KEY_LABELS[combo.key];
+  if (named !== undefined) parts.push(named);
+  else if (combo.key.length === 1) parts.push(combo.key.toUpperCase());
+  else parts.push(combo.key.charAt(0).toUpperCase() + combo.key.slice(1));
+  return parts.join("+");
+}
+
+/** The label of the first combo bound to `action`, or null when the keymap leaves it unbound. */
+export function keyLabel(keymap: ResolvedKeymap, action: KeymapAction): string | null {
+  const binding = keymap.find((candidate) => candidate.action === action);
+  return binding === undefined ? null : comboLabel(binding.combo);
+}

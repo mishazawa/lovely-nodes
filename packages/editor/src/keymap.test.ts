@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { matchKey, parseCombo, platformOf, releasesHold, resolveKeymap, type KeyPress } from "./keymap.js";
+import { comboLabel, keyLabel, matchKey, parseCombo, platformOf, releasesHold, resolveKeymap, type KeyPress } from "./keymap.js";
 
 function press(key: string, modifiers: Partial<Omit<KeyPress, "key">> = {}): KeyPress {
   return { key, meta: false, ctrl: false, shift: false, ...modifiers };
@@ -130,5 +130,28 @@ describe("releasesHold", () => {
     expect(releasesHold(press("Y", { shift: true }), mac, "knife")).toBe(true);
     expect(releasesHold(press("j"), mac, "knife")).toBe(false);
     expect(releasesHold(press("j"), mac, "wireStroke")).toBe(true);
+  });
+});
+
+describe("keyLabel", () => {
+  it("shows the first combo bound to an action, Mod resolved for the platform", () => {
+    expect(keyLabel(mac, "copy")).toBe("Cmd+C");
+    expect(keyLabel(other, "copy")).toBe("Ctrl+C");
+    expect(keyLabel(mac, "collapse")).toBe("Shift+C");
+    expect(keyLabel(mac, "delete")).toBe("Delete");
+    expect(keyLabel(mac, "enter")).toBe("I");
+    expect(keyLabel(mac, "cancel")).toBe("Esc");
+  });
+
+  it("follows an override, and is null for an unbound action", () => {
+    const custom = resolveKeymap({ copy: "Ctrl+Alt+K", delete: [] }, "mac");
+    expect(keyLabel(custom, "copy")).toBe("Ctrl+Alt+K");
+    expect(keyLabel(custom, "delete")).toBeNull();
+  });
+
+  it("names keys that are not one character", () => {
+    expect(comboLabel({ key: " ", shift: true, alt: false, ctrl: false, meta: false })).toBe("Shift+Space");
+    expect(comboLabel({ key: "arrowup", shift: false, alt: false, ctrl: false, meta: true })).toBe("Cmd+Up");
+    expect(comboLabel({ key: "backspace", shift: false, alt: false, ctrl: false, meta: false })).toBe("Backspace");
   });
 });

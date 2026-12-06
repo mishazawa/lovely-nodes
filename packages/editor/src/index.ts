@@ -46,6 +46,17 @@ export { barInlet, barOutlet, itemHitRegions, sceneItems } from "./boxes-notes-s
 export type { ItemHit, ItemPart, SceneBox, SceneItems, SceneNote } from "./boxes-notes-scene.js";
 export { collapseSelection } from "./collapse-selection.js";
 export type { CollapseSelectionInput, SubnetEdit } from "./collapse-selection.js";
+export { contextMenuItems, contextMenuPress, contextMenuSelection } from "./context-menu.js";
+export type {
+  ContextMenuAction,
+  ContextMenuInput,
+  ContextMenuItem,
+  ContextMenuItemId,
+  ContextMenuKeyAction,
+  ContextMenuPress,
+} from "./context-menu.js";
+export { openContextMenu } from "./context-menu-dom.js";
+export type { ContextMenu, ContextMenuOptions } from "./context-menu-dom.js";
 export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
 export { describePlanError } from "./describe-plan-error.js";
 export { describeProblem } from "./describe-problem.js";
@@ -53,6 +64,8 @@ export { dotOnWire } from "./dot-on-wire.js";
 export { drawScene } from "./draw-svg.js";
 export { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./drop-onto-wire.js";
 export { duplicateDrag } from "./duplicate-drag.js";
+export { DUPLICATE_OFFSET, duplicateSelection } from "./duplicate-selection.js";
+export type { DuplicateSelectionInput } from "./duplicate-selection.js";
 export { copyFragment, fragmentText, parseFragment, topLevelCorner } from "./fragment.js";
 export type { Fragment } from "./fragment.js";
 export {
@@ -117,8 +130,10 @@ export { keyAction } from "./key-gestures.js";
 export type { KeyAction } from "./key-gestures.js";
 export {
   DEFAULT_KEYMAP,
+  comboLabel,
   isHoldAction,
   isKeymapAction,
+  keyLabel,
   matchKey,
   normalizeKey,
   parseCombo,

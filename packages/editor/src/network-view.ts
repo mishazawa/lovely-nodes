@@ -1,5 +1,7 @@
 import {
   ROOT,
+  isValidName,
+  nameOf,
   validate,
   type Command,
   type NodeTypeRef,
@@ -17,13 +19,16 @@ import { boxNoteKeyAction } from "./box-note-gestures.js";
 import { BOX_TITLE_HEIGHT, EMPTY_BOXES_AND_NOTES, itemsIn, sameItem, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
 import { collapseSelection, type SubnetEdit } from "./collapse-selection.js";
+import { contextMenuItems, contextMenuPress, type ContextMenuItem } from "./context-menu.js";
+import { openContextMenu, type ContextMenu } from "./context-menu-dom.js";
 import { describePlanError } from "./describe-plan-error.js";
 import { dotOnWire } from "./dot-on-wire.js";
 import { drawScene } from "./draw-svg.js";
 import { duplicateDrag } from "./duplicate-drag.js";
+import { duplicateSelection } from "./duplicate-selection.js";
 import type { EditorHistory } from "./editor-history.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
-import type { Point } from "./geometry.js";
+import { FLAG_WIDTH, NODE_HEIGHT, type Point } from "./geometry.js";
 import { IDLE, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { extractContents } from "./extract-contents.js";
 import { boxesChange, deletedPositions, layoutChange, restorePositions } from "./history.js";
@@ -48,7 +53,8 @@ import {
   type ViewMemory,
 } from "./navigation.js";
 import { createPathBar } from "./path-bar.js";
-import { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
+import { panelEditCommands } from "./parm-edit.js";
+import { cornerUnderCursor, pasteFragment, type PasteResult } from "./paste-fragment.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
@@ -166,6 +172,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** The pointer's last position over the view, in its pixels; where the Tab menu opens. */
   let lastPointer: Point | null = null;
   let tabMenu: TabMenu | null = null;
+  /** The node context menu, while it is open. */
+  let contextMenu: ContextMenu | null = null;
   /** The last primary press on a subnet, to tell a double-click. */
   let lastPress: { path: Path; time: number } | null = null;
   /** True while an Alt+drag duplicate is under way: its create and its move are one history entry. */
@@ -225,6 +233,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function navigate(move: NetworkMove | null): void {
     if (move === null || gesture.drag !== null) return;
     tabMenu?.close();
+    contextMenu?.close();
     const switched = switchView(view, views, move.network);
     views = switched.views;
     view = switched.view ?? initialView(move.network);
@@ -576,7 +585,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const text = await clipboard.read();
     const fragment = parseFragment(text, types);
     if (fragment === null || gesture.drag !== null) return;
-    const previousLayout = layout;
     const result = pasteFragment({
       graph: store.getGraph(),
       types,
@@ -585,17 +593,35 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       layout,
       corner: cornerUnderCursor(fragment, cursorPoint()),
     });
-    if (result === null) return;
+    if (result !== null) dispatchPaste(result, "paste");
+  }
+
+  /** Dispatches a planned paste or duplicate as one entry with the pasted nodes' positions, and selects them. */
+  function dispatchPaste(result: PasteResult, what: string): void {
+    const previousLayout = layout;
     layout = result.layout;
     const placed = Object.keys(result.layout).filter((path) => result.layout[path] !== previousLayout[path]);
     const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, placed));
     if (!outcome.ok) {
       layout = previousLayout;
-      console.warn("lovely-nodes: paste refused", outcome.error);
+      console.warn(`lovely-nodes: ${what} refused`, outcome.error);
       return;
     }
     setGesture({ selection: result.selection, drag: null });
     render();
+  }
+
+  /** The context menu's Duplicate: the selection copied beside itself, one entry. */
+  function duplicateCurrentSelection(): void {
+    if (gesture.drag !== null) return;
+    const result = duplicateSelection({
+      graph: store.getGraph(),
+      types,
+      network: view.network,
+      layout,
+      paths: gesture.selection.nodes,
+    });
+    if (result !== null) dispatchPaste(result, "duplicate");
   }
 
   /** Network box, sticky note, and delete on a selected box or note: one history entry each. Returns true when handled. */
@@ -666,23 +692,135 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     return { shift: event.shiftKey, command: event.metaKey || event.ctrlKey };
   }
 
-  /** Opens the Tab menu at the pointer, or in the middle of the view when the pointer is elsewhere. */
-  function openMenu(): void {
+  /**
+   * Opens the Tab menu at `point` (the svg's pixels; a right-click's), else at
+   * the pointer, or in the middle of the view when the pointer is elsewhere.
+   */
+  function openMenu(point?: Point): void {
     if (tabMenu !== null) return;
+    contextMenu?.close();
     const rect = svg.getBoundingClientRect();
-    const at = hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 };
-    // The menu is placed in the element, which has the path bar above the svg.
-    const box = element.getBoundingClientRect();
+    const at = point ?? (hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 });
     const graph = store.getGraph();
     tabMenu = openTabMenu({
       container: element,
-      at: { x: at.x + rect.left - box.left, y: at.y + rect.top - box.top },
+      at: inElement(at),
       types: typesOfferedIn(types, graph, view.network),
       outputType: tabFilterOutputType({ graph, types, selection: gesture.selection, network: view.network }),
       through: tabFilterThrough({ graph, types, selection: gesture.selection, network: view.network }),
       onPick: (nodeType) => createFromMenu(nodeType, toNetwork(view, at)),
       onClose: () => {
         tabMenu = null;
+        element.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  /** A point in the svg's pixels in the element's: the menus are placed in the element, which has the path bar above the svg. */
+  function inElement(point: Point): Point {
+    const rect = svg.getBoundingClientRect();
+    const box = element.getBoundingClientRect();
+    return { x: point.x + rect.left - box.left, y: point.y + rect.top - box.top };
+  }
+
+  /**
+   * Right-click: the node context menu on a node, the Tab menu at the click on
+   * empty space, nothing elsewhere. The browser's own menu never shows over
+   * the view. Ignored while a drag, a knife stroke or a pan is under way.
+   */
+  function onContextMenu(event: MouseEvent): void {
+    event.preventDefault();
+    // A knife stroke is a drag too (`drag.kind === "knife"`), so this covers it.
+    if (gesturePointer !== null || pan !== null || gesture.drag !== null) return;
+    element.focus({ preventScroll: true });
+    tabMenu?.close();
+    contextMenu?.close();
+    const point = localPoint(event);
+    const press = contextMenuPress(current, gesture.selection, toNetwork(view, point));
+    if (press.kind === "tab-menu") {
+      // A selected wire is dropped first, so the menu creates at the click rather than inserting into the wire.
+      if (press.selection !== gesture.selection) {
+        setGesture({ selection: press.selection, drag: null });
+        render();
+      }
+      openMenu(point);
+      return;
+    }
+    if (press.kind === "none") return;
+    setGesture({ selection: press.selection, drag: null });
+    render();
+    const items = contextMenuItems({
+      graph: store.getGraph(),
+      types,
+      layout,
+      path: press.path,
+      selection: press.selection,
+      keymap,
+    });
+    contextMenu = openContextMenu({
+      container: element,
+      at: inElement(point),
+      items,
+      onPick: runMenuItem,
+      isCancel: (key) => matchKey(keyPress(key), keymap) === "cancel",
+      onClose: () => {
+        contextMenu = null;
+        element.focus({ preventScroll: true });
+      },
+    });
+  }
+
+  /** Runs a context menu item: the same transaction as its key; a greyed item only shows why. */
+  function runMenuItem(item: ContextMenuItem): void {
+    if (!item.enabled) {
+      if (item.note !== null) showNote(item.note, true);
+      return;
+    }
+    if (gesture.drag !== null) return;
+    const action = item.action;
+    switch (action.kind) {
+      case "key":
+        runKeyAction(action.action);
+        return;
+      case "transaction":
+        dispatch(action.commands);
+        return;
+      case "rename":
+        renameInPlace(action.path);
+        return;
+      case "duplicate":
+        duplicateCurrentSelection();
+        return;
+      case "extract":
+        extractSubnet(action.path);
+        return;
+    }
+  }
+
+  /** Rename…: the in-place text editor over the node's name; keeping it renames the node in one entry. */
+  function renameInPlace(path: Path): void {
+    const node = current.nodes.find((candidate) => candidate.path === path);
+    if (node === undefined || itemEditor !== null) return;
+    const dot = node.shape === "dot";
+    const left = dot ? node.box.x : node.box.x + FLAG_WIDTH;
+    const width = dot ? 0 : node.box.width - 2 * FLAG_WIDTH;
+    const corner = inElement(toScreen(view, { x: left, y: node.box.y }));
+    itemEditor = openItemTextEditor({
+      container: element,
+      rect: { x: corner.x, y: corner.y, width: Math.max(120, width * view.scale), height: Math.max(NODE_HEIGHT * view.scale, 22) },
+      multiline: false,
+      value: nameOf(path),
+      onCommit: (text) => {
+        const name = text.trim();
+        if (name !== nameOf(path) && !isValidName(name)) {
+          showNote(`"${name}" is not a valid node name`, true);
+          return;
+        }
+        const commands = panelEditCommands(store.getGraph(), types, path, { kind: "rename", name });
+        if (commands !== null) dispatch(commands);
+      },
+      onClose: () => {
+        itemEditor = null;
         element.focus({ preventScroll: true });
       },
     });
@@ -774,6 +912,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   svg.addEventListener("pointercancel", onPointerCancel);
   svg.addEventListener("wheel", onWheel, { passive: false });
   svg.addEventListener("auxclick", onAuxClick);
+  svg.addEventListener("contextmenu", onContextMenu);
   element.addEventListener("pointerenter", onEnter);
   element.addEventListener("pointerleave", onLeave);
   window.addEventListener("keydown", onKeyDown);
@@ -801,6 +940,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     extractSubnet,
     destroy() {
       tabMenu?.close();
+      contextMenu?.close();
       itemEditor?.close();
       if (noteTimer !== null) clearTimeout(noteTimer);
       note.remove();
