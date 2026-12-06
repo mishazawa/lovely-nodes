@@ -6,9 +6,10 @@ import {
   LADDER_STEP_PX,
   moveLadder,
   openLadder,
-  roundToRung,
   rungAt,
   rungLabel,
+  stepValue,
+  valueDecimals,
 } from "./parm-ladder.js";
 
 const press = { x: 200, y: 300 };
@@ -95,15 +96,16 @@ describe("moveLadder", () => {
     expect(ladder.value).toBe(2.9);
     ladder = moveLadder(ladder, { x: press.x + 20, y: rungY(10) }); // onto 10, no sideways move
     expect(ladder.value).toBe(2.9);
-    ladder = moveLadder(ladder, { x: press.x + 30, y: rungY(10) }); // 1 step of 10, rounded to the rung
-    expect(ladder.value).toBe(13);
+    ladder = moveLadder(ladder, { x: press.x + 30, y: rungY(10) }); // 1 step of 10
+    expect(ladder.value).toBe(12.9);
   });
 
-  it("rounds each step to the rung's precision, so a coarse rung snaps a finer value", () => {
+  it("adds exactly the rung's step, never snapping a finer value to a coarse rung", () => {
     const ladder = openLadder("float", 0.537, press);
     expect(moveLadder(ladder, { x: press.x, y: press.y }).value).toBe(0.537);
-    expect(moveLadder(ladder, { x: press.x + 10, y: press.y }).value).toBe(2);
-    expect(moveLadder(ladder, { x: press.x - 10, y: press.y }).value).toBe(0);
+    expect(moveLadder(ladder, { x: press.x + 10, y: press.y }).value).toBe(1.537);
+    expect(moveLadder(ladder, { x: press.x - 10, y: press.y }).value).toBe(-0.463);
+    expect(moveLadder(openLadder("float", 0.5, press), { x: press.x + 10, y: press.y }).value).toBe(1.5);
   });
 
   it("returns the same ladder when nothing changed", () => {
@@ -123,22 +125,34 @@ describe("moveLadder", () => {
   });
 });
 
-describe("roundToRung", () => {
-  it("rounds a float to each rung's precision", () => {
-    const value = 1.23456789;
-    expect(FLOAT_LADDER_RUNGS.map((step) => roundToRung(value, step, "float"))).toEqual([1, 1, 1, 1.2, 1.23, 1.235, 1.2346]);
+describe("stepValue", () => {
+  it("adds one step of each rung exactly, keeping the value's own digits", () => {
+    expect(FLOAT_LADDER_RUNGS.map((step) => stepValue(1.25, 1, step, "float"))).toEqual([
+      101.25, 11.25, 2.25, 1.35, 1.26, 1.251, 1.2501,
+    ]);
   });
 
-  it("removes floating-point noise", () => {
-    expect(roundToRung(0.1 + 0.2, 0.1, "float")).toBe(0.3);
+  it("removes floating-point noise, to the finer of the value's and the rung's precision", () => {
+    expect(0.1 + 0.2).not.toBe(0.3);
+    expect(stepValue(0.1, 2, 0.1, "float")).toBe(0.3);
+    expect(stepValue(0.2, 1, 0.1, "float")).toBe(0.3);
+    expect(stepValue(0.3, -3, 0.1, "float")).toBe(0);
+    expect(stepValue(1.005, 1, 0.0001, "float")).toBe(1.0051);
     let ladder = openLadder("float", 0, press);
     ladder = moveLadder(ladder, { x: press.x, y: rungY(0.0001) });
     ladder = moveLadder(ladder, { x: press.x + 30, y: rungY(0.0001) });
     expect(ladder.value).toBe(0.0003);
   });
 
-  it("rounds an int to an integer, and never gives -0", () => {
-    expect(roundToRung(4.6, 1, "int")).toBe(5);
-    expect(Object.is(roundToRung(-0.00001, 0.1, "float"), 0)).toBe(true);
+  it("keeps an int an integer, and never gives -0", () => {
+    expect(stepValue(4, 3, 10, "int")).toBe(34);
+    expect(stepValue(4.6, 0, 1, "int")).toBe(5);
+    expect(Object.is(stepValue(0.1, -1, 0.1, "float"), 0)).toBe(true);
+  });
+});
+
+describe("valueDecimals", () => {
+  it("counts the decimals of a value's shortest text, capped at 12", () => {
+    expect([0, 3, 0.5, 0.537, 1e-7, 1.5e-8, 1e21, 1 / 3].map(valueDecimals)).toEqual([0, 0, 1, 3, 7, 9, 0, 12]);
   });
 });

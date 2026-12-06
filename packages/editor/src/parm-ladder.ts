@@ -66,19 +66,34 @@ export function moveLadder(ladder: Ladder, point: Point): Ladder {
   const entered = rung === ladder.rung ? ladder : { ...ladder, rung, entryX: point.x, entryValue: ladder.value };
   const steps = Math.trunc((point.x - entered.entryX) / LADDER_STEP_PX);
   const step = entered.rungs[rung] ?? 1;
-  const value = steps === 0 ? entered.entryValue : roundToRung(entered.entryValue + steps * step, step, ladder.kind);
+  const value = stepValue(entered.entryValue, steps, step, ladder.kind);
   return value === entered.value && entered === ladder ? ladder : { ...entered, value };
 }
 
 /**
- * `value` rounded to the precision of the rung `step`: as many decimals as
- * the step has (none for 1, 10 and 100), always an integer for an int parm.
+ * `from` plus `steps` steps of the rung `step`, exactly: no snapping to the
+ * rung (0.5 + one step of 1 is 1.5). The sum is rounded only to clear
+ * floating-point noise, to the finer of `from`'s decimals and the step's
+ * (0.1 + 0.2 is 0.3); an int parm's value is always an integer.
  */
-export function roundToRung(value: number, step: number, kind: LadderKind): number {
-  const decimals = kind === "int" ? 0 : rungDecimals(step);
-  const rounded = Number(value.toFixed(decimals));
+export function stepValue(from: number, steps: number, step: number, kind: LadderKind): number {
+  const sum = from + steps * step;
+  const decimals = kind === "int" ? 0 : Math.max(valueDecimals(from), rungDecimals(step));
+  const rounded = Number(sum.toFixed(decimals));
   // `toFixed` keeps the sign of a tiny negative that rounds to zero.
   return rounded === 0 ? 0 : rounded;
+}
+
+/** Most decimals kept from a value; finer digits of a stored value are noise for the ladder. */
+const MAX_DECIMALS = 12;
+
+/** Decimals in the shortest text of `value` (`0.537` → 3, `1e-7` → 7), at most `MAX_DECIMALS`. */
+export function valueDecimals(value: number): number {
+  if (!Number.isFinite(value)) return 0;
+  const [mantissa = "", exponent = "0"] = String(value).split("e");
+  const fraction = mantissa.split(".")[1] ?? "";
+  const decimals = fraction.length - Number(exponent);
+  return Math.min(Math.max(decimals, 0), MAX_DECIMALS);
 }
 
 /** Decimals of a rung's step: 0 for 1 and above, 1 for 0.1, 4 for 0.0001. */

@@ -45,12 +45,11 @@ describe("startParmLadderDrag", () => {
   it("live: dispatches every step, and N steps undo in one step to the value before the press", () => {
     const { history, gain, ladder, dispatched } = setup("live");
     const drag = ladder();
-    // Steps of the rung 1 round to whole numbers: 0.5 + 1 → 2.
     for (const x of [10, 20, 30]) drag.move({ x: press.x + x, y: press.y });
-    expect(gain()).toBe(4);
+    expect(gain()).toBe(3.5);
     drag.move(onTenths(0)); // onto 0.1: same value, nothing dispatched
     drag.move(onTenths(-2));
-    expect(gain()).toBe(3.8);
+    expect(gain()).toBe(3.3);
     expect(dispatched).toHaveLength(4);
     expect(dispatched.flat().every((command) => command.type === "parm/set")).toBe(true);
     drag.release();
@@ -60,19 +59,19 @@ describe("startParmLadderDrag", () => {
     expect(gain()).toBe(0.5);
     expect(history.canUndo()).toBe(false);
     expect(history.redo()).toBe(true);
-    expect(gain()).toBe(3.8);
+    expect(gain()).toBe(3.3);
   });
 
   it("release: dispatches one parm/set, on release, as one entry", () => {
     const { history, gain, ladder, dispatched } = setup("release");
     const drag = ladder();
     for (const x of [10, 20, 30]) drag.move({ x: press.x + x, y: press.y });
-    expect(drag.getLadder().value).toBe(4);
+    expect(drag.getLadder().value).toBe(3.5);
     expect(gain()).toBe(0.5);
     expect(dispatched).toHaveLength(0);
     drag.release();
-    expect(dispatched).toEqual([[{ type: "parm/set", path: "/knobs", parm: "gain", value: 4 }]]);
-    expect(gain()).toBe(4);
+    expect(dispatched).toEqual([[{ type: "parm/set", path: "/knobs", parm: "gain", value: 3.5 }]]);
+    expect(gain()).toBe(3.5);
     expect(history.undo()).toBe(true);
     expect(gain()).toBe(0.5);
     expect(history.canUndo()).toBe(false);
@@ -85,7 +84,7 @@ describe("startParmLadderDrag", () => {
     drag.move({ x: press.x + 20, y: press.y });
     drag.move(onTenths(2)); // onto 0.1
     drag.move(onTenths(5));
-    expect(gain()).toBe(3.3);
+    expect(gain()).toBe(2.8);
     drag.cancel();
     expect(gain()).toBe(0.5);
     expect(history.getHistory().open).toBeNull();

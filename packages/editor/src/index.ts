@@ -183,10 +183,11 @@ export {
   ladderRungs,
   moveLadder,
   openLadder,
-  roundToRung,
   rungAt,
   rungDecimals,
   rungLabel,
+  stepValue,
+  valueDecimals,
 } from "./parm-ladder.js";
 export type { Ladder, LadderKind } from "./parm-ladder.js";
 export { startParmLadderDrag } from "./parm-ladder-drag.js";
