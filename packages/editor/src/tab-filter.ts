@@ -1,7 +1,7 @@
 import {
   acceptsPortType,
-  getNodeType,
   parentOf,
+  portsOf,
   type Graph,
   type NodeTypeRef,
   type NodeTypeRegistry,
@@ -41,14 +41,15 @@ export function tabFilterOutputType(input: TabFilterInput): PortType | null {
   if (selected === null || parentOf(selected) !== input.network) return null;
   const node = input.graph.nodes[selected];
   if (node === undefined) return null;
-  return getNodeType(input.types, node.type)?.outputs[0]?.type ?? null;
+  return portsOf(node, input.types)?.outputs[0]?.type ?? null;
 }
 
 /** True when the filter lets `nodeType` through: it has a fixed input or a multi-input accepting the filtered type. */
 export function passesTabFilter(types: NodeTypeRegistry, nodeType: NodeTypeRef, filter: TabMenuFilter): boolean {
   const { outputType } = filter;
   if (outputType === null || filter.showAll) return true;
-  const found = getNodeType(types, nodeType);
+  // The ports a fresh node of this type would have.
+  const found = portsOf({ type: nodeType, parms: {} }, types);
   if (found === undefined) return false;
   for (const port of found.inputs) {
     if (acceptsPortType(port, outputType)) return true;

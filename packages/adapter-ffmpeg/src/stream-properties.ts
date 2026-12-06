@@ -1,6 +1,6 @@
 import {
   effectiveSource,
-  getNodeType,
+  portsOf,
   type Graph,
   type NodeTypeRef,
   type NodeTypeRegistry,
@@ -241,14 +241,14 @@ export function inferStreams(graph: Graph, types: NodeTypeRegistry, rules: Strea
     const node = graph.nodes[ref.node];
     const rule = node === undefined || ref.output !== 0 || !Object.hasOwn(rules, node.type) ? undefined : rules[node.type];
     let result = UNKNOWN;
-    const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
-    if (node !== undefined && rule !== undefined && nodeType !== undefined) {
+    const ports = node === undefined ? undefined : portsOf(node, types);
+    if (node !== undefined && rule !== undefined && ports !== undefined) {
       const inputs: StreamProperties[] = [];
       const inputCount = inputCountOf(graph, types, ref.node);
       for (let input = 0; input < inputCount; input++) {
         const source = effectiveSource(graph, { node: ref.node, input });
         // A multi-input wire fed nothing (through a bypass) is left out, as compile leaves it out of N.
-        if (source === undefined && input >= nodeType.inputs.length) continue;
+        if (source === undefined && input >= ports.inputs.length) continue;
         inputs.push(source === undefined ? UNKNOWN : propertiesOf(source));
       }
       result = rule(node.parms, inputs);

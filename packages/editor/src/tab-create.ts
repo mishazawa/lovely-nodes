@@ -3,9 +3,9 @@ import {
   baseNameOfType,
   childPath,
   freeName,
-  getNodeType,
   nameOf,
   parentOf,
+  portsOf,
   type Command,
   type Graph,
   type InputRef,
@@ -71,8 +71,9 @@ function wireTarget(input: TabCreateInput, path: Path): InputRef | null {
   if (selected === null || parentOf(selected) !== input.network) return null;
   const node = input.graph.nodes[selected];
   if (node === undefined) return null;
-  const output = getNodeType(input.types, node.type)?.outputs[0];
-  const created = getNodeType(input.types, input.nodeType);
+  const output = portsOf(node, input.types)?.outputs[0];
+  // The node does not exist yet: it gets the ports of a fresh node of its type.
+  const created = portsOf({ type: input.nodeType, parms: {} }, input.types);
   if (output === undefined || created === undefined) return null;
   const { inputs, multiInput } = created;
   if (inputs.length === 0 && multiInput === undefined) return null;

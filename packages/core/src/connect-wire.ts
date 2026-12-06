@@ -4,7 +4,8 @@ import type { GraphEvent } from "./event.js";
 import type { Graph } from "./graph.js";
 import { parentOf } from "./path.js";
 import { inputPortAt, isMultiIndex, multiWireCount } from "./multi-input.js";
-import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
+import type { NodeTypeRegistry } from "./node-type.js";
+import { portsOf } from "./ports.js";
 import { reaches, wireInto, withWire, withoutWireInto } from "./wires.js";
 
 /**
@@ -24,19 +25,19 @@ export function connectWire(graph: Graph, command: WireConnect, types: NodeTypeR
     return refuse({ type: "wire-across-networks", from, to });
   }
 
-  const fromType = getNodeType(types, fromNode.type);
-  if (fromType === undefined) return refuse({ type: "unknown-node-type", nodeType: fromNode.type });
-  const toType = getNodeType(types, toNode.type);
-  if (toType === undefined) return refuse({ type: "unknown-node-type", nodeType: toNode.type });
+  const fromPorts = portsOf(fromNode, types);
+  if (fromPorts === undefined) return refuse({ type: "unknown-node-type", nodeType: fromNode.type });
+  const toPorts = portsOf(toNode, types);
+  if (toPorts === undefined) return refuse({ type: "unknown-node-type", nodeType: toNode.type });
 
-  if (!Number.isInteger(from.output) || from.output < 0 || from.output >= fromType.outputs.length) {
+  if (!Number.isInteger(from.output) || from.output < 0 || from.output >= fromPorts.outputs.length) {
     return refuse({ type: "port-out-of-range", path: from.node, port: "output", index: from.output });
   }
-  if (inputPortAt(toType, to.input) === undefined) {
+  if (inputPortAt(toPorts, to.input) === undefined) {
     return refuse({ type: "port-out-of-range", path: to.node, port: "input", index: to.input });
   }
-  if (isMultiIndex(toType, to.input)) {
-    const end = toType.inputs.length + multiWireCount(graph.wires, to.node, toType.inputs.length);
+  if (isMultiIndex(toPorts, to.input)) {
+    const end = toPorts.inputs.length + multiWireCount(graph.wires, to.node, toPorts.inputs.length);
     if (to.input > end) to = { node: to.node, input: end };
   }
 

@@ -2,9 +2,9 @@ import {
   childPath,
   effectiveSource,
   freeName,
-  getNodeType,
   nameOf,
   parentOf,
+  portsOf,
   type Graph,
   type GraphNode,
   type NodeTypeRef,
@@ -135,8 +135,8 @@ function cloneSegment(
   const copyOf = (source: OutputRef): OutputRef => ({ node: copies.get(source.node) ?? source.node, output: source.output });
 
   for (const [node, copy] of copies) {
-    const nodeType = getNodeType(types, before.nodes[node]?.type ?? "");
-    const fixed = nodeType?.inputs.length ?? 0;
+    const original = before.nodes[node];
+    const fixed = original === undefined ? 0 : (portsOf(original, types)?.inputs.length ?? 0);
     let nextMulti = fixed;
     const inputCount = inputCountOf(before, types, node);
     for (let input = 0; input < inputCount; input++) {

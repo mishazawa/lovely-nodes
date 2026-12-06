@@ -1,7 +1,7 @@
 import {
   effectiveSource,
-  getNodeType,
   nameOf,
+  portsOf,
   type Graph,
   type NodeTypeRegistry,
   type OutputRef,
@@ -164,10 +164,10 @@ export function emitCommand(
 
   for (const path of order) {
     const node = graph.nodes[path];
-    const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
-    if (node === undefined || nodeType === undefined) continue;
+    const ports = node === undefined ? undefined : portsOf(node, types);
+    if (node === undefined || ports === undefined) continue;
     // N for amix/concat: the streams that really reach the multi-input (a wire fed nothing through a bypass doesn't count).
-    const multiInputs = nodeType.multiInput === undefined ? 0 : wiredSources(graph, types, path, nodeType.inputs.length).length;
+    const multiInputs = ports.multiInput === undefined ? 0 : wiredSources(graph, types, path, ports.inputs.length).length;
     const emission = emitNode(emitters, node.type, node.parms, { multiInputs });
     if (emission === undefined) {
       problems.push({ type: "no-emitter", path, nodeType: node.type });
@@ -181,7 +181,7 @@ export function emitCommand(
     const outputLabels: string[] = [];
     if (emission.kind === "input") {
       const fileIndex = inputArgs.length / 2;
-      for (const output of nodeType.outputs) outputLabels.push(`${fileIndex}:${streamSpecifierFor(output.type)}`);
+      for (const output of ports.outputs) outputLabels.push(`${fileIndex}:${streamSpecifierFor(output.type)}`);
       inputArgs.push("-i", emission.file);
     } else {
       let inputPads = "";
@@ -195,7 +195,7 @@ export function emitCommand(
         pads.push({ input, node: originOf(source.node), output: source.output, stream: streams(source) });
       }
       let outputPads = "";
-      for (let output = 0; output < nodeType.outputs.length; output++) {
+      for (let output = 0; output < ports.outputs.length; output++) {
         const label = `${nameOf(path)}_o${output}`;
         outputLabels.push(label);
         outputPads += `[${label}]`;
@@ -225,7 +225,7 @@ export function emitCommand(
         if (reader !== undefined) labelOf.set(consumerKey(reader), branchLabel);
         branchPads += `[${branchLabel}]`;
       }
-      const split = splitFilterFor(nodeType.outputs[output]?.type);
+      const split = splitFilterFor(ports.outputs[output]?.type);
       const instance = splitInstance(nameOf(path), output);
       const stream = streams({ node: path, output });
       const node = originOf(path);

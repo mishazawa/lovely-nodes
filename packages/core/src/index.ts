@@ -28,6 +28,8 @@ export type {
 export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";
 export type { Path } from "./path.js";
 export { inputPortAt } from "./multi-input.js";
+export { portsOf } from "./ports.js";
+export type { NodePorts } from "./ports.js";
 export { effectiveSource } from "./effective-source.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";

@@ -2,7 +2,8 @@ import type { WireReorder } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
 import type { Graph, Wire } from "./graph.js";
 import { multiWireCount } from "./multi-input.js";
-import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
+import type { NodeTypeRegistry } from "./node-type.js";
+import { portsOf } from "./ports.js";
 import { compareWires } from "./wires.js";
 
 /**
@@ -13,13 +14,13 @@ export function reorderWire(graph: Graph, command: WireReorder, types: NodeTypeR
   const { node: path, from, to } = command;
   const node = graph.nodes[path];
   if (node === undefined) return refuse({ type: "path-not-found", path });
-  const nodeType = getNodeType(types, node.type);
-  if (nodeType === undefined) return refuse({ type: "unknown-node-type", nodeType: node.type });
+  const ports = portsOf(node, types);
+  if (ports === undefined) return refuse({ type: "unknown-node-type", nodeType: node.type });
 
-  const first = nodeType.inputs.length;
+  const first = ports.inputs.length;
   const end = first + multiWireCount(graph.wires, path, first);
   for (const index of [from, to]) {
-    if (nodeType.multiInput === undefined || !Number.isInteger(index) || index < first) {
+    if (ports.multiInput === undefined || !Number.isInteger(index) || index < first) {
       return refuse({ type: "port-out-of-range", path, port: "input", index });
     }
     if (index >= end) return refuse({ type: "no-wire", to: { node: path, input: index } });

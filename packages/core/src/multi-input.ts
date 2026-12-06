@@ -1,21 +1,22 @@
 import type { Command } from "./command.js";
 import type { Wire } from "./graph.js";
-import type { InputPort, NodeType } from "./node-type.js";
+import type { InputPort } from "./node-type.js";
 import type { Path } from "./path.js";
+import type { NodePorts } from "./ports.js";
 
 /**
  * The port declaring input `index`: a fixed input, or the multi-input for every index
- * from `inputs.length` on (flat numbering). Undefined when the type has no such input.
+ * from `inputs.length` on (flat numbering). Undefined when the node has no such input.
  */
-export function inputPortAt(nodeType: NodeType, index: number): InputPort | undefined {
+export function inputPortAt(ports: NodePorts, index: number): InputPort | undefined {
   if (!Number.isInteger(index) || index < 0) return undefined;
-  if (index < nodeType.inputs.length) return nodeType.inputs[index];
-  return nodeType.multiInput;
+  if (index < ports.inputs.length) return ports.inputs[index];
+  return ports.multiInput;
 }
 
-/** Whether input `index` belongs to the type's multi-input. */
-export function isMultiIndex(nodeType: NodeType | undefined, index: number): boolean {
-  return nodeType?.multiInput !== undefined && index >= nodeType.inputs.length;
+/** Whether input `index` belongs to the node's multi-input. */
+export function isMultiIndex(ports: NodePorts | undefined, index: number): boolean {
+  return ports?.multiInput !== undefined && index >= ports.inputs.length;
 }
 
 /** How many wires enter `node`'s multi-input, which starts at input `first`. */
