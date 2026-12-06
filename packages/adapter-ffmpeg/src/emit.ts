@@ -10,8 +10,16 @@ export type Emission =
   | { readonly kind: "input"; readonly file: string }
   | { readonly kind: "output"; readonly file: string };
 
-/** Turns a node's parms into its emission. */
-export type Emitter = (parms: Readonly<Record<string, ParmValue>>) => Emission;
+/** What an emitter knows about the node besides its parms. */
+export type EmitContext = {
+  /** How many streams reach the node's multi-input, in multi-input order (0 without one). */
+  readonly multiInputs: number;
+};
+
+const NO_CONTEXT: EmitContext = { multiInputs: 0 };
+
+/** Turns a node's parms (and, for a multi-input node, its stream count) into its emission. */
+export type Emitter = (parms: Readonly<Record<string, ParmValue>>, context: EmitContext) => Emission;
 
 /** How each node type becomes command text. Node types stay data; this table is the adapter's. */
 export type EmitTable = Readonly<Record<NodeTypeRef, Emitter>>;
@@ -45,8 +53,8 @@ export function fileOutput(): Emitter {
  */
 export function trimFilter(): Emitter {
   const trim = optionsFilter("trim", ["start", "duration"]);
-  return (parms) => {
-    const emission = trim(parms);
+  return (parms, context) => {
+    const emission = trim(parms, context);
     return emission.kind === "filter" ? { kind: "filter", text: `${emission.text},setpts=PTS-STARTPTS` } : emission;
   };
 }
@@ -54,7 +62,32 @@ export function trimFilter(): Emitter {
 /** `drawtext` whose `text` parm is drawn literally: no `%{...}` expansion, no backslash escapes. */
 export function drawtextFilter(): Emitter {
   const drawtext = optionsFilter("drawtext", ["text", "x", "y", "fontsize", "fontcolor"]);
-  return (parms) => drawtext({ ...parms, text: escapeDrawtextText(String(parms["text"])) });
+  return (parms, context) => drawtext({ ...parms, text: escapeDrawtextText(String(parms["text"])) }, context);
+}
+
+/** An ffmpeg boolean option value: `1` for an on toggle, `0` for off. */
+function toggleValue(value: ParmValue | undefined): string {
+  return value === true ? "1" : "0";
+}
+
+/** `amix` over every stream of the multi-input: `amix=inputs=N:duration=…:normalize=0|1`. */
+export function amixFilter(): Emitter {
+  return (parms, context) => {
+    const duration = escapeOptionValue(String(parms["duration"]));
+    const normalize = toggleValue(parms["normalize"]);
+    return { kind: "filter", text: `amix=inputs=${String(context.multiInputs)}:duration=${duration}:normalize=${normalize}` };
+  };
+}
+
+/**
+ * `concat` of every stream of the multi-input, one after another, as `video` video
+ * streams and `audio` audio streams per segment: `concat=n=N:v=1:a=0` joins video clips.
+ */
+export function concatFilter(video: number, audio: number): Emitter {
+  return (_parms, context) => ({
+    kind: "filter",
+    text: `concat=n=${String(context.multiInputs)}:v=${String(video)}:a=${String(audio)}`,
+  });
 }
 
 export const ffmpegEmitters: EmitTable = {
@@ -72,6 +105,9 @@ export const ffmpegEmitters: EmitTable = {
   "ffmpeg::drawtext::v1": drawtextFilter(),
   "ffmpeg::sine::v1": optionsFilter("sine", ["frequency", "duration", "sample_rate"]),
   "ffmpeg::volume::v1": optionsFilter("volume", ["volume"]),
+  "ffmpeg::amix::v1": amixFilter(),
+  "ffmpeg::concat::v1": concatFilter(1, 0),
+  "ffmpeg::aconcat::v1": concatFilter(0, 1),
 };
 
 /** The emission for a node, or undefined when its type has no emitter in the table. */
@@ -79,7 +115,8 @@ export function emitNode(
   table: EmitTable,
   nodeType: NodeTypeRef,
   parms: Readonly<Record<string, ParmValue>>,
+  context: EmitContext = NO_CONTEXT,
 ): Emission | undefined {
   const emitter = Object.hasOwn(table, nodeType) ? table[nodeType] : undefined;
-  return emitter === undefined ? undefined : emitter(parms);
+  return emitter === undefined ? undefined : emitter(parms, context);
 }

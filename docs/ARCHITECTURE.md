@@ -91,6 +91,10 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 - **Audio nodes (stage 2)** ([ADR 0009](adr/0009-ffmpeg-audio-streams.md)):
   - `ffmpeg::sine::v1` (0 → 1 audio; the audio test source, a `sine` filter inside `-filter_complex`): `frequency` 440, `duration` 1, `sample_rate` 44100.
   - `ffmpeg::volume::v1` (1 audio → 1 audio): `volume` expr "0.5".
+- **Multi-input nodes (stage 2)** ([ADR 0008](adr/0008-multi-inputs.md)): no fixed inputs, one multi-input with `min` 1. N is the number of multi-input wires that receive a stream (a wire fed nothing through a bypass is left out); their streams are emitted in multi-input order. Bypass forwards input 0 as usual.
+  - `ffmpeg::amix::v1` (audio multi-input → 1 audio): emits `amix=inputs=N:duration=…:normalize=0|1`; `duration` menu `longest` (default), `shortest`, `first`; `normalize` toggle, on.
+  - `ffmpeg::concat::v1` (video multi-input → 1 video): emits `concat=n=N:v=1:a=0`, the clips one after another.
+  - `ffmpeg::aconcat::v1` (audio multi-input → 1 audio): emits `concat=n=N:v=0:a=1`. A separate type per stream kind, as `split`/`asplit`.
 - **Video nodes (stage 2)**, 1 video → 1 video unless noted, every input required. Parms marked "expr" are strings passed to ffmpeg as expressions. Defaults give a visible change on the default `testsrc`.
   - `ffmpeg::scale::v1`: `w` expr "iw/2", `h` expr "-2" (keeps the aspect ratio, even).
   - `ffmpeg::crop::v1`: `w` expr "iw/2", `h` expr "ih/2", `x` expr "(iw-ow)/2", `y` expr "(ih-oh)/2" (the centre).
@@ -99,7 +103,7 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
   - `ffmpeg::overlay::v1` (2 video → 1: input 0 "Main", input 1 "Overlay"): `x`, `y` expr "10".
   - `ffmpeg::drawtext::v1`: `text` "lovely-nodes", `x`, `y` expr "10", `fontsize` 24, `fontcolor` "white". The text is drawn literally (`%` and `\` are escaped for drawtext's expansion); the font is fontconfig's default.
 - **Escaping**: every option value is escaped for the filter's `k=v:k=v` list and then for the filtergraph (`\ ' :`, then `\ ' [ ] , ;`, plus whitespace at either end), so an expression such as `min(iw,320)` stays one value.
-- **Emit table**: node types stay data; the adapter keeps a separate table `type → emit(parms)` producing the filter text (one generic `name=k=v:k=v` emitter plus special cases). A type with no emitter is a compile problem on that node.
+- **Emit table**: node types stay data; the adapter keeps a separate table `type → emit(parms, { multiInputs })` producing the filter text (one generic `name=k=v:k=v` emitter plus special cases; `multiInputs` is the stream count reaching a multi-input, 0 otherwise). A type with no emitter is a compile problem on that node.
 - **API**: `compile(graph, types, { target?, sink? }) → { ok: true, args: string[] } | { ok: false, problems }`, pure and browser-safe. `formatCommand(args)` gives a shell-quoted string for the playground and golden tests.
 - **Pipeline**: pick the target (default: the display node of the root network) → take the target and everything upstream → `validate` that subgraph (problems elsewhere don't block) → rewrite passes (`Graph → Graph` on the core graph; an empty list in stage 1, see Later) → emit.
 - **Output**: if the target is an `ffmpeg::output`, each of its wired inputs gets its own `-map`, video then audio, and the result goes to its `file`; at least one input must be wired (else the compile problem `nothing-to-compile`). Any other target sends its output 0 to `sink` (default `-f null -`; tests pass `-f md5 -`) with one `-map`, so a display flag on an audio node compiles that audio only. A bypassed `ffmpeg::output` target means "don't write": every wired input is still mapped, and the result goes to `sink`.

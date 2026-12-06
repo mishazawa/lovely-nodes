@@ -113,8 +113,35 @@ describe("ffmpeg node types", () => {
     expect(parmDefaults("ffmpeg::volume::v1")).toEqual([["volume", "0.5"]]);
   });
 
+  it("registers amix as an audio multi-input (min 1) to one audio output, with duration and normalize", () => {
+    const amix = getNodeType(ffmpegTypes, "ffmpeg::amix::v1");
+    expect(amix?.inputs).toEqual([]);
+    expect(amix?.multiInput).toEqual({ accepts: ["audio"], min: 1 });
+    expect(amix?.outputs).toEqual([{ type: "audio" }]);
+    expect(parmDefaults("ffmpeg::amix::v1")).toEqual([
+      ["duration", "longest"],
+      ["normalize", true],
+    ]);
+    const duration = amix?.parms[0];
+    expect(duration?.type).toBe("menu");
+    expect(duration?.menuItems).toEqual(["longest", "shortest", "first"]);
+    expect(duration?.menuLabels).toHaveLength(3);
+    expect(amix?.parms[1]?.type).toBe("toggle");
+  });
+
+  it.each([
+    ["ffmpeg::concat::v1", "video"],
+    ["ffmpeg::aconcat::v1", "audio"],
+  ])("registers %s as a %s multi-input (min 1) to one output of that type", (ref, portType) => {
+    const nodeType = getNodeType(ffmpegTypes, ref);
+    expect(nodeType?.inputs).toEqual([]);
+    expect(nodeType?.multiInput).toEqual({ accepts: [portType], min: 1 });
+    expect(nodeType?.outputs).toEqual([{ type: portType }]);
+    expect(nodeType?.parms).toEqual([]);
+  });
+
   it("registers every listed node type", () => {
     expect(Object.keys(ffmpegTypes).sort()).toEqual(ffmpegNodeTypes.map((t) => t.type).sort());
-    expect(ffmpegNodeTypes).toHaveLength(14);
+    expect(ffmpegNodeTypes).toHaveLength(17);
   });
 });

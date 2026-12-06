@@ -11,6 +11,7 @@ import {
 import type { CompileProblem, CompileResult } from "./compile-result.js";
 import { emissionOrder } from "./emission-order.js";
 import { emitNode, type EmitTable } from "./emit.js";
+import { inputCountOf } from "./input-count.js";
 
 /** Who reads an output: a node's input, or one of the command's `-map`s (by position). */
 type Consumer = { readonly node: Path; readonly input: number } | { readonly map: number };
@@ -50,12 +51,11 @@ function streamSpecifierFor(portType: PortType | undefined): string {
   return portType === "audio" ? "a" : "v";
 }
 
-/** What reaches each of the node's inputs, in input order, leaving out the empty ones. */
-function wiredSources(graph: Graph, types: NodeTypeRegistry, path: Path): OutputRef[] {
-  const node = graph.nodes[path];
-  const inputCount = node === undefined ? 0 : (getNodeType(types, node.type)?.inputs.length ?? 0);
+/** What reaches each of the node's inputs from `first` on, in input order, leaving out the empty ones. */
+function wiredSources(graph: Graph, types: NodeTypeRegistry, path: Path, first = 0): OutputRef[] {
+  const inputCount = inputCountOf(graph, types, path);
   const sources: OutputRef[] = [];
-  for (let input = 0; input < inputCount; input++) {
+  for (let input = first; input < inputCount; input++) {
     const source = effectiveSource(graph, { node: path, input });
     if (source !== undefined) sources.push(source);
   }
@@ -104,8 +104,7 @@ function consumersOf(
   };
 
   for (const path of order) {
-    const node = graph.nodes[path];
-    const inputCount = node === undefined ? 0 : (getNodeType(types, node.type)?.inputs.length ?? 0);
+    const inputCount = inputCountOf(graph, types, path);
     for (let input = 0; input < inputCount; input++) {
       const source = effectiveSource(graph, { node: path, input });
       if (source !== undefined) add(source, { node: path, input });
@@ -147,7 +146,9 @@ export function emitCommand(
     const node = graph.nodes[path];
     const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
     if (node === undefined || nodeType === undefined) continue;
-    const emission = emitNode(emitters, node.type, node.parms);
+    // N for amix/concat: the streams that really reach the multi-input (a wire fed nothing through a bypass doesn't count).
+    const multiInputs = nodeType.multiInput === undefined ? 0 : wiredSources(graph, types, path, nodeType.inputs.length).length;
+    const emission = emitNode(emitters, node.type, node.parms, { multiInputs });
     if (emission === undefined) {
       problems.push({ type: "no-emitter", path, nodeType: node.type });
       continue;
@@ -164,7 +165,8 @@ export function emitCommand(
       inputArgs.push("-i", emission.file);
     } else {
       let inputPads = "";
-      for (let input = 0; input < nodeType.inputs.length; input++) {
+      const inputCount = inputCountOf(graph, types, path);
+      for (let input = 0; input < inputCount; input++) {
         const label = labelOf.get(consumerKey({ node: path, input }));
         if (label !== undefined) inputPads += `[${label}]`;
       }

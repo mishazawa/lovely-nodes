@@ -1,21 +1,43 @@
 import { describe, expect, it } from "vitest";
-import { emitNode, ffmpegEmitters, fileInput, fileOutput, optionsFilter } from "./emit.js";
+import { amixFilter, concatFilter, emitNode, ffmpegEmitters, fileInput, fileOutput, optionsFilter, type EmitContext } from "./emit.js";
 import { ffmpegNodeTypes } from "./node-types.js";
+
+const NONE: EmitContext = { multiInputs: 0 };
 
 describe("optionsFilter", () => {
   it("writes name=k=v:k=v in the given parm order", () => {
-    expect(optionsFilter("scale", ["w", "h"])({ h: 240, w: 320 })).toEqual({ kind: "filter", text: "scale=w=320:h=240" });
+    expect(optionsFilter("scale", ["w", "h"])({ h: 240, w: 320 }, NONE)).toEqual({ kind: "filter", text: "scale=w=320:h=240" });
   });
 
   it("writes the bare name when there are no options", () => {
-    expect(optionsFilter("hflip", [])({})).toEqual({ kind: "filter", text: "hflip" });
+    expect(optionsFilter("hflip", [])({}, NONE)).toEqual({ kind: "filter", text: "hflip" });
   });
 });
 
 describe("fileInput and fileOutput", () => {
   it("take the file parm", () => {
-    expect(fileInput()({ file: "a.mp4" })).toEqual({ kind: "input", file: "a.mp4" });
-    expect(fileOutput()({ file: "b.mp4" })).toEqual({ kind: "output", file: "b.mp4" });
+    expect(fileInput()({ file: "a.mp4" }, NONE)).toEqual({ kind: "input", file: "a.mp4" });
+    expect(fileOutput()({ file: "b.mp4" }, NONE)).toEqual({ kind: "output", file: "b.mp4" });
+  });
+});
+
+describe("amixFilter", () => {
+  it("takes N from the multi-input and writes the toggle as 1 or 0", () => {
+    expect(amixFilter()({ duration: "longest", normalize: true }, { multiInputs: 3 })).toEqual({
+      kind: "filter",
+      text: "amix=inputs=3:duration=longest:normalize=1",
+    });
+    expect(amixFilter()({ duration: "first", normalize: false }, { multiInputs: 2 })).toEqual({
+      kind: "filter",
+      text: "amix=inputs=2:duration=first:normalize=0",
+    });
+  });
+});
+
+describe("concatFilter", () => {
+  it("takes N from the multi-input and the stream counts per segment from its arguments", () => {
+    expect(concatFilter(1, 0)({}, { multiInputs: 2 })).toEqual({ kind: "filter", text: "concat=n=2:v=1:a=0" });
+    expect(concatFilter(0, 1)({}, { multiInputs: 4 })).toEqual({ kind: "filter", text: "concat=n=4:v=0:a=1" });
   });
 });
 
@@ -86,6 +108,15 @@ describe("emitNode with the ffmpeg table", () => {
       // drawtext level: 100\% · option level: it\'s, 100\\%\: · graph level doubles those and escapes [ ] , ;
       text: "drawtext=text=it\\\\\\'s 100\\\\\\\\%\\\\: \\[a\\]\\, b\\;:x=10:y=10:fontsize=24:fontcolor=white",
     });
+  });
+
+  it("emits amix, concat and aconcat with N from the context", () => {
+    expect(emitNode(ffmpegEmitters, "ffmpeg::amix::v1", { duration: "shortest", normalize: true }, { multiInputs: 2 })).toEqual({
+      kind: "filter",
+      text: "amix=inputs=2:duration=shortest:normalize=1",
+    });
+    expect(emitNode(ffmpegEmitters, "ffmpeg::concat::v1", {}, { multiInputs: 3 })).toEqual({ kind: "filter", text: "concat=n=3:v=1:a=0" });
+    expect(emitNode(ffmpegEmitters, "ffmpeg::aconcat::v1", {}, { multiInputs: 2 })).toEqual({ kind: "filter", text: "concat=n=2:v=0:a=1" });
   });
 
   it("has an emitter for every ffmpeg node type", () => {
