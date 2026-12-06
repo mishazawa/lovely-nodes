@@ -28,10 +28,20 @@ import {
 import type { Layout } from "./layout.js";
 import type { View } from "./view.js";
 
-/** Stage 1 selection: one node or one wire (identified by its input end). */
-export type Selection = { readonly node: Path | null; readonly wire: InputRef | null };
+/**
+ * What is selected in the current network (ARCHITECTURE "Selection"): a set of
+ * nodes with one current node (the last clicked, always in the set), or a
+ * single wire identified by its input end. The two exclude each other: when
+ * `wire` is set, `nodes` is empty. `nodes` keeps selection order, without repeats.
+ */
+export type Selection = {
+  readonly nodes: readonly Path[];
+  /** Null exactly when `nodes` is empty. */
+  readonly current: Path | null;
+  readonly wire: InputRef | null;
+};
 
-export const EMPTY_SELECTION: Selection = { node: null, wire: null };
+export const EMPTY_SELECTION: Selection = { nodes: [], current: null, wire: null };
 
 /**
  * A wire being dragged from an output. `detach` is the input end of an existing
@@ -54,6 +64,8 @@ export type SceneInput = {
   readonly problems: readonly Problem[];
   /** The wire being dragged, if any. */
   readonly wireDraft?: WireDraft | null;
+  /** The selection box being dragged, in network space, if any. */
+  readonly box?: Rect | null;
 };
 
 export type ScenePort = {
@@ -96,6 +108,8 @@ export type SceneNode = {
   readonly bypass: boolean;
   readonly display: boolean;
   readonly selected: boolean;
+  /** The selection's current node (also `selected`). */
+  readonly current: boolean;
   readonly problems: readonly Problem[];
   /** Indexed by flat input index: the fixed inputs, then the multi-input's wire ends. */
   readonly inputs: readonly ScenePort[];
@@ -140,6 +154,8 @@ export type Scene = {
   readonly bounds: Rect | null;
   /** The dragged wire from its output dot to the pointer; never a hit region. */
   readonly draft: SceneCurve | null;
+  /** The selection box being dragged; never a hit region. */
+  readonly box: Rect | null;
 };
 
 /** Points sampled along each wire curve for hit-testing. */
@@ -182,7 +198,15 @@ export function scene(input: SceneInput): Scene {
     );
   }
 
-  return { view, nodes, wires, hits: hitRegions(nodes, wires), bounds: boundsOf(nodes), draft: draftCurve(byPath, wireDraft) };
+  return {
+    view,
+    nodes,
+    wires,
+    hits: hitRegions(nodes, wires),
+    bounds: boundsOf(nodes),
+    draft: draftCurve(byPath, wireDraft),
+    box: input.box ?? null,
+  };
 }
 
 function draftCurve(byPath: ReadonlyMap<Path, SceneNode>, draft: WireDraft | null): SceneCurve | null {
@@ -253,7 +277,8 @@ function sceneNode(
     displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
     bypass: node.flags.bypass === true,
     display: node.flags.display === true,
-    selected: selection.node === path,
+    selected: selection.nodes.includes(path),
+    current: selection.current === path,
     problems,
     inputs,
     outputs,

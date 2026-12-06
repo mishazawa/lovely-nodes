@@ -24,6 +24,9 @@ export const networkViewCss = `
 .ln-node.ln-bypassed .ln-body { fill: var(--ln-node-bypassed); }
 .ln-node.ln-problem .ln-body { stroke: var(--ln-problem); stroke-width: 2; }
 .ln-node.ln-selected .ln-body { stroke: var(--ln-accent); stroke-width: 2; }
+.ln-node.ln-current .ln-body { stroke-width: 3.5; }
+.ln-select-box { fill: rgba(240, 166, 64, 0.08); stroke: var(--ln-accent); stroke-width: 1; stroke-dasharray: 4 3;
+  vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-flag { fill: var(--ln-flag); stroke: var(--ln-node-edge); }
 .ln-flag:hover { fill: #6a707a; }
 .ln-flag.ln-bypass.ln-on { fill: var(--ln-bypass); }

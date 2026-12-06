@@ -1,31 +1,62 @@
 import { applyTransaction, type Command } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SELECTION, type Selection } from "./scene.js";
-import { followSelection } from "./selection.js";
+import { addNodes, followSelection, removeNodes, selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
 
 const graph = graphOf({ "/src": node("source"), "/f": node("filter") }, [wire("/src", "/f")]);
 
+describe("selection sets", () => {
+  it("selects one node as current, or one wire with no nodes", () => {
+    expect(selectNode("/a")).toEqual({ nodes: ["/a"], current: "/a", wire: null });
+    expect(selectWire({ node: "/f", input: 0 })).toEqual({ nodes: [], current: null, wire: { node: "/f", input: 0 } });
+  });
+
+  it("selects a list without repeats; current is the one asked for when listed, else the last", () => {
+    expect(selectNodes(["/a", "/b", "/a"], "/a")).toEqual({ nodes: ["/a", "/b"], current: "/a", wire: null });
+    expect(selectNodes(["/a", "/b"], "/z")).toEqual({ nodes: ["/a", "/b"], current: "/b", wire: null });
+    expect(selectNodes([])).toEqual(EMPTY_SELECTION);
+  });
+
+  it("adds nodes, dropping a selected wire; the current node stays unless another is named", () => {
+    const one = selectNode("/a");
+    expect(addNodes(one, ["/b", "/a"])).toEqual({ nodes: ["/a", "/b"], current: "/a", wire: null });
+    expect(addNodes(one, ["/b"], "/b")).toEqual({ nodes: ["/a", "/b"], current: "/b", wire: null });
+    expect(addNodes(selectWire({ node: "/f", input: 0 }), ["/b", "/c"])).toEqual({ nodes: ["/b", "/c"], current: "/c", wire: null });
+    expect(addNodes(one, [])).toBe(one);
+  });
+
+  it("removes nodes; when the current one goes, the last remaining becomes current", () => {
+    const three = selectNodes(["/a", "/b", "/c"], "/b");
+    expect(removeNodes(three, ["/a"])).toEqual({ nodes: ["/b", "/c"], current: "/b", wire: null });
+    expect(removeNodes(three, ["/b"])).toEqual({ nodes: ["/a", "/c"], current: "/c", wire: null });
+    expect(removeNodes(three, ["/a", "/b", "/c"])).toEqual(EMPTY_SELECTION);
+    expect(removeNodes(three, ["/z"])).toBe(three);
+  });
+});
+
 describe("followSelection", () => {
   it("keeps a selection that is still in the graph, unchanged", () => {
-    const selection: Selection = { node: "/src", wire: null };
+    const selection = selectNodes(["/src", "/f"]);
     expect(followSelection(selection, [], graph, types)).toBe(selection);
   });
 
-  it("follows a rename of the selected node or the selected wire's input end", () => {
+  it("follows a rename of selected nodes, the current node and the selected wire's input end", () => {
     const renamed = graphOf({ "/src": node("source"), "/g": node("filter") }, [wire("/src", "/g")]);
     const events = [{ type: "node:renamed" as const, renames: [{ from: "/f", to: "/g" }] }];
-    expect(followSelection({ node: "/f", wire: null }, events, renamed, types)).toEqual({ node: "/g", wire: null });
-    expect(followSelection({ node: null, wire: { node: "/f", input: 0 } }, events, renamed, types)).toEqual({
-      node: null,
-      wire: { node: "/g", input: 0 },
+    expect(followSelection(selectNodes(["/f", "/src"], "/f"), events, renamed, types)).toEqual({
+      nodes: ["/g", "/src"],
+      current: "/g",
+      wire: null,
     });
+    expect(followSelection(selectWire({ node: "/f", input: 0 }), events, renamed, types)).toEqual(selectWire({ node: "/g", input: 0 }));
   });
 
-  it("drops a deleted node or a disconnected wire", () => {
+  it("drops deleted nodes (the current one passes to the last remaining) and a disconnected wire", () => {
     const without = graphOf({ "/f": node("filter") });
-    expect(followSelection({ node: "/src", wire: null }, [], without, types)).toEqual(EMPTY_SELECTION);
-    expect(followSelection({ node: null, wire: { node: "/f", input: 0 } }, [], without, types)).toEqual(EMPTY_SELECTION);
+    expect(followSelection(selectNode("/src"), [], without, types)).toEqual(EMPTY_SELECTION);
+    expect(followSelection(selectNodes(["/f", "/src"], "/src"), [], without, types)).toEqual(selectNode("/f"));
+    expect(followSelection(selectWire({ node: "/f", input: 0 }), [], without, types)).toEqual(EMPTY_SELECTION);
   });
 
   describe("a selected multi-input wire", () => {
@@ -34,7 +65,7 @@ describe("followSelection", () => {
       wire("/b", "/m", 1),
       wire("/c", "/m", 2),
     ]);
-    const onC: Selection = { node: null, wire: { node: "/m", input: 2 } };
+    const onC: Selection = selectWire({ node: "/m", input: 2 });
 
     function follow(selection: Selection, commands: readonly Command[]): Selection {
       const result = applyTransaction(merged, commands, types);
@@ -49,7 +80,7 @@ describe("followSelection", () => {
 
     it("shifts down when an earlier wire is removed, and is dropped when it is removed itself", () => {
       expect(follow(onC, [{ type: "wire/disconnect", to: { node: "/m", input: 0 } }]).wire).toEqual({ node: "/m", input: 1 });
-      expect(follow({ node: null, wire: { node: "/m", input: 1 } }, [{ type: "wire/disconnect", to: { node: "/m", input: 1 } }])).toEqual(
+      expect(follow(selectWire({ node: "/m", input: 1 }), [{ type: "wire/disconnect", to: { node: "/m", input: 1 } }])).toEqual(
         EMPTY_SELECTION,
       );
     });
@@ -61,6 +92,6 @@ describe("followSelection", () => {
   });
 
   it("clears on graph:replaced", () => {
-    expect(followSelection({ node: "/src", wire: null }, [{ type: "graph:replaced" }], graph, types)).toEqual(EMPTY_SELECTION);
+    expect(followSelection(selectNode("/src"), [{ type: "graph:replaced" }], graph, types)).toEqual(EMPTY_SELECTION);
   });
 });

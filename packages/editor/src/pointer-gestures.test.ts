@@ -2,10 +2,12 @@ import { createEditorHistory } from "./editor-history.js";
 import { createStore, validate, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH, portOffsetX, type Point } from "./geometry.js";
-import { IDLE, type GestureState } from "./gesture.js";
+import { IDLE, NO_MODIFIERS, type GestureState, type Modifiers } from "./gesture.js";
+import { layoutChange, restorePositions } from "./history.js";
 import type { Layout } from "./layout.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
-import { scene, type Scene } from "./scene.js";
+import { EMPTY_SELECTION, scene, type Scene } from "./scene.js";
+import { selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
 import { initialView } from "./view.js";
 
@@ -40,8 +42,10 @@ function offset(path: string, dx: number, dy: number): Point {
   return { x: position.x + dx, y: position.y + dy };
 }
 
-type Step = { readonly kind: "down" | "move" | "up"; readonly point: Point };
-const down = (point: Point): Step => ({ kind: "down", point });
+type Step = { readonly kind: "down" | "move" | "up"; readonly point: Point; readonly modifiers?: Modifiers };
+const down = (point: Point, modifiers: Modifiers = NO_MODIFIERS): Step => ({ kind: "down", point, modifiers });
+const SHIFT: Modifiers = { shift: true, command: false };
+const CMD: Modifiers = { shift: false, command: true };
 const move = (point: Point): Step => ({ kind: "move", point });
 const up = (point: Point): Step => ({ kind: "up", point });
 
@@ -53,8 +57,10 @@ function play(steps: readonly Step[], start: GestureState = IDLE, from: Graph = 
   for (const step of steps) {
     const drawn = sceneFor(from, current, state);
     const context = { graph: from, scene: drawn, layout: current };
-    const handler = step.kind === "down" ? pointerDown : step.kind === "move" ? pointerMove : pointerUp;
-    const result = handler(state, context, step.point);
+    let result;
+    if (step.kind === "down") result = pointerDown(state, context, step.point, step.modifiers);
+    else if (step.kind === "move") result = pointerMove(state, context, step.point);
+    else result = pointerUp(state, context, step.point);
     state = result.state;
     current = result.layout;
     if (result.transaction !== null) transactions.push(result.transaction);
@@ -92,25 +98,144 @@ function applied(transactions: readonly (readonly Command[])[], start: Graph = g
 describe("select and move", () => {
   it("selects a node on press and moves it with no transaction", () => {
     const result = play([down(at.body("/s2")), move({ x: 300, y: 50 }), up({ x: 300, y: 50 })]);
-    expect(result.state).toEqual({ selection: { node: "/s2", wire: null }, drag: null });
+    expect(result.state).toEqual({ selection: selectNode("/s2"), drag: null });
     expect(result.layout["/s2"]).toEqual({ x: 240, y: 35 });
     expect(result.layout["/src"]).toBe(layout["/src"]);
     expect(result.transactions).toEqual([]);
   });
 
   it("selects a wire by clicking it, dropping the node selection", () => {
-    const start: GestureState = { selection: { node: "/s2", wire: null }, drag: null };
+    const start: GestureState = { selection: selectNode("/s2"), drag: null };
     const wireMiddle = { x: NODE_WIDTH / 2 + 3, y: 65 };
     const result = play([down(wireMiddle), up(wireMiddle)], start);
-    expect(result.state.selection).toEqual({ node: null, wire: { node: "/f", input: 0 } });
+    expect(result.state.selection).toEqual(selectWire({ node: "/f", input: 0 }));
     expect(result.transactions).toEqual([]);
   });
 
   it("clears the selection on empty space", () => {
-    const start: GestureState = { selection: { node: "/s2", wire: null }, drag: null };
+    const start: GestureState = { selection: selectNode("/s2"), drag: null };
     const result = play([down(at.empty), up(at.empty)], start);
-    expect(result.state.selection).toEqual({ node: null, wire: null });
+    expect(result.state.selection).toEqual(EMPTY_SELECTION);
     expect(result.transactions).toEqual([]);
+  });
+});
+
+describe("multi-select clicks", () => {
+  const both: GestureState = { selection: selectNodes(["/src", "/f"], "/f"), drag: null };
+
+  it("adds a node with Shift+click, making it current", () => {
+    const result = play([down(at.body("/s2"), SHIFT), up(at.body("/s2"))], { selection: selectNode("/src"), drag: null });
+    expect(result.state.selection).toEqual({ nodes: ["/src", "/s2"], current: "/s2", wire: null });
+  });
+
+  it("drops a selected wire when Shift+click adds a node", () => {
+    const result = play([down(at.body("/s2"), SHIFT), up(at.body("/s2"))], { selection: selectWire({ node: "/f", input: 0 }), drag: null });
+    expect(result.state.selection).toEqual(selectNode("/s2"));
+  });
+
+  it("removes a node with Cmd+click, without moving anything", () => {
+    const result = play([down(at.body("/f"), CMD), move({ x: 300, y: 300 }), up({ x: 300, y: 300 })], both);
+    expect(result.state.selection).toEqual(selectNode("/src"));
+    expect(result.layout).toBe(layout);
+    const unselected = play([down(at.body("/s2"), CMD), up(at.body("/s2"))], both);
+    expect(unselected.state.selection).toBe(both.selection);
+  });
+
+  it("selects only the clicked node when a selected node is clicked without a move", () => {
+    const result = play([down(at.body("/src")), up(at.body("/src"))], both);
+    expect(result.state.selection).toEqual(selectNode("/src"));
+  });
+
+  it("replaces the selection on a plain click of an unselected node", () => {
+    expect(play([down(at.body("/s2")), up(at.body("/s2"))], both).state.selection).toEqual(selectNode("/s2"));
+  });
+
+  it("selects a wire alone, even with Shift", () => {
+    const wireMiddle = { x: NODE_WIDTH / 2 + 3, y: 65 };
+    expect(play([down(wireMiddle, SHIFT), up(wireMiddle)], both).state.selection).toEqual(selectWire({ node: "/f", input: 0 }));
+  });
+
+  it("keeps the selection on a Shift or Cmd click on empty space", () => {
+    expect(play([down(at.empty, SHIFT), up(at.empty)], both).state.selection).toBe(both.selection);
+    expect(play([down(at.empty, CMD), up(at.empty)], both).state.selection).toBe(both.selection);
+  });
+});
+
+describe("moving a set", () => {
+  const both: GestureState = { selection: selectNodes(["/src", "/f"], "/f"), drag: null };
+
+  it("drags every selected node by the same amount, making the grabbed one current", () => {
+    const result = play([down(at.body("/src")), move({ x: 110, y: 35 }), up({ x: 110, y: 35 })], both);
+    expect(result.layout["/src"]).toEqual({ x: 50, y: 20 });
+    expect(result.layout["/f"]).toEqual({ x: 50, y: 120 });
+    expect(result.layout["/s2"]).toBe(layout["/s2"]);
+    expect(result.state.selection).toEqual({ nodes: ["/src", "/f"], current: "/src", wire: null });
+    expect(result.transactions).toEqual([]);
+  });
+
+  it("moves the set with a node just added by Shift", () => {
+    const result = play([down(at.body("/s2"), SHIFT), move({ x: 260, y: 25 })], both);
+    expect(result.layout["/s2"]).toEqual({ x: 200, y: 10 });
+    expect(result.layout["/src"]).toEqual({ x: 0, y: 10 });
+    expect(result.layout["/f"]).toEqual({ x: 0, y: 110 });
+  });
+
+  it("is one history entry: one undo puts every node back", () => {
+    const pressed = play([down(at.body("/f")), move({ x: 100, y: 130 })], both);
+    const drag = pressed.state.drag;
+    if (drag?.kind !== "nodes") throw new Error("expected a node drag");
+    // What the network view does on release.
+    const change = layoutChange(drag.start, pressed.layout, drag.paths);
+    if (change === null) throw new Error("expected a move");
+    const history = createEditorHistory(createStore({ graph, types }));
+    let restored: Layout = pressed.layout;
+    history.subscribe((c) => {
+      if (c.kind === "undo") restored = restorePositions(restored, c.positions);
+    });
+    history.record(change);
+    expect(history.undo()).toBe(true);
+    expect(restored).toEqual(layout);
+    expect(history.canUndo()).toBe(false);
+  });
+});
+
+describe("box select", () => {
+  const corner = { x: -20, y: -20 };
+  // From `corner` this box touches /src and /f, not /s2 or /o.
+  const across = { x: 100, y: 110 };
+
+  it("takes every node the box touches, live while dragging, and never a wire", () => {
+    const dragging = play([down(corner), move(across)], { selection: selectWire({ node: "/f", input: 0 }), drag: null });
+    expect(dragging.state.drag?.kind).toBe("box");
+    expect(dragging.state.selection).toEqual({ nodes: ["/f", "/src"], current: "/src", wire: null });
+    const done = play([down(corner), move(across), up(across)]);
+    expect(done.state).toEqual({ selection: { nodes: ["/f", "/src"], current: "/src", wire: null }, drag: null });
+    expect(done.transactions).toEqual([]);
+    expect(done.layout).toBe(layout);
+  });
+
+  it("keeps the current node when the box takes it again", () => {
+    const result = play([down(corner), move(across), up(across)], { selection: selectNode("/f"), drag: null });
+    expect(result.state.selection).toEqual({ nodes: ["/f", "/src"], current: "/f", wire: null });
+  });
+
+  it("adds with Shift and removes with Cmd", () => {
+    const added = play([down(corner, SHIFT), move(across), up(across)], { selection: selectNode("/o"), drag: null });
+    expect(added.state.selection).toEqual({ nodes: ["/o", "/f", "/src"], current: "/o", wire: null });
+    const all: GestureState = { selection: selectNodes(["/src", "/s2", "/f", "/o"], "/src"), drag: null };
+    const removed = play([down(corner, CMD), move(across), up(across)], all);
+    expect(removed.state.selection).toEqual({ nodes: ["/s2", "/o"], current: "/o", wire: null });
+  });
+
+  it("clears the selection when a plain box takes nothing; a wire under it is not taken", () => {
+    const start: GestureState = { selection: selectNode("/s2"), drag: null };
+    const result = play([down({ x: 60, y: 40 }), move({ x: 90, y: 90 }), up({ x: 90, y: 90 })], start);
+    expect(result.state.selection).toEqual(EMPTY_SELECTION);
+  });
+
+  it("goes back over nodes it no longer touches as the box shrinks", () => {
+    const result = play([down(corner), move(across), move({ x: 100, y: 50 }), up({ x: 100, y: 50 })]);
+    expect(result.state.selection).toEqual(selectNode("/src"));
   });
 });
 
@@ -331,7 +456,7 @@ describe("multi-inputs", () => {
   it("selects the node when the bar is pressed between its ends", () => {
     const between = { x: (endOf("/m", 2).x + slotOf("/m").x) / 2, y: 100 };
     const result = run([down(between), up(between)]);
-    expect(result.state.selection).toEqual({ node: "/m", wire: null });
+    expect(result.state.selection).toEqual(selectNode("/m"));
     expect(result.transactions).toEqual([]);
   });
 

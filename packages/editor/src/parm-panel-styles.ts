@@ -11,6 +11,7 @@ export const parmPanelCss = `
 .ln-parm-panel .ln-panel-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
 .ln-parm-panel .ln-panel-type { margin: 0 0 10px; color: var(--ln-panel-dim); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ln-parm-panel .ln-panel-empty { color: var(--ln-panel-dim); }
+.ln-parm-panel .ln-panel-more { margin: -6px 0 10px; color: var(--ln-panel-dim); font-size: 11px; }
 .ln-parm-panel table { width: 100%; border-collapse: collapse; }
 .ln-parm-panel td { padding: 3px 0; vertical-align: middle; }
 .ln-parm-panel td.ln-parm-label { width: 90px; padding-right: 10px; color: var(--ln-panel-dim); text-align: right; white-space: nowrap; }

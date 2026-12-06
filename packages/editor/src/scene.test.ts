@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
 import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, wirePathData, type SceneInput } from "./scene.js";
+import { selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
 import { initialView } from "./view.js";
 
@@ -69,12 +70,25 @@ describe("scene", () => {
 
   it("shows the bypass flag and the selection", () => {
     const graph = graphOf({ "/src": node("source"), "/f": node("filter", { bypass: true }) }, [wire("/src", "/f")]);
-    const result = scene(input({ graph, layout: chainLayout, selection: { node: "/src", wire: { node: "/f", input: 0 } } }));
+    const result = scene(input({ graph, layout: chainLayout, selection: selectNode("/src") }));
     const byPath = new Map(result.nodes.map((n) => [n.path, n]));
     expect(byPath.get("/f")?.bypass).toBe(true);
     expect(byPath.get("/src")?.selected).toBe(true);
     expect(byPath.get("/f")?.selected).toBe(false);
-    expect(result.wires[0]?.selected).toBe(true);
+    expect(result.wires[0]?.selected).toBe(false);
+    const onWire = scene(input({ graph, layout: chainLayout, selection: selectWire({ node: "/f", input: 0 }) }));
+    expect(onWire.wires[0]?.selected).toBe(true);
+    expect(onWire.nodes.some((n) => n.selected)).toBe(false);
+  });
+
+  it("marks every selected node and the current one apart, and passes the selection box through", () => {
+    const box = { x: -10, y: -10, width: 200, height: 150 };
+    const result = scene(input({ graph: chain, layout: chainLayout, selection: selectNodes(["/src", "/f"], "/src"), box }));
+    const byPath = new Map(result.nodes.map((n) => [n.path, n]));
+    expect(byPath.get("/src")).toMatchObject({ selected: true, current: true });
+    expect(byPath.get("/f")).toMatchObject({ selected: true, current: false });
+    expect(result.box).toEqual(box);
+    expect(scene(input({ graph: chain, layout: chainLayout })).box).toBeNull();
   });
 
   it("draws only the view's network and skips nodes without a position", () => {

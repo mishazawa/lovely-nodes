@@ -31,13 +31,13 @@ export type TabFilterInput = {
 };
 
 /**
- * The port type the Tab menu filters by: the selected node's output 0, the
+ * The port type the Tab menu filters by: the current node's output 0, the
  * output `tabCreate` wires from. Null, so every type shows, when nothing is
  * selected, the node is in another network, or it has no output (or an
  * unknown type), since then no wire will be made.
  */
 export function tabFilterOutputType(input: TabFilterInput): PortType | null {
-  const selected = input.selection.node;
+  const selected = input.selection.current;
   if (selected === null || parentOf(selected) !== input.network) return null;
   const node = input.graph.nodes[selected];
   if (node === undefined) return null;
