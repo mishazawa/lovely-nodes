@@ -29,6 +29,15 @@ export function sourceThroughSubnets(graph: Graph, ref: OutputRef): OutputRef | 
   return resolveOutput(graph, ref, false);
 }
 
+/**
+ * The output whose type a consumer of `ref` really receives: like `sourceThroughSubnets`,
+ * but a bypassed node of any kind is passed through to what reaches its input 0 (ADR
+ * 0016). Undefined when that leads to nothing.
+ */
+export function forwardedSource(graph: Graph, ref: OutputRef): OutputRef | undefined {
+  return resolveOutput(graph, ref, true);
+}
+
 function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean): OutputRef | undefined {
   const visited = new Set<string>();
   let ref: OutputRef | undefined = start;

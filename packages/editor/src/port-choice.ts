@@ -1,7 +1,7 @@
 import {
   acceptsPortType,
   portsOf,
-  sourceThroughSubnets,
+  forwardedSource,
   type Graph,
   type InputPort,
   type NodePorts,
@@ -96,11 +96,11 @@ export function chooseOutput(ports: NodePorts, consumer: InputPort | undefined):
 
 /**
  * The type a wire leaving `from` carries, as `validate` sees it: looked up
- * through dots and subnet boundaries. Null when it leads to nothing (an empty
- * dot) or to a node of an unknown type.
+ * through dots, subnet boundaries and bypassed nodes (ADR 0016). Null when it
+ * leads to nothing (an empty dot or bypass input) or to a node of an unknown type.
  */
 export function wireSourceType(graph: Graph, types: NodeTypeRegistry, from: OutputRef): PortType | null {
-  const ref = sourceThroughSubnets(graph, from);
+  const ref = forwardedSource(graph, from);
   if (ref === undefined) return null;
   const node = graph.nodes[ref.node];
   if (node === undefined) return null;

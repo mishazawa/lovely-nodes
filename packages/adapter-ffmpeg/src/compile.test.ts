@@ -68,6 +68,24 @@ describe("compile golden commands", () => {
     );
   });
 
+  it("compiles video through a bypassed audio node (bypass is a pass-through, ADR 0016)", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::amix::v1"),
+      create("ffmpeg::vflip::v1"),
+      wire("/testsrc1", "/hflip1"),
+      wire("/hflip1", "/amix1"),
+      wire("/amix1", "/vflip1"),
+      display("/vflip1"),
+      bypass("/amix1"),
+    ]);
+    expect(commandAsDrawn(graph)).toBe(
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]hflip@hflip1[hflip1_o0];` +
+        `[hflip1_o0]vflip@vflip1[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
+    );
+  });
+
   it("writes an output target's file", () => {
     const graph = buildGraph([
       create("ffmpeg::testsrc::v1"),
