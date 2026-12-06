@@ -1,4 +1,4 @@
-import { compile, ffmpegTypes, formatCommand, type CompileResult } from "@lovely-nodes/adapter-ffmpeg";
+import { compile, formatCommand, type CompileResult } from "@lovely-nodes/adapter-ffmpeg";
 import { createStore, emptyGraph, loadGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
 import {
   createEditorHistory,
@@ -12,11 +12,12 @@ import {
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeLoadErrors } from "./describe.js";
 import { commandSegments } from "./fused-filters.js";
-import type { EditorState } from "./editor-state.js";
+import { FRESH_EDITOR_STATE, type EditorState } from "./editor-state.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { persistSession, restoreSession, type KeyValueStorage } from "./persistence.js";
+import { playgroundTypes } from "./types.js";
 
-const types = ffmpegTypes;
+const types = playgroundTypes;
 /** Quiet time after the last change before the session is written to storage. */
 const PERSIST_DELAY_MS = 150;
 
@@ -59,7 +60,10 @@ type Editor = { readonly network: NetworkView; readonly panel: ParmPanel };
 let parmUpdate: ParmUpdate = "live";
 let editor: Editor = mountEditor(restored.editor);
 
-/** Mounts the network view and the Parameter panel; positions not in `state` are auto-laid out. */
+/**
+ * Mounts the network view and the Parameter panel in the stored network; positions
+ * not in `state` are auto-laid out, and a network without a stored view is framed.
+ */
 function mountEditor(state: EditorState): Editor {
   const network = mountNetworkView({
     element: networkElement,
@@ -67,7 +71,7 @@ function mountEditor(state: EditorState): Editor {
     history,
     types,
     layout: state.layout,
-    ...(state.view === null ? {} : { view: state.view }),
+    navigation: state.navigation,
   });
   const panel = mountParmPanel({ element: element("parms"), store, history, types, selection: network, parmUpdate });
   return { network, panel };
@@ -83,7 +87,7 @@ function replaceGraph(graph: Graph): void {
   editor.network.destroy();
   store.replace(graph);
   history.clear();
-  editor = mountEditor({ layout: {}, view: null });
+  editor = mountEditor(FRESH_EDITOR_STATE);
   persistNow();
 }
 
@@ -96,12 +100,15 @@ function persistNow(): void {
   persistTimer = null;
   const saved = persistSession(storage, store.getGraph(), {
     layout: editor.network.getLayout(),
-    view: editor.network.getView(),
+    navigation: editor.network.getNavigation(),
   });
   element("storage").hidden = saved;
 }
 
-/** Layout and view change without store events (drag, pan, zoom, H), so storage is written after any input settles. */
+/**
+ * Layout, view and current network change without store events (drag, pan, zoom,
+ * H, entering or leaving a subnet), so storage is written after any input settles.
+ */
 function schedulePersist(): void {
   if (persistTimer !== null) clearTimeout(persistTimer);
   persistTimer = setTimeout(persistNow, PERSIST_DELAY_MS);
@@ -231,7 +238,7 @@ history.subscribe(() => {
   renderHistoryButtons();
   schedulePersist();
 });
-for (const type of ["pointerup", "wheel", "keyup"] as const) {
+for (const type of ["pointerup", "wheel", "keyup", "dblclick", "click"] as const) {
   networkElement.addEventListener(type, schedulePersist, { passive: true });
 }
 window.addEventListener("pagehide", persistNow);

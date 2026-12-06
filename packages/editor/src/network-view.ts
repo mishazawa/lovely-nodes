@@ -1,4 +1,13 @@
-import { validate, type Command, type NodeTypeRef, type NodeTypeRegistry, type Problem, type Store } from "@lovely-nodes/core";
+import {
+  ROOT,
+  validate,
+  type Command,
+  type NodeTypeRef,
+  type NodeTypeRegistry,
+  type Path,
+  type Problem,
+  type Store,
+} from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
 import { boxRect } from "./box-select.js";
 import { drawScene } from "./draw-svg.js";
@@ -8,6 +17,21 @@ import { IDLE, type GestureContext, type GestureResult, type GestureState } from
 import { deletedPositions, layoutChange, restorePositions } from "./history.js";
 import { keyAction } from "./key-gestures.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
+import {
+  enterSubnet,
+  followNavigation,
+  goUp,
+  jumpTo,
+  nearestNetwork,
+  rememberView,
+  subnetUnder,
+  switchView,
+  typesOfferedIn,
+  type Navigation,
+  type NetworkMove,
+  type ViewMemory,
+} from "./navigation.js";
+import { createPathBar } from "./path-bar.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
@@ -26,13 +50,22 @@ export type NetworkViewOptions = {
   readonly types: NodeTypeRegistry;
   /** Positions to start from (e.g. restored from storage); missing ones are auto-laid out. */
   readonly layout?: Layout;
-  /** A view to start from; without one, the network is framed on mount. */
-  readonly view?: View;
+  /**
+   * The network to start in and the views remembered per network (e.g. restored
+   * from storage). Without a remembered view the starting network is framed on
+   * mount; without `navigation` the view starts at the root, framed.
+   */
+  readonly navigation?: Navigation;
 };
 
 export type NetworkView = {
   readonly getLayout: () => Layout;
+  /** The current network's view. */
   readonly getView: () => View;
+  /** The current network and the view of every network seen, the current one included: what to persist. */
+  readonly getNavigation: () => Navigation;
+  /** Makes `network` (the root or a subnet) current, as the path bar does; selects as `jumpTo` says. */
+  readonly goToNetwork: (network: Path) => void;
   readonly getScene: () => Scene;
   readonly getSelection: () => Selection;
   /** Called after the selection changes, e.g. to show the selected node's parms. Returns an unsubscribe. */
@@ -61,13 +94,16 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   installNetworkViewStyles(document);
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
-  const pathLabel = document.createElement("div");
-  pathLabel.className = "ln-path";
+  const pathBar = createPathBar(document, (network) => goToNetwork(network), () => navigate(goUp(store.getGraph(), view.network)));
   element.classList.add("ln-network");
   element.tabIndex = 0;
-  element.append(svg, pathLabel);
+  element.append(pathBar.element, svg);
 
-  let view: View = options.view ?? initialView();
+  const startNetwork = nearestNetwork(store.getGraph(), options.navigation?.network ?? ROOT);
+  /** Views of the networks seen so far; the current network's may be stale until `rememberView`. */
+  let views: ViewMemory = options.navigation?.views ?? {};
+  const startTransform = views[startNetwork];
+  let view: View = startTransform === undefined ? initialView(startNetwork) : { network: startNetwork, ...startTransform };
   let layout: Layout = options.layout ?? {};
   let gesture: GestureState = IDLE;
   let gesturePointer: number | null = null;
@@ -95,7 +131,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   function drawCurrent(): void {
     drawScene(svg, current);
-    pathLabel.textContent = view.network;
+    pathBar.show(view.network);
   }
 
   function render(): void {
@@ -104,9 +140,30 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function frameAll(): void {
+    // Bounds of this network's nodes, placing any that have no position yet.
+    current = buildScene();
     const rect = svg.getBoundingClientRect();
     view = frameView(view, current.bounds, { width: rect.width, height: rect.height });
     render();
+  }
+
+  /**
+   * Makes `move.network` current: remembers this network's view, brings back the
+   * target's (framing it on a first visit) and selects what the move says.
+   */
+  function navigate(move: NetworkMove | null): void {
+    if (move === null || gesture.drag !== null) return;
+    tabMenu?.close();
+    const switched = switchView(view, views, move.network);
+    views = switched.views;
+    view = switched.view ?? initialView(move.network);
+    setGesture({ selection: move.selection, drag: null });
+    if (switched.view === null) frameAll();
+    else render();
+  }
+
+  function goToNetwork(network: Path): void {
+    navigate(jumpTo(store.getGraph(), view.network, network));
   }
 
   function localPoint(event: { clientX: number; clientY: number }): Point {
@@ -144,8 +201,20 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   const unsubscribe = store.subscribe((batch) => {
     layout = followLayoutEvents(layout, batch.events);
-    setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph, types) });
     problems = validate(batch.graph, types);
+    // Renames carry the selection along; nodes that are gone (with the network they were in) drop out of it.
+    setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph, types) });
+    const followed = followNavigation({ network: view.network, views: rememberView(views, view) }, batch.events, batch.graph);
+    views = followed.views;
+    if (followed.network !== view.network) {
+      // The current subnet was renamed, or is gone and the view went up: show the new network's view.
+      const transform = views[followed.network];
+      view = transform === undefined ? initialView(followed.network) : { network: followed.network, ...transform };
+      if (transform === undefined) {
+        frameAll();
+        return;
+      }
+    }
     render();
   });
 
@@ -245,6 +314,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       if (action.kind === "undo") history.undo();
       else if (action.kind === "redo") history.redo();
       else if (action.kind === "tab-menu") openMenu();
+      else if (action.kind === "enter") navigate(enterSubnet(store.getGraph(), action.path));
+      else if (action.kind === "up") navigate(goUp(store.getGraph(), view.network));
       else if (action.kind === "select") {
         setGesture({ selection: action.selection, drag: null });
         render();
@@ -270,11 +341,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     if (tabMenu !== null) return;
     const rect = svg.getBoundingClientRect();
     const at = hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 };
+    // The menu is placed in the element, which has the path bar above the svg.
+    const box = element.getBoundingClientRect();
+    const graph = store.getGraph();
     tabMenu = openTabMenu({
       container: element,
-      at,
-      types,
-      outputType: tabFilterOutputType({ graph: store.getGraph(), types, selection: gesture.selection, network: view.network }),
+      at: { x: at.x + rect.left - box.left, y: at.y + rect.top - box.top },
+      types: typesOfferedIn(types, graph, view.network),
+      outputType: tabFilterOutputType({ graph, types, selection: gesture.selection, network: view.network }),
       onPick: (nodeType) => createFromMenu(nodeType, toNetwork(view, at)),
       onClose: () => {
         tabMenu = null;
@@ -316,6 +390,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     element.classList.remove("ln-pan-ready");
   }
 
+  /** Double-click on a subnet's body makes it the current network. */
+  function onDoubleClick(event: MouseEvent): void {
+    if (event.button !== 0 || spaceHeld) return;
+    const graph = store.getGraph();
+    const subnet = subnetUnder(graph, current, networkPoint(event));
+    if (subnet !== null) navigate(enterSubnet(graph, subnet));
+  }
+
   function onAuxClick(event: MouseEvent): void {
     // Stops the middle button from pasting or opening links on some platforms.
     if (event.button === 1) event.preventDefault();
@@ -334,17 +416,20 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   svg.addEventListener("pointercancel", onPointerCancel);
   svg.addEventListener("wheel", onWheel, { passive: false });
   svg.addEventListener("auxclick", onAuxClick);
+  svg.addEventListener("dblclick", onDoubleClick);
   element.addEventListener("pointerenter", onEnter);
   element.addEventListener("pointerleave", onLeave);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", releaseSpace);
 
-  if (options.view === undefined) frameAll();
+  if (startTransform === undefined) frameAll();
 
   return {
     getLayout: () => layout,
     getView: () => view,
+    getNavigation: () => ({ network: view.network, views: rememberView(views, view) }),
+    goToNetwork,
     getScene: () => current,
     getSelection: () => gesture.selection,
     onSelectionChange(listener) {
@@ -365,7 +450,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       element.removeEventListener("pointerenter", onEnter);
       element.removeEventListener("pointerleave", onLeave);
       svg.remove();
-      pathLabel.remove();
+      pathBar.element.remove();
       element.classList.remove("ln-network", "ln-panning", "ln-pan-ready");
     },
   };

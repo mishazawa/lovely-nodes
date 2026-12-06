@@ -1,5 +1,6 @@
 import {
   getNodeType,
+  isSubnet,
   nameOf,
   portsOf,
   type Graph,
@@ -72,7 +73,8 @@ export type ParmPanelModel = {
 
 /**
  * The panel for the node at `path`, generated from its type's parm templates,
- * or null when there is no such node. `problems` is `validate`'s output; only
+ * or null when there is no such node. Its inputs list what feeds each one; a
+ * subnet's are numbered from 1. `problems` is `validate`'s output; only
  * the node's own problems are kept.
  */
 export function parmPanelModel(
@@ -91,10 +93,12 @@ export function parmPanelModel(
   const parms: PanelParm[] = [];
   if (ports !== undefined) {
     const required = ports.minInputs ?? ports.inputs.length;
+    // A subnet's inputs are numbered from 1, as its dots and its `subnet_input` nodes are.
+    const firstNumber = isSubnet(node) ? 1 : 0;
     ports.inputs.forEach((port, index) => {
       inputs.push({
         index,
-        label: port.label ?? `Input ${index}`,
+        label: port.label ?? `Input ${index + firstNumber}`,
         required: index < required,
         source: sourceOf(graph, path, index),
         multi: false,

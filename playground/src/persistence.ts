@@ -1,5 +1,6 @@
-import { loadGraph, ROOT, saveGraph, type Graph, type NodeTypeRegistry } from "@lovely-nodes/core";
-import { loadEditorState, saveEditorState, type EditorState } from "./editor-state.js";
+import { loadGraph, saveGraph, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import { isNetwork, nearestNetwork, type ViewTransform } from "@lovely-nodes/editor";
+import { FRESH_EDITOR_STATE, loadEditorState, saveEditorState, type EditorState } from "./editor-state.js";
 import { describeLoadErrors } from "./describe.js";
 
 /** The two `localStorage` keys: the graph (format v1 JSON) and the editor state. */
@@ -52,15 +53,16 @@ export type RestoredSession = {
 
 /**
  * Restores the last session. With no stored graph, or one that no longer loads,
- * the graph comes from `fallback` and stored positions are ignored. A stored
- * view of a network that is not in the graph is dropped, so the view frames.
+ * the graph comes from `fallback` and stored positions are ignored. A current
+ * network that is not in the graph becomes its nearest existing ancestor, and
+ * views of networks not in the graph are dropped.
  */
 export function restoreSession(
   storage: KeyValueStorage | null,
   types: NodeTypeRegistry,
   fallback: () => Graph,
 ): RestoredSession {
-  const fresh: EditorState = { layout: {}, view: null };
+  const fresh = FRESH_EDITOR_STATE;
   const storedGraph = readStored(storage, GRAPH_KEY);
   if (storedGraph === null) return { graph: fallback(), editor: fresh, notice: null };
 
@@ -74,7 +76,10 @@ export function restoreSession(
   }
 
   const editor = loadEditorState(readStored(storage, EDITOR_STATE_KEY)) ?? fresh;
-  const view = editor.view;
-  const viewUsable = view !== null && (view.network === ROOT || loaded.graph.nodes[view.network] !== undefined);
-  return { graph: loaded.graph, editor: { layout: editor.layout, view: viewUsable ? view : null }, notice: null };
+  const views: Record<Path, ViewTransform> = {};
+  for (const [network, view] of Object.entries(editor.navigation.views)) {
+    if (isNetwork(loaded.graph, network)) views[network] = view;
+  }
+  const network = nearestNetwork(loaded.graph, editor.navigation.network);
+  return { graph: loaded.graph, editor: { layout: editor.layout, navigation: { network, views } }, notice: null };
 }

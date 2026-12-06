@@ -4,7 +4,7 @@ import { describe, expect, it } from "vitest";
 import { keyAction, type KeyPress } from "./key-gestures.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { selectNode, selectNodes, selectWire } from "./selection.js";
-import { graphOf, node, types, wire } from "./test/fixtures.js";
+import { graphOf, node, subnet, types, wire } from "./test/fixtures.js";
 
 const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }) }, [wire("/src", "/f")]);
 
@@ -92,6 +92,22 @@ describe("keyAction", () => {
     expect(keyAction(press("Tab"), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "tab-menu" });
     expect(keyAction(press("Tab", { shift: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
     expect(keyAction(press("Tab", { meta: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
+  });
+
+  it("enters the selected subnet with I", () => {
+    const withSubnet = graphOf({ "/src": node("source"), "/net": subnet() });
+    expect(keyAction(press("i"), selectNode("/net"), withSubnet, "/")).toEqual({ kind: "enter", path: "/net" });
+    expect(keyAction(press("I"), selectNode("/net"), withSubnet, "/")).toEqual({ kind: "enter", path: "/net" });
+    // The current node decides, as for the Parameter panel.
+    expect(keyAction(press("i"), selectNodes(["/src", "/net"], "/net"), withSubnet, "/")).toEqual({ kind: "enter", path: "/net" });
+    expect(keyAction(press("i"), selectNodes(["/net", "/src"], "/src"), withSubnet, "/")).toBeNull();
+    expect(keyAction(press("i"), EMPTY_SELECTION, withSubnet, "/")).toBeNull();
+    expect(keyAction(press("i", { meta: true }), selectNode("/net"), withSubnet, "/")).toBeNull();
+  });
+
+  it("goes up with U", () => {
+    expect(keyAction(press("u"), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "up" });
+    expect(keyAction(press("u", { ctrl: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
   });
 
   it("leaves other keys alone", () => {

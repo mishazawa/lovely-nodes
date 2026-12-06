@@ -7,20 +7,32 @@ export const networkViewCss = `
   --ln-net-bg: #2b2d31; --ln-node: #4b5059; --ln-node-hover: #5a606a; --ln-node-edge: #1a1c1f;
   --ln-node-bypassed: #5a5630; --ln-flag: #3a3e45; --ln-display: #3f8be0; --ln-bypass: #e3cf43;
   --ln-accent: #f0a640; --ln-problem: #e5605a; --ln-wire: #aab1bb; --ln-port: #c9ced6;
-  --ln-name: #f1f3f5; --ln-dim: #8b929c;
+  --ln-name: #f1f3f5; --ln-dim: #8b929c; --ln-subnet: #3f5f66; --ln-subnet-edge: #9cc7cf;
+  --ln-subnet-input: #3d5c45; --ln-subnet-output: #66444d; --ln-bar: #25272b; --ln-bar-edge: #41464e;
   position: relative; overflow: hidden; background: var(--ln-net-bg); outline: none;
+  display: flex; flex-direction: column;
 }
-.ln-network svg { display: block; width: 100%; height: 100%; user-select: none; touch-action: none; }
+.ln-network svg { display: block; width: 100%; flex: 1 1 auto; min-height: 0; user-select: none; touch-action: none; }
 .ln-network.ln-panning svg, .ln-network.ln-pan-ready svg { cursor: grab; }
 .ln-network.ln-panning svg { cursor: grabbing; }
-.ln-network .ln-path { position: absolute; top: 8px; left: 12px; color: var(--ln-dim); pointer-events: none;
-  font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-path-bar { display: flex; flex: none; align-items: center; gap: 2px; padding: 4px 10px; background: var(--ln-bar);
+  border-bottom: 1px solid var(--ln-bar-edge); font: 12px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-path-bar button { padding: 1px 5px; color: var(--ln-name); font: inherit; background: none; border: none; border-radius: 3px;
+  cursor: pointer; }
+.ln-path-bar button:hover:not(:disabled) { background: #33373d; }
+.ln-path-bar button:disabled { color: var(--ln-dim); cursor: default; }
+.ln-path-bar .ln-up { margin-right: 8px; border: 1px solid var(--ln-bar-edge); }
+.ln-path-bar .ln-current { color: var(--ln-accent); }
+.ln-path-bar .ln-sep { color: var(--ln-dim); }
 .ln-wire { fill: none; stroke: var(--ln-wire); stroke-width: 2; }
 .ln-wire.ln-selected { stroke: var(--ln-accent); stroke-width: 3; }
 .ln-wire.ln-problem { stroke: var(--ln-problem); }
 .ln-wire.ln-draft { stroke-dasharray: 5 4; pointer-events: none; }
 .ln-node .ln-body { fill: var(--ln-node); stroke: var(--ln-node-edge); stroke-width: 1; }
 .ln-node:hover .ln-body { fill: var(--ln-node-hover); }
+.ln-node.ln-subnet .ln-body { fill: var(--ln-subnet); stroke: var(--ln-subnet-edge); stroke-width: 1.5; }
+.ln-node.ln-subnet-input .ln-body { fill: var(--ln-subnet-input); }
+.ln-node.ln-subnet-output .ln-body { fill: var(--ln-subnet-output); }
 .ln-node.ln-bypassed .ln-body { fill: var(--ln-node-bypassed); }
 .ln-node.ln-problem .ln-body { stroke: var(--ln-problem); stroke-width: 2; }
 .ln-node.ln-selected .ln-body { stroke: var(--ln-accent); stroke-width: 2; }
@@ -36,6 +48,10 @@ export const networkViewCss = `
 .ln-warn { fill: var(--ln-problem); font: 700 12px system-ui, -apple-system, sans-serif; pointer-events: none; }
 .ln-port { fill: var(--ln-port); stroke: var(--ln-node-edge); }
 .ln-port.ln-problem { fill: var(--ln-problem); }
+.ln-port.ln-dimmed { fill: #555a62; }
+.ln-port-number { fill: var(--ln-dim); font: 9px system-ui, -apple-system, sans-serif; pointer-events: none; }
+.ln-port-number.ln-dimmed { opacity: 0.6; }
+.ln-caption { fill: #b9bec6; }
 .ln-port:hover { fill: var(--ln-accent); }
 .ln-multi { fill: var(--ln-flag); stroke: var(--ln-port); stroke-width: 1; }
 .ln-multi.ln-problem { stroke: var(--ln-problem); }
