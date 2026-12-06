@@ -15,6 +15,13 @@ function commandOf(graph: Graph, target?: string): string | undefined {
   return formatCommand(result.args);
 }
 
+/** The command for the graph as drawn: rewrite passes off, so transform chains stay unfused. */
+function commandAsDrawn(graph: Graph): string | undefined {
+  const result = compile(graph, ffmpegTypes, { passes: false });
+  if (!result.ok) throw new Error(JSON.stringify(result.problems));
+  return formatCommand(result.args);
+}
+
 /** testsrc1 → transpose1 → hflip1 → vflip1 */
 const chainCommands = [
   create("ffmpeg::testsrc::v1"),
@@ -39,7 +46,7 @@ const compileWithStack = createCompiler({ ...ffmpegEmitters, "test::stack::v1": 
 describe("compile golden commands", () => {
   it("compiles a linear chain up to the display node", () => {
     const graph = buildGraph([...chainCommands, display("/vflip1")]);
-    expect(commandOf(graph)).toBe(
+    expect(commandAsDrawn(graph)).toBe(
       `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]transpose@transpose1=dir=clock[transpose1_o0];` +
         `[transpose1_o0]hflip@hflip1[hflip1_o0];[hflip1_o0]vflip@vflip1[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
     );
@@ -47,7 +54,7 @@ describe("compile golden commands", () => {
 
   it("compiles only up to a mid-chain display node", () => {
     const graph = buildGraph([...chainCommands, display("/hflip1")]);
-    expect(commandOf(graph)).toBe(
+    expect(commandAsDrawn(graph)).toBe(
       `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]transpose@transpose1=dir=clock[transpose1_o0];` +
         `[transpose1_o0]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
     );
@@ -55,7 +62,7 @@ describe("compile golden commands", () => {
 
   it("passes a bypassed node's input through", () => {
     const graph = buildGraph([...chainCommands, display("/vflip1"), bypass("/hflip1")]);
-    expect(commandOf(graph)).toBe(
+    expect(commandAsDrawn(graph)).toBe(
       `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]transpose@transpose1=dir=clock[transpose1_o0];` +
         `[transpose1_o0]vflip@vflip1[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
     );

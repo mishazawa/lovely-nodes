@@ -1,4 +1,4 @@
-import { compile, ffmpegTypes, formatCommand } from "@lovely-nodes/adapter-ffmpeg";
+import { compile, ffmpegTypes, formatCommand, type CompileResult } from "@lovely-nodes/adapter-ffmpeg";
 import { createStore, emptyGraph, loadGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
 import {
   createEditorHistory,
@@ -10,6 +10,7 @@ import {
 } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeLoadErrors } from "./describe.js";
+import { commandSegments } from "./fused-filters.js";
 import type { EditorState } from "./editor-state.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { persistSession, restoreSession, type KeyValueStorage } from "./persistence.js";
@@ -21,6 +22,12 @@ const PERSIST_DELAY_MS = 150;
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
   if (found === null) throw new Error(`missing #${id}`);
+  return found;
+}
+
+function checkbox(id: string): HTMLInputElement {
+  const found = element(id);
+  if (!(found instanceof HTMLInputElement)) throw new Error(`#${id} is not an input`);
   return found;
 }
 
@@ -99,13 +106,42 @@ function schedulePersist(): void {
 
 // ---- panels below the network ----
 
-function renderPanels(graph: Graph): void {
-  const result = compile(graph, types);
+/** The ffmpeg command with fused filters highlighted, and one line per fused filter naming the nodes it replaces. */
+function renderCommand(result: CompileResult): void {
   const commandView = element("command");
+  const fusedView = element("fused");
   commandView.classList.toggle("problem", !result.ok);
-  commandView.textContent = result.ok
-    ? formatCommand(result.args)
-    : `Can't compile:\n${result.problems.map(describeCompileProblem).join("\n")}`;
+  fusedView.replaceChildren();
+  if (!result.ok) {
+    commandView.textContent = `Can't compile:\n${result.problems.map(describeCompileProblem).join("\n")}`;
+    return;
+  }
+  commandView.replaceChildren();
+  for (const segment of commandSegments(formatCommand(result.args), result.sourceMap)) {
+    if (segment.origins === undefined) {
+      commandView.append(segment.text);
+      continue;
+    }
+    const mark = document.createElement("span");
+    mark.className = "fused";
+    mark.textContent = segment.text;
+    mark.title = `Fused from ${segment.origins.map(nameOf).join(", ")}`;
+    commandView.append(mark);
+  }
+  for (const [instance, source] of Object.entries(result.sourceMap)) {
+    if (source.origins === undefined) continue;
+    const row = document.createElement("div");
+    const name = document.createElement("span");
+    name.className = "fused-name";
+    name.textContent = instance;
+    row.append(name, ` ← ${source.origins.map(nameOf).join(", ")}`);
+    fusedView.append(row);
+  }
+}
+
+function renderPanels(graph: Graph): void {
+  const result = compile(graph, types, { passes: !checkbox("no-passes").checked });
+  renderCommand(result);
 
   const problems = validate(graph, types);
   // Compile problems of the compiler's own (a concat size mismatch) aren't validate's; list them too.
@@ -172,6 +208,8 @@ onFilePicked(
 );
 
 // ---- wiring ----
+
+checkbox("no-passes").addEventListener("change", () => renderPanels(store.getGraph()));
 
 store.subscribe((batch) => {
   renderPanels(batch.graph);

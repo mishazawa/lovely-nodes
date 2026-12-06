@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest";
+import { d4FusionPass } from "./d4-fusion.js";
 import { ffmpegRewritePasses } from "./rewrite-passes.js";
 
 describe("ffmpegRewritePasses", () => {
-  it("has no passes until transform fusion lands", () => {
-    expect(ffmpegRewritePasses).toEqual([]);
+  it("runs D4 transform fusion", () => {
+    expect(ffmpegRewritePasses).toEqual([d4FusionPass]);
   });
 });

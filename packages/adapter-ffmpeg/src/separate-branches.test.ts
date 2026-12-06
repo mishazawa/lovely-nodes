@@ -15,8 +15,9 @@ const separate = (graph: Graph) =>
     streamsOf: (g) => inferStreams(g, ffmpegTypes, ffmpegStreamRules),
   });
 
+/** Rewrite passes off: the hflips here stand for any filter, so they must not fuse away. */
 function commandOf(graph: Graph): string {
-  const result = compile(graph, ffmpegTypes);
+  const result = compile(graph, ffmpegTypes, { passes: false });
   if (!result.ok) throw new Error(JSON.stringify(result.problems));
   return formatCommand(result.args);
 }
@@ -49,7 +50,7 @@ describe("compile of segments sharing a source (#55)", () => {
   });
 
   it("maps the copies back to the nodes they copy, and warns about nothing", () => {
-    const result = compile(fanOutIntoConcat(), ffmpegTypes);
+    const result = compile(fanOutIntoConcat(), ffmpegTypes, { passes: false });
     if (!result.ok) throw new Error(JSON.stringify(result.problems));
     expect(result.warnings).toEqual([]);
     expect(result.sourceMap["testsrc2@testsrc1_c2"]).toEqual({ role: "node", node: "/testsrc1", inputs: [] });
