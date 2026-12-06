@@ -14,6 +14,10 @@ _Avoid_: scene, project, document model
 The nodes and wires at one level of a graph. The root network's path is `/`.
 _Avoid_: level, layer, canvas
 
+**Current network**:
+The network the editor is showing and editing; you dive into a subnet to make it current and go up to leave.
+_Avoid_: active level, scope, context
+
 **Subnet**:
 A node that contains a network of its own. It has 4 inputs and 1 output.
 _Avoid_: group, compound node

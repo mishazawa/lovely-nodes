@@ -57,7 +57,7 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 - **No UI data in core.** Position, color, shape and other cosmetics are owned by the editor, which keeps its own table in step by following core's rename and delete events. A graph saved by core carries no layout, and core's undo does not cover moving nodes.
 - **Port types (hybrid).** Every port declares a type, a string the adapter defines (`video`, `audio`; later `Part`, `Sketch`, …); core compares strings and gives them no meaning. An output produces exactly one type; an input declares the set it accepts, where `*` accepts anything. Types never block an edit: `connect` and loading always succeed regardless of type. Types serve the UI (wire colour, Tab-menu filtering, port choice on drop-onto-wire) and `validate`. Rationale: [ADR 0004](adr/0004-hybrid-port-typing.md).
 - **Validation.** `validate(graph)` is a pure function returning problems attached to node paths: type mismatches on wires; a bypassed node whose input 0 and output 0 types differ; an empty required input (unwired, or fed "nothing" through a bypassed node with an empty input 0); a multi-input with fewer than `min` wires that receive something. An empty optional input is not a problem. A compile fails only on problems in the compile target and its upstream nodes; problems in other branches do not block it. No generic ("same as input N") port types in stage 1: ffmpeg keeps `split` and `asplit` as separate node types.
-- **Subnets** ([ADR 0012](adr/0012-subnet-model.md)). `core::subnet::v1` has fixed ports like any type: 4 optional inputs and 1 output, typed `*`. Inside, `core::subnet_input::v1` nodes (parm `input` 1–4) stand for its inputs and a `core::subnet_output::v1` node for its output; without one, the inner display node is the output. Both are valid only inside a subnet. `validate` checks types through the boundary as it does through bypass. Compile flattens subnets before rewrite passes. Subnet commands and navigation: stage 2 map.
+- **Subnets** ([ADR 0012](adr/0012-subnet-model.md)). `core::subnet::v1` has fixed ports like any type: 4 optional inputs and 1 output, typed `*`. Inside, `core::subnet_input::v1` nodes (parm `input` 1–4) stand for its inputs and a `core::subnet_output::v1` node for its output; without one, the inner display node is the output. Both are valid only inside a subnet. `validate` checks types through the boundary as it does through bypass. Compile flattens subnets before rewrite passes. Navigation: editor, "Subnet navigation" below. Subnet commands: stage 2 map.
 
 ## editor
 
@@ -79,6 +79,17 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
 - **Persistence (playground)**: the graph (format v1 JSON) and the editor state (positions keyed by path, view translate/scale) are kept in `localStorage` under two keys and restored on reload; Load / Save buttons read and write the graph JSON as a file. Layout files and other storage come later.
 - **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select.
+
+### Subnet navigation (stage 2)
+
+Settled in the map ticket "Subnet navigation UX" (#62) by a prototype: variant A of branch `prototype/subnet-navigation`, the Houdini model.
+- **One network at a time.** The network view shows the *current network*, a path held in editor state (`/` at start). Scene, gestures, selection and the Tab menu all work on that network only.
+- **In and out.** Double-click or **I** on a subnet makes it the current network; **U** (or the ↑ button) goes to the parent and selects the subnet just left. A path bar above the view (`/ › grade › flips`) jumps to any ancestor with one click.
+- **View per network.** Translate/scale is kept per network path and restored on return; a network seen for the first time is framed as with **H**. The current network and the per-network views persist with the rest of the editor state.
+- **Tab menu** creates nodes in the current network; it offers `subnet_input` and `subnet_output` only inside a subnet (ADR 0012).
+- **Parameter panel** shows the selected node of the current network; for a subnet it also lists what feeds each of its 4 inputs.
+- **Boundary drawing.** Outside, a subnet node shows its 4 input dots numbered 1–4, unwired ones dimmed. Inside, a `subnet_input` node is labelled with its input number and the outer source feeding it (`input 1 ← file1`).
+- Not chosen: columns (each path level side by side). Kept as a later idea: inline expand (variant C), a subnet opened in place as a frame on the parent canvas; see "Later".
 
 ## adapters
 
@@ -222,7 +233,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 - ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip. Built so far: testsrc, input, output, transpose, hflip, vflip (stage 1); scale, crop, trim, fps, overlay, drawtext, sine, volume, and audio through input and output (stage 2).
 - Compile to `filter_complex`; the playground is a minimal Houdini-style editor (network view, Parameter panel, Tab menu) showing the compiled command, problems and JSON. No frame rendering (see ADR 0006).
 
-Later: network boxes, sticky notes, dots, digital assets (collapse to subnet + promote parms), the build123d adapter, the expression system.
+Later: inline expand of subnets as an alternative view (prototype variant C, branch `prototype/subnet-navigation`), network boxes, sticky notes, dots, digital assets (collapse to subnet + promote parms), the build123d adapter, the expression system.
 
 ## Open decisions
 
