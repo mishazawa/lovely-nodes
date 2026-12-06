@@ -1,4 +1,8 @@
 import {
+  MIN_SUBNET_INPUTS,
+  SUBNET_INPUT_TYPE,
+  SUBNET_OUTPUT_TYPE,
+  SUBNET_TYPE,
   acceptsPortType,
   baseNameOfType,
   childPath,
@@ -13,9 +17,9 @@ import {
   type NodeTypeRegistry,
   type Path,
 } from "@lovely-nodes/core";
-import { nodesIn } from "./auto-layout.js";
+import { LAYOUT_LAYER_HEIGHT, nodesIn } from "./auto-layout.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
-import { setPosition, type Layout } from "./layout.js";
+import { nodeRow, setPosition, type Layout } from "./layout.js";
 import type { Selection } from "./scene.js";
 import { selectNode } from "./selection.js";
 
@@ -34,9 +38,11 @@ export type TabCreateInput = {
 export type TabCreateResult = {
   /** The path the new node gets. */
   readonly path: Path;
+  /** Every node the transaction creates: `path`, then a new subnet's boundary nodes. */
+  readonly created: readonly Path[];
   /** One transaction: the create, and the wire from the current node when there is one. */
   readonly transaction: readonly Command[];
-  /** The layout with the new node placed under the cursor. */
+  /** The layout with the new node placed under the cursor (and a new subnet's children inside it). */
   readonly layout: Layout;
   /** The new node, selected. */
   readonly selection: Selection;
@@ -51,6 +57,10 @@ export type TabCreateResult = {
  * multi-input (appended, as its first wire) when that accepts it, else input 0;
  * there is none when the current node has no output, the new type has no
  * input, or the current node is in another network.
+ *
+ * A new subnet comes with its boundary nodes in the same transaction: 4
+ * `subnet_input`s (1–4) in a row at the top and one `subnet_output` at the
+ * bottom. The `subnet_output` is created first, so it holds the inner display flag.
  */
 export function tabCreate(input: TabCreateInput): TabCreateResult {
   const { graph, types, nodeType, network } = input;
@@ -63,7 +73,39 @@ export function tabCreate(input: TabCreateInput): TabCreateResult {
   if (from !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: from, output: 0 }, to });
 
   const position = { x: input.at.x - NODE_WIDTH / 2, y: input.at.y - NODE_HEIGHT / 2 };
-  return { path, transaction, layout: setPosition(input.layout, path, position), selection: selectNode(path) };
+  let layout = setPosition(input.layout, path, position);
+  const created: Path[] = [path];
+  if (nodeType === SUBNET_TYPE) {
+    const children = subnetChildren(path);
+    transaction.push(...children.commands);
+    created.push(...children.paths);
+    children.paths.forEach((child, index) => {
+      const point = children.positions[index];
+      if (point !== undefined) layout = setPosition(layout, child, point);
+    });
+  }
+  return { path, created, transaction, layout, selection: selectNode(path) };
+}
+
+/**
+ * The boundary nodes of a new, empty subnet at `subnet`: one `subnet_output` (created
+ * first) and `subnet_input` 1–4, with their positions inside: the inputs in a row at the
+ * top, the output centred below them.
+ */
+function subnetChildren(subnet: Path): { commands: Command[]; paths: Path[]; positions: Point[] } {
+  const output = childPath(subnet, `${baseNameOfType(SUBNET_OUTPUT_TYPE)}1`);
+  const commands: Command[] = [
+    { type: "node/create", nodeType: SUBNET_OUTPUT_TYPE, parent: subnet, name: nameOf(output), parms: { output: 1 } },
+  ];
+  const paths: Path[] = [output];
+  for (let input = 1; input <= MIN_SUBNET_INPUTS; input++) {
+    const name = `${baseNameOfType(SUBNET_INPUT_TYPE)}${input}`;
+    commands.push({ type: "node/create", nodeType: SUBNET_INPUT_TYPE, parent: subnet, name, parms: { input } });
+    paths.push(childPath(subnet, name));
+  }
+  const inputRow = nodeRow(MIN_SUBNET_INPUTS, 0, 0);
+  const outputAt = nodeRow(1, 0, 3 * LAYOUT_LAYER_HEIGHT);
+  return { commands, paths, positions: [...outputAt, ...inputRow] };
 }
 
 function wireTarget(input: TabCreateInput, path: Path): InputRef | null {

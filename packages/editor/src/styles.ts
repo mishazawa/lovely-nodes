@@ -76,6 +76,10 @@ export const networkViewCss = `
 .ln-item-editor { position: absolute; z-index: 10; box-sizing: border-box; margin: 0; padding: 2px 6px; resize: none;
   font: 12px system-ui, -apple-system, sans-serif; color: #f1f3f5; background: #2a2d32; border: 1px solid var(--ln-accent);
   border-radius: 4px; outline: none; }
+.ln-toast { position: absolute; left: 12px; bottom: 12px; z-index: 5; max-width: 70%; padding: 5px 10px; color: var(--ln-name);
+  background: #2a2d32; border: 1px solid #41464e; border-radius: 4px; font: 12px system-ui, -apple-system, sans-serif;
+  pointer-events: none; }
+.ln-toast.ln-problem { border-color: var(--ln-problem); }
 .ln-tab-menu { position: absolute; z-index: 10; width: 230px; padding: 6px; background: #2a2d32; color: var(--ln-name);
   border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   font: 13px system-ui, -apple-system, sans-serif; }

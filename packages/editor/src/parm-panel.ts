@@ -29,6 +29,11 @@ export type ParmPanelOptions = {
   readonly selection: SelectionSource;
   /** Whether a slider drag dispatches every step (`"live"`, the default) or only on release. */
   readonly parmUpdate?: ParmUpdate;
+  /**
+   * Runs "Extract contents" on the subnet at `path`, e.g. the network view's
+   * `extractSubnet`, which owns layout and selection. Without it the button is not shown.
+   */
+  readonly onExtractSubnet?: (path: Path) => void;
 };
 
 export type ParmPanel = {
@@ -129,6 +134,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     });
 
     const content: HTMLElement[] = [title, type, table];
+    const onExtract = options.onExtractSubnet;
+    if (model.extractable && onExtract !== undefined) content.push(extractButton(model.path, onExtract));
     if (model.problems.length > 0) {
       const problems = document.createElement("div");
       problems.className = "ln-panel-problems";
@@ -141,6 +148,18 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       content.push(problems);
     }
     return content;
+  }
+
+  /** A subnet's "Extract contents": replaces it with its children (one undo entry). */
+  function extractButton(path: Path, onExtract: (path: Path) => void): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-extract";
+    button.textContent = "Extract contents";
+    button.title = "Replace this subnet with the nodes inside it";
+    button.dataset["field"] = "extract";
+    button.addEventListener("click", () => onExtract(path));
+    return button;
   }
 
   function row(label: string, ...fields: HTMLElement[]): HTMLTableRowElement {
@@ -225,6 +244,12 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement): HTMLElement {
     field.dataset["field"] = `parm-${parm.name}`;
+    if (parm.readOnly) {
+      // Fixed at creation: `parm/set` refuses it, so it is shown but cannot change.
+      field.disabled = true;
+      field.title = "Set when the node was created";
+      return field;
+    }
     field.addEventListener("change", () => {
       const input = field instanceof HTMLInputElement && field.type === "checkbox" ? field.checked : field.value;
       apply(path, { kind: "parm", parm: parm.name, input });

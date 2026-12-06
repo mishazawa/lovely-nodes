@@ -146,6 +146,12 @@ describe("keyAction", () => {
     expect(restored).toEqual({ "/b": { x: 0, y: 80 } });
   });
 
+  it("collapses the selection with Shift+C", () => {
+    expect(keyAction(press("C", { shift: true }), selectNode("/src"), graph, "/")).toEqual({ kind: "collapse" });
+    expect(keyAction(press("c"), selectNode("/src"), graph, "/")).toBeNull();
+    expect(keyAction(press("C", { shift: true, meta: true }), selectNode("/src"), graph, "/")).toBeNull();
+  });
+
   it("leaves other keys alone", () => {
     expect(keyAction(press("z"), EMPTY_SELECTION, graph, "/")).toBeNull();
     expect(keyAction(press("a"), selectNode("/src"), graph, "/")).toBeNull();

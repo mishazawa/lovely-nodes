@@ -15,15 +15,19 @@ import { setItemText } from "./box-note-edits.js";
 import { boxNoteKeyAction } from "./box-note-gestures.js";
 import { BOX_TITLE_HEIGHT, EMPTY_BOXES_AND_NOTES, itemsIn, sameItem, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
+import { collapseSelection, type SubnetEdit } from "./collapse-selection.js";
+import { describePlanError } from "./describe-plan-error.js";
 import { drawScene } from "./draw-svg.js";
 import { duplicateDrag } from "./duplicate-drag.js";
 import type { EditorHistory } from "./editor-history.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import type { Point } from "./geometry.js";
 import { IDLE, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
+import { extractContents } from "./extract-contents.js";
 import { boxesChange, deletedPositions, layoutChange, restorePositions } from "./history.js";
 import { hitTest } from "./hit-test.js";
 import { openItemTextEditor, type ItemTextEditor } from "./item-text-editor.js";
+import { historyNote } from "./history-note.js";
 import { keyAction } from "./key-gestures.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
 import {
@@ -86,6 +90,10 @@ export type NetworkView = {
   readonly onSelectionChange: (listener: (selection: Selection) => void) => () => void;
   /** Frames every node of the current network, as the H key does. */
   readonly frameAll: () => void;
+  /** Collapses the selection into a new subnet, as Shift+C does; a refusal shows a note. */
+  readonly collapseSelection: () => void;
+  /** Replaces the subnet at `path` with its children, which become the selection; a refusal shows a note. */
+  readonly extractSubnet: (path: Path) => void;
   /** Removes listeners and the svg. */
   readonly destroy: () => void;
 };
@@ -94,6 +102,8 @@ export type NetworkView = {
 const WHEEL_ZOOM_RATE = 0.002;
 /** Two presses on one subnet within this many milliseconds are a double-click. */
 const DOUBLE_CLICK_MS = 400;
+/** How long a transient note (an undo elsewhere, a refused collapse) stays up. */
+const NOTE_MS = 3000;
 
 /**
  * The stateful edge of the network view: holds layout, view and gesture state,
@@ -113,7 +123,13 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const pathBar = createPathBar(document, (network) => goToNetwork(network), () => navigate(goUp(store.getGraph(), view.network)));
   element.classList.add("ln-network");
   element.tabIndex = 0;
-  element.append(pathBar.element, svg);
+  /** A short transient message over the view's bottom-left corner. */
+  const note = document.createElement("div");
+  note.className = "ln-toast";
+  note.hidden = true;
+  note.setAttribute("role", "status");
+  let noteTimer: ReturnType<typeof setTimeout> | null = null;
+  element.append(pathBar.element, svg, note);
 
   const startNetwork = nearestNetwork(store.getGraph(), options.navigation?.network ?? ROOT);
   /** Views of the networks seen so far; the current network's may be stale until `rememberView`. */
@@ -202,6 +218,53 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     else render();
   }
 
+  function showNote(text: string, isProblem = false): void {
+    note.textContent = text;
+    note.classList.toggle("ln-problem", isProblem);
+    note.hidden = false;
+    if (noteTimer !== null) clearTimeout(noteTimer);
+    noteTimer = setTimeout(() => {
+      note.hidden = true;
+      noteTimer = null;
+    }, NOTE_MS);
+  }
+
+  /**
+   * Dispatches a collapse or extract as one history entry with its positions, then
+   * places the nodes and selects what the edit says. The positions are put in again
+   * after the dispatch, since following its renames carries the old ones along.
+   */
+  function applySubnetEdit(edit: SubnetEdit): void {
+    if (gesture.drag !== null) return;
+    if (!edit.ok) {
+      showNote(describePlanError(edit.error), true);
+      return;
+    }
+    const previous = layout;
+    layout = restorePositions(layout, edit.layout.after);
+    const before = boxes;
+    // Reparenting drops box memberships, extract drops the subnet's own boxes and notes: undo puts them back.
+    const result = history.dispatch(edit.commands, edit.layout, () => boxesChange(before, boxes));
+    if (!result.ok) {
+      layout = previous;
+      console.warn("lovely-nodes: subnet edit refused", result.error);
+      showNote("That change was refused", true);
+      render();
+      return;
+    }
+    layout = restorePositions(layout, edit.layout.after);
+    setGesture({ selection: edit.selection, drag: null });
+    render();
+  }
+
+  function collapseCurrentSelection(): void {
+    applySubnetEdit(collapseSelection({ graph: store.getGraph(), types, selection: gesture.selection, layout }));
+  }
+
+  function extractSubnet(path: Path): void {
+    applySubnetEdit(extractContents({ graph: store.getGraph(), types, path, layout }));
+  }
+
   function goToNetwork(network: Path): void {
     navigate(jumpTo(store.getGraph(), view.network, network));
   }
@@ -270,6 +333,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     layout = restorePositions(layout, change.positions);
     if (change.boxes !== undefined) boxes = change.boxes;
     render();
+    // The store's batch has already moved the view up if the current network is gone.
+    const text = historyNote(change, view.network);
+    if (text !== null) showNote(text);
   });
 
   function onPointerDown(event: PointerEvent): void {
@@ -398,6 +464,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         copySelection();
         dispatch(action.commands);
       } else if (action.kind === "paste") void paste();
+      else if (action.kind === "collapse") collapseCurrentSelection();
       else if (action.kind === "select") {
         setGesture({ selection: action.selection, drag: null });
         render();
@@ -553,7 +620,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       layout,
     });
     layout = result.layout;
-    const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, [result.path]));
+    const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, result.created));
     if (!outcome.ok) {
       layout = previousLayout;
       console.warn("lovely-nodes: Tab menu create refused", outcome.error);
@@ -631,9 +698,13 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       };
     },
     frameAll,
+    collapseSelection: collapseCurrentSelection,
+    extractSubnet,
     destroy() {
       tabMenu?.close();
       itemEditor?.close();
+      if (noteTimer !== null) clearTimeout(noteTimer);
+      note.remove();
       unsubscribe();
       unsubscribeHistory();
       selectionListeners.clear();

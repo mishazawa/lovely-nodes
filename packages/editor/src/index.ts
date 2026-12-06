@@ -43,7 +43,10 @@ export type { BoxesAndNotes, NetworkBox, NetworkBoxesAndNotes, NetworkItemRef, S
 export { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
 export { barInlet, barOutlet, itemHitRegions, sceneItems } from "./boxes-notes-scene.js";
 export type { ItemHit, ItemPart, SceneBox, SceneItems, SceneNote } from "./boxes-notes-scene.js";
+export { collapseSelection } from "./collapse-selection.js";
+export type { CollapseSelectionInput, SubnetEdit } from "./collapse-selection.js";
 export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
+export { describePlanError } from "./describe-plan-error.js";
 export { describeProblem } from "./describe-problem.js";
 export { drawScene } from "./draw-svg.js";
 export { duplicateDrag } from "./duplicate-drag.js";
@@ -64,6 +67,8 @@ export {
 export type { Point, Rect } from "./geometry.js";
 export { IDLE, NO_MODIFIERS, selectMode } from "./gesture.js";
 export type { Drag, GestureContext, GestureResult, GestureState, Modifiers, SelectMode } from "./gesture.js";
+export { extractContents } from "./extract-contents.js";
+export type { ExtractContentsInput } from "./extract-contents.js";
 export { createEditorHistory } from "./editor-history.js";
 export type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
 export {
@@ -84,10 +89,11 @@ export {
   undone,
 } from "./history.js";
 export type { BoxesChange, History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
+export { historyNote, touchedNetworks } from "./history-note.js";
 export { hitTest } from "./hit-test.js";
 export { keyAction } from "./key-gestures.js";
 export type { KeyAction, KeyPress } from "./key-gestures.js";
-export { followLayoutEvents, setPosition } from "./layout.js";
+export { ROW_GAP, followLayoutEvents, layoutBounds, nodeBoxAt, nodeRow, rectCentre, setPosition } from "./layout.js";
 export type { Layout } from "./layout.js";
 export { mountNetworkView } from "./network-view.js";
 export {

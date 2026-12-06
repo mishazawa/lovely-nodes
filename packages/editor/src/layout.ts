@@ -1,5 +1,5 @@
 import type { Path, StoreEvent } from "@lovely-nodes/core";
-import type { Point } from "./geometry.js";
+import { NODE_HEIGHT, NODE_WIDTH, type Point, type Rect } from "./geometry.js";
 
 /**
  * Editor-owned node positions (top-left corner of the box, in network units),
@@ -36,4 +36,46 @@ function applyRenames(layout: Layout, renames: readonly { readonly from: Path; r
 
 export function setPosition(layout: Layout, path: Path, position: Point): Layout {
   return { ...layout, [path]: position };
+}
+
+/**
+ * The box around the nodes at `paths` that have a position (each node a
+ * NODE_WIDTH × NODE_HEIGHT box), or null when none has one.
+ */
+export function layoutBounds(layout: Layout, paths: readonly Path[]): Rect | null {
+  let left = Infinity;
+  let top = Infinity;
+  let right = -Infinity;
+  let bottom = -Infinity;
+  for (const path of paths) {
+    const position = layout[path];
+    if (position === undefined) continue;
+    left = Math.min(left, position.x);
+    top = Math.min(top, position.y);
+    right = Math.max(right, position.x + NODE_WIDTH);
+    bottom = Math.max(bottom, position.y + NODE_HEIGHT);
+  }
+  if (left === Infinity) return null;
+  return { x: left, y: top, width: right - left, height: bottom - top };
+}
+
+/** The top-left corner that centres a node box on `centre`. */
+export function nodeBoxAt(centre: Point): Point {
+  return { x: centre.x - NODE_WIDTH / 2, y: centre.y - NODE_HEIGHT / 2 };
+}
+
+export function rectCentre(rect: Rect): Point {
+  return { x: rect.x + rect.width / 2, y: rect.y + rect.height / 2 };
+}
+
+/** Gap between the boxes of a `nodeRow`: room for the caption beside each box (`input 1 ← file1`). */
+export const ROW_GAP = 120;
+
+/** Top-left corners of `count` node boxes in a row (ROW_GAP apart) with its top at `top`, centred on `centreX`. */
+export function nodeRow(count: number, centreX: number, top: number): Point[] {
+  const width = count * NODE_WIDTH + Math.max(0, count - 1) * ROW_GAP;
+  const left = centreX - width / 2;
+  const points: Point[] = [];
+  for (let index = 0; index < count; index++) points.push({ x: left + index * (NODE_WIDTH + ROW_GAP), y: top });
+  return points;
 }

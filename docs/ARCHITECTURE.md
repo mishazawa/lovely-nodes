@@ -137,7 +137,7 @@ Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 - **Collapse**: Shift+C collapses the selection into a subnet (one transaction from `collapseIntoSubnetCommands`). The moved nodes keep their relative layout inside; the subnet lands at their centre and becomes the selection.
 - **Extract**: an "Extract contents" button in a subnet's Parameter panel runs `extractSubnetCommands`; the children land where the subnet was, keeping their relative layout, and become the selection. A key and a context menu come with the separate map "Editor gestures" (#76).
 - **New subnet** from the Tab menu: one transaction creates the subnet with 4 `subnet_input` nodes (1–4) in a row at the top and one `subnet_output` at the bottom.
-- **Undo inside a subnet** stays in the current network, as Houdini does; if that network no longer exists (undoing a collapse), the view goes up to the nearest existing ancestor. An undo or redo that changed another network shows a short note naming it ("Undo: delete hflip1 in /").
+- **Undo inside a subnet** stays in the current network, as Houdini does; if that network no longer exists (undoing a collapse), the view goes up to the nearest existing ancestor. An undo or redo that changed another network shows a short note naming it ("Undo: delete hflip1 in /"): `historyNote` derives it from the entry's commands and moved positions, and shows it when none of them is in the network the view shows after the step. Planner refusals (collapse of a loop, of a boundary node) show the same kind of transient note.
 
 ## adapters
 
