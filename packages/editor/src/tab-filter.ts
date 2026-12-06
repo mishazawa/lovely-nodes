@@ -1,0 +1,56 @@
+import {
+  acceptsPortType,
+  getNodeType,
+  parentOf,
+  type Graph,
+  type NodeTypeRef,
+  type NodeTypeRegistry,
+  type Path,
+  type PortType,
+} from "@lovely-nodes/core";
+import type { Selection } from "./scene.js";
+
+/**
+ * How the Tab menu narrows the node types by port type (ADR 0004). With an
+ * `outputType`, only types with an input accepting it are offered, unless
+ * `showAll` is on. A null `outputType` offers every type.
+ */
+export type TabMenuFilter = {
+  readonly outputType: PortType | null;
+  readonly showAll: boolean;
+};
+
+export const NO_TAB_FILTER: TabMenuFilter = { outputType: null, showAll: false };
+
+export type TabFilterInput = {
+  readonly graph: Graph;
+  readonly types: NodeTypeRegistry;
+  readonly selection: Selection;
+  /** The network the view shows; a selected node elsewhere does not filter. */
+  readonly network: Path;
+};
+
+/**
+ * The port type the Tab menu filters by: the selected node's output 0, the
+ * output `tabCreate` wires from. Null, so every type shows, when nothing is
+ * selected, the node is in another network, or it has no output (or an
+ * unknown type), since then no wire will be made.
+ */
+export function tabFilterOutputType(input: TabFilterInput): PortType | null {
+  const selected = input.selection.node;
+  if (selected === null || parentOf(selected) !== input.network) return null;
+  const node = input.graph.nodes[selected];
+  if (node === undefined) return null;
+  return getNodeType(input.types, node.type)?.outputs[0]?.type ?? null;
+}
+
+/** True when the filter lets `nodeType` through: it has an input accepting the filtered type. */
+export function passesTabFilter(types: NodeTypeRegistry, nodeType: NodeTypeRef, filter: TabMenuFilter): boolean {
+  const { outputType } = filter;
+  if (outputType === null || filter.showAll) return true;
+  const inputs = getNodeType(types, nodeType)?.inputs ?? [];
+  for (const port of inputs) {
+    if (acceptsPortType(port, outputType)) return true;
+  }
+  return false;
+}

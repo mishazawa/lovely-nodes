@@ -1,5 +1,6 @@
 import type { NodeTypeRef, NodeTypeRegistry } from "@lovely-nodes/core";
 import { shortTypeName } from "./scene.js";
+import { NO_TAB_FILTER, passesTabFilter, type TabMenuFilter } from "./tab-filter.js";
 
 /** One node type offered by the Tab menu. */
 export type TabMenuItem = {
@@ -13,12 +14,14 @@ export type TabMenuItem = {
  * characters appear in order in its short name or full reference (fuzzy, case
  * ignored). A name that starts with the query ranks first, then one that
  * contains it, then any other in-order match; ties are sorted by name. An
- * empty query lists every type by name.
+ * empty query lists every type by name. `filter` hides types by port type
+ * first (see `TabMenuFilter`); by default nothing is hidden.
  */
-export function tabMenuItems(types: NodeTypeRegistry, query: string): TabMenuItem[] {
+export function tabMenuItems(types: NodeTypeRegistry, query: string, filter: TabMenuFilter = NO_TAB_FILTER): TabMenuItem[] {
   const needle = query.trim().toLowerCase();
   const ranked: { item: TabMenuItem; rank: number }[] = [];
   for (const nodeType of Object.keys(types)) {
+    if (!passesTabFilter(types, nodeType, filter)) continue;
     const item = { nodeType, label: shortTypeName(nodeType) };
     const rank = matchRank(item, needle);
     if (rank !== null) ranked.push({ item, rank });

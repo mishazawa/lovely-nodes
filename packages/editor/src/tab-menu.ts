@@ -1,4 +1,4 @@
-import type { NodeTypeRef, NodeTypeRegistry } from "@lovely-nodes/core";
+import type { NodeTypeRef, NodeTypeRegistry, PortType } from "@lovely-nodes/core";
 import { stepHighlight, tabMenuItems, type TabMenuItem } from "./tab-search.js";
 
 export type TabMenuOptions = {
@@ -7,6 +7,12 @@ export type TabMenuOptions = {
   /** Where the menu opens, in the container's pixels. */
   readonly at: { readonly x: number; readonly y: number };
   readonly types: NodeTypeRegistry;
+  /**
+   * The selected node's output type (see `tabFilterOutputType`). When set, the
+   * menu offers only types with an input accepting it, and a "Show all types"
+   * checkbox lifts the filter. Null or left out offers every type.
+   */
+  readonly outputType?: PortType | null;
   /** Called with the picked type; the menu has closed by then. */
   readonly onPick: (nodeType: NodeTypeRef) => void;
   /** Called once when the menu closes, picked or not. */
@@ -21,10 +27,13 @@ const MENU_MAX_HEIGHT = 280;
 /**
  * Opens the Tab menu: a search field and the matching node types. Typing
  * filters, the arrows move the highlight, Enter or a click picks, Escape, Tab
- * or a click elsewhere closes. Filtering is `tabMenuItems`; this is only the DOM.
+ * or a click elsewhere closes. With an `outputType`, a "Show all types"
+ * checkbox under the search toggles the port filter. Filtering is
+ * `tabMenuItems`; this is only the DOM.
  */
 export function openTabMenu(options: TabMenuOptions): TabMenu {
   const { container, types } = options;
+  const outputType = options.outputType ?? null;
   const document = container.ownerDocument;
 
   const menu = document.createElement("div");
@@ -36,7 +45,25 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   search.spellcheck = false;
   const list = document.createElement("div");
   list.className = "ln-tab-list";
-  menu.append(search, list);
+  menu.append(search);
+
+  // Shown only while a selection narrows the list, so creating an unconnected
+  // node (a second source, say) stays one click away.
+  const showAll = document.createElement("input");
+  showAll.type = "checkbox";
+  const showAllText = document.createElement("span");
+  if (outputType !== null) {
+    const toggle = document.createElement("label");
+    toggle.className = "ln-tab-filter";
+    toggle.title = `Without this, only node types with an input accepting ${outputType} are listed`;
+    toggle.append(showAll, showAllText);
+    menu.append(toggle);
+    showAll.addEventListener("change", () => {
+      fill();
+      search.focus({ preventScroll: true });
+    });
+  }
+  menu.append(list);
 
   const x = Math.max(0, Math.min(options.at.x, container.clientWidth - MENU_WIDTH));
   const y = Math.max(0, Math.min(options.at.y, container.clientHeight - MENU_MAX_HEIGHT));
@@ -49,7 +76,11 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   let open = true;
 
   function fill(): void {
-    items = tabMenuItems(types, search.value);
+    items = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked });
+    if (outputType !== null) {
+      const hidden = tabMenuItems(types, search.value).length - items.length;
+      showAllText.textContent = showAll.checked || hidden === 0 ? "Show all types" : `Show all types (${hidden} hidden)`;
+    }
     highlight = items.length === 0 ? -1 : Math.min(Math.max(highlight, 0), items.length - 1);
     list.replaceChildren();
     if (items.length === 0) {

@@ -44,6 +44,8 @@ export { followSelection, selectNode, selectWire } from "./selection.js";
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
 export { tabCreate } from "./tab-create.js";
 export type { TabCreateInput, TabCreateResult } from "./tab-create.js";
+export { NO_TAB_FILTER, passesTabFilter, tabFilterOutputType } from "./tab-filter.js";
+export type { TabFilterInput, TabMenuFilter } from "./tab-filter.js";
 export { openTabMenu } from "./tab-menu.js";
 export type { TabMenu, TabMenuOptions } from "./tab-menu.js";
 export { stepHighlight, tabMenuItems } from "./tab-search.js";
