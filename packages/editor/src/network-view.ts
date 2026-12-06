@@ -136,7 +136,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   const unsubscribe = store.subscribe((batch) => {
     layout = followLayoutEvents(layout, batch.events);
-    setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph) });
+    setGesture({ ...gesture, selection: followSelection(gesture.selection, batch.events, batch.graph, types) });
     problems = validate(batch.graph, types);
     render();
   });

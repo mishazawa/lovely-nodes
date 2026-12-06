@@ -44,13 +44,14 @@ export function tabFilterOutputType(input: TabFilterInput): PortType | null {
   return getNodeType(input.types, node.type)?.outputs[0]?.type ?? null;
 }
 
-/** True when the filter lets `nodeType` through: it has an input accepting the filtered type. */
+/** True when the filter lets `nodeType` through: it has a fixed input or a multi-input accepting the filtered type. */
 export function passesTabFilter(types: NodeTypeRegistry, nodeType: NodeTypeRef, filter: TabMenuFilter): boolean {
   const { outputType } = filter;
   if (outputType === null || filter.showAll) return true;
-  const inputs = getNodeType(types, nodeType)?.inputs ?? [];
-  for (const port of inputs) {
+  const found = getNodeType(types, nodeType);
+  if (found === undefined) return false;
+  for (const port of found.inputs) {
     if (acceptsPortType(port, outputType)) return true;
   }
-  return false;
+  return found.multiInput !== undefined && acceptsPortType(found.multiInput, outputType);
 }

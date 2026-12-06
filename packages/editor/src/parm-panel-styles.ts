@@ -26,6 +26,8 @@ export const parmPanelCss = `
 .ln-parm-panel button.ln-on.ln-display { background: var(--ln-panel-display); border-color: var(--ln-panel-display); color: #fff; }
 .ln-parm-panel button.ln-on.ln-bypass { background: var(--ln-panel-bypass); border-color: var(--ln-panel-bypass); color: #222; }
 .ln-parm-panel .ln-unwired { color: var(--ln-panel-dim); }
+.ln-parm-panel button.ln-reorder { margin: 0 0 0 4px; padding: 0 5px; font-size: 10px; }
+.ln-parm-panel button.ln-reorder:disabled { opacity: 0.35; cursor: default; }
 .ln-parm-panel .ln-panel-problems { margin-top: 10px; }
 .ln-parm-panel .ln-panel-problem { color: var(--ln-panel-problem); }
 `;

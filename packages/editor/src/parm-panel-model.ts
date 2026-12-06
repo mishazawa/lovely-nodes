@@ -2,6 +2,7 @@ import {
   getNodeType,
   nameOf,
   type Graph,
+  type MultiInputPort,
   type NodeTypeRef,
   type NodeTypeRegistry,
   type OutputRef,
@@ -35,6 +36,11 @@ export type PanelInput = {
   readonly required: boolean;
   /** The output wired into this input, or null when it is empty. */
   readonly source: OutputRef | null;
+  /** A row of the multi-input: one per wire in order, or a single empty row when it has none. */
+  readonly multi: boolean;
+  /** Multi-input wires only: whether the wire can move one place up (earlier) or down (later). */
+  readonly canMoveUp: boolean;
+  readonly canMoveDown: boolean;
 };
 
 /** Everything the Parameter panel shows for one node, as plain data. */
@@ -77,8 +83,12 @@ export function parmPanelModel(
         label: port.label ?? `Input ${index}`,
         required: index < required,
         source: sourceOf(graph, path, index),
+        multi: false,
+        canMoveUp: false,
+        canMoveDown: false,
       });
     });
+    if (nodeType.multiInput !== undefined) inputs.push(...multiInputRows(graph, path, nodeType.inputs.length, nodeType.multiInput));
     for (const template of nodeType.parms) {
       parms.push(panelParm(template, node.parms[template.name] ?? template.default));
     }
@@ -95,6 +105,34 @@ export function parmPanelModel(
     parms,
     problems: problems.filter((problem) => problem.path === path),
   };
+}
+
+/**
+ * The multi-input's rows, its wires in order (flat input indices from `first`
+ * on), each but the first movable up and each but the last movable down. A
+ * multi-input with no wires gets one empty row so the panel still shows it.
+ */
+function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInputPort): PanelInput[] {
+  const min = port.min ?? 0;
+  const sources: OutputRef[] = [];
+  let source = sourceOf(graph, path, first);
+  while (source !== null) {
+    sources.push(source);
+    source = sourceOf(graph, path, first + sources.length);
+  }
+  if (sources.length === 0) {
+    const label = port.label ?? `Input ${first}`;
+    return [{ index: first, label, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
+  }
+  return sources.map((source, position) => ({
+    index: first + position,
+    label: port.label === undefined ? `Input ${first + position}` : `${port.label} ${position + 1}`,
+    required: position < min,
+    source,
+    multi: true,
+    canMoveUp: position > 0,
+    canMoveDown: position < sources.length - 1,
+  }));
 }
 
 function panelParm(template: ParmTemplate, value: ParmValue): PanelParm {

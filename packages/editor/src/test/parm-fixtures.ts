@@ -3,6 +3,15 @@ import { createRegistry, type Graph, type NodeTypeRegistry } from "@lovely-nodes
 /** A node type with one parm of every kind, plus a source to wire into it. */
 export const parmTypes: NodeTypeRegistry = createRegistry([
   { type: "test::source::v1", inputs: [], outputs: [{ type: "video" }], parms: [] },
+  // A fixed input, then a multi-input (its wires are inputs 1, 2, …).
+  {
+    type: "test::blend::v1",
+    inputs: [{ accepts: ["video"], label: "Base" }],
+    multiInput: { accepts: ["video"], label: "Layer", min: 2 },
+    outputs: [{ type: "video" }],
+    parms: [],
+  },
+  { type: "test::merge::v1", inputs: [], multiInput: { accepts: ["video"] }, outputs: [{ type: "video" }], parms: [] },
   {
     type: "test::knobs::v1",
     inputs: [{ accepts: ["video"], label: "Main" }, { accepts: ["video"] }],
@@ -35,5 +44,21 @@ export function knobsGraph(): Graph {
       "/knobs": { type: "test::knobs::v1", parms: knobsParms, flags: { display: true } },
     },
     wires: [{ from: { node: "/src", output: 0 }, to: { node: "/knobs", input: 0 } }],
+  };
+}
+
+/** `/blend` with `/a` in its fixed input and `/a`, `/b`, `/c` as layers (inputs 1, 2, 3); `/m` an empty merge. */
+export function blendGraph(): Graph {
+  const source = { type: "test::source::v1", parms: {}, flags: {} };
+  const wire = (from: string, input: number) => ({ from: { node: from, output: 0 }, to: { node: "/blend", input } });
+  return {
+    nodes: {
+      "/a": source,
+      "/b": source,
+      "/c": source,
+      "/blend": { type: "test::blend::v1", parms: {}, flags: { display: true } },
+      "/m": { type: "test::merge::v1", parms: {}, flags: {} },
+    },
+    wires: [wire("/a", 0), wire("/a", 1), wire("/b", 2), wire("/c", 3)],
   };
 }

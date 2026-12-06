@@ -1,7 +1,7 @@
 import { createStore, type ParmValue } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { panelEditCommands, parseParmInput, type PanelEdit } from "./parm-edit.js";
-import { knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import { blendGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 function commandsFor(edit: PanelEdit) {
   return panelEditCommands(knobsGraph(), parmTypes, "/knobs", edit);
@@ -87,6 +87,37 @@ describe("panelEditCommands: name and flags", () => {
       { type: "flag/set", path: "/src", flag: "display", value: true },
     ]);
     expect(commandsFor({ kind: "flag", flag: "display" })).toBeNull();
+  });
+});
+
+describe("panelEditCommands: multi-input reorder", () => {
+  function reorder(input: number, direction: "up" | "down") {
+    return panelEditCommands(blendGraph(), parmTypes, "/blend", { kind: "reorder", input, direction });
+  }
+
+  it("moves a wire one place up or down with wire/reorder", () => {
+    expect(reorder(2, "up")).toEqual([{ type: "wire/reorder", node: "/blend", from: 2, to: 1 }]);
+    expect(reorder(2, "down")).toEqual([{ type: "wire/reorder", node: "/blend", from: 2, to: 3 }]);
+  });
+
+  it("does nothing past either end of the list, on a fixed input, or on a node without a multi-input", () => {
+    expect(reorder(1, "up")).toBeNull();
+    expect(reorder(3, "down")).toBeNull();
+    expect(reorder(0, "down")).toBeNull();
+    expect(reorder(7, "up")).toBeNull();
+    expect(panelEditCommands(knobsGraph(), parmTypes, "/knobs", { kind: "reorder", input: 0, direction: "down" })).toBeNull();
+  });
+
+  it("dispatches as one undo entry that the store applies", () => {
+    const store = createStore({ graph: blendGraph(), types: parmTypes });
+    const commands = reorder(3, "up");
+    if (commands === null) throw new Error("expected a reorder");
+    expect(store.dispatch(commands).ok).toBe(true);
+    const layers = store.getGraph().wires.filter((wire) => wire.to.input > 0);
+    expect(layers.sort((a, b) => a.to.input - b.to.input).map((wire) => wire.from.node)).toEqual(["/a", "/c", "/b"]);
+    expect(store.undo()).toBe(true);
+    expect(store.canUndo()).toBe(false);
+    expect(store.getGraph()).toEqual(blendGraph());
   });
 });
 

@@ -1,6 +1,6 @@
 import { validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
+import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
 import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, wirePathData, type SceneInput } from "./scene.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
@@ -109,6 +109,75 @@ describe("scene", () => {
   it("carries the view through untouched", () => {
     const view = { network: "/", x: 12, y: 34, scale: 0.5 };
     expect(scene(input({ graph: chain, layout: chainLayout, view })).view).toBe(view);
+  });
+});
+
+describe("scene: multi-inputs", () => {
+  const sources = { "/a": node("source"), "/b": node("source"), "/c": node("source") };
+  const merged = graphOf({ ...sources, "/m": node("merge", { display: true }) }, [
+    wire("/a", "/m", 0),
+    wire("/b", "/m", 1),
+    wire("/c", "/m", 2),
+  ]);
+  const mergedLayout = { "/a": { x: 0, y: 0 }, "/b": { x: 200, y: 0 }, "/c": { x: 400, y: 0 }, "/m": { x: 100, y: 100 } };
+  const barWidth = NODE_WIDTH - 2 * FLAG_WIDTH;
+
+  it("draws a bar between the flags with one end per wire, in order, and a free slot after them", () => {
+    const m = scene(input({ graph: merged, layout: mergedLayout })).nodes.find((n) => n.path === "/m");
+    expect(m?.multiInput).toEqual({
+      first: 0,
+      count: 3,
+      bar: { x: 100 + FLAG_WIDTH, y: 100 - MULTI_BAR_HEIGHT / 2, width: barWidth, height: MULTI_BAR_HEIGHT },
+      slot: { x: 100 + FLAG_WIDTH + (barWidth * 4) / 5, y: 100 },
+      problem: false,
+    });
+    expect(m?.inputs.map((p) => [p.index, p.x, p.y, p.connected])).toEqual([
+      [0, 100 + FLAG_WIDTH + barWidth / 5, 100, true],
+      [1, 100 + FLAG_WIDTH + (barWidth * 2) / 5, 100, true],
+      [2, 100 + FLAG_WIDTH + (barWidth * 3) / 5, 100, true],
+    ]);
+  });
+
+  it("ends each wire at its own end on the bar", () => {
+    const result = scene(input({ graph: merged, layout: mergedLayout }));
+    const m = result.nodes.find((n) => n.path === "/m");
+    expect(result.wires.map((w) => [w.from.node, w.end.x])).toEqual(m?.inputs.map((p, i) => [["/a", "/b", "/c"][i], p.x]));
+  });
+
+  it("puts fixed inputs left of the bar, and the bar's ends continue the input numbers", () => {
+    const graph = graphOf({ "/a": node("source"), "/s": node("audio"), "/x": node("mix") }, [wire("/a", "/x", 0), wire("/s", "/x", 1)]);
+    const layout = { "/a": { x: 0, y: 0 }, "/s": { x: 200, y: 0 }, "/x": { x: 0, y: 100 } };
+    const x = scene(input({ graph, layout })).nodes.find((n) => n.path === "/x");
+    const column = barWidth / 3;
+    expect(x?.multiInput?.first).toBe(1);
+    expect(x?.multiInput?.count).toBe(1);
+    expect(x?.multiInput?.bar.x).toBeCloseTo(FLAG_WIDTH + column);
+    expect(x?.multiInput?.bar.width).toBeCloseTo(2 * column);
+    expect(x?.inputs[0]?.x).toBeCloseTo(FLAG_WIDTH + column / 2);
+    expect(x?.inputs[1]?.x).toBeCloseTo(FLAG_WIDTH + column + (2 * column) / 3);
+    expect(x?.multiInput?.slot.x).toBeCloseTo(FLAG_WIDTH + column + (2 * column * 2) / 3);
+  });
+
+  it("shows an empty multi-input as a bar with only its free slot, marked when below its min", () => {
+    const graph = graphOf({ "/m": node("merge") });
+    const m = scene(input({ graph, layout: { "/m": { x: 0, y: 0 } } })).nodes[0];
+    expect(m?.inputs).toEqual([]);
+    expect(m?.multiInput?.count).toBe(0);
+    expect(m?.multiInput?.slot.x).toBe(FLAG_WIDTH + barWidth / 2);
+    expect(m?.multiInput?.problem).toBe(true);
+  });
+
+  it("gives no bar to a node type without a multi-input", () => {
+    expect(scene(input({ graph: chain, layout: chainLayout })).nodes.every((n) => n.multiInput === null)).toBe(true);
+  });
+
+  it("hit-tests a wire end above the bar, and the bar elsewhere along it as an append", () => {
+    const result = scene(input({ graph: merged, layout: mergedLayout }));
+    const m = result.nodes.find((n) => n.path === "/m");
+    const end = m?.inputs[1];
+    expect(end && hitTest(result, { x: end.x, y: end.y + 2 })).toMatchObject({ kind: "input", path: "/m", input: 1 });
+    const slot = m?.multiInput?.slot;
+    expect(slot && hitTest(result, { x: slot.x, y: slot.y - 6 })).toMatchObject({ kind: "multi-input", path: "/m", append: 3 });
   });
 });
 

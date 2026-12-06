@@ -88,4 +88,12 @@ describe("passesTabFilter", () => {
     expect(passesTabFilter(types, "fake::vsrc::v1", { outputType: "video", showAll: false })).toBe(false);
     expect(passesTabFilter(types, "fake::vsrc::v1", { outputType: null, showAll: false })).toBe(true);
   });
+
+  it("lets a type through on its multi-input", () => {
+    const withMerge = createRegistry([
+      { type: "fake::amerge::v1", inputs: [], multiInput: { accepts: ["audio"] }, outputs: [{ type: "audio" }], parms: [] },
+    ]);
+    expect(passesTabFilter(withMerge, "fake::amerge::v1", { outputType: "audio", showAll: false })).toBe(true);
+    expect(passesTabFilter(withMerge, "fake::amerge::v1", { outputType: "video", showAll: false })).toBe(false);
+  });
 });

@@ -83,7 +83,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const table = document.createElement("table");
     table.append(row("Name", nameField(model)), row("Flags", ...flagButtons(model)));
     model.inputs.forEach((input, index) => {
-      const inputRow = row(input.required ? `${input.label} *` : input.label, inputSource(input));
+      const fields = [inputSource(input)];
+      if (input.multi && input.source !== null) fields.push(...reorderButtons(model.path, input));
+      const inputRow = row(input.required ? `${input.label} *` : input.label, ...fields);
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
@@ -157,6 +159,25 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       span.textContent = `${nameOf(input.source.node)}${output}`;
     }
     return span;
+  }
+
+  /** Up/down controls of a multi-input wire; each dispatches one `wire/reorder`. */
+  function reorderButtons(path: Path, input: PanelInput): HTMLElement[] {
+    const moves = [
+      { direction: "up" as const, symbol: "▲", title: "Move up", enabled: input.canMoveUp },
+      { direction: "down" as const, symbol: "▼", title: "Move down", enabled: input.canMoveDown },
+    ];
+    return moves.map(({ direction, symbol, title, enabled }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-reorder";
+      button.textContent = symbol;
+      button.title = title;
+      button.disabled = !enabled;
+      button.dataset["field"] = `reorder-${direction}-${input.index}`;
+      button.addEventListener("click", () => apply(path, { kind: "reorder", input: input.index, direction }));
+      return button;
+    });
   }
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {

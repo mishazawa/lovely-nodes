@@ -14,12 +14,15 @@ import {
 /**
  * One edit made in the Parameter panel. A parm edit carries what the field
  * holds: the text of a number or text field, the token of a menu, or the
- * checked state of a toggle.
+ * checked state of a toggle. A reorder comes from the up/down controls of
+ * the Inputs section's multi-input rows.
  */
 export type PanelEdit =
   | { readonly kind: "parm"; readonly parm: string; readonly input: string | boolean }
   | { readonly kind: "rename"; readonly name: string }
-  | { readonly kind: "flag"; readonly flag: FlagName };
+  | { readonly kind: "flag"; readonly flag: FlagName }
+  /** Moves the multi-input wire at flat input `input` one place up (earlier) or down (later). */
+  | { readonly kind: "reorder"; readonly input: number; readonly direction: "up" | "down" };
 
 /**
  * The transaction a panel edit on the node at `path` dispatches, or null when
@@ -55,7 +58,33 @@ export function panelEditCommands(
       if (value === null || value === node.parms[edit.parm]) return null;
       return [{ type: "parm/set", path, parm: edit.parm, value }];
     }
+    case "reorder":
+      return reorderCommands(graph, types, path, edit.input, edit.direction);
   }
+}
+
+/**
+ * `wire/reorder` moving the multi-input wire at `input` one place, or null when
+ * `input` is not one of its wires or there is no place to move to.
+ */
+function reorderCommands(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  path: Path,
+  input: number,
+  direction: "up" | "down",
+): readonly Command[] | null {
+  const node = graph.nodes[path];
+  const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
+  if (nodeType?.multiInput === undefined) return null;
+  const first = nodeType.inputs.length;
+  const to = direction === "up" ? input - 1 : input + 1;
+  if (input < first || to < first || !hasWireInto(graph, path, input) || !hasWireInto(graph, path, to)) return null;
+  return [{ type: "wire/reorder", node: path, from: input, to }];
+}
+
+function hasWireInto(graph: Graph, path: Path, input: number): boolean {
+  return graph.wires.some((wire) => wire.to.node === path && wire.to.input === input);
 }
 
 /**
