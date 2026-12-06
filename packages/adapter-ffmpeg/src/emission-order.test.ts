@@ -20,7 +20,7 @@ describe("emissionOrder", () => {
         { from: { node: "/src", output: 0 }, to: { node: "/a", input: 0 } },
       ],
     };
-    expect(emissionOrder(graph, types, "/b")).toEqual(["/src", "/a", "/b"]);
+    expect(emissionOrder(graph, types, ["/b"])).toEqual(["/src", "/a", "/b"]);
   });
 
   it("skips bypassed nodes", () => {
@@ -31,7 +31,7 @@ describe("emissionOrder", () => {
         { from: { node: "/src", output: 0 }, to: { node: "/a", input: 0 } },
       ],
     };
-    expect(emissionOrder(graph, types, "/b")).toEqual(["/src", "/b"]);
+    expect(emissionOrder(graph, types, ["/b"])).toEqual(["/src", "/b"]);
   });
 
   it("visits inputs in index order and lists a shared source once", () => {
@@ -44,6 +44,17 @@ describe("emissionOrder", () => {
         { from: { node: "/src", output: 0 }, to: { node: "/y", input: 0 } },
       ],
     };
-    expect(emissionOrder(graph, types, "/s")).toEqual(["/src", "/y", "/x", "/s"]);
+    expect(emissionOrder(graph, types, ["/s"])).toEqual(["/src", "/y", "/x", "/s"]);
+  });
+
+  it("lists each result's producers in turn, a shared node once", () => {
+    const graph: Graph = {
+      nodes: { "/src": source, "/a": flip, "/b": flip },
+      wires: [
+        { from: { node: "/src", output: 0 }, to: { node: "/a", input: 0 } },
+        { from: { node: "/src", output: 0 }, to: { node: "/b", input: 0 } },
+      ],
+    };
+    expect(emissionOrder(graph, types, ["/b", "/a"])).toEqual(["/src", "/b", "/a"]);
   });
 });

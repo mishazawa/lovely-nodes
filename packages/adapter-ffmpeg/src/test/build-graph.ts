@@ -22,9 +22,9 @@ export function create(nodeType: string, parms?: Readonly<Record<string, ParmVal
     : { type: "node/create", nodeType, parent: "/", parms };
 }
 
-/** `wire/connect` from output 0 of `from` into `input` of `to`. */
-export function wire(from: string, to: string, input = 0): Command {
-  return { type: "wire/connect", from: { node: from, output: 0 }, to: { node: to, input } };
+/** `wire/connect` from `output` (default 0) of `from` into `input` of `to`. */
+export function wire(from: string, to: string, input = 0, output = 0): Command {
+  return { type: "wire/connect", from: { node: from, output }, to: { node: to, input } };
 }
 
 export function display(path: string): Command {

@@ -12,11 +12,11 @@ import type { CompileProblem, CompileResult } from "./compile-result.js";
 import { emissionOrder } from "./emission-order.js";
 import { emitNode, type EmitTable } from "./emit.js";
 
-/** Who reads an output: a node's input, or the command's single `-map`. */
-type Consumer = { readonly node: Path; readonly input: number } | "map";
+/** Who reads an output: a node's input, or one of the command's `-map`s (by position). */
+type Consumer = { readonly node: Path; readonly input: number } | { readonly map: number };
 
-/** Where the command's result comes from, and the file it goes to (undefined: the sink). */
-type Destination = { readonly source: OutputRef; readonly file: string | undefined };
+/** The streams the command's result is made of, one `-map` each in order, and the file they go to (undefined: the sink). */
+type Destination = { readonly sources: readonly OutputRef[]; readonly file: string | undefined };
 
 type DestinationResult = { ok: true; destination: Destination } | { ok: false; problem: CompileProblem };
 
@@ -25,13 +25,13 @@ function outputKey(ref: OutputRef): string {
 }
 
 function consumerKey(consumer: Consumer): string {
-  return consumer === "map" ? "map" : `${consumer.node}#i${consumer.input}`;
+  return "map" in consumer ? `map#${consumer.map}` : `${consumer.node}#i${consumer.input}`;
 }
 
-/** Node inputs by path then input index; the `-map` comes last. */
+/** Node inputs by path then input index; the `-map`s come last, in order. */
 function compareConsumers(a: Consumer, b: Consumer): number {
-  if (a === "map") return b === "map" ? 0 : 1;
-  if (b === "map") return -1;
+  if ("map" in a) return "map" in b ? a.map - b.map : 1;
+  if ("map" in b) return -1;
   if (a.node !== b.node) return a.node < b.node ? -1 : 1;
   return a.input - b.input;
 }
@@ -45,31 +45,57 @@ function splitFilterFor(portType: PortType | undefined): string {
   return portType === "audio" ? "asplit" : "split";
 }
 
+/** How ffmpeg selects a file's stream of this port type: `v` for video, `a` for audio. */
+function streamSpecifierFor(portType: PortType | undefined): string {
+  return portType === "audio" ? "a" : "v";
+}
+
+/** What reaches each of the node's inputs, in input order, leaving out the empty ones. */
+function wiredSources(graph: Graph, types: NodeTypeRegistry, path: Path): OutputRef[] {
+  const node = graph.nodes[path];
+  const inputCount = node === undefined ? 0 : (getNodeType(types, node.type)?.inputs.length ?? 0);
+  const sources: OutputRef[] = [];
+  for (let input = 0; input < inputCount; input++) {
+    const source = effectiveSource(graph, { node: path, input });
+    if (source !== undefined) sources.push(source);
+  }
+  return sources;
+}
+
 /**
- * A bypassed target forwards its input 0 to the sink; an output target writes the
- * file it is given; any other target sends its output 0 to the sink.
+ * An output target maps each wired input (video, then audio) to its file, or to the sink
+ * when it is bypassed; another bypassed target forwards its input 0 to the sink; any
+ * other target sends its output 0 to the sink.
  */
-function destinationOf(graph: Graph, emitters: EmitTable, target: Path): DestinationResult {
+function destinationOf(graph: Graph, types: NodeTypeRegistry, emitters: EmitTable, target: Path): DestinationResult {
   const node = graph.nodes[target];
   if (node === undefined) return { ok: false, problem: { type: "path-not-found", path: target } };
+  const bypassed = node.flags.bypass === true;
+  const emission = emitNode(emitters, node.type, node.parms);
 
-  if (node.flags.bypass === true) {
-    const source = effectiveSource(graph, { node: target, input: 0 });
-    if (source === undefined) return { ok: false, problem: { type: "nothing-to-compile", path: target } };
-    return { ok: true, destination: { source, file: undefined } };
+  if (emission?.kind === "output") {
+    const sources = wiredSources(graph, types, target);
+    if (sources.length === 0) return { ok: false, problem: { type: "nothing-to-compile", path: target } };
+    return { ok: true, destination: { sources, file: bypassed ? undefined : emission.file } };
   }
 
-  const emission = emitNode(emitters, node.type, node.parms);
-  if (emission === undefined) return { ok: false, problem: { type: "no-emitter", path: target, nodeType: node.type } };
-  if (emission.kind !== "output") return { ok: true, destination: { source: { node: target, output: 0 }, file: undefined } };
+  if (bypassed) {
+    const source = effectiveSource(graph, { node: target, input: 0 });
+    if (source === undefined) return { ok: false, problem: { type: "nothing-to-compile", path: target } };
+    return { ok: true, destination: { sources: [source], file: undefined } };
+  }
 
-  const source = effectiveSource(graph, { node: target, input: 0 });
-  if (source === undefined) return { ok: false, problem: { type: "empty-input", path: target, input: 0 } };
-  return { ok: true, destination: { source, file: emission.file } };
+  if (emission === undefined) return { ok: false, problem: { type: "no-emitter", path: target, nodeType: node.type } };
+  return { ok: true, destination: { sources: [{ node: target, output: 0 }], file: undefined } };
 }
 
 /** Every reader of each output among `order`, sorted so split branches go out in path order. */
-function consumersOf(graph: Graph, types: NodeTypeRegistry, order: readonly Path[], result: OutputRef): Map<string, Consumer[]> {
+function consumersOf(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  order: readonly Path[],
+  results: readonly OutputRef[],
+): Map<string, Consumer[]> {
   const consumers = new Map<string, Consumer[]>();
   const add = (source: OutputRef, consumer: Consumer): void => {
     const list = consumers.get(outputKey(source)) ?? [];
@@ -85,15 +111,19 @@ function consumersOf(graph: Graph, types: NodeTypeRegistry, order: readonly Path
       if (source !== undefined) add(source, { node: path, input });
     }
   }
-  add(result, "map");
+  for (let map = 0; map < results.length; map++) {
+    const result = results[map];
+    if (result !== undefined) add(result, { map });
+  }
   for (const list of consumers.values()) list.sort(compareConsumers);
   return consumers;
 }
 
 /**
  * Emits ffmpeg arguments for a validated, loop-free graph: `-i` per file input in the
- * order they are reached, one `-filter_complex` (when there are filters), a `split` per
- * fanned-out output, exactly one `-map`, then the output file or the sink.
+ * order they are reached, one `-filter_complex` (when there are filters), a `split` or
+ * `asplit` per fanned-out output, one `-map` per result stream, then the output file or
+ * the sink.
  */
 export function emitCommand(
   graph: Graph,
@@ -102,12 +132,12 @@ export function emitCommand(
   target: Path,
   sink: readonly string[],
 ): CompileResult {
-  const resolved = destinationOf(graph, emitters, target);
+  const resolved = destinationOf(graph, types, emitters, target);
   if (!resolved.ok) return { ok: false, problems: [resolved.problem] };
-  const { source, file } = resolved.destination;
+  const { sources, file } = resolved.destination;
 
-  const order = emissionOrder(graph, types, source.node);
-  const consumers = consumersOf(graph, types, order, source);
+  const order = emissionOrder(graph, types, sources.map((source) => source.node));
+  const consumers = consumersOf(graph, types, order, sources);
   const inputArgs: string[] = [];
   const filters: string[] = [];
   const labelOf = new Map<string, string>();
@@ -129,7 +159,8 @@ export function emitCommand(
 
     const outputLabels: string[] = [];
     if (emission.kind === "input") {
-      outputLabels.push(`${inputArgs.length / 2}:v`);
+      const fileIndex = inputArgs.length / 2;
+      for (const output of nodeType.outputs) outputLabels.push(`${fileIndex}:${streamSpecifierFor(output.type)}`);
       inputArgs.push("-i", emission.file);
     } else {
       let inputPads = "";
@@ -168,12 +199,16 @@ export function emitCommand(
   }
 
   if (problems.length > 0) return { ok: false, problems };
-  const mapLabel = labelOf.get("map");
-  if (mapLabel === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
+  const mapArgs: string[] = [];
+  for (let map = 0; map < sources.length; map++) {
+    const mapLabel = labelOf.get(consumerKey({ map }));
+    if (mapLabel === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
+    mapArgs.push("-map", mapArgument(mapLabel));
+  }
 
   const args = [...inputArgs];
   if (filters.length > 0) args.push("-filter_complex", filters.join(";"));
-  args.push("-map", mapArgument(mapLabel));
+  args.push(...mapArgs);
   args.push(...(file === undefined ? sink : [file]));
   return { ok: true, args };
 }

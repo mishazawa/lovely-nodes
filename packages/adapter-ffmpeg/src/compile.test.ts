@@ -1,4 +1,4 @@
-import { createRegistry, emptyGraph, type Graph } from "@lovely-nodes/core";
+import { createRegistry, emptyGraph, loadGraph, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { compile, createCompiler } from "./compile.js";
 import { ffmpegEmitters, optionsFilter } from "./emit.js";
@@ -200,6 +200,193 @@ describe("compile golden commands for stage 2 video nodes", () => {
   });
 });
 
+describe("compile golden commands for audio", () => {
+  const SINE = "sine=frequency=440:duration=1:sample_rate=44100";
+  const VIDEO = 0;
+  const AUDIO = 1;
+
+  /**
+   * A test-only node with two audio inputs, so an audio fan-out can reach one target
+   * through two branches before amix exists.
+   */
+  const amergeTypes = createRegistry([
+    ...ffmpegNodeTypes,
+    { type: "test::amerge::v1", inputs: [{ accepts: ["audio"] }, { accepts: ["audio"] }], outputs: [{ type: "audio" }], parms: [] },
+  ]);
+  const compileWithAmerge = createCompiler({ ...ffmpegEmitters, "test::amerge::v1": optionsFilter("amerge", []) });
+
+  it("maps video and audio into an output, one -map each, video first", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1"),
+      create("ffmpeg::volume::v1"),
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::output::v1", { file: "out.mp4" }),
+      wire("/sine1", "/volume1"),
+      wire("/volume1", "/output1", AUDIO),
+      wire("/testsrc1", "/output1", VIDEO),
+      display("/output1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];${SINE}[sine1_o0];[sine1_o0]volume=volume=0.5[volume1_o0]' ` +
+        `-map '[testsrc1_o0]' -map '[volume1_o0]' out.mp4`,
+    );
+  });
+
+  it("writes an audio-only output", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1"),
+      create("ffmpeg::output::v1", { file: "out.wav" }),
+      wire("/sine1", "/output1", AUDIO),
+      display("/output1"),
+    ]);
+    expect(commandOf(graph)).toBe(`ffmpeg -filter_complex '${SINE}[sine1_o0]' -map '[sine1_o0]' out.wav`);
+  });
+
+  it("reads both streams of a file input through one -i", () => {
+    const graph = buildGraph([
+      create("ffmpeg::input::v1", { file: "in.mp4" }),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::volume::v1", { volume: "2" }),
+      create("ffmpeg::output::v1", { file: "out.mp4" }),
+      wire("/input1", "/hflip1", 0, VIDEO),
+      wire("/input1", "/volume1", 0, AUDIO),
+      wire("/hflip1", "/output1", VIDEO),
+      wire("/volume1", "/output1", AUDIO),
+      display("/output1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      "ffmpeg -i in.mp4 -filter_complex '[0:v]hflip[hflip1_o0];[0:a]volume=volume=2[volume1_o0]' " +
+        "-map '[hflip1_o0]' -map '[volume1_o0]' out.mp4",
+    );
+  });
+
+  it("maps a file input's streams directly when there are no filters", () => {
+    const graph = buildGraph([
+      create("ffmpeg::input::v1", { file: "in.mp4" }),
+      create("ffmpeg::output::v1", { file: "out.mkv" }),
+      wire("/input1", "/output1", VIDEO, VIDEO),
+      wire("/input1", "/output1", AUDIO, AUDIO),
+      display("/output1"),
+    ]);
+    expect(commandOf(graph)).toBe("ffmpeg -i in.mp4 -map 0:v -map 0:a out.mkv");
+  });
+
+  it("compiles only audio to the sink when an audio node is displayed", () => {
+    const graph = buildGraph([
+      create("ffmpeg::sine::v1"),
+      create("ffmpeg::volume::v1"),
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::output::v1"),
+      wire("/sine1", "/volume1"),
+      wire("/volume1", "/output1", AUDIO),
+      wire("/testsrc1", "/output1", VIDEO),
+      display("/volume1"),
+    ]);
+    expect(commandOf(graph)).toBe(`ffmpeg -filter_complex '${SINE}[sine1_o0];[sine1_o0]volume=volume=0.5[volume1_o0]' -map '[volume1_o0]' -f null -`);
+  });
+
+  it("sends every wired input of a bypassed output target to the sink", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::sine::v1"),
+      create("ffmpeg::output::v1", { file: "out.mp4" }),
+      wire("/testsrc1", "/output1", VIDEO),
+      wire("/sine1", "/output1", AUDIO),
+      display("/output1"),
+      bypass("/output1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];${SINE}[sine1_o0]' -map '[testsrc1_o0]' -map '[sine1_o0]' -f null -`,
+    );
+  });
+
+  it("inserts asplit=N for a fanned-out audio output", () => {
+    const graph = buildGraph(
+      [
+        create("ffmpeg::sine::v1"),
+        create("ffmpeg::volume::v1", { volume: "0.5" }),
+        create("ffmpeg::volume::v1", { volume: "2" }),
+        create("test::amerge::v1"),
+        wire("/sine1", "/volume1"),
+        wire("/sine1", "/volume2"),
+        wire("/volume1", "/amerge1", 0),
+        wire("/volume2", "/amerge1", 1),
+        display("/amerge1"),
+      ],
+      amergeTypes,
+    );
+    const result = compileWithAmerge(graph, amergeTypes);
+    expect(result.ok && formatCommand(result.args)).toBe(
+      `ffmpeg -filter_complex '${SINE}[sine1_o0];[sine1_o0]asplit=2[sine1_o0_s0][sine1_o0_s1];` +
+        `[sine1_o0_s0]volume=volume=0.5[volume1_o0];[sine1_o0_s1]volume=volume=2[volume2_o0];` +
+        `[volume1_o0][volume2_o0]amerge[amerge1_o0]' -map '[amerge1_o0]' -f null -`,
+    );
+  });
+
+  it("inserts asplit for a file input's audio fanned out", () => {
+    const graph = buildGraph(
+      [
+        create("ffmpeg::input::v1", { file: "in.mp4" }),
+        create("test::amerge::v1"),
+        wire("/input1", "/amerge1", 0, AUDIO),
+        wire("/input1", "/amerge1", 1, AUDIO),
+        display("/amerge1"),
+      ],
+      amergeTypes,
+    );
+    const result = compileWithAmerge(graph, amergeTypes);
+    expect(result.ok && formatCommand(result.args)).toBe(
+      "ffmpeg -i in.mp4 -filter_complex '[0:a]asplit=2[input1_o1_s0][input1_o1_s1];" +
+        "[input1_o1_s0][input1_o1_s1]amerge[amerge1_o0]' -map '[amerge1_o0]' -f null -",
+    );
+  });
+
+  it("reports an output with no input wired", () => {
+    const graph = buildGraph([create("ffmpeg::output::v1")]);
+    expect(compile(graph, ffmpegTypes)).toEqual({ ok: false, problems: [{ type: "nothing-to-compile", path: "/output1" }] });
+  });
+
+  it("reports audio wired into the output's video input", () => {
+    const graph = buildGraph([create("ffmpeg::sine::v1"), create("ffmpeg::output::v1"), wire("/sine1", "/output1", VIDEO), display("/output1")]);
+    expect(compile(graph, ffmpegTypes)).toEqual({
+      ok: false,
+      problems: [
+        {
+          type: "port-type-mismatch",
+          path: "/output1",
+          input: VIDEO,
+          from: { node: "/sine1", output: 0 },
+          portType: "audio",
+          accepts: ["video"],
+        },
+      ],
+    });
+  });
+});
+
+describe("graphs saved before audio", () => {
+  // A stage 1 document: input and output had one video port each, so only port 0 is used.
+  const stage1Document = {
+    format: "lovely-nodes",
+    version: 1,
+    nodes: {
+      "/hflip1": { type: "ffmpeg::hflip::v1", parms: {} },
+      "/input1": { type: "ffmpeg::input::v1", parms: { file: "in.mp4" } },
+      "/output1": { type: "ffmpeg::output::v1", parms: { file: "out.mp4" }, flags: { display: true } },
+    },
+    wires: [
+      { from: { node: "/input1", output: 0 }, to: { node: "/hflip1", input: 0 } },
+      { from: { node: "/hflip1", output: 0 }, to: { node: "/output1", input: 0 } },
+    ],
+  };
+
+  it("still load and compile to the same command", () => {
+    const loaded = loadGraph(stage1Document, ffmpegTypes);
+    if (!loaded.ok) throw new Error(JSON.stringify(loaded.errors));
+    expect(commandOf(loaded.graph)).toBe("ffmpeg -i in.mp4 -filter_complex '[0:v]hflip[hflip1_o0]' -map '[hflip1_o0]' out.mp4");
+  });
+});
+
 describe("compile details", () => {
   it("sends the result to the given sink", () => {
     const graph = buildGraph([...chainCommands]);
@@ -207,7 +394,7 @@ describe("compile details", () => {
     expect(result.ok && result.args.slice(-3)).toEqual(["-f", "md5", "-"]);
   });
 
-  it("has exactly one -map", () => {
+  it("has exactly one -map for a single result", () => {
     const graph = buildGraph([...chainCommands, display("/vflip1")]);
     const result = compile(graph, ffmpegTypes);
     expect(result.ok && result.args.filter((arg) => arg === "-map")).toEqual(["-map"]);

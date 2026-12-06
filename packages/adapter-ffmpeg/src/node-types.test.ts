@@ -19,10 +19,13 @@ describe("ffmpeg node types", () => {
     ]);
   });
 
-  it("registers input as a video source with a file", () => {
+  it("registers input as a file source with a video and an audio output", () => {
     const input = getNodeType(ffmpegTypes, "ffmpeg::input::v1");
     expect(input?.inputs).toEqual([]);
-    expect(input?.outputs).toEqual([{ type: "video" }]);
+    expect(input?.outputs).toEqual([
+      { type: "video", label: "Video" },
+      { type: "audio", label: "Audio" },
+    ]);
     expect(input?.minInputs).toBe(0);
     expect(parmDefaults("ffmpeg::input::v1")).toEqual([["file", "input.mp4"]]);
   });
@@ -48,11 +51,14 @@ describe("ffmpeg node types", () => {
     expect(flip?.parms).toEqual([]);
   });
 
-  it("registers output as one required video input, no outputs, and a file", () => {
+  it("registers output with optional video and audio inputs, no outputs, and a file", () => {
     const output = getNodeType(ffmpegTypes, "ffmpeg::output::v1");
-    expect(output?.inputs).toEqual([{ accepts: ["video"] }]);
+    expect(output?.inputs).toEqual([
+      { accepts: ["video"], label: "Video" },
+      { accepts: ["audio"], label: "Audio" },
+    ]);
     expect(output?.outputs).toEqual([]);
-    expect(output?.minInputs).toBe(1);
+    expect(output?.minInputs).toBe(0);
     expect(parmDefaults("ffmpeg::output::v1")).toEqual([["file", "output.mp4"]]);
   });
 
@@ -87,8 +93,28 @@ describe("ffmpeg node types", () => {
     ]);
   });
 
+  it("registers sine as an audio source with frequency, duration and sample rate", () => {
+    const sine = getNodeType(ffmpegTypes, "ffmpeg::sine::v1");
+    expect(sine?.inputs).toEqual([]);
+    expect(sine?.outputs).toEqual([{ type: "audio" }]);
+    expect(sine?.minInputs).toBe(0);
+    expect(parmDefaults("ffmpeg::sine::v1")).toEqual([
+      ["frequency", 440],
+      ["duration", 1],
+      ["sample_rate", 44100],
+    ]);
+  });
+
+  it("registers volume as one required audio input to one audio output", () => {
+    const volume = getNodeType(ffmpegTypes, "ffmpeg::volume::v1");
+    expect(volume?.inputs).toEqual([{ accepts: ["audio"] }]);
+    expect(volume?.outputs).toEqual([{ type: "audio" }]);
+    expect(volume?.minInputs).toBe(1);
+    expect(parmDefaults("ffmpeg::volume::v1")).toEqual([["volume", "0.5"]]);
+  });
+
   it("registers every listed node type", () => {
     expect(Object.keys(ffmpegTypes).sort()).toEqual(ffmpegNodeTypes.map((t) => t.type).sort());
-    expect(ffmpegNodeTypes).toHaveLength(12);
+    expect(ffmpegNodeTypes).toHaveLength(14);
   });
 });
