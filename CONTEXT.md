@@ -46,6 +46,14 @@ _Avoid_: operator, node class, template
 A node's address, made of the names of the nodes that lead to it, e.g. `/video/rotate1`. A node is identified by its path; renaming a node changes its path.
 _Avoid_: id, URI
 
+**Selection**:
+The nodes picked in the current network (or a single wire), which gestures such as move, delete and copy act on.
+_Avoid_: picked set, focus
+
+**Current node**:
+The selected node clicked last; the Parameter panel shows it and the Tab menu wires to it.
+_Avoid_: active node, primary selection
+
 ### Connections
 
 **Port**:

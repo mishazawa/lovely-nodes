@@ -30,9 +30,9 @@ No runtime dependencies. Layering is enforced by package dependencies.
 ## core
 
 - **Graph model**: nodes, wires, subnets, paths, flags, parms. Leave room for expressions in the parm data model (later: `ch("../box1/sizey")`-style references).
-- **Commands** are the only way to mutate the graph. Pure: `applyCommand(graph, command, types) → { graph, inverse, events }`. One user gesture = one transaction = one undo entry.
+- **Commands** are the only way to mutate the graph. Pure: `applyCommand(graph, command, types) → { graph, inverse, events }`. One user gesture = one transaction = one entry in the editor's history.
 - **Events**: structural (`node:created`, `wire:connected`, `flag:changed`, `parm:changed`, ...).
-- **Store**: the one stateful edge in core — holds the current graph, applies commands, keeps undo history, dispatches events.
+- **Store**: the one stateful edge in core — holds the current graph, applies commands, dispatches events. Undo history lives in the editor (ADR 0013).
 - **Node type registry**: node types are data (schema of inputs, outputs, parms, port types). Adapters register them, often generated from an external source (`ffmpeg -h filter=<name>`, Python introspection of build123d).
 - **Serialization**: versioned JSON. This format is the contract between programs (agents and other apps read and write it directly); changes are versioned and older versions must still load.
 - **Traversals**: topological sort, downstream sets, dirty propagation (marking only, never evaluating).
@@ -54,7 +54,7 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 - **Parm templates.** A node type describes each parm Houdini-style: `{ name, label?, type: "int" | "float" | "string" | "toggle" | "menu", default, menuItems?, menuLabels? }`. A menu value is stored as one of its `menuItems` tokens (a string); `validate` reports a token not in the list. Tuples (`size` > 1, as Houdini's parm tuples), `min`/`max`, help, folders and visibility conditions come later as new optional fields.
 - **Parms.** A node stores every parm its type declares, filled from the defaults at creation, so changing a type's defaults never changes saved graphs. Stage 1 `ParmValue = number | string | boolean`; expressions arrive later as an added object form (`{ expr: string }`).
 - **Flags.** `flags: { display?: true; bypass?: true }`; missing means off, and new flags are added the same way without a format migration. Display works as in Houdini: a non-empty network always has exactly one display node. The first node created in a network gets it; setting it on a node clears it on the siblings; deleting the display node moves it to the node wired into its input 0, else to the first remaining sibling by name; it cannot be cleared without setting it elsewhere. All of this happens inside the same command.
-- **No UI data in core.** Position, color, shape and other cosmetics are owned by the editor, which keeps its own table in step by following core's rename and delete events. A graph saved by core carries no layout, and core's undo does not cover moving nodes.
+- **No UI data in core.** Position, color, shape and other cosmetics are owned by the editor, which keeps its own table in step by following core's rename and delete events. A graph saved by core carries no layout; the editor's history covers both graph and layout (ADR 0013).
 - **Port types (hybrid).** Every port declares a type, a string the adapter defines (`video`, `audio`; later `Part`, `Sketch`, …); core compares strings and gives them no meaning. An output produces exactly one type; an input declares the set it accepts, where `*` accepts anything. Types never block an edit: `connect` and loading always succeed regardless of type. Types serve the UI (wire colour, Tab-menu filtering, port choice on drop-onto-wire) and `validate`. Rationale: [ADR 0004](adr/0004-hybrid-port-typing.md).
 - **Validation.** `validate(graph)` is a pure function returning problems attached to node paths: type mismatches on wires; a bypassed node whose input 0 and output 0 types differ; an empty required input (unwired, or fed "nothing" through a bypassed node with an empty input 0); a multi-input with fewer than `min` wires that receive something. An empty optional input is not a problem. A compile fails only on problems in the compile target and its upstream nodes; problems in other branches do not block it. No generic ("same as input N") port types in stage 1: ffmpeg keeps `split` and `asplit` as separate node types.
 - **Subnets** ([ADR 0012](adr/0012-subnet-model.md)). `core::subnet::v1` has fixed ports like any type: 4 optional inputs and 1 output, typed `*`. Inside, `core::subnet_input::v1` nodes (parm `input` 1–4) stand for its inputs and a `core::subnet_output::v1` node for its output; without one, the inner display node is the output. Both are valid only inside a subnet. `validate` checks types through the boundary as it does through bypass. Compile flattens subnets before rewrite passes. Navigation: editor, "Subnet navigation" below. Subnet commands: stage 2 map.
@@ -74,11 +74,24 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **Tab menu**: opens at the cursor with a search field; the new node lands under the cursor and is wired to the selected node, in one transaction (one undo entry). The wire goes into the first fixed input accepting the selected node's output type, else onto the multi-input when that accepts it. With a node selected, it lists only types with an input (fixed or multi) accepting that node's output-0 type; a "Show all types" checkbox lifts the filter.
 - **Layout data**: node positions are editor state keyed by path, outside the graph (ADR 0003). They follow `node:renamed` and survive delete so undo restores them.
 - **Rendering** ([ADR 0007](adr/0007-svg-network-view-behind-a-scene.md)): a pure `scene({ graph, types, layout, view, selection, problems, wireDraft? }) → scene` function computes node boxes, wire curves, the wire being dragged and hit regions (`types` gives port counts; `problems` from `validate` mark nodes, ports and wires red); a thin SVG drawer renders the scene. Swapping in Canvas2D or WebGL later replaces only the drawer.
-- **Gestures**: pure functions turn a pointer or key event, the current scene's hit regions and the editor's gesture state (selection + drag) into new state, new layout and at most one transaction (`pointerDown` / `pointerMove` / `pointerUp`, `keyAction`); the network view only wires DOM events to them and dispatches the transaction. Moving a node changes layout only and dispatches nothing (positions are outside core's undo).
+- **Gestures**: pure functions turn a pointer or key event, the current scene's hit regions and the editor's gesture state (selection + drag) into new state, new layout and at most one transaction (`pointerDown` / `pointerMove` / `pointerUp`, `keyAction`); the network view only wires DOM events to them and dispatches the transaction. Moving a node changes layout only and dispatches nothing; it is undone through the editor history (stage 2).
 - **Pan and zoom**: pan by dragging empty space with the middle button or with Space held; zoom with the wheel towards the cursor; **H** frames the whole network. The view is one translate + scale applied to the scene.
 - **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
 - **Persistence (playground)**: the graph (format v1 JSON) and the editor state (positions keyed by path, view translate/scale) are kept in `localStorage` under two keys and restored on reload; Load / Save buttons read and write the graph JSON as a file. Layout files and other storage come later.
 - **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select.
+
+### Selection (stage 2)
+
+Settled in the map ticket "Multi-select model" (#63); Houdini is the model.
+- **Shape.** A set of nodes plus one *current node* (the last clicked, always in the set), or a single wire; selecting a wire clears the nodes and vice versa. Selection is editor state, scoped to the current network: changing network clears it, except that **U** selects the subnet just left. It follows renames and deletes; undo and redo do not restore it.
+- **Gestures.** Click selects one node; Shift+click adds; Cmd+click removes; click on empty space clears. Left-drag on empty space draws a box that takes every node it touches (Shift adds, Cmd removes); the box never takes wires. Cmd+A selects every node of the current network.
+- **Acting on it.** Dragging any selected node moves the set (one history entry). Delete removes the set in one transaction; when the set is one unbroken chain with one wire in at the top and one consumer at the bottom, the editor reconnects that source to the consumer in the same transaction (one node in the middle of a chain is the same case). Otherwise the wires are just removed.
+- **Copy and paste.** Cmd+C / Cmd+X / Cmd+V and Alt+drag (duplicate). The clipboard holds a fragment in format v1 JSON with paths relative to the network, plus positions, on the system clipboard: selected nodes with parms and flags, subnets with their contents, and only the wires between selected nodes. Paste goes into the current network under the cursor as one transaction of ordinary commands (names suffixed when taken) and selects what it pasted.
+- **Current node.** The Parameter panel shows the current node only, with a note "N more selected"; the Tab menu wires to it. Collapse into a subnet and a network box around the selection take the whole set (their own map tickets).
+
+### History (stage 2)
+
+- One history for graph and layout, owned by the editor ([ADR 0013](adr/0013-history-lives-in-the-editor.md)). An entry holds a graph inverse and/or a layout change; Cmd+Z undoes the latest entry as one step and Cmd+Shift+Z redoes it. Moving nodes is an entry; deleting nodes is one entry that also restores their positions.
 
 ### Subnet navigation (stage 2)
 
@@ -188,21 +201,18 @@ The catalog is closed under inversion: every inverse is built from these same co
 - Errors are a discriminated union: path not found, parent is not a network, unknown node type, port index out of range, wire across networks, wire that would create a loop (as in Houdini), no wire at an input (disconnect, reorder), undeclared parm or wrong value kind, malformed name, clearing the display flag. A port type mismatch is not an error ([ADR 0004](adr/0004-hybrid-port-typing.md)).
 - Invariant, tested for every command: applying a command and then its inverse returns the original graph.
 
-### Store and undo
+### Store
 
-- The store holds the current graph and an undo and a redo stack of transactions. `dispatch(commands)` applies one transaction and pushes one undo entry; a new dispatch clears the redo stack. No size limit in stage 1.
-- Undo applies the entry's inverse as a transaction (so it emits ordinary events) and pushes the original onto the redo stack; redo is symmetric.
+- The store holds the current graph and nothing else ([ADR 0013](adr/0013-history-lives-in-the-editor.md)). `dispatch(commands)` applies one transaction and returns its result, inverse included; listeners get the events. Undo history lives in the editor (see "History").
 
 API:
 
 ```ts
 createStore({ graph, types })
 store.getGraph()
-store.dispatch(commands)        // → transaction result (ok or error)
-store.undo(); store.redo()      // → false when there is nothing to undo/redo
-store.canUndo(); store.canRedo()
+store.dispatch(commands)        // → transaction result (ok with inverse, or error)
 store.subscribe(listener)       // → unsubscribe
-store.replace(graph)            // e.g. after loading a file: clears history, emits graph:replaced
+store.replace(graph)            // e.g. after loading a file: emits graph:replaced
 ```
 
 ## Event catalog
@@ -223,12 +233,12 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 
 ### Delivery
 
-- Batched per transaction: each listener is called once per successful dispatch, undo or redo, after the new graph is in place, with `{ events, graph, source: "dispatch" | "undo" | "redo" | "replace" }`. A failed dispatch notifies nobody.
-- Synchronous. A dispatch (or undo, redo, replace) from inside a listener applies at once and returns its result, but its batch is queued and delivered after every listener has seen the current batch, so all listeners see batches in the same order. A listener that throws aborts the rest of that delivery, including queued batches; the error reaches the outer caller and the graph change stays.
+- Batched per transaction: each listener is called once per successful dispatch or replace, after the new graph is in place, with `{ events, graph, source: "dispatch" | "replace" }` (undo and redo are dispatches made by the editor, ADR 0013). A failed dispatch notifies nobody.
+- Synchronous. A dispatch (or replace) from inside a listener applies at once and returns its result, but its batch is queued and delivered after every listener has seen the current batch, so all listeners see batches in the same order. A listener that throws aborts the rest of that delivery, including queued batches; the error reaches the outer caller and the graph change stays.
 
 ## MVP scope
 
-- Core: model, commands, undo, events, JSON, traversals.
+- Core: model, commands and their inverses, events, JSON, traversals.
 - Editor: Tab search, wiring, flags, subnets.
 - ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip. Built so far: testsrc, input, output, transpose, hflip, vflip (stage 1); scale, crop, trim, fps, overlay, drawtext, sine, volume, and audio through input and output (stage 2).
 - Compile to `filter_complex`; the playground is a minimal Houdini-style editor (network view, Parameter panel, Tab menu) showing the compiled command, problems and JSON. No frame rendering (see ADR 0006).
