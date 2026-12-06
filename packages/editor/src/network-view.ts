@@ -78,6 +78,8 @@ export type NetworkView = {
 
 /** Wheel delta (pixels) to zoom factor: one notch of ~100 px zooms ~20 %. */
 const WHEEL_ZOOM_RATE = 0.002;
+/** Two presses on one subnet within this many milliseconds are a double-click. */
+const DOUBLE_CLICK_MS = 400;
 
 /**
  * The stateful edge of the network view: holds layout, view and gesture state,
@@ -118,6 +120,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** The pointer's last position over the view, in its pixels; where the Tab menu opens. */
   let lastPointer: Point | null = null;
   let tabMenu: TabMenu | null = null;
+  /** The last primary press on a subnet, to tell a double-click. */
+  let lastPress: { path: Path; time: number } | null = null;
 
   /** Places any node that has no position yet, then computes the scene. */
   function buildScene(): Scene {
@@ -235,6 +239,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     if (middle || spaceHeld) {
       pan = { pointerId: event.pointerId, last: localPoint(event) };
       element.classList.add("ln-panning");
+      return;
+    }
+    if (isDoubleClickOnSubnet(event)) {
+      svg.releasePointerCapture(event.pointerId);
       return;
     }
     gesturePointer = event.pointerId;
@@ -390,12 +398,22 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     element.classList.remove("ln-pan-ready");
   }
 
-  /** Double-click on a subnet's body makes it the current network. */
-  function onDoubleClick(event: MouseEvent): void {
-    if (event.button !== 0 || spaceHeld) return;
+  /**
+   * Double-click on a subnet's body makes it the current network. Detected from
+   * presses, not `dblclick`: every press redraws the nodes, so the browser never
+   * sees two clicks on one element.
+   */
+  function isDoubleClickOnSubnet(event: PointerEvent): boolean {
     const graph = store.getGraph();
-    const subnet = subnetUnder(graph, current, networkPoint(event));
-    if (subnet !== null) navigate(enterSubnet(graph, subnet));
+    const subnet = event.shiftKey || event.metaKey || event.ctrlKey ? null : subnetUnder(graph, current, networkPoint(event));
+    const previous = lastPress;
+    lastPress = subnet === null ? null : { path: subnet, time: event.timeStamp };
+    if (subnet === null || previous === null || previous.path !== subnet || event.timeStamp - previous.time > DOUBLE_CLICK_MS) {
+      return false;
+    }
+    lastPress = null;
+    navigate(enterSubnet(graph, subnet));
+    return true;
   }
 
   function onAuxClick(event: MouseEvent): void {
@@ -416,7 +434,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   svg.addEventListener("pointercancel", onPointerCancel);
   svg.addEventListener("wheel", onWheel, { passive: false });
   svg.addEventListener("auxclick", onAuxClick);
-  svg.addEventListener("dblclick", onDoubleClick);
   element.addEventListener("pointerenter", onEnter);
   element.addEventListener("pointerleave", onLeave);
   window.addEventListener("keydown", onKeyDown);

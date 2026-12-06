@@ -238,7 +238,7 @@ history.subscribe(() => {
   renderHistoryButtons();
   schedulePersist();
 });
-for (const type of ["pointerup", "wheel", "keyup", "dblclick", "click"] as const) {
+for (const type of ["pointerup", "wheel", "keyup", "click"] as const) {
   networkElement.addEventListener(type, schedulePersist, { passive: true });
 }
 window.addEventListener("pagehide", persistNow);

@@ -22,7 +22,7 @@ export const networkViewCss = `
 .ln-path-bar button:hover:not(:disabled) { background: #33373d; }
 .ln-path-bar button:disabled { color: var(--ln-dim); cursor: default; }
 .ln-path-bar .ln-up { margin-right: 8px; border: 1px solid var(--ln-bar-edge); }
-.ln-path-bar .ln-current { color: var(--ln-accent); }
+.ln-path-bar button.ln-current { color: var(--ln-accent); }
 .ln-path-bar .ln-sep { color: var(--ln-dim); }
 .ln-wire { fill: none; stroke: var(--ln-wire); stroke-width: 2; }
 .ln-wire.ln-selected { stroke: var(--ln-accent); stroke-width: 3; }
