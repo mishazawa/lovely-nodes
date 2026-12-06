@@ -70,6 +70,8 @@ export const ffmpegEmitters: EmitTable = {
   "ffmpeg::fps::v1": optionsFilter("fps", ["fps"]),
   "ffmpeg::overlay::v1": optionsFilter("overlay", ["x", "y"]),
   "ffmpeg::drawtext::v1": drawtextFilter(),
+  "ffmpeg::sine::v1": optionsFilter("sine", ["frequency", "duration", "sample_rate"]),
+  "ffmpeg::volume::v1": optionsFilter("volume", ["volume"]),
 };
 
 /** The emission for a node, or undefined when its type has no emitter in the table. */

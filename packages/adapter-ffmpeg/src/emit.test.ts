@@ -57,6 +57,14 @@ describe("emitNode with the ffmpeg table", () => {
     });
   });
 
+  it("emits sine and volume through the generic emitter", () => {
+    expect(emitNode(ffmpegEmitters, "ffmpeg::sine::v1", { frequency: 440, duration: 1, sample_rate: 44100 })).toEqual({
+      kind: "filter",
+      text: "sine=frequency=440:duration=1:sample_rate=44100",
+    });
+    expect(emitNode(ffmpegEmitters, "ffmpeg::volume::v1", { volume: "6dB" })).toEqual({ kind: "filter", text: "volume=volume=6dB" });
+  });
+
   it("escapes expressions that contain filtergraph separators", () => {
     expect(emitNode(ffmpegEmitters, "ffmpeg::scale::v1", { w: "min(iw,320)", h: "-2" })).toEqual({
       kind: "filter",

@@ -16,10 +16,12 @@ export {
   output,
   overlay,
   scale,
+  sine,
   testsrc,
   transpose,
   trim,
   vflip,
+  volume,
 } from "./node-types.js";
 export { applyRewritePasses, ffmpegRewritePasses } from "./rewrite-passes.js";
 export type { RewritePass } from "./rewrite-passes.js";

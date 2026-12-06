@@ -2,6 +2,8 @@ import { createRegistry, type NodeType } from "@lovely-nodes/core";
 
 const VIDEO_IN = { accepts: ["video"] };
 const VIDEO_OUT = { type: "video" };
+const AUDIO_IN = { accepts: ["audio"] };
+const AUDIO_OUT = { type: "audio" };
 
 /** A `testsrc2` generator inside the filter graph (no `-i`). */
 export const testsrc: NodeType = {
@@ -16,11 +18,17 @@ export const testsrc: NodeType = {
   ],
 };
 
-/** A video file read with `-i <file>`. */
+/**
+ * A media file read with `-i <file>`: output 0 is its video stream (`[N:v]`), output 1
+ * its audio stream (`[N:a]`). One `-i` per node, whichever outputs are wired.
+ */
 export const input: NodeType = {
   type: "ffmpeg::input::v1",
   inputs: [],
-  outputs: [VIDEO_OUT],
+  outputs: [
+    { type: "video", label: "Video" },
+    { type: "audio", label: "Audio" },
+  ],
   minInputs: 0,
   parms: [{ name: "file", label: "File", type: "string", default: "input.mp4" }],
 };
@@ -58,12 +66,19 @@ export const vflip: NodeType = {
   parms: [],
 };
 
-/** Writes its input to `file`. A file writer, unrelated to core's future subnet Output node. */
+/**
+ * Writes its wired inputs to `file`, one `-map` each: input 0 video, input 1 audio. Neither
+ * alone is required, but at least one must be wired (a compile problem otherwise). A file
+ * writer, unrelated to core's future subnet Output node.
+ */
 export const output: NodeType = {
   type: "ffmpeg::output::v1",
-  inputs: [VIDEO_IN],
+  inputs: [
+    { accepts: ["video"], label: "Video" },
+    { accepts: ["audio"], label: "Audio" },
+  ],
   outputs: [],
-  minInputs: 1,
+  minInputs: 0,
   parms: [{ name: "file", label: "File", type: "string", default: "output.mp4" }],
 };
 
@@ -144,6 +159,28 @@ export const drawtext: NodeType = {
   ],
 };
 
+/** A `sine` tone generator inside the filter graph (no `-i`); the audio test source. */
+export const sine: NodeType = {
+  type: "ffmpeg::sine::v1",
+  inputs: [],
+  outputs: [AUDIO_OUT],
+  minInputs: 0,
+  parms: [
+    { name: "frequency", label: "Frequency", type: "float", default: 440 },
+    { name: "duration", label: "Duration", type: "float", default: 1 },
+    { name: "sample_rate", label: "Sample rate", type: "int", default: 44100 },
+  ],
+};
+
+/** Scales the audio level by `volume`, an ffmpeg expression (`0.5`, `6dB`). */
+export const volume: NodeType = {
+  type: "ffmpeg::volume::v1",
+  inputs: [AUDIO_IN],
+  outputs: [AUDIO_OUT],
+  minInputs: 1,
+  parms: [{ name: "volume", label: "Volume", type: "string", default: "0.5" }],
+};
+
 export const ffmpegNodeTypes: readonly NodeType[] = [
   testsrc,
   input,
@@ -157,6 +194,8 @@ export const ffmpegNodeTypes: readonly NodeType[] = [
   fps,
   overlay,
   drawtext,
+  sine,
+  volume,
 ];
 
 export const ffmpegTypes = createRegistry(ffmpegNodeTypes);

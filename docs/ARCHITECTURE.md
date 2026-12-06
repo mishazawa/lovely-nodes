@@ -84,9 +84,12 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 1. **ffmpeg** (built first): compiles a graph into an ffmpeg `-filter_complex` command. Compiling is pure and browser-safe; ffmpeg itself runs only in the adapter's local integration tests (Node `child_process`), never in the playground. Sources are `lavfi` generators (a generator node type such as `ffmpeg::testsrc::v1`); a file `input` node only compiles to `-i <file>`. Rationale: [ADR 0006](adr/0006-ffmpeg-runs-only-in-local-tests.md).
 2. **build123d** (later, but core is designed for it from day one): evaluates node by node in a Python backend with caching; the display flag shows the node's shape in a 3D viewer.
 
-### ffmpeg compile (stage 1)
+### ffmpeg compile
 
-- **Node types**: `ffmpeg::testsrc::v1` (0 → 1 video; emits the `testsrc2` filter; `size` "320x240", `rate` 25, `duration` 1), `ffmpeg::input::v1` (0 → 1 video; `file`), `ffmpeg::transpose::v1` (`dir` menu: `clock`, `cclock`, `clock_flip`, `cclock_flip`), `ffmpeg::hflip::v1`, `ffmpeg::vflip::v1` (1 → 1 video each), `ffmpeg::output::v1` (1 video → 0; `file`, writes the result). Video only. `ffmpeg::output` is a file writer, unrelated to the subnet Output node core will have later.
+- **Node types**: `ffmpeg::testsrc::v1` (0 → 1 video; emits the `testsrc2` filter; `size` "320x240", `rate` 25, `duration` 1), `ffmpeg::input::v1` (0 → 2: output 0 video, output 1 audio; `file`), `ffmpeg::transpose::v1` (`dir` menu: `clock`, `cclock`, `clock_flip`, `cclock_flip`), `ffmpeg::hflip::v1`, `ffmpeg::vflip::v1` (1 → 1 video each), `ffmpeg::output::v1` (2 → 0: input 0 video, input 1 audio, both optional; `file`, writes the result). `ffmpeg::output` is a file writer, unrelated to the subnet Output node core will have later; a graph may hold several, and a compile targets one.
+- **Audio nodes (stage 2)** ([ADR 0009](adr/0009-ffmpeg-audio-streams.md)):
+  - `ffmpeg::sine::v1` (0 → 1 audio; the audio test source, a `sine` filter inside `-filter_complex`): `frequency` 440, `duration` 1, `sample_rate` 44100.
+  - `ffmpeg::volume::v1` (1 audio → 1 audio): `volume` expr "0.5".
 - **Video nodes (stage 2)**, 1 video → 1 video unless noted, every input required. Parms marked "expr" are strings passed to ffmpeg as expressions. Defaults give a visible change on the default `testsrc`.
   - `ffmpeg::scale::v1`: `w` expr "iw/2", `h` expr "-2" (keeps the aspect ratio, even).
   - `ffmpeg::crop::v1`: `w` expr "iw/2", `h` expr "ih/2", `x` expr "(iw-ow)/2", `y` expr "(ih-oh)/2" (the centre).
@@ -98,10 +101,10 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 - **Emit table**: node types stay data; the adapter keeps a separate table `type → emit(parms)` producing the filter text (one generic `name=k=v:k=v` emitter plus special cases). A type with no emitter is a compile problem on that node.
 - **API**: `compile(graph, types, { target?, sink? }) → { ok: true, args: string[] } | { ok: false, problems }`, pure and browser-safe. `formatCommand(args)` gives a shell-quoted string for the playground and golden tests.
 - **Pipeline**: pick the target (default: the display node of the root network) → take the target and everything upstream → `validate` that subgraph (problems elsewhere don't block) → rewrite passes (`Graph → Graph` on the core graph; an empty list in stage 1, see Later) → emit.
-- **Output**: if the target is an `ffmpeg::output`, the result goes to its `file`; otherwise the target's output goes to `sink` (default `-f null -`; tests pass `-f md5 -`). A bypassed `ffmpeg::output` target means "don't write": its input node becomes the target and the result goes to `sink`.
-- **Sources**: `testsrc` becomes a source filter inside `-filter_complex` (no `-i`); `input` becomes `-i <file>`, referenced as `[N:v]`.
+- **Output**: if the target is an `ffmpeg::output`, each of its wired inputs gets its own `-map`, video then audio, and the result goes to its `file`; at least one input must be wired (else the compile problem `nothing-to-compile`). Any other target sends its output 0 to `sink` (default `-f null -`; tests pass `-f md5 -`) with one `-map`, so a display flag on an audio node compiles that audio only. A bypassed `ffmpeg::output` target means "don't write": every wired input is still mapped, and the result goes to `sink`.
+- **Sources**: `testsrc` and `sine` become source filters inside `-filter_complex` (no `-i`); `input` becomes one `-i <file>` whichever of its outputs are wired, its video referenced as `[N:v]` and its audio as `[N:a]`.
 - **Bypass**: a bypassed node forwards its input 0, even when that is empty; a node whose required input ends up empty gets the problem (Houdini behaviour).
-- **Adapter internals (free to change; only golden strings depend on them)**: labels are `<node>_o<output>`, split branches `<node>_o<output>_s<branch>`; fan-out of one output to N inputs inserts `split=N` / `asplit=N` by port type, branches assigned to consumers in path order; the target's output gets exactly one `-map`.
+- **Adapter internals (free to change; only golden strings depend on them)**: labels are `<node>_o<output>`, split branches `<node>_o<output>_s<branch>`; fan-out of one output to N inputs inserts `split=N` / `asplit=N` by port type, branches assigned to consumers in path order; `-map`s follow the result streams in order (video before audio).
 
 ### Reference case: transform fusion (ffmpeg)
 
@@ -205,7 +208,7 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 
 - Core: model, commands, undo, events, JSON, traversals.
 - Editor: Tab search, wiring, flags, subnets.
-- ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip. Built so far: testsrc, input, output, transpose, hflip, vflip (stage 1); scale, crop, trim, fps, overlay, drawtext (stage 2).
+- ffmpeg adapter with ~15 nodes: input, output, scale, crop, trim, overlay, concat, fps, drawtext, amix, volume, split, transpose, hflip, vflip. Built so far: testsrc, input, output, transpose, hflip, vflip (stage 1); scale, crop, trim, fps, overlay, drawtext, sine, volume, and audio through input and output (stage 2).
 - Compile to `filter_complex`; the playground is a minimal Houdini-style editor (network view, Parameter panel, Tab menu) showing the compiled command, problems and JSON. No frame rendering (see ADR 0006).
 
 Later: network boxes, sticky notes, dots, digital assets (collapse to subnet + promote parms), the build123d adapter, the expression system.

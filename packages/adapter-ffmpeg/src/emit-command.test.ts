@@ -35,7 +35,7 @@ describe("emitCommand", () => {
     const graph: Graph = { nodes: { "/out": { type: "ffmpeg::output::v1", parms: { file: "x.mp4" }, flags: {} } }, wires: [] };
     expect(emitCommand(graph, ffmpegTypes, ffmpegEmitters, "/out", SINK)).toEqual({
       ok: false,
-      problems: [{ type: "empty-input", path: "/out", input: 0 }],
+      problems: [{ type: "nothing-to-compile", path: "/out" }],
     });
   });
 

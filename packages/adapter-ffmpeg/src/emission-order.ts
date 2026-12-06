@@ -1,11 +1,12 @@
 import { effectiveSource, getNodeType, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 
 /**
- * The nodes that really produce `last`'s result, sources first, ending with `last`.
- * Bypassed nodes are followed through (core's `effectiveSource`) and left out. Inputs
- * are visited in index order, so the order is deterministic. Assumes no loops.
+ * The nodes that really produce the results of `lasts`, sources first: everything `lasts[0]`
+ * needs, then `lasts[0]`, then what `lasts[1]` still needs, and so on. Each node appears
+ * once. Bypassed nodes are followed through (core's `effectiveSource`) and left out.
+ * Inputs are visited in index order, so the order is deterministic. Assumes no loops.
  */
-export function emissionOrder(graph: Graph, types: NodeTypeRegistry, last: Path): Path[] {
+export function emissionOrder(graph: Graph, types: NodeTypeRegistry, lasts: readonly Path[]): Path[] {
   const order: Path[] = [];
   const seen = new Set<Path>();
 
@@ -21,6 +22,6 @@ export function emissionOrder(graph: Graph, types: NodeTypeRegistry, last: Path)
     order.push(path);
   }
 
-  visit(last);
+  for (const last of lasts) visit(last);
   return order;
 }
