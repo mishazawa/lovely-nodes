@@ -1,3 +1,4 @@
+import { createEditorHistory } from "./editor-history.js";
 import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
@@ -45,15 +46,16 @@ describe("tabCreate", () => {
 
   it("is one undo entry", () => {
     const store = createStore({ graph, types });
+    const history = createEditorHistory(store);
     const result = tabCreate(input({}));
-    expect(store.dispatch(result.transaction).ok).toBe(true);
+    expect(history.dispatch(result.transaction).ok).toBe(true);
     expect(store.getGraph().nodes["/filter2"]?.type).toBe("test::filter::v1");
     expect(store.getGraph().wires).toContainEqual(wire("/filter1", "/filter2"));
 
-    expect(store.undo()).toBe(true);
+    expect(history.undo()).toBe(true);
     expect(store.getGraph()).toEqual(graph);
-    expect(store.canUndo()).toBe(false);
-    expect(store.redo()).toBe(true);
+    expect(history.canUndo()).toBe(false);
+    expect(history.redo()).toBe(true);
     expect(store.getGraph().nodes["/filter2"]).toBeDefined();
   });
 
@@ -81,9 +83,10 @@ describe("tabCreate", () => {
     expect(mixedVideo.transaction[1]).toMatchObject({ to: { node: "/mix1", input: 0 } });
 
     const store = createStore({ graph, types });
-    expect(store.dispatch(mixedAudio.transaction).ok).toBe(true);
+    const history = createEditorHistory(store);
+    expect(history.dispatch(mixedAudio.transaction).ok).toBe(true);
     expect(store.getGraph().wires).toContainEqual(wire("/a1", "/mix1", 1));
-    expect(store.undo()).toBe(true);
+    expect(history.undo()).toBe(true);
     expect(store.getGraph()).toEqual(graph);
   });
 

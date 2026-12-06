@@ -25,7 +25,7 @@ export type GestureContext = {
 
 /**
  * The outcome of one gesture step. `transaction` is what the view dispatches
- * to the store as one undo entry, or null when the graph stays as it is.
+ * through the editor history as one entry, or null when the graph stays as it is.
  */
 export type GestureResult = {
   readonly state: GestureState;

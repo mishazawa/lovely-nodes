@@ -57,8 +57,9 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
 
 /**
  * Button released at `point`. A node move ends with no transaction (positions
- * are editor data, outside core's undo). A wire ends as one transaction: the
- * picked-up wire is disconnected and/or the new one connected.
+ * are editor data; the view records the move in the editor history). A wire
+ * ends as one transaction: the picked-up wire is disconnected and/or the new
+ * one connected.
  */
 export function pointerUp(state: GestureState, context: GestureContext, point: Point): GestureResult {
   const drag = state.drag;

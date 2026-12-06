@@ -4,7 +4,8 @@ import type { StoreEvent } from "./event.js";
 import type { Graph } from "./graph.js";
 import type { NodeTypeRegistry } from "./node-type.js";
 
-export type StoreSource = "dispatch" | "undo" | "redo" | "replace";
+/** Undo and redo are dispatches made by the editor (ADR 0013), so they have no source of their own. */
+export type StoreSource = "dispatch" | "replace";
 
 /** What a listener receives: one call per successful transaction. */
 export type StoreBatch = {
@@ -18,40 +19,27 @@ export type StoreListener = (batch: StoreBatch) => void;
 
 export type Store = {
   readonly getGraph: () => Graph;
-  /** Applies one transaction and pushes one undo entry; a success clears the redo stack. */
+  /** Applies one transaction and returns its result; on success the result carries the inverse. */
   readonly dispatch: (commands: readonly Command[]) => TransactionResult;
-  /** Returns false when there is nothing to undo. */
-  readonly undo: () => boolean;
-  /** Returns false when there is nothing to redo. */
-  readonly redo: () => boolean;
-  readonly canUndo: () => boolean;
-  readonly canRedo: () => boolean;
   /** Returns the function that unsubscribes. */
   readonly subscribe: (listener: StoreListener) => () => void;
-  /** Swaps in a whole graph (e.g. a loaded file): clears history, emits `graph:replaced`. */
+  /** Swaps in a whole graph (e.g. a loaded file) and emits `graph:replaced`. */
   readonly replace: (graph: Graph) => void;
 };
 
-/** One undo entry: the commands as dispatched and the commands that undo them. */
-type HistoryEntry = {
-  readonly forward: readonly Command[];
-  readonly inverse: readonly Command[];
-};
-
 /**
- * The one stateful edge of core: holds the current graph, the undo and redo
- * stacks, and the listeners.
+ * The one stateful edge of core: holds the current graph and the listeners,
+ * and nothing else. Undo history belongs to the editor (ADR 0013); a headless
+ * caller that wants undo keeps the inverses `dispatch` returns.
  *
- * Delivery is synchronous. A dispatch, undo, redo or replace made from inside a
- * listener changes the graph and returns its result at once, but its batch is
- * queued and delivered only after every listener has seen the current batch,
- * so all listeners see batches in the same order.
+ * Delivery is synchronous. A dispatch or replace made from inside a listener
+ * changes the graph and returns its result at once, but its batch is queued
+ * and delivered only after every listener has seen the current batch, so all
+ * listeners see batches in the same order.
  */
 export function createStore(options: { readonly graph: Graph; readonly types: NodeTypeRegistry }): Store {
   const { types } = options;
   let graph = options.graph;
-  let undoStack: HistoryEntry[] = [];
-  let redoStack: HistoryEntry[] = [];
   const listeners = new Set<StoreListener>();
   const pending: StoreBatch[] = [];
   let delivering = false;
@@ -84,35 +72,8 @@ export function createStore(options: { readonly graph: Graph; readonly types: No
     const result = applyTransaction(graph, commands, types);
     if (!result.ok) return result;
     graph = result.graph;
-    undoStack.push({ forward: commands, inverse: result.inverse });
-    redoStack = [];
     notify({ events: result.events, graph, source: "dispatch" });
     return result;
-  }
-
-  function undo(): boolean {
-    const entry = undoStack[undoStack.length - 1];
-    if (entry === undefined) return false;
-    const result = applyTransaction(graph, entry.inverse, types);
-    // An inverse always applies to the graph it was made for; refuse rather than corrupt history.
-    if (!result.ok) return false;
-    graph = result.graph;
-    undoStack.pop();
-    redoStack.push(entry);
-    notify({ events: result.events, graph, source: "undo" });
-    return true;
-  }
-
-  function redo(): boolean {
-    const entry = redoStack[redoStack.length - 1];
-    if (entry === undefined) return false;
-    const result = applyTransaction(graph, entry.forward, types);
-    if (!result.ok) return false;
-    graph = result.graph;
-    redoStack.pop();
-    undoStack.push({ forward: entry.forward, inverse: result.inverse });
-    notify({ events: result.events, graph, source: "redo" });
-    return true;
   }
 
   function subscribe(listener: StoreListener): () => void {
@@ -126,18 +87,12 @@ export function createStore(options: { readonly graph: Graph; readonly types: No
 
   function replace(next: Graph): void {
     graph = next;
-    undoStack = [];
-    redoStack = [];
     notify({ events: [{ type: "graph:replaced" }], graph, source: "replace" });
   }
 
   return {
     getGraph: () => graph,
     dispatch,
-    undo,
-    redo,
-    canUndo: () => undoStack.length > 0,
-    canRedo: () => redoStack.length > 0,
     subscribe,
     replace,
   };
