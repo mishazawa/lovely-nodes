@@ -1,5 +1,5 @@
 import { nameOf, type LoadError } from "@lovely-nodes/core";
-import type { CompileProblem } from "@lovely-nodes/adapter-ffmpeg";
+import type { CompileProblem, CompileWarning } from "@lovely-nodes/adapter-ffmpeg";
 import { describeProblem } from "@lovely-nodes/editor";
 
 /** A short human sentence for why a graph file was rejected. */
@@ -50,7 +50,52 @@ export function describeCompileProblem(problem: CompileProblem): string {
       return `${nameOf(problem.path)}: bypassed with nothing to pass through`;
     case "misplaced-output":
       return `${nameOf(problem.path)}: an output node only writes a file; it can't feed other nodes`;
+    case "stream-mismatch":
+      return `${nameOf(problem.path)}: ${describeStreamMismatch(problem)}`;
     default:
       return `${nameOf(problem.path)}: ${describeProblem(problem)}`;
   }
+}
+
+type StreamMismatch = Extract<CompileProblem, { type: "stream-mismatch" }>;
+
+/** `input 2 (crop1) is 160x120, input 0 (hflip2) is 320x240`, in the property's own words. */
+function describeStreamMismatch(problem: StreamMismatch): string {
+  const { reference } = problem;
+  const segment = (input: number, source: string): string => `input ${String(input)} (${nameOf(source)})`;
+  const state = (value: string): string => {
+    if (problem.property === "sar") return `has pixel aspect ${value}`;
+    if (problem.property === "fps") return `runs at ${value} fps`;
+    return `is ${value}`;
+  };
+  return `${segment(problem.input, problem.source)} ${state(problem.value)}, ${segment(reference.input, reference.source)} ${state(reference.value)}`;
+}
+
+/** `0–3` for a run of inputs, `0, 2` otherwise. */
+function describeInputs(inputs: readonly number[]): string {
+  const first = inputs[0];
+  const last = inputs[inputs.length - 1];
+  if (first === undefined || last === undefined) return "";
+  const contiguous = inputs.every((input, index) => input === first + index);
+  return contiguous && inputs.length > 2 ? `${String(first)}–${String(last)}` : inputs.join(", ");
+}
+
+/** A byte count in GB (10^9), one decimal. */
+function gigabytes(bytes: number): string {
+  return `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+/**
+ * `concat1: inputs 0–3 share source input1 through split; ffmpeg buffers waiting segments
+ * in memory (≈ 4.5 GB for 1920x1080, 60 s)`.
+ */
+export function describeCompileWarning(warning: CompileWarning): string {
+  const sources = warning.sources.map(nameOf).join(", ");
+  const shared = `inputs ${describeInputs(warning.inputs)} share source ${sources} through split`;
+  const { estimate } = warning;
+  const amount =
+    estimate === undefined
+      ? ""
+      : ` (≈ ${gigabytes(estimate.bytes)} for ${String(estimate.w)}x${String(estimate.h)}, ${String(estimate.duration)} s)`;
+  return `${nameOf(warning.path)}: ${shared}; ffmpeg buffers waiting segments in memory${amount}`;
 }

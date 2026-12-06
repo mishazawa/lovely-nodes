@@ -6,9 +6,29 @@ import { escapeDrawtextText, escapeOptionValue } from "./filtergraph-escape.js";
  * with `-i`, or the file the result is written to.
  */
 export type Emission =
-  | { readonly kind: "filter"; readonly text: string }
+  | { readonly kind: "filter"; readonly filters: readonly FilterCall[] }
   | { readonly kind: "input"; readonly file: string }
   | { readonly kind: "output"; readonly file: string };
+
+/**
+ * One ffmpeg filter in a node's chain: its name and its already-escaped `k=v:k=v`
+ * options ("" for none). The compiler adds the instance name (`name@instance`) and the
+ * pads, so emitters stay free of both.
+ */
+export type FilterCall = { readonly name: string; readonly options: string };
+
+/** A node's chain as filtergraph text, `name@instance=options` per filter when instance names are given. */
+export function chainText(filters: readonly FilterCall[], instances?: readonly string[]): string {
+  const parts: string[] = [];
+  for (let index = 0; index < filters.length; index++) {
+    const filter = filters[index];
+    if (filter === undefined) continue;
+    const instance = instances?.[index];
+    const name = instance === undefined ? filter.name : `${filter.name}@${instance}`;
+    parts.push(filter.options === "" ? name : `${name}=${filter.options}`);
+  }
+  return parts.join(",");
+}
 
 /** What an emitter knows about the node besides its parms. */
 export type EmitContext = {
@@ -32,8 +52,7 @@ export function optionsFilter(filterName: string, parmNames: readonly string[]):
   return (parms) => {
     const options: string[] = [];
     for (const name of parmNames) options.push(`${name}=${escapeOptionValue(String(parms[name]))}`);
-    const text = options.length === 0 ? filterName : `${filterName}=${options.join(":")}`;
-    return { kind: "filter", text };
+    return { kind: "filter", filters: [{ name: filterName, options: options.join(":") }] };
   };
 }
 
@@ -55,7 +74,9 @@ export function trimFilter(): Emitter {
   const trim = optionsFilter("trim", ["start", "duration"]);
   return (parms, context) => {
     const emission = trim(parms, context);
-    return emission.kind === "filter" ? { kind: "filter", text: `${emission.text},setpts=PTS-STARTPTS` } : emission;
+    return emission.kind === "filter"
+      ? { kind: "filter", filters: [...emission.filters, { name: "setpts", options: "PTS-STARTPTS" }] }
+      : emission;
   };
 }
 
@@ -75,7 +96,7 @@ export function amixFilter(): Emitter {
   return (parms, context) => {
     const duration = escapeOptionValue(String(parms["duration"]));
     const normalize = toggleValue(parms["normalize"]);
-    return { kind: "filter", text: `amix=inputs=${String(context.multiInputs)}:duration=${duration}:normalize=${normalize}` };
+    return { kind: "filter", filters: [{ name: "amix", options: `inputs=${String(context.multiInputs)}:duration=${duration}:normalize=${normalize}` }] };
   };
 }
 
@@ -86,7 +107,7 @@ export function amixFilter(): Emitter {
 export function concatFilter(video: number, audio: number): Emitter {
   return (_parms, context) => ({
     kind: "filter",
-    text: `concat=n=${String(context.multiInputs)}:v=${String(video)}:a=${String(audio)}`,
+    filters: [{ name: "concat", options: `n=${String(context.multiInputs)}:v=${String(video)}:a=${String(audio)}` }],
   });
 }
 

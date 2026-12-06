@@ -8,7 +8,7 @@ import {
   type ParmPanel,
 } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
-import { describeCompileProblem, describeLoadErrors } from "./describe.js";
+import { describeCompileProblem, describeCompileWarning, describeLoadErrors } from "./describe.js";
 import type { EditorState } from "./editor-state.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { persistSession, restoreSession, type KeyValueStorage } from "./persistence.js";
@@ -103,20 +103,21 @@ function renderPanels(graph: Graph): void {
     : `Can't compile:\n${result.problems.map(describeCompileProblem).join("\n")}`;
 
   const problems = validate(graph, types);
+  // Compile problems of the compiler's own (a concat size mismatch) aren't validate's; list them too.
+  const compileOnly = result.ok ? [] : result.problems.filter((problem) => problem.type === "stream-mismatch");
+  const warnings = result.ok ? result.warnings : [];
   const list = element("problems");
   list.replaceChildren();
-  if (problems.length === 0) {
-    const none = document.createElement("div");
-    none.className = "muted";
-    none.textContent = "No problems.";
-    list.append(none);
-  }
-  for (const problem of problems) {
+  const addRow = (className: string, text: string): void => {
     const row = document.createElement("div");
-    row.className = "problem";
-    row.textContent = `● ${nameOf(problem.path)}: ${describeProblem(problem)}`;
+    row.className = className;
+    row.textContent = text;
     list.append(row);
-  }
+  };
+  if (problems.length === 0 && compileOnly.length === 0 && warnings.length === 0) addRow("muted", "No problems.");
+  for (const problem of problems) addRow("problem", `● ${nameOf(problem.path)}: ${describeProblem(problem)}`);
+  for (const problem of compileOnly) addRow("problem", `● ${describeCompileProblem(problem)}`);
+  for (const warning of warnings) addRow("warning", `▲ ${describeCompileWarning(warning)}`);
 
   element("graph").textContent = JSON.stringify(saveGraph(graph), null, 2);
   button("undo").disabled = !store.canUndo();

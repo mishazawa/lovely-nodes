@@ -7,7 +7,8 @@ import { ffmpegNodeTypes, ffmpegTypes } from "./node-types.js";
 import type { RewritePass } from "./rewrite-passes.js";
 import { buildGraph, bypass, create, display, wire } from "./test/build-graph.js";
 
-const SOURCE = "testsrc2=size=320x240:rate=25:duration=1";
+/** The default testsrc, as filter instance `name`. */
+const source = (name: string): string => `testsrc2@${name}=size=320x240:rate=25:duration=1`;
 
 function commandOf(graph: Graph, target?: string): string | undefined {
   const result = compile(graph, ffmpegTypes, target === undefined ? {} : { target });
@@ -40,24 +41,24 @@ describe("compile golden commands", () => {
   it("compiles a linear chain up to the display node", () => {
     const graph = buildGraph([...chainCommands, display("/vflip1")]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]transpose=dir=clock[transpose1_o0];` +
-        `[transpose1_o0]hflip[hflip1_o0];[hflip1_o0]vflip[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]transpose@transpose1=dir=clock[transpose1_o0];` +
+        `[transpose1_o0]hflip@hflip1[hflip1_o0];[hflip1_o0]vflip@vflip1[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
     );
   });
 
   it("compiles only up to a mid-chain display node", () => {
     const graph = buildGraph([...chainCommands, display("/hflip1")]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]transpose=dir=clock[transpose1_o0];` +
-        `[transpose1_o0]hflip[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]transpose@transpose1=dir=clock[transpose1_o0];` +
+        `[transpose1_o0]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
     );
   });
 
   it("passes a bypassed node's input through", () => {
     const graph = buildGraph([...chainCommands, display("/vflip1"), bypass("/hflip1")]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]transpose=dir=clock[transpose1_o0];` +
-        `[transpose1_o0]vflip[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]transpose@transpose1=dir=clock[transpose1_o0];` +
+        `[transpose1_o0]vflip@vflip1[vflip1_o0]' -map '[vflip1_o0]' -f null -`,
     );
   });
 
@@ -71,7 +72,7 @@ describe("compile golden commands", () => {
       display("/output1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]hflip[hflip1_o0]' -map '[hflip1_o0]' out.mp4`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' out.mp4`,
     );
   });
 
@@ -86,7 +87,7 @@ describe("compile golden commands", () => {
       bypass("/output1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]hflip[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
     );
   });
 
@@ -108,8 +109,8 @@ describe("compile golden commands", () => {
     );
     const result = compileWithStack(graph, stackTypes);
     expect(result.ok && formatCommand(result.args)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
-        `[testsrc1_o0_s1]vflip[vflip1_o0];[testsrc1_o0_s0]hflip[hflip1_o0];[vflip1_o0][hflip1_o0]hstack[stack1_o0]' ` +
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]split@testsrc1_split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
+        `[testsrc1_o0_s1]vflip@vflip1[vflip1_o0];[testsrc1_o0_s0]hflip@hflip1[hflip1_o0];[vflip1_o0][hflip1_o0]hstack@stack1[stack1_o0]' ` +
         `-map '[stack1_o0]' -f null -`,
     );
   });
@@ -123,7 +124,7 @@ describe("compile golden commands", () => {
       wire("/hflip1", "/output1"),
       display("/output1"),
     ]);
-    expect(commandOf(graph)).toBe("ffmpeg -i in.mp4 -filter_complex '[0:v]hflip[hflip1_o0]' -map '[hflip1_o0]' out.mp4");
+    expect(commandOf(graph)).toBe("ffmpeg -i in.mp4 -filter_complex '[0:v]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' out.mp4");
   });
 });
 
@@ -135,14 +136,14 @@ describe("compile golden commands for stage 2 video nodes", () => {
   }
 
   it.each([
-    ["ffmpeg::scale::v1", "scale1", "scale=w=iw/2:h=-2"],
-    ["ffmpeg::crop::v1", "crop1", "crop=w=iw/2:h=ih/2:x=(iw-ow)/2:y=(ih-oh)/2"],
-    ["ffmpeg::trim::v1", "trim1", "trim=start=0:duration=0.5,setpts=PTS-STARTPTS"],
-    ["ffmpeg::fps::v1", "fps1", "fps=fps=10"],
-    ["ffmpeg::drawtext::v1", "drawtext1", "drawtext=text=lovely-nodes:x=10:y=10:fontsize=24:fontcolor=white"],
+    ["ffmpeg::scale::v1", "scale1", "scale@scale1=w=iw/2:h=-2"],
+    ["ffmpeg::crop::v1", "crop1", "crop@crop1=w=iw/2:h=ih/2:x=(iw-ow)/2:y=(ih-oh)/2"],
+    ["ffmpeg::trim::v1", "trim1", "trim@trim1=start=0:duration=0.5,setpts@trim1_setpts=PTS-STARTPTS"],
+    ["ffmpeg::fps::v1", "fps1", "fps@fps1=fps=10"],
+    ["ffmpeg::drawtext::v1", "drawtext1", "drawtext@drawtext1=text=lovely-nodes:x=10:y=10:fontsize=24:fontcolor=white"],
   ])("compiles %s with its default parms", (nodeType, name, filter) => {
     expect(singleStep(nodeType, name)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]${filter}[${name}_o0]' -map '[${name}_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]${filter}[${name}_o0]' -map '[${name}_o0]' -f null -`,
     );
   });
 
@@ -154,7 +155,7 @@ describe("compile golden commands for stage 2 video nodes", () => {
       display("/drawtext1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]drawtext=text=it\\\\\\'\\''s:x=10:y=10:fontsize=24:fontcolor=white[drawtext1_o0]' ` +
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]drawtext@drawtext1=text=it\\\\\\'\\''s:x=10:y=10:fontsize=24:fontcolor=white[drawtext1_o0]' ` +
         `-map '[drawtext1_o0]' -f null -`,
     );
   });
@@ -169,8 +170,8 @@ describe("compile golden commands for stage 2 video nodes", () => {
       display("/overlay1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];testsrc2=size=160x120:rate=25:duration=1[testsrc2_o0];` +
-        `[testsrc1_o0][testsrc2_o0]overlay=x=W-w-10:y=10[overlay1_o0]' -map '[overlay1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];testsrc2@testsrc2=size=160x120:rate=25:duration=1[testsrc2_o0];` +
+        `[testsrc1_o0][testsrc2_o0]overlay@overlay1=x=W-w-10:y=10[overlay1_o0]' -map '[overlay1_o0]' -f null -`,
     );
   });
 
@@ -185,8 +186,8 @@ describe("compile golden commands for stage 2 video nodes", () => {
       display("/overlay1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
-        `[testsrc1_o0_s1]scale=w=iw/4:h=-2[scale1_o0];[testsrc1_o0_s0][scale1_o0]overlay=x=10:y=10[overlay1_o0]' ` +
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]split@testsrc1_split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
+        `[testsrc1_o0_s1]scale@scale1=w=iw/4:h=-2[scale1_o0];[testsrc1_o0_s0][scale1_o0]overlay@overlay1=x=10:y=10[overlay1_o0]' ` +
         `-map '[overlay1_o0]' -f null -`,
     );
   });
@@ -201,7 +202,7 @@ describe("compile golden commands for stage 2 video nodes", () => {
 });
 
 describe("compile golden commands for audio", () => {
-  const SINE = "sine=frequency=440:duration=1:sample_rate=44100";
+  const sineSource = (name: string): string => `sine@${name}=frequency=440:duration=1:sample_rate=44100`;
   const VIDEO = 0;
   const AUDIO = 1;
 
@@ -227,7 +228,7 @@ describe("compile golden commands for audio", () => {
       display("/output1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];${SINE}[sine1_o0];[sine1_o0]volume=volume=0.5[volume1_o0]' ` +
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];${sineSource("sine1")}[sine1_o0];[sine1_o0]volume@volume1=volume=0.5[volume1_o0]' ` +
         `-map '[testsrc1_o0]' -map '[volume1_o0]' out.mp4`,
     );
   });
@@ -239,7 +240,7 @@ describe("compile golden commands for audio", () => {
       wire("/sine1", "/output1", AUDIO),
       display("/output1"),
     ]);
-    expect(commandOf(graph)).toBe(`ffmpeg -filter_complex '${SINE}[sine1_o0]' -map '[sine1_o0]' out.wav`);
+    expect(commandOf(graph)).toBe(`ffmpeg -filter_complex '${sineSource("sine1")}[sine1_o0]' -map '[sine1_o0]' out.wav`);
   });
 
   it("reads both streams of a file input through one -i", () => {
@@ -255,7 +256,7 @@ describe("compile golden commands for audio", () => {
       display("/output1"),
     ]);
     expect(commandOf(graph)).toBe(
-      "ffmpeg -i in.mp4 -filter_complex '[0:v]hflip[hflip1_o0];[0:a]volume=volume=2[volume1_o0]' " +
+      "ffmpeg -i in.mp4 -filter_complex '[0:v]hflip@hflip1[hflip1_o0];[0:a]volume@volume1=volume=2[volume1_o0]' " +
         "-map '[hflip1_o0]' -map '[volume1_o0]' out.mp4",
     );
   });
@@ -282,7 +283,7 @@ describe("compile golden commands for audio", () => {
       wire("/testsrc1", "/output1", VIDEO),
       display("/volume1"),
     ]);
-    expect(commandOf(graph)).toBe(`ffmpeg -filter_complex '${SINE}[sine1_o0];[sine1_o0]volume=volume=0.5[volume1_o0]' -map '[volume1_o0]' -f null -`);
+    expect(commandOf(graph)).toBe(`ffmpeg -filter_complex '${sineSource("sine1")}[sine1_o0];[sine1_o0]volume@volume1=volume=0.5[volume1_o0]' -map '[volume1_o0]' -f null -`);
   });
 
   it("sends every wired input of a bypassed output target to the sink", () => {
@@ -296,7 +297,7 @@ describe("compile golden commands for audio", () => {
       bypass("/output1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];${SINE}[sine1_o0]' -map '[testsrc1_o0]' -map '[sine1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];${sineSource("sine1")}[sine1_o0]' -map '[testsrc1_o0]' -map '[sine1_o0]' -f null -`,
     );
   });
 
@@ -317,9 +318,9 @@ describe("compile golden commands for audio", () => {
     );
     const result = compileWithAmerge(graph, amergeTypes);
     expect(result.ok && formatCommand(result.args)).toBe(
-      `ffmpeg -filter_complex '${SINE}[sine1_o0];[sine1_o0]asplit=2[sine1_o0_s0][sine1_o0_s1];` +
-        `[sine1_o0_s0]volume=volume=0.5[volume1_o0];[sine1_o0_s1]volume=volume=2[volume2_o0];` +
-        `[volume1_o0][volume2_o0]amerge[amerge1_o0]' -map '[amerge1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sineSource("sine1")}[sine1_o0];[sine1_o0]asplit@sine1_split=2[sine1_o0_s0][sine1_o0_s1];` +
+        `[sine1_o0_s0]volume@volume1=volume=0.5[volume1_o0];[sine1_o0_s1]volume@volume2=volume=2[volume2_o0];` +
+        `[volume1_o0][volume2_o0]amerge@amerge1[amerge1_o0]' -map '[amerge1_o0]' -f null -`,
     );
   });
 
@@ -336,8 +337,8 @@ describe("compile golden commands for audio", () => {
     );
     const result = compileWithAmerge(graph, amergeTypes);
     expect(result.ok && formatCommand(result.args)).toBe(
-      "ffmpeg -i in.mp4 -filter_complex '[0:a]asplit=2[input1_o1_s0][input1_o1_s1];" +
-        "[input1_o1_s0][input1_o1_s1]amerge[amerge1_o0]' -map '[amerge1_o0]' -f null -",
+      "ffmpeg -i in.mp4 -filter_complex '[0:a]asplit@input1_o1_split=2[input1_o1_s0][input1_o1_s1];" +
+        "[input1_o1_s0][input1_o1_s1]amerge@amerge1[amerge1_o0]' -map '[amerge1_o0]' -f null -",
     );
   });
 
@@ -365,7 +366,7 @@ describe("compile golden commands for audio", () => {
 });
 
 describe("compile golden commands for multi-input nodes", () => {
-  const sine = (frequency: number): string => `sine=frequency=${String(frequency)}:duration=1:sample_rate=44100`;
+  const sine = (frequency: number, name: string): string => `sine@${name}=frequency=${String(frequency)}:duration=1:sample_rate=44100`;
   const reorder = (node: string, from: number, to: number): Command => ({ type: "wire/reorder", node, from, to });
 
   it("mixes two sines with amix=inputs=2, wires in multi-input order", () => {
@@ -378,8 +379,8 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/amix1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
-        `[sine1_o0][sine2_o0]amix=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(440, "sine1")}[sine1_o0];${sine(660, "sine2")}[sine2_o0];` +
+        `[sine1_o0][sine2_o0]amix@amix1=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
     );
   });
 
@@ -395,8 +396,8 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/amix1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];${sine(880)}[sine3_o0];` +
-        `[sine1_o0][sine2_o0][sine3_o0]amix=inputs=3:duration=first:normalize=0[amix1_o0]' -map '[amix1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(440, "sine1")}[sine1_o0];${sine(660, "sine2")}[sine2_o0];${sine(880, "sine3")}[sine3_o0];` +
+        `[sine1_o0][sine2_o0][sine3_o0]amix@amix1=inputs=3:duration=first:normalize=0[amix1_o0]' -map '[amix1_o0]' -f null -`,
     );
   });
 
@@ -410,8 +411,8 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/concat1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];testsrc2=size=320x240:rate=25:duration=2[testsrc2_o0];` +
-        `[testsrc1_o0][testsrc2_o0]concat=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];testsrc2@testsrc2=size=320x240:rate=25:duration=2[testsrc2_o0];` +
+        `[testsrc1_o0][testsrc2_o0]concat@concat1=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
     );
   });
 
@@ -425,8 +426,8 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/aconcat1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
-        `[sine1_o0][sine2_o0]concat=n=2:v=0:a=1[aconcat1_o0]' -map '[aconcat1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(440, "sine1")}[sine1_o0];${sine(660, "sine2")}[sine2_o0];` +
+        `[sine1_o0][sine2_o0]concat@aconcat1=n=2:v=0:a=1[aconcat1_o0]' -map '[aconcat1_o0]' -f null -`,
     );
   });
 
@@ -444,12 +445,12 @@ describe("compile golden commands for multi-input nodes", () => {
     ]);
     // Sources are emitted in the (new) input order too: sine3 now feeds input 0.
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(880)}[sine3_o0];${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
-        `[sine3_o0][sine1_o0][sine2_o0]concat=n=3:v=0:a=1[aconcat1_o0]' -map '[aconcat1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(880, "sine3")}[sine3_o0];${sine(440, "sine1")}[sine1_o0];${sine(660, "sine2")}[sine2_o0];` +
+        `[sine3_o0][sine1_o0][sine2_o0]concat@aconcat1=n=3:v=0:a=1[aconcat1_o0]' -map '[aconcat1_o0]' -f null -`,
     );
   });
 
-  it("splits one video source fanned out into a concat", () => {
+  it("gives each later concat segment its own copy of a shared testsrc instead of a split (#55)", () => {
     const graph = buildGraph([
       create("ffmpeg::testsrc::v1"),
       create("ffmpeg::hflip::v1"),
@@ -459,10 +460,26 @@ describe("compile golden commands for multi-input nodes", () => {
       wire("/hflip1", "/concat1", 1),
       display("/concat1"),
     ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];${source("testsrc1_c1")}[testsrc1_c1_o0];` +
+        `[testsrc1_c1_o0]hflip@hflip1[hflip1_o0];[testsrc1_o0][hflip1_o0]concat@concat1=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+    );
+  });
+
+  it("splits a file fanned out into a concat", () => {
+    const graph = buildGraph([
+      create("ffmpeg::input::v1", { file: "in.mp4" }),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::concat::v1"),
+      wire("/input1", "/concat1", 0),
+      wire("/input1", "/hflip1"),
+      wire("/hflip1", "/concat1", 1),
+      display("/concat1"),
+    ]);
     // Branches go to consumers in path order: /concat1 before /hflip1.
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
-        `[testsrc1_o0_s1]hflip[hflip1_o0];[testsrc1_o0_s0][hflip1_o0]concat=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+      "ffmpeg -i in.mp4 -filter_complex '[0:v]split@input1_split=2[input1_o0_s0][input1_o0_s1];" +
+        "[input1_o0_s1]hflip@hflip1[hflip1_o0];[input1_o0_s0][hflip1_o0]concat@concat1=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -",
     );
   });
 
@@ -475,8 +492,8 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/amix1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];[sine1_o0]asplit=2[sine1_o0_s0][sine1_o0_s1];` +
-        `[sine1_o0_s0][sine1_o0_s1]amix=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(440, "sine1")}[sine1_o0];[sine1_o0]asplit@sine1_split=2[sine1_o0_s0][sine1_o0_s1];` +
+        `[sine1_o0_s0][sine1_o0_s1]amix@amix1=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
     );
   });
 
@@ -493,7 +510,7 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/volume1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];[sine1_o0]volume=volume=0.5[volume1_o0]' -map '[volume1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(440, "sine1")}[sine1_o0];[sine1_o0]volume@volume1=volume=0.5[volume1_o0]' -map '[volume1_o0]' -f null -`,
     );
   });
 
@@ -510,8 +527,8 @@ describe("compile golden commands for multi-input nodes", () => {
       display("/amix1"),
     ]);
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${sine(440)}[sine1_o0];${sine(660)}[sine2_o0];` +
-        `[sine1_o0][sine2_o0]amix=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${sine(440, "sine1")}[sine1_o0];${sine(660, "sine2")}[sine2_o0];` +
+        `[sine1_o0][sine2_o0]amix@amix1=inputs=2:duration=longest:normalize=1[amix1_o0]' -map '[amix1_o0]' -f null -`,
     );
   });
 
@@ -542,7 +559,7 @@ describe("graphs saved before audio", () => {
   it("still load and compile to the same command", () => {
     const loaded = loadGraph(stage1Document, ffmpegTypes);
     if (!loaded.ok) throw new Error(JSON.stringify(loaded.errors));
-    expect(commandOf(loaded.graph)).toBe("ffmpeg -i in.mp4 -filter_complex '[0:v]hflip[hflip1_o0]' -map '[hflip1_o0]' out.mp4");
+    expect(commandOf(loaded.graph)).toBe("ffmpeg -i in.mp4 -filter_complex '[0:v]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' out.mp4");
   });
 });
 
@@ -568,7 +585,7 @@ describe("compile details", () => {
       wire("/testsrc1", "/vflip1"),
     ]);
     expect(commandOf(graph, "/hflip1")).toBe(
-      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]hflip[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]hflip@hflip1[hflip1_o0]' -map '[hflip1_o0]' -f null -`,
     );
   });
 
@@ -594,8 +611,8 @@ describe("compile details", () => {
     );
     const result = compileWithStack(graph, stackTypes);
     expect(result.ok && formatCommand(result.args)).toBe(
-      "ffmpeg -i b.mp4 -i a.mp4 -filter_complex '[1:v]split=2[input1_o0_s0][input1_o0_s1];" +
-        "[0:v][input1_o0_s0]hstack[stack1_o0];[stack1_o0][input1_o0_s1]hstack[stack2_o0]' -map '[stack2_o0]' -f null -",
+      "ffmpeg -i b.mp4 -i a.mp4 -filter_complex '[1:v]split@input1_split=2[input1_o0_s0][input1_o0_s1];" +
+        "[0:v][input1_o0_s0]hstack@stack1[stack1_o0];[stack1_o0][input1_o0_s1]hstack@stack2[stack2_o0]' -map '[stack2_o0]' -f null -",
     );
   });
 
@@ -615,7 +632,7 @@ describe("compile details", () => {
     );
     const result = compileWithStack(graph, stackTypes);
     // stack1 is bypassed, so its input 0 (testsrc1) is the result; hflip1 is not on that path.
-    expect(result.ok && formatCommand(result.args)).toBe(`ffmpeg -filter_complex '${SOURCE}[testsrc1_o0]' -map '[testsrc1_o0]' -f null -`);
+    expect(result.ok && formatCommand(result.args)).toBe(`ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0]' -map '[testsrc1_o0]' -f null -`);
   });
 
   it("runs the rewrite passes on the upstream subgraph before emit", () => {

@@ -1,8 +1,11 @@
-import { ROOT, parentOf, validate, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import { ROOT, parentOf, validate, type Graph, type NodeTypeRef, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import type { CompileResult } from "./compile-result.js";
+import { concatCheck, type CompileCheck } from "./concat-check.js";
 import { emitCommand } from "./emit-command.js";
 import { ffmpegEmitters, type EmitTable } from "./emit.js";
 import { applyRewritePasses, ffmpegRewritePasses, type RewritePass } from "./rewrite-passes.js";
+import { separateSequentialBranches } from "./separate-branches.js";
+import { ffmpegStreamRules, inferStreams, type StreamRules } from "./stream-properties.js";
 import { upstreamSubgraph } from "./upstream-subgraph.js";
 
 export type CompileOptions = {
@@ -23,14 +26,44 @@ function displayNodeOf(graph: Graph, network: Path): Path | undefined {
   return undefined;
 }
 
+/** What a compiler knows besides its emit table and rewrite passes. */
+export type CompilerOptions = {
+  /** How stream properties follow through each node type; defaults to the ffmpeg adapter's. */
+  readonly streamRules?: StreamRules;
+  /** Checks run on the rewritten subgraph once stream properties are known; none by default. */
+  readonly checks?: readonly CompileCheck[];
+  /**
+   * Node types that read their multi-input one stream after another, and source types
+   * that are free to run twice. Segments of a sequential node sharing a generator-only
+   * upstream get their own copies of it; sharing a file gives a `split-buffering`
+   * warning. Defaults to the ffmpeg adapter's (`concat`, `aconcat`; `testsrc`, `sine`).
+   */
+  readonly sequential?: ReadonlySet<NodeTypeRef>;
+  readonly generators?: ReadonlySet<NodeTypeRef>;
+};
+
+/** Nodes that play their inputs one after another, so a shared upstream buffers whole segments. */
+export const ffmpegSequentialTypes: ReadonlySet<NodeTypeRef> = new Set(["ffmpeg::concat::v1", "ffmpeg::aconcat::v1"]);
+
+/** lavfi generators: running one twice costs no more than splitting it. */
+export const ffmpegGeneratorTypes: ReadonlySet<NodeTypeRef> = new Set(["ffmpeg::testsrc::v1", "ffmpeg::sine::v1"]);
+
+/** The ffmpeg adapter's checks: concat segments must agree in size, pixel aspect and frame rate. */
+export const ffmpegChecks: readonly CompileCheck[] = [concatCheck(new Set(["ffmpeg::concat::v1"]))];
+
 /**
  * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
  * it and everything upstream, `validate` that subgraph (problems elsewhere don't block),
- * run the rewrite passes, then emit.
+ * run the rewrite passes, infer stream properties and run the checks, give segments of
+ * sequential nodes their own generator copies (or warn about a shared file), then emit.
  */
-export function createCompiler(emitters: EmitTable, passes: readonly RewritePass[] = []): Compile {
-  return (graph, types, options = {}) => {
-    const target = options.target ?? displayNodeOf(graph, ROOT);
+export function createCompiler(emitters: EmitTable, passes: readonly RewritePass[] = [], options: CompilerOptions = {}): Compile {
+  const streamRules = options.streamRules ?? ffmpegStreamRules;
+  const checks = options.checks ?? [];
+  const sequential = options.sequential ?? ffmpegSequentialTypes;
+  const generators = options.generators ?? ffmpegGeneratorTypes;
+  return (graph, types, compileOptions = {}) => {
+    const target = compileOptions.target ?? displayNodeOf(graph, ROOT);
     if (target === undefined) return { ok: false, problems: [{ type: "no-target" }] };
     if (graph.nodes[target] === undefined) return { ok: false, problems: [{ type: "path-not-found", path: target }] };
 
@@ -41,7 +74,18 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     if (problems.length > 0) return { ok: false, problems };
 
     const rewritten = applyRewritePasses(upstream.graph, types, passes);
-    return emitCommand(rewritten, types, emitters, target, options.sink ?? DEFAULT_SINK);
+    const streams = inferStreams(rewritten, types, streamRules);
+    const checked = checks.flatMap((check) => check(rewritten, types, streams));
+    if (checked.length > 0) return { ok: false, problems: checked };
+
+    const separated = separateSequentialBranches(rewritten, types, {
+      sequential,
+      generators,
+      streamsOf: (subgraph) => (subgraph === rewritten ? streams : inferStreams(subgraph, types, streamRules)),
+    });
+    const emitStreams = separated.graph === rewritten ? streams : inferStreams(separated.graph, types, streamRules);
+    const emitted = emitCommand(separated.graph, types, emitters, target, compileOptions.sink ?? DEFAULT_SINK, emitStreams, separated.origins);
+    return emitted.ok ? { ...emitted, warnings: separated.warnings } : emitted;
   };
 }
 
@@ -49,4 +93,4 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
  * Compiles the graph up to its target into ffmpeg arguments (without the `ffmpeg`
  * program name). Pure and browser-safe.
  */
-export const compile: Compile = createCompiler(ffmpegEmitters, ffmpegRewritePasses);
+export const compile: Compile = createCompiler(ffmpegEmitters, ffmpegRewritePasses, { checks: ffmpegChecks });

@@ -13,7 +13,9 @@ describe("emitCommand", () => {
     const graph: Graph = { nodes: { "/src": { type: "ffmpeg::testsrc::v1", parms: { size: "8x8", rate: 1, duration: 1 }, flags: {} } }, wires: [] };
     expect(emitCommand(graph, ffmpegTypes, ffmpegEmitters, "/src", SINK)).toEqual({
       ok: true,
-      args: ["-filter_complex", "testsrc2=size=8x8:rate=1:duration=1[src_o0]", "-map", "[src_o0]", ...SINK],
+      args: ["-filter_complex", "testsrc2@src=size=8x8:rate=1:duration=1[src_o0]", "-map", "[src_o0]", ...SINK],
+      sourceMap: { "testsrc2@src": { role: "node", node: "/src", inputs: [] } },
+      warnings: [],
     });
   });
 
