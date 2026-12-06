@@ -5,9 +5,11 @@ export type { CompileCheck } from "./concat-check.js";
 export { evaluateExpression } from "./expression.js";
 export { ffmpegStreamRules, formatRatio, inferStreams, ratio } from "./stream-properties.js";
 export type { Ratio, StreamLookup, StreamProperties, StreamRule, StreamRules } from "./stream-properties.js";
-export type { CompileProblem, CompileResult } from "./compile-result.js";
+export type { CompileProblem, CompileResult, FilterSource, PadSource, SourceMap } from "./compile-result.js";
+export { explainFfmpegError } from "./explain-ffmpeg-error.js";
 export {
   amixFilter,
+  chainText,
   concatFilter,
   drawtextFilter,
   emitNode,
@@ -18,7 +20,7 @@ export {
   trimFilter,
 } from "./emit.js";
 export { escapeDrawtextText, escapeGraphLevel, escapeOptionLevel, escapeOptionValue } from "./filtergraph-escape.js";
-export type { EmitContext, Emission, EmitTable, Emitter } from "./emit.js";
+export type { EmitContext, Emission, EmitTable, Emitter, FilterCall } from "./emit.js";
 export { formatCommand, shellQuote } from "./format-command.js";
 export {
   aconcat,

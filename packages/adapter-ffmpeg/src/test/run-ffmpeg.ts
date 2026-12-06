@@ -24,3 +24,10 @@ export function canDrawText(): boolean {
   const result = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-v", "error", ...probe], { encoding: "utf8" });
   return result.error === undefined && result.status === 0;
 }
+
+/** Runs ffmpeg with `args` and returns its exit status and error log, for tests that expect a failure. */
+export function runFfmpeg(args: readonly string[]): { status: number | null; stderr: string } {
+  const result = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-v", "error", ...args], { encoding: "utf8" });
+  if (result.error !== undefined) throw result.error;
+  return { status: result.status, stderr: result.stderr };
+}

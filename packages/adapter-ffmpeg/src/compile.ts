@@ -60,7 +60,7 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     const checked = checks.flatMap((check) => check(rewritten, types, streams));
     if (checked.length > 0) return { ok: false, problems: checked };
 
-    return emitCommand(rewritten, types, emitters, target, compileOptions.sink ?? DEFAULT_SINK);
+    return emitCommand(rewritten, types, emitters, target, compileOptions.sink ?? DEFAULT_SINK, streams);
   };
 }
 

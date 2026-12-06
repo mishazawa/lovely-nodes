@@ -8,10 +8,11 @@ import {
   type Path,
   type PortType,
 } from "@lovely-nodes/core";
-import type { CompileProblem, CompileResult } from "./compile-result.js";
+import type { CompileProblem, CompileResult, FilterSource, PadSource } from "./compile-result.js";
 import { emissionOrder } from "./emission-order.js";
-import { emitNode, type EmitTable } from "./emit.js";
+import { chainText, emitNode, type EmitTable } from "./emit.js";
 import { inputCountOf } from "./input-count.js";
+import type { StreamLookup } from "./stream-properties.js";
 
 /** Who reads an output: a node's input, or one of the command's `-map`s (by position). */
 type Consumer = { readonly node: Path; readonly input: number } | { readonly map: number };
@@ -44,6 +45,19 @@ function mapArgument(label: string): string {
 
 function splitFilterFor(portType: PortType | undefined): string {
   return portType === "audio" ? "asplit" : "split";
+}
+
+/**
+ * Instance names for a node's chain: the node's name for its first filter, then
+ * `<name>_<filter>` (`trim1_setpts`), so ffmpeg's log names the node.
+ */
+function chainInstances(name: string, filterNames: readonly string[]): string[] {
+  return filterNames.map((filterName, index) => (index === 0 ? name : `${name}_${filterName}`));
+}
+
+/** The instance name of the split fanning out `output` of the node: `testsrc1_split`, `input1_o1_split`. */
+function splitInstance(name: string, output: number): string {
+  return output === 0 ? `${name}_split` : `${name}_o${String(output)}_split`;
 }
 
 /** How ffmpeg selects a file's stream of this port type: `v` for video, `a` for audio. */
@@ -122,7 +136,8 @@ function consumersOf(
  * Emits ffmpeg arguments for a validated, loop-free graph: `-i` per file input in the
  * order they are reached, one `-filter_complex` (when there are filters), a `split` or
  * `asplit` per fanned-out output, one `-map` per result stream, then the output file or
- * the sink.
+ * the sink. Every filter gets an instance name (`crop@crop1`) and an entry in the
+ * source map, with the stream properties `streams` knows for each input pad.
  */
 export function emitCommand(
   graph: Graph,
@@ -130,6 +145,7 @@ export function emitCommand(
   emitters: EmitTable,
   target: Path,
   sink: readonly string[],
+  streams: StreamLookup = () => ({}),
 ): CompileResult {
   const resolved = destinationOf(graph, types, emitters, target);
   if (!resolved.ok) return { ok: false, problems: [resolved.problem] };
@@ -140,6 +156,7 @@ export function emitCommand(
   const inputArgs: string[] = [];
   const filters: string[] = [];
   const labelOf = new Map<string, string>();
+  const sourceMap: Record<string, FilterSource> = {};
   const problems: CompileProblem[] = [];
 
   for (const path of order) {
@@ -165,10 +182,14 @@ export function emitCommand(
       inputArgs.push("-i", emission.file);
     } else {
       let inputPads = "";
+      const pads: PadSource[] = [];
       const inputCount = inputCountOf(graph, types, path);
       for (let input = 0; input < inputCount; input++) {
         const label = labelOf.get(consumerKey({ node: path, input }));
-        if (label !== undefined) inputPads += `[${label}]`;
+        const source = effectiveSource(graph, { node: path, input });
+        if (label === undefined || source === undefined) continue;
+        inputPads += `[${label}]`;
+        pads.push({ input, node: source.node, output: source.output, stream: streams(source) });
       }
       let outputPads = "";
       for (let output = 0; output < nodeType.outputs.length; output++) {
@@ -176,7 +197,13 @@ export function emitCommand(
         outputLabels.push(label);
         outputPads += `[${label}]`;
       }
-      filters.push(`${inputPads}${emission.text}${outputPads}`);
+      const instances = chainInstances(nameOf(path), emission.filters.map((filter) => filter.name));
+      emission.filters.forEach((filter, index) => {
+        // A later filter in the chain is fed by the one before it, inside the same node.
+        const inputs = index === 0 ? pads : [{ input: 0, node: path, output: 0, stream: {} }];
+        sourceMap[`${filter.name}@${instances[index] ?? ""}`] = { role: "node", node: path, inputs };
+      });
+      filters.push(`${inputPads}${chainText(emission.filters, instances)}${outputPads}`);
     }
 
     for (let output = 0; output < outputLabels.length; output++) {
@@ -196,7 +223,10 @@ export function emitCommand(
         branchPads += `[${branchLabel}]`;
       }
       const split = splitFilterFor(nodeType.outputs[output]?.type);
-      filters.push(`[${label}]${split}=${readers.length}${branchPads}`);
+      const instance = splitInstance(nameOf(path), output);
+      const stream = streams({ node: path, output });
+      sourceMap[`${split}@${instance}`] = { role: "split", node: path, output, inputs: [{ input: 0, node: path, output, stream }] };
+      filters.push(`[${label}]${split}@${instance}=${readers.length}${branchPads}`);
     }
   }
 
@@ -212,5 +242,5 @@ export function emitCommand(
   if (filters.length > 0) args.push("-filter_complex", filters.join(";"));
   args.push(...mapArgs);
   args.push(...(file === undefined ? sink : [file]));
-  return { ok: true, args };
+  return { ok: true, args, sourceMap };
 }
