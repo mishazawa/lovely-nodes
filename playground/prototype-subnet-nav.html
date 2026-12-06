@@ -1,0 +1,502 @@
+<!doctype html>
+<!--
+  PROTOTYPE, throwaway. Branch: prototype/subnet-navigation. Map ticket: "Subnet navigation UX" (mishazawa/lovely-nodes#62).
+  Question: how does diving into and out of a subnet look and behave?
+  Three variants on one page, switched with ?variant=A|B|C and the bottom bar (or ← / →):
+    A  Path bar + dive (Houdini): one network at a time, I / double-click enters, U leaves, breadcrumbs.
+    B  Columns: every level of the path is a column side by side; clicking a subnet opens it in the next column.
+    C  Inline expand: a subnet opens in place as a frame on the same canvas; nothing to navigate.
+  The graph is an in-memory stand-in for ADR 0012 (subnet: 4 inputs / 1 output; subnet_input with parm
+  "input" 1–4; subnet_output). No core code is used; nothing is saved.
+  Run: npm run prototype:subnets -w playground
+-->
+<html lang="ru">
+<head>
+<meta charset="utf-8">
+<title>PROTOTYPE · Subnet navigation</title>
+<style>
+  :root {
+    --bg:#1f2125; --panel:#2a2d32; --panel2:#33373d; --line:#41464e; --text:#d8dbe0; --dim:#8b929c;
+    --net:#2b2d31; --node:#4b5059; --node-hi:#5a606a; --accent:#f0a640; --display:#3f8be0; --wire:#aab1bb;
+    --sub:#3f5f66; --sin:#3d5c45; --sout:#66444d; --mono: ui-monospace, Menlo, monospace;
+  }
+  * { box-sizing: border-box; }
+  html, body { height: 100%; margin: 0; }
+  body { background: var(--bg); color: var(--text); font: 13px/1.4 system-ui, sans-serif; overflow: hidden; }
+  button, select, input { font: inherit; color: var(--text); background: var(--panel2); border: 1px solid var(--line); border-radius: 4px; padding: 2px 6px; }
+  h3 { margin: 0 0 8px; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--dim); }
+  .muted { color: var(--dim); }
+  .app { display: grid; grid-template-columns: 1fr 320px; grid-template-rows: auto 1fr; height: 100vh; }
+  .top { grid-column: 1 / 3; display: flex; gap: 10px; align-items: center; padding: 6px 12px; background: var(--panel); border-bottom: 1px solid var(--line); }
+  .tag { background: #6b2f8a; color: #fff; border-radius: 3px; padding: 0 6px; font-size: 11px; font-weight: 600; }
+  #hint { color: var(--dim); font-size: 12px; margin-left: auto; }
+  #pane { position: relative; background: var(--net); overflow: hidden; min-width: 0; }
+  .side { background: var(--panel); border-left: 1px solid var(--line); padding: 12px 14px; overflow: auto; }
+  .side table { width: 100%; border-collapse: collapse; } .side td { padding: 3px 0; }
+  .side td:first-child { color: var(--dim); width: 80px; text-align: right; padding-right: 8px; }
+  .side pre { font-family: var(--mono); font-size: 11px; color: #cfe3ff; background: #15171a; padding: 8px; border-radius: 4px; white-space: pre-wrap; }
+  .ptitle { font-size: 14px; margin-bottom: 2px; }
+  svg.net { width: 100%; height: 100%; display: block; user-select: none; }
+
+  /* variant A */
+  .crumbs { position: absolute; top: 0; left: 0; right: 0; z-index: 2; display: flex; align-items: center; gap: 2px; padding: 5px 10px; background: #25272b; border-bottom: 1px solid var(--line); font-family: var(--mono); font-size: 12px; }
+  .crumbs button { background: none; border: none; padding: 1px 4px; color: var(--text); }
+  .crumbs button:hover { background: var(--panel2); }
+  .crumbs .cur { color: var(--accent); }
+  .crumbs .sep { color: var(--dim); }
+  .crumbs .up { margin-right: 8px; border: 1px solid var(--line); }
+  .netlabel { position: absolute; bottom: 60px; right: 14px; color: #555b64; font-size: 22px; font-weight: 700; pointer-events: none; text-align: right; }
+  .netlabel small { display: block; font-size: 12px; font-weight: 400; }
+  .pad-top { position: absolute; inset: 30px 0 0 0; }
+
+  /* variant B */
+  .cols { display: flex; height: 100%; }
+  .col { flex: 1 1 0; min-width: 220px; display: flex; flex-direction: column; border-right: 1px solid var(--line); }
+  .col .colhead { padding: 5px 10px; font-family: var(--mono); font-size: 12px; background: #25272b; border-bottom: 1px solid var(--line); color: var(--dim); }
+  .col.focus .colhead { color: var(--accent); background: #2f2a22; }
+  .col svg { flex: 1; min-height: 0; }
+
+  /* network */
+  .wire { fill: none; stroke: var(--wire); stroke-width: 2; }
+  .link { fill: none; stroke: #7fb08a; stroke-width: 1.5; stroke-dasharray: 4 4; }
+  .node .body { fill: var(--node); stroke: #1a1c1f; cursor: grab; }
+  .node:hover .body { fill: var(--node-hi); }
+  .node.subnet .body { fill: var(--sub); stroke: #9cc7cf; stroke-width: 1.5; }
+  .node.subnet_input .body { fill: var(--sin); }
+  .node.subnet_output .body { fill: var(--sout); }
+  .node.open .body { stroke: var(--accent); stroke-dasharray: 5 3; stroke-width: 2; }
+  .node.sel .body { stroke: var(--accent); stroke-width: 2.5; stroke-dasharray: none; }
+  .node .dflag { fill: #3a3e45; } .node.disp .dflag { fill: var(--display); }
+  .node .name { fill: #f1f3f5; font-size: 12px; font-weight: 600; pointer-events: none; }
+  .node .sub { fill: #b9bec6; font-size: 10.5px; pointer-events: none; }
+  .node .icon { fill: #cfe9ee; font-size: 14px; pointer-events: none; }
+  .port { fill: #c9ced6; stroke: #1a1c1f; } .port.empty { fill: #555a62; }
+  .portnum { fill: var(--dim); font-size: 9px; pointer-events: none; }
+
+  /* variant C */
+  .frame { fill: rgba(120,190,200,.05); stroke: #6f9aa1; stroke-dasharray: 6 4; }
+  .frame.sel { stroke: var(--accent); }
+  .fhead { fill: #34484c; cursor: grab; }
+  .fname { fill: #e6f3f5; font-size: 12px; font-weight: 600; pointer-events: none; }
+  .fclose { fill: var(--dim); font-size: 13px; cursor: pointer; }
+  .fclose:hover { fill: var(--accent); }
+
+  #tabmenu { position: fixed; z-index: 50; width: 230px; background: var(--panel); border: 1px solid var(--line); border-radius: 6px; box-shadow: 0 8px 24px rgba(0,0,0,.5); padding: 6px; display: none; }
+  #tabmenu input { width: 100%; margin-bottom: 4px; }
+  #tabmenu .where { color: var(--dim); font-size: 11px; padding: 2px 4px 6px; font-family: var(--mono); }
+  #tabmenu .it { padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+  #tabmenu .it:hover, #tabmenu .it.hl { background: var(--panel2); }
+
+  #switcher { position: fixed; bottom: 16px; left: 50%; transform: translateX(-50%); z-index: 100; display: flex; align-items: center; gap: 10px; background: #fff; color: #111; border-radius: 999px; padding: 6px 10px; box-shadow: 0 6px 24px rgba(0,0,0,.6); font-weight: 600; }
+  #switcher button { background: #111; color: #fff; border: none; border-radius: 999px; width: 28px; height: 28px; cursor: pointer; }
+</style>
+</head>
+<body>
+<div class="app">
+  <div class="top"><b>Subnet navigation</b><span class="tag">PROTOTYPE · #62</span><span id="hint"></span></div>
+  <div id="pane"></div>
+  <div class="side"><div id="parms"></div><h3 style="margin-top:18px">State</h3><pre id="state"></pre></div>
+</div>
+<div id="tabmenu"><div class="where" id="tabwhere"></div><input id="tabfilter" placeholder="Search nodes…" autocomplete="off"><div id="tablist"></div></div>
+<div id="switcher" hidden><button id="prev">←</button><span id="vlabel"></span><button id="next">→</button></div>
+
+<script type="module">
+/* ============ node types (stand-in for ADR 0012 + a few ffmpeg nodes) ============ */
+const W = 150, H = 36, PAD = 24, HEAD = 34;
+const TYPES = {
+  input:         { label: "File Input",      ins: 0, outs: 1, parms: { file: "clip.mp4" } },
+  testsrc:       { label: "Test Source",     ins: 0, outs: 1, parms: { size: "320x240" } },
+  eq:            { label: "Color EQ",        ins: 1, outs: 1, parms: { contrast: "1.2" } },
+  hflip:         { label: "Horizontal Flip", ins: 1, outs: 1, parms: {} },
+  transpose:     { label: "Transpose",       ins: 1, outs: 1, parms: { dir: "clock" } },
+  overlay:       { label: "Overlay",         ins: 2, outs: 1, parms: { x: "10", y: "10" } },
+  output:        { label: "File Output",     ins: 1, outs: 0, parms: { file: "out.mp4" } },
+  subnet:        { label: "Subnet",          ins: 4, outs: 1, parms: {} },
+  subnet_input:  { label: "Subnet Input",    ins: 0, outs: 1, parms: { input: 1 }, insideOnly: true },
+  subnet_output: { label: "Subnet Output",   ins: 1, outs: 0, parms: {}, insideOnly: true },
+};
+
+/* ============ sample graph: / → grade (subnet) → flips (nested subnet) ============ */
+const nodes = {};
+const add = (p, type, x, y, parms = {}) => { nodes[p] = { type, x, y, parms: { ...TYPES[type].parms, ...parms } }; };
+add("/file1", "input", 40, 40);
+add("/testsrc1", "testsrc", 260, 40);
+add("/grade", "subnet", 120, 160);
+add("/output1", "output", 120, 280);
+add("/grade/subnet_input1", "subnet_input", 30, 30, { input: 1 });
+add("/grade/subnet_input2", "subnet_input", 260, 30, { input: 2 });
+add("/grade/eq1", "eq", 30, 120);
+add("/grade/flips", "subnet", 30, 210);
+add("/grade/overlay1", "overlay", 150, 310);
+add("/grade/subnet_output1", "subnet_output", 150, 400);
+add("/grade/flips/subnet_input1", "subnet_input", 30, 30, { input: 1 });
+add("/grade/flips/hflip1", "hflip", 30, 120);
+add("/grade/flips/transpose1", "transpose", 30, 210);
+add("/grade/flips/subnet_output1", "subnet_output", 30, 300);
+const wire = (from, to, input) => ({ from, to, input });
+const wires = [
+  wire("/file1", "/grade", 0), wire("/testsrc1", "/grade", 1), wire("/grade", "/output1", 0),
+  wire("/grade/subnet_input1", "/grade/eq1", 0), wire("/grade/eq1", "/grade/flips", 0),
+  wire("/grade/flips", "/grade/overlay1", 0), wire("/grade/subnet_input2", "/grade/overlay1", 1),
+  wire("/grade/overlay1", "/grade/subnet_output1", 0),
+  wire("/grade/flips/subnet_input1", "/grade/flips/hflip1", 0), wire("/grade/flips/hflip1", "/grade/flips/transpose1", 0),
+  wire("/grade/flips/transpose1", "/grade/flips/subnet_output1", 0),
+];
+const display = { "/": "/output1", "/grade": "/grade/subnet_output1", "/grade/flips": "/grade/flips/subnet_output1" };
+
+const parentOf = p => p.slice(0, p.lastIndexOf("/")) || "/";
+const nameOf = p => p.slice(p.lastIndexOf("/") + 1);
+const join = (net, n) => (net === "/" ? "/" + n : net + "/" + n);
+const kids = net => Object.keys(nodes).filter(p => parentOf(p) === net);
+const netWires = net => wires.filter(w => parentOf(w.to) === net);
+const isSubnet = p => nodes[p]?.type === "subnet";
+const wireInto = (p, i) => wires.find(w => w.to === p && w.input === i);
+function outerSource(p) {
+  const w = wireInto(parentOf(p), nodes[p].parms.input - 1);
+  return w ? nameOf(w.from) : null;
+}
+function freeName(net, base) { for (let n = 1; ; n++) if (!nodes[join(net, base + n)]) return base + n; }
+
+/* ============ state ============ */
+const VARIANTS = [["A", "Path bar + dive (Houdini)"], ["B", "Columns"], ["C", "Inline expand"]];
+const S = {
+  variant: new URLSearchParams(location.search).get("variant") ?? "A",
+  sel: null,
+  net: "/", views: { "/": { x: 40, y: 50, k: 1 } },   // A
+  cols: ["/"], focusCol: 0, fit: {},                  // B
+  expanded: new Set(), viewC: { x: 40, y: 30, k: 1 }, // C
+  mouse: { cx: 0, cy: 0, net: "/" },
+};
+if (!VARIANTS.some(v => v[0] === S.variant)) S.variant = "A";
+const HINTS = {
+  A: "Двойной клик / I — войти в сабнет · U — выйти · клик по пути — прыжок · колесо — зум · Tab — создать ноду",
+  B: "Клик по сабнету — открыть его в следующей колонке · U — закрыть последнюю · Tab — создать ноду в активной колонке",
+  C: "Двойной клик / I — раскрыть сабнет на месте · ✕ или U — свернуть · колесо — зум · Tab — создать ноду там, где курсор",
+};
+
+/* ============ drawing ============ */
+const inPort = (b, i, n) => ({ x: b.x + (b.w * (i + 1)) / (n + 1), y: b.y });
+const outPort = b => ({ x: b.x + b.w / 2, y: b.y + b.h });
+const wireSvg = (a, b) => `<path class="wire" d="M${a.x},${a.y} C${a.x},${a.y + 45} ${b.x},${b.y - 45} ${b.x},${b.y}"/>`;
+const simpleBoxes = net => Object.fromEntries(kids(net).map(p => [p, { x: nodes[p].x, y: nodes[p].y, w: W, h: H }]));
+
+function portsSvg(p, b) {
+  const t = TYPES[nodes[p].type];
+  let s = "";
+  for (let i = 0; i < t.ins; i++) {
+    const q = inPort(b, i, t.ins);
+    s += `<circle class="port ${wireInto(p, i) ? "" : "empty"}" cx="${q.x}" cy="${q.y}" r="4.5"/>`;
+    if (t.ins === 4) s += `<text class="portnum" x="${q.x - 3}" y="${q.y - 7}">${i + 1}</text>`;
+  }
+  if (t.outs) { const q = outPort(b); s += `<circle class="port" cx="${q.x}" cy="${q.y}" r="4.5"/>`; }
+  return s;
+}
+
+function nodeSvg(p, b) {
+  const n = nodes[p];
+  const cls = ["node", n.type, S.sel === p ? "sel" : "", display[parentOf(p)] === p ? "disp" : "", isOpen(p) ? "open" : ""].join(" ");
+  let sub = TYPES[n.type].label;
+  if (n.type === "subnet") sub = `subnet · ${kids(p).length} нод внутри`;
+  if (n.type === "subnet_input") sub = `вход ${n.parms.input} ← ${outerSource(p) ?? "(не подключён)"}`;
+  if (n.type === "subnet_output") sub = "выход сабнета";
+  const rx = n.type.startsWith("subnet_") ? 17 : 5;
+  let s = `<g class="${cls}" data-node="${p}"><rect class="body" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="${rx}"/>`;
+  s += `<rect class="dflag" x="${b.x + b.w - 12}" y="${b.y + 1}" width="11" height="${b.h - 2}" rx="3"/>`;
+  const tx = n.type === "subnet" ? b.x + 28 : b.x + 12;
+  if (n.type === "subnet") s += `<text class="icon" x="${b.x + 8}" y="${b.y + 23}">⧉</text>`;
+  s += `<text class="name" x="${tx}" y="${b.y + 15}">${nameOf(p)}</text><text class="sub" x="${tx}" y="${b.y + 29}">${sub}</text>`;
+  return s + portsSvg(p, b) + "</g>";
+}
+
+function netSvg(net, boxes) {
+  let s = "";
+  for (const w of netWires(net)) {
+    const a = boxes[w.from], b = boxes[w.to];
+    if (a && b) s += wireSvg(outPort(a), inPort(b, w.input, TYPES[nodes[w.to].type].ins));
+  }
+  for (const p of kids(net)) if (!boxes[p].frame) s += nodeSvg(p, boxes[p]);
+  return s;
+}
+
+function isOpen(p) {
+  if (S.variant === "B") return S.cols.includes(p);
+  return false;
+}
+
+/* ============ variant A: path bar + dive ============ */
+function renderA() {
+  const v = (S.views[S.net] ??= { x: 40, y: 50, k: 1 });
+  const parts = S.net === "/" ? [] : S.net.slice(1).split("/");
+  let crumbs = `<button class="up" data-crumb="${parentOf(S.net)}" ${S.net === "/" ? "disabled" : ""} title="U">↑ U</button>`;
+  crumbs += `<button data-crumb="/" class="${S.net === "/" ? "cur" : ""}">/</button>`;
+  parts.forEach((part, i) => {
+    const path = "/" + parts.slice(0, i + 1).join("/");
+    crumbs += `<span class="sep">›</span><button data-crumb="${path}" class="${path === S.net ? "cur" : ""}">${part}</button>`;
+  });
+  const label = S.net === "/" ? "root" : `${nameOf(S.net)}<small>subnet · 4 входа / 1 выход</small>`;
+  pane.innerHTML = `<div class="crumbs">${crumbs}</div><div class="pad-top"><svg class="net" data-net="${S.net}"><g class="world" transform="translate(${v.x},${v.y}) scale(${v.k})">${netSvg(S.net, simpleBoxes(S.net))}</g></svg></div><div class="netlabel">${label}</div>`;
+}
+
+/* ============ variant B: columns ============ */
+function fitBox(net) {
+  if (drag && S.fit[net]) return S.fit[net];
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const p of kids(net)) { const n = nodes[p]; x0 = Math.min(x0, n.x); y0 = Math.min(y0, n.y); x1 = Math.max(x1, n.x + W); y1 = Math.max(y1, n.y + H); }
+  if (x0 === Infinity) { x0 = 0; y0 = 0; x1 = 300; y1 = 200; }
+  return (S.fit[net] = `${x0 - 30} ${y0 - 30} ${Math.max(x1 - x0 + 60, 360)} ${Math.max(y1 - y0 + 60, 300)}`);
+}
+function renderB() {
+  pane.innerHTML = `<div class="cols">${S.cols.map((net, i) => `
+    <div class="col ${i === S.focusCol ? "focus" : ""}" data-col="${i}">
+      <div class="colhead">${net === "/" ? "/ (root)" : net}</div>
+      <svg class="net" data-net="${net}" viewBox="${fitBox(net)}" preserveAspectRatio="xMidYMin meet"><g class="world">${netSvg(net, simpleBoxes(net))}</g></svg>
+    </div>`).join("")}</div>`;
+}
+
+/* ============ variant C: inline expand ============ */
+function layoutC(net) {
+  const ks = kids(net).sort((a, b) => nodes[a].y - nodes[b].y);
+  const local = {}, inner = {}, shifts = [];
+  for (const p of ks) {
+    const n = nodes[p];
+    let y = n.y;
+    for (const s of shifts) if (n.y > s.y) y += s.dh;
+    if (isSubnet(p) && S.expanded.has(p)) {
+      const L = layoutC(p);
+      const w = Math.max(L.w + 2 * PAD, W), h = L.h + HEAD + PAD + 10;
+      local[p] = { x: n.x, y, w, h, frame: true };
+      inner[p] = L;
+      shifts.push({ y: n.y, dh: h - H });
+    } else local[p] = { x: n.x, y, w: W, h: H };
+  }
+  let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+  for (const b of Object.values(local)) { x0 = Math.min(x0, b.x); y0 = Math.min(y0, b.y); x1 = Math.max(x1, b.x + b.w); y1 = Math.max(y1, b.y + b.h); }
+  if (x0 === Infinity) { x0 = 0; y0 = 0; x1 = W; y1 = H; }
+  return { local, inner, minx: x0, miny: y0, w: x1 - x0, h: y1 - y0 };
+}
+const originsC = {};
+function placeC(net, L, ox, oy, abs) {
+  originsC[net] = { x: ox, y: oy };
+  for (const [p, b] of Object.entries(L.local)) {
+    abs[p] = { ...b, x: b.x + ox, y: b.y + oy };
+    if (b.frame) { const I = L.inner[p]; placeC(p, I, abs[p].x + PAD - I.minx, abs[p].y + HEAD + 10 - I.miny, abs); }
+  }
+}
+function frameSvg(p, abs) {
+  const b = abs[p];
+  let s = `<g data-net="${p}"><rect class="frame ${S.sel === p ? "sel" : ""}" x="${b.x}" y="${b.y}" width="${b.w}" height="${b.h}" rx="8"/>`;
+  s += `<rect class="fhead" data-node="${p}" x="${b.x}" y="${b.y}" width="${b.w}" height="${HEAD - 8}" rx="8"/>`;
+  s += `<text class="fname" x="${b.x + 10}" y="${b.y + 17}">⧉ ${nameOf(p)} · subnet</text>`;
+  s += `<text class="fclose" data-collapse="${p}" x="${b.x + b.w - 20}" y="${b.y + 18}">✕</text>`;
+  s += netCSvg(p, abs);
+  for (const k of kids(p)) {
+    const n = nodes[k], kb = abs[k];
+    if (n.type === "subnet_input") { const q = inPort(b, n.parms.input - 1, 4); s += `<path class="link" d="M${q.x},${q.y} L${kb.x + kb.w / 2},${kb.y}"/>`; }
+    if (n.type === "subnet_output") { const q = outPort(kb), r = outPort(b); s += `<path class="link" d="M${q.x},${q.y} L${r.x},${r.y}"/>`; }
+  }
+  return s + portsSvg(p, b) + "</g>";
+}
+function netCSvg(net, abs) {
+  let s = "";
+  for (const p of kids(net)) if (abs[p].frame) s += frameSvg(p, abs);
+  return s + netSvg(net, abs);
+}
+function renderC() {
+  const abs = {};
+  placeC("/", layoutC("/"), 0, 0, abs);
+  const v = S.viewC;
+  pane.innerHTML = `<svg class="net" data-net="/"><g class="world" transform="translate(${v.x},${v.y}) scale(${v.k})">${netCSvg("/", abs)}</g></svg>`;
+}
+
+/* ============ parameter panel + state ============ */
+function currentNet() {
+  if (S.variant === "A") return S.net;
+  if (S.variant === "B") return S.cols[S.focusCol];
+  return S.sel ? parentOf(S.sel) : "/";
+}
+function renderParms() {
+  let h = `<h3>Parameters</h3><div class="muted" style="margin-bottom:8px">Сеть: <code>${currentNet()}</code></div>`;
+  if (!S.sel || !nodes[S.sel]) {
+    h += `<p class="muted">Ничего не выбрано.</p>`;
+  } else {
+    const n = nodes[S.sel], t = TYPES[n.type];
+    h += `<div class="ptitle">${t.label} <b>${nameOf(S.sel)}</b></div><div class="muted" style="font-family:var(--mono);font-size:11px;margin-bottom:8px">${S.sel}</div><table>`;
+    for (const [k, val] of Object.entries(n.parms)) {
+      const field = k === "input"
+        ? `<select data-parm="input">${[1, 2, 3, 4].map(i => `<option ${i === val ? "selected" : ""}>${i}</option>`).join("")}</select>`
+        : `<input data-parm="${k}" value="${val}">`;
+      h += `<tr><td>${k}</td><td>${field}</td></tr>`;
+    }
+    h += `</table>`;
+    if (n.type === "subnet") {
+      h += `<h3 style="margin-top:12px">Входы сабнета</h3><table>`;
+      for (let i = 0; i < 4; i++) { const w = wireInto(S.sel, i); h += `<tr><td>input ${i + 1}</td><td>${w ? nameOf(w.from) : `<span class="muted">—</span>`}</td></tr>`; }
+      h += `</table>`;
+    }
+    if (n.type === "subnet_input") h += `<p class="muted">Берёт то, что подключено ко входу ${n.parms.input} сабнета <code>${parentOf(S.sel)}</code> снаружи: <b>${outerSource(S.sel) ?? "ничего"}</b>.</p>`;
+    h += `<button id="mkdisp" style="margin-top:8px">Display</button>`;
+  }
+  parms.innerHTML = h;
+}
+function renderState() {
+  const s = { variant: S.variant, network: currentNet(), selected: S.sel };
+  if (S.variant === "A") s.viewPerNetwork = S.views;
+  if (S.variant === "B") { s.columns = S.cols; s.focusColumn = S.focusCol; }
+  if (S.variant === "C") { s.expanded = [...S.expanded]; s.view = S.viewC; }
+  state.textContent = JSON.stringify(s, null, 1);
+}
+function renderPane() { ({ A: renderA, B: renderB, C: renderC })[S.variant](); renderState(); }
+function render() { renderPane(); renderParms(); hint.textContent = HINTS[S.variant]; vlabel.textContent = `${S.variant} (${VARIANTS.find(v => v[0] === S.variant)[1]})`; }
+
+/* ============ navigation actions ============ */
+function select(p) {
+  S.sel = p;
+  if (S.variant === "B") {
+    const i = S.cols.indexOf(parentOf(p));
+    if (i >= 0) { S.focusCol = i; S.cols = S.cols.slice(0, i + 1); if (isSubnet(p)) S.cols.push(p); }
+  }
+}
+function enter(p) {
+  if (!isSubnet(p)) return;
+  if (S.variant === "A") { S.net = p; S.sel = null; }
+  if (S.variant === "B") { select(p); S.focusCol = S.cols.length - 1; S.sel = null; }
+  if (S.variant === "C") S.expanded.add(p);
+}
+function goUp() {
+  if (S.variant === "A" && S.net !== "/") { S.sel = S.net; S.net = parentOf(S.net); }
+  if (S.variant === "B" && S.cols.length > 1) { S.sel = S.cols.pop(); S.focusCol = S.cols.length - 1; }
+  if (S.variant === "C") {
+    let p = S.sel && isSubnet(S.sel) && S.expanded.has(S.sel) ? S.sel : S.sel && parentOf(S.sel);
+    if (p && p !== "/") { S.expanded.delete(p); for (const e of [...S.expanded]) if (e.startsWith(p + "/")) S.expanded.delete(e); S.sel = p; }
+  }
+}
+function jumpTo(net) { if (S.net !== net) { S.sel = S.net.startsWith(net + "/") ? join(net, S.net.slice(net.length + 1).split("/")[0]) : null; S.net = net; } }
+
+/* ============ pointer, wheel, keys ============ */
+const pane = document.getElementById("pane");
+let drag = null, lastClick = {};
+const viewOf = () => (S.variant === "A" ? S.views[S.net] : S.viewC);
+pane.addEventListener("pointerdown", e => {
+  if (e.button !== 0) return;
+  closeTab();
+  const crumb = e.target.closest("[data-crumb]");
+  if (crumb) { jumpTo(crumb.dataset.crumb); render(); return; }
+  const coll = e.target.closest("[data-collapse]");
+  if (coll) { S.sel = coll.dataset.collapse; goUp(); render(); return; }
+  const col = e.target.closest("[data-col]");
+  if (col) S.focusCol = +col.dataset.col;
+  const nodeEl = e.target.closest("[data-node]");
+  if (nodeEl) {
+    const p = nodeEl.dataset.node;
+    // manual double-click: render() replaces the DOM between clicks, so the native dblclick loses its target
+    if (lastClick.p === p && e.timeStamp - lastClick.t < 400) {
+      lastClick = {};
+      if (S.variant === "C" && S.expanded.has(p)) { S.sel = p; goUp(); } else enter(p);
+      render(); return;
+    }
+    lastClick = { p, t: e.timeStamp };
+    select(p);
+    const k = nodeEl.closest("svg").querySelector(".world").getScreenCTM().a;
+    drag = { p, sx: e.clientX, sy: e.clientY, ox: nodes[p].x, oy: nodes[p].y, k };
+  } else if (S.variant !== "B" && e.target.closest("svg")) {
+    const v = viewOf();
+    drag = { pan: true, sx: e.clientX, sy: e.clientY, ox: v.x, oy: v.y };
+    S.sel = null;
+  }
+  render();
+});
+window.addEventListener("pointermove", e => {
+  const netEl = e.target.closest?.("[data-net]");
+  S.mouse = { cx: e.clientX, cy: e.clientY, net: netEl ? netEl.dataset.net : S.mouse.net };
+  if (!drag) return;
+  const dx = e.clientX - drag.sx, dy = e.clientY - drag.sy;
+  if (drag.pan) { const v = viewOf(); v.x = drag.ox + dx; v.y = drag.oy + dy; }
+  else { nodes[drag.p].x = Math.round(drag.ox + dx / drag.k); nodes[drag.p].y = Math.round(drag.oy + dy / drag.k); }
+  renderPane();
+});
+window.addEventListener("pointerup", () => { if (drag) { drag = null; S.fit = {}; render(); } });
+pane.addEventListener("wheel", e => {
+  if (S.variant === "B") return;
+  e.preventDefault();
+  const v = viewOf(), r = pane.getBoundingClientRect(), f = Math.exp(-e.deltaY * 0.0015);
+  const mx = e.clientX - r.left, my = e.clientY - r.top - (S.variant === "A" ? 30 : 0);
+  v.x = mx - (mx - v.x) * f; v.y = my - (my - v.y) * f; v.k *= f;
+  renderPane();
+}, { passive: false });
+
+const parms = document.getElementById("parms");
+parms.addEventListener("input", e => {
+  const k = e.target.dataset.parm;
+  if (!k || !S.sel) return;
+  nodes[S.sel].parms[k] = k === "input" ? +e.target.value : e.target.value;
+  renderPane();
+  if (k === "input") renderParms();
+});
+parms.addEventListener("click", e => { if (e.target.id === "mkdisp" && S.sel) { display[parentOf(S.sel)] = S.sel; render(); } });
+
+/* Tab menu: creates a node in the network the editor considers current */
+const tabmenu = document.getElementById("tabmenu"), tabfilter = document.getElementById("tabfilter");
+let tabNet = "/";
+function tabTarget() {
+  if (S.variant === "A") return S.net;
+  if (S.variant === "B") return S.cols[S.focusCol];
+  return S.mouse.net;
+}
+function openTab() {
+  tabNet = tabTarget();
+  document.getElementById("tabwhere").textContent = "создать в: " + tabNet;
+  tabmenu.style.left = Math.min(S.mouse.cx, innerWidth - 240) + "px";
+  tabmenu.style.top = Math.min(S.mouse.cy, innerHeight - 300) + "px";
+  tabmenu.style.display = "block"; tabmenu.dataset.cx = S.mouse.cx; tabmenu.dataset.cy = S.mouse.cy;
+  tabfilter.value = ""; fillTab(); tabfilter.focus();
+}
+function closeTab() { tabmenu.style.display = "none"; }
+function fillTab() {
+  const q = tabfilter.value.toLowerCase();
+  const items = Object.entries(TYPES).filter(([k, t]) => !(t.insideOnly && tabNet === "/") && (t.label.toLowerCase().includes(q) || k.includes(q)));
+  document.getElementById("tablist").innerHTML = items.map(([k, t], i) => `<div class="it ${i === 0 ? "hl" : ""}" data-type="${k}">${t.label}</div>`).join("");
+}
+function createFromTab(type) {
+  const net = tabNet, cx = +tabmenu.dataset.cx, cy = +tabmenu.dataset.cy;
+  const svg = S.variant === "B" ? pane.querySelector(`svg[data-net="${net}"]`) : pane.querySelector("svg");
+  const m = svg.querySelector(".world").getScreenCTM().inverse();
+  let x = m.a * cx + m.c * cy + m.e - W / 2, y = m.b * cx + m.d * cy + m.f - H / 2;
+  if (S.variant === "C" && originsC[net]) { x -= originsC[net].x; y -= originsC[net].y; }
+  const p = join(net, freeName(net, type));
+  add(p, type, Math.round(x), Math.round(y));
+  S.sel = p; S.fit = {};
+  closeTab(); render();
+}
+tabfilter.addEventListener("input", fillTab);
+tabfilter.addEventListener("keydown", e => {
+  if (e.key === "Escape") closeTab();
+  if (e.key === "Enter") { const it = tabmenu.querySelector(".it"); if (it) createFromTab(it.dataset.type); }
+});
+tabmenu.addEventListener("click", e => { const it = e.target.closest(".it"); if (it) createFromTab(it.dataset.type); });
+
+/* variant switcher (dev only) */
+const switcher = document.getElementById("switcher");
+switcher.hidden = !import.meta.env.DEV;
+function cycle(d) {
+  const i = VARIANTS.findIndex(v => v[0] === S.variant);
+  S.variant = VARIANTS[(i + d + VARIANTS.length) % VARIANTS.length][0];
+  const u = new URL(location.href); u.searchParams.set("variant", S.variant); history.replaceState(null, "", u);
+  S.sel = null; render();
+}
+document.getElementById("prev").onclick = () => cycle(-1);
+document.getElementById("next").onclick = () => cycle(1);
+
+window.addEventListener("keydown", e => {
+  if (e.target.closest?.("input, textarea, select, [contenteditable]")) return;
+  if (e.key === "ArrowLeft") cycle(-1);
+  else if (e.key === "ArrowRight") cycle(1);
+  else if (e.key === "Tab") { e.preventDefault(); openTab(); }
+  else if (e.key === "i" || e.key === "I") { if (S.sel) { enter(S.sel); render(); } }
+  else if (e.key === "u" || e.key === "U") { goUp(); render(); }
+});
+
+const hint = document.getElementById("hint"), vlabel = document.getElementById("vlabel"), state = document.getElementById("state");
+render();
+</script>
+</body>
+</html>

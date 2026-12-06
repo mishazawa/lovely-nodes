@@ -6,7 +6,8 @@
   "scripts": {
     "dev": "vite",
     "build": "vite build",
-    "preview": "vite preview"
+    "preview": "vite preview",
+    "prototype:subnets": "vite --open /prototype-subnet-nav.html"
   },
   "dependencies": {
     "@lovely-nodes/adapter-ffmpeg": "0.0.0",
