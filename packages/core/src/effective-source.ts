@@ -1,22 +1,76 @@
+import { displayHolder } from "./display.js";
 import type { Graph, InputRef, OutputRef } from "./graph.js";
-import type { Path } from "./path.js";
+import { parentOf, type Path } from "./path.js";
+import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, isSubnet, subnetOutputNode } from "./subnet.js";
 import { wireInto } from "./wires.js";
 
 /**
- * The output that really feeds `to` once bypassed nodes are followed: a bypassed
- * node forwards whatever reaches its input 0, whichever of its outputs is read.
- * Undefined when the input is unwired or a bypassed node on the way has an empty
- * input 0 (or the bypassed nodes form a loop).
+ * The output that really feeds `to` once bypassed nodes and subnet boundaries are
+ * followed: a bypassed node forwards whatever reaches its input 0, whichever of its
+ * outputs is read; a `subnet_input` stands for what feeds that input of its subnet
+ * outside; a subnet output is what feeds its `subnet_output` inside (output 0 falls back
+ * to the inner display node). Undefined when the input is unwired, something on the way
+ * leads to nothing (an empty input 0, an unwired subnet input, no `subnet_output`), or
+ * the way loops.
  */
 export function effectiveSource(graph: Graph, to: InputRef): OutputRef | undefined {
-  const visited = new Set<Path>();
-  let wire = wireInto(graph.wires, to);
-  while (wire !== undefined) {
-    const source = graph.nodes[wire.from.node];
-    if (source === undefined || source.flags.bypass !== true) return wire.from;
-    if (visited.has(wire.from.node)) return undefined;
-    visited.add(wire.from.node);
-    wire = wireInto(graph.wires, { node: wire.from.node, input: 0 });
+  const wire = wireInto(graph.wires, to);
+  return wire === undefined ? undefined : resolveOutput(graph, wire.from, true);
+}
+
+/**
+ * The output `ref` stands for once subnet boundaries are crossed, following bypass only
+ * on subnets (a subnet has no output type of its own); a bypassed ordinary node is
+ * returned as it is. This is the output whose type a consumer of `ref` sees.
+ */
+export function sourceThroughSubnets(graph: Graph, ref: OutputRef): OutputRef | undefined {
+  return resolveOutput(graph, ref, false);
+}
+
+function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean): OutputRef | undefined {
+  const visited = new Set<string>();
+  let ref: OutputRef | undefined = start;
+  while (ref !== undefined) {
+    const key = `${ref.output}:${ref.node}`;
+    if (visited.has(key)) return undefined;
+    visited.add(key);
+
+    const node = graph.nodes[ref.node];
+    if (node === undefined) return ref;
+    if (node.flags.bypass === true && (followBypass || isSubnet(node))) {
+      ref = sourceInto(graph, { node: ref.node, input: 0 });
+    } else if (isSubnet(node)) {
+      ref = subnetOutputSource(graph, ref);
+    } else if (node.type === SUBNET_INPUT_TYPE) {
+      ref = subnetInputSource(graph, ref.node, node.parms["input"]);
+    } else if (node.type === SUBNET_OUTPUT_TYPE) {
+      // It has no outputs: reached only as a display node standing for its subnet's output 0.
+      return undefined;
+    } else {
+      return ref;
+    }
   }
   return undefined;
+}
+
+function sourceInto(graph: Graph, to: InputRef): OutputRef | undefined {
+  return wireInto(graph.wires, to)?.from;
+}
+
+/** What a subnet's output stands for inside: the source of its `subnet_output`, else for output 0 the display node. */
+function subnetOutputSource(graph: Graph, ref: OutputRef): OutputRef | undefined {
+  const outputNode = subnetOutputNode(graph, ref.node, ref.output);
+  if (outputNode !== undefined) return sourceInto(graph, { node: outputNode, input: 0 });
+  if (ref.output !== 0) return undefined;
+  const display = displayHolder(graph, ref.node);
+  return display === undefined ? undefined : { node: display, output: 0 };
+}
+
+/** What feeds the subnet input a `subnet_input` stands for; undefined outside a subnet or out of range. */
+function subnetInputSource(graph: Graph, path: Path, input: unknown): OutputRef | undefined {
+  const subnet = parentOf(path);
+  if (!isSubnet(graph.nodes[subnet]) || typeof input !== "number" || !Number.isInteger(input) || input < 1) {
+    return undefined;
+  }
+  return sourceInto(graph, { node: subnet, input: input - 1 });
 }
