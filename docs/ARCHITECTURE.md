@@ -36,7 +36,7 @@ No runtime dependencies. Layering is enforced by package dependencies.
 - **Node type registry**: node types are data (schema of inputs, outputs, parms, port types). Adapters register them, often generated from an external source (`ffmpeg -h filter=<name>`, Python introspection of build123d).
 - **Serialization**: versioned JSON. This format is the contract between programs (agents and other apps read and write it directly); changes are versioned and older versions must still load.
 - **Traversals**: topological sort, downstream sets, dirty propagation (marking only, never evaluating).
-- **Rewrite passes**: core supplies subgraph pattern matching and replacement; adapters supply the rules.
+- **Rewrite passes** ([ADR 0011](adr/0011-rewrite-pass-contract.md)): core supplies chain matching (`findChains(graph, isFoldable)`: maximal upstream runs of foldable nodes whose outputs each have one consumer) and replacement (`replaceChain`, which rewires both ends and returns the origins of new nodes); adapters supply the rules (a predicate on the node plus a fold). Passes run only inside compile, on a copy, in a fixpoint loop with an iteration limit.
 
 Core works with no UI: a script or agent builds a graph through commands and saves the JSON.
 
@@ -106,7 +106,7 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 - **Escaping**: every option value is escaped for the filter's `k=v:k=v` list and then for the filtergraph (`\ ' :`, then `\ ' [ ] , ;`, plus whitespace at either end), so an expression such as `min(iw,320)` stays one value.
 - **Emit table**: node types stay data; the adapter keeps a separate table `type → emit(parms, { multiInputs })` producing the node's filter chain as `{ name, options }[]` (one generic `name=k=v:k=v` emitter plus special cases; `multiInputs` is the stream count reaching a multi-input, 0 otherwise). A type with no emitter is a compile problem on that node.
 - **API**: `compile(graph, types, { target?, sink? }) → { ok: true, args: string[], sourceMap, warnings } | { ok: false, problems }`, pure and browser-safe. `formatCommand(args)` gives a shell-quoted string for the playground and golden tests. `createCompiler(emitters, passes, { streamRules?, checks?, sequential?, generators? })` builds other configurations.
-- **Pipeline**: pick the target (default: the display node of the root network) → take the target and everything upstream → `validate` that subgraph (problems elsewhere don't block) → rewrite passes (`Graph → Graph` on the core graph; an empty list in stage 1, see Later) → infer stream properties → checks (their problems fail the compile) → separate the segments of sequential consumers → emit.
+- **Pipeline**: pick the target (default: the display node of the root network) → take the target and everything upstream → `validate` that subgraph (problems elsewhere don't block) → rewrite passes (repeated until a round changes nothing; origins of new nodes feed the source map, ADR 0011) → infer stream properties → checks (their problems fail the compile) → separate the segments of sequential consumers → emit.
 - **Stream properties** ([ADR 0010](adr/0010-ffmpeg-stream-inference-and-diagnostics.md)): a pure inference gives each video output 0 `{ w, h, sar, fps, duration }`, every field optional (missing = unknown), from a rule per node type; `scale` and `crop` sizes go through a tiny evaluator for `iw ih ow oh …`, `+ - * /` and parentheses, anything else is unknown. Unknown values never produce a problem.
 - **Checks**: `concat` segments with known, differing size, SAR or fps are a `stream-mismatch` problem naming both segments' nodes (`concat1: input 2 (crop1) is 160x120, input 0 (hflip2) is 320x240`).
 - **Sequential consumers** (`concat`, `aconcat`): segments sharing an upstream part whose sources are all generators (`testsrc`, `sine`) each get their own copy of it (`testsrc1_c1`), so ffmpeg never buffers a waiting segment behind `split`. A shared file `input` keeps the `split` and adds a non-blocking `split-buffering` warning (consumer, inputs, file, and a memory estimate when size, fps and duration are known). The playground lists warnings in the Problems panel.
@@ -118,7 +118,7 @@ Own all domain knowledge: node types, port types, compile/evaluate strategy, rew
 
 ### Reference case: transform fusion (ffmpeg)
 
-`transpose`, `hflip`, `vflip` form the dihedral group D4: any chain collapses to one of 8 states, each expressible as 0–2 filters. The pass multiplies 2×2 matrices along the chain and emits the minimal filter.
+`transpose`, `hflip`, `vflip` form the dihedral group D4 (see `CONTEXT.md`): any chain collapses to one of 8 states, each expressible as 0–2 filters. The pass multiplies 2×2 matrices along the chain and emits the minimal filter.
 - Known identities: `transpose=1,hflip,transpose=1` ≡ `hflip`; `transpose=1,hflip,transpose=2` ≡ `vflip`.
 - Fuse only linear chains whose intermediate outputs have no other consumers.
 - Compile per target: a display flag on a mid-chain node compiles the graph up to that node.
