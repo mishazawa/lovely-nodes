@@ -91,6 +91,25 @@ export function closeEntry(history: History): History {
   return history.open === null ? history : { ...history, open: null };
 }
 
+/**
+ * The entry the open keyed gesture has made so far, or null when no keyed
+ * entry is open or none of its steps has landed yet.
+ */
+export function openEntryMade(history: History): HistoryEntry | null {
+  return history.open !== null && history.open.started ? entryToUndo(history) : null;
+}
+
+/**
+ * After the open gesture's changes were taken back (a cancelled gesture):
+ * drops the entry it made, if any, and closes it. Redo stays as the gesture's
+ * first step left it, i.e. cleared.
+ */
+export function discardOpenEntry(history: History): History {
+  if (history.open === null) return history;
+  const undo = history.open.started ? history.undo.slice(0, -1) : history.undo;
+  return { undo, redo: history.redo, open: null };
+}
+
 /** The entry undo applies next, or null when there is nothing to undo. */
 export function entryToUndo(history: History): HistoryEntry | null {
   return history.undo[history.undo.length - 1] ?? null;

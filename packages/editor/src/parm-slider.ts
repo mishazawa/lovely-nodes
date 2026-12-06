@@ -30,6 +30,11 @@ export type ParmSliderDrag = {
   readonly step: (input: string) => void;
   /** The slider was let go: dispatches the pending value in release mode and closes the entry. Safe to call twice. */
   readonly release: () => void;
+  /**
+   * Drops the drag (Esc): takes back what live mode dispatched, dispatches
+   * nothing in release mode, and leaves no history entry. Ignored after `release`.
+   */
+  readonly cancel: () => void;
 };
 
 /**
@@ -61,6 +66,11 @@ export function startParmSliderDrag(options: ParmSliderDragOptions): ParmSliderD
       released = true;
       if (pending !== null) apply(pending);
       history.close();
+    },
+    cancel() {
+      if (released) return;
+      released = true;
+      if (!history.discard()) console.warn("lovely-nodes: could not take back a cancelled parm drag");
     },
   };
 }

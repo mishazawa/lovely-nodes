@@ -111,11 +111,13 @@ export {
   canUndo,
   closeEntry,
   deletedPositions,
+  discardOpenEntry,
   entryToRedo,
   entryToUndo,
   layoutChange,
   mergeEntries,
   openEntry,
+  openEntryMade,
   pushEntry,
   redone,
   restorePositions,
@@ -173,6 +175,22 @@ export { FLOAT_SLIDER_STEPS, parmPanelModel, sliderOf } from "./parm-panel-model
 export type { PanelInput, PanelMenuOption, PanelParm, PanelSlider, ParmPanelModel } from "./parm-panel-model.js";
 export { DEFAULT_PARM_UPDATE, parmEntryKey, startParmSliderDrag } from "./parm-slider.js";
 export type { ParmSliderDrag, ParmSliderDragOptions, ParmUpdate } from "./parm-slider.js";
+export {
+  FLOAT_LADDER_RUNGS,
+  INT_LADDER_RUNGS,
+  LADDER_RUNG_HEIGHT,
+  LADDER_STEP_PX,
+  ladderRungs,
+  moveLadder,
+  openLadder,
+  roundToRung,
+  rungAt,
+  rungDecimals,
+  rungLabel,
+} from "./parm-ladder.js";
+export type { Ladder, LadderKind } from "./parm-ladder.js";
+export { startParmLadderDrag } from "./parm-ladder-drag.js";
+export type { ParmLadderDrag, ParmLadderDragOptions } from "./parm-ladder-drag.js";
 export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
