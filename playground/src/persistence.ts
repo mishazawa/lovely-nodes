@@ -1,11 +1,16 @@
-import { loadGraph, saveGraph, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
-import { isNetwork, nearestNetwork, type ViewTransform } from "@lovely-nodes/editor";
-import { FRESH_EDITOR_STATE, loadEditorState, saveEditorState, type EditorState } from "./editor-state.js";
-import { describeLoadErrors } from "./describe.js";
+import type { Graph, NodeTypeRegistry } from "@lovely-nodes/core";
+import { EMPTY_EDITOR_DATA, loadSceneFile, saveSceneFile, type EditorData } from "@lovely-nodes/editor";
+import { describeSceneLoadFailure } from "./describe.js";
 
-/** The two `localStorage` keys: the graph (format v1 JSON) and the editor state. */
-export const GRAPH_KEY = "lovely-nodes:playground:graph";
-export const EDITOR_STATE_KEY = "lovely-nodes:playground:editor";
+/** The `localStorage` key holding the session as one scene file `{ graph, editor }` (ADR 0015). */
+export const SCENE_KEY = "lovely-nodes:playground:scene";
+/**
+ * The two keys used before the scene file: the graph (format v1 JSON) and the
+ * playground's editor state (editor section versions 1 and 2). Read only when
+ * there is no stored scene, so an older session still restores.
+ */
+export const LEGACY_GRAPH_KEY = "lovely-nodes:playground:graph";
+export const LEGACY_EDITOR_KEY = "lovely-nodes:playground:editor";
 
 /** The part of `Storage` the playground uses, so tests can pass a plain object. */
 export type KeyValueStorage = {
@@ -37,49 +42,68 @@ export function writeStored(storage: KeyValueStorage | null, key: string, value:
   }
 }
 
-/** Stores the graph and the editor state under their two keys; false if either write failed. */
-export function persistSession(storage: KeyValueStorage | null, graph: Graph, editor: EditorState): boolean {
-  const graphSaved = writeStored(storage, GRAPH_KEY, JSON.stringify(saveGraph(graph)));
-  const editorSaved = writeStored(storage, EDITOR_STATE_KEY, JSON.stringify(saveEditorState(editor, graph)));
-  return graphSaved && editorSaved;
+/** The scene file text the Save button downloads and storage keeps. */
+export function sceneFileText(graph: Graph, editor: EditorData): string {
+  return `${JSON.stringify(saveSceneFile(graph, editor), null, 2)}\n`;
+}
+
+/** Stores the session as one scene file; false if the write failed. */
+export function persistSession(storage: KeyValueStorage | null, graph: Graph, editor: EditorData): boolean {
+  return writeStored(storage, SCENE_KEY, JSON.stringify(saveSceneFile(graph, editor)));
 }
 
 export type RestoredSession = {
   readonly graph: Graph;
-  readonly editor: EditorState;
-  /** Set when a stored graph was there but could not be loaded. */
+  readonly editor: EditorData;
+  /** Set when something stored could not be loaded. */
   readonly notice: string | null;
 };
 
 /**
- * Restores the last session. With no stored graph, or one that no longer loads,
- * the graph comes from `fallback` and stored positions are ignored. A current
- * network that is not in the graph becomes its nearest existing ancestor, and
- * views of networks not in the graph are dropped.
+ * Restores the last session from the stored scene file, or from the two legacy
+ * keys when there is none. With nothing stored, or a graph that no longer loads,
+ * the graph comes from `fallback` with fresh editor data. An editor section that
+ * cannot be read keeps the graph, auto-laid out, with a notice.
  */
 export function restoreSession(
   storage: KeyValueStorage | null,
   types: NodeTypeRegistry,
   fallback: () => Graph,
 ): RestoredSession {
-  const fresh = FRESH_EDITOR_STATE;
-  const storedGraph = readStored(storage, GRAPH_KEY);
-  if (storedGraph === null) return { graph: fallback(), editor: fresh, notice: null };
+  const stored = storedScene(storage);
+  if (stored === null) return { graph: fallback(), editor: EMPTY_EDITOR_DATA, notice: null };
 
-  const loaded = loadGraph(storedGraph, types);
-  if (!loaded.ok) {
-    return {
-      graph: fallback(),
-      editor: fresh,
-      notice: `Stored graph could not be loaded (${describeLoadErrors(loaded.errors)}); started from the sample.`,
-    };
+  const loaded = loadSceneFile(stored, types);
+  if (loaded.ok) return { graph: loaded.graph, editor: loaded.editor, notice: null };
+  const reason = describeSceneLoadFailure(loaded);
+  if (loaded.failed === "editor") {
+    return { graph: loaded.graph, editor: loaded.editor, notice: `Stored editor data ignored (${reason}); nodes laid out again.` };
   }
+  return { graph: fallback(), editor: EMPTY_EDITOR_DATA, notice: `Stored graph could not be loaded (${reason}); started from the sample.` };
+}
 
-  const editor = loadEditorState(readStored(storage, EDITOR_STATE_KEY)) ?? fresh;
-  const views: Record<Path, ViewTransform> = {};
-  for (const [network, view] of Object.entries(editor.navigation.views)) {
-    if (isNetwork(loaded.graph, network)) views[network] = view;
+/**
+ * The stored scene: the scene key's text, or a scene assembled from the legacy
+ * graph and editor keys. A legacy editor state that is not JSON is left out (the
+ * graph is laid out afresh, as before the scene file).
+ */
+function storedScene(storage: KeyValueStorage | null): unknown {
+  const scene = readStored(storage, SCENE_KEY);
+  if (scene !== null) return scene;
+  const graph = readStored(storage, LEGACY_GRAPH_KEY);
+  if (graph === null) return null;
+  const parsedGraph = parseJson(graph);
+  if (parsedGraph === undefined) return graph;
+  const editor = parseJson(readStored(storage, LEGACY_EDITOR_KEY) ?? "");
+  return editor === undefined ? { graph: parsedGraph } : { graph: parsedGraph, editor };
+}
+
+/** The parsed value, or `undefined` when `text` is not JSON. */
+function parseJson(text: string): unknown {
+  try {
+    const value: unknown = JSON.parse(text);
+    return value;
+  } catch {
+    return undefined;
   }
-  const network = nearestNetwork(loaded.graph, editor.navigation.network);
-  return { graph: loaded.graph, editor: { layout: editor.layout, navigation: { network, views } }, notice: null };
 }

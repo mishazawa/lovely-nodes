@@ -1,6 +1,23 @@
 import { nameOf, type LoadError } from "@lovely-nodes/core";
 import type { CompileProblem, CompileWarning } from "@lovely-nodes/adapter-ffmpeg";
-import { describeProblem } from "@lovely-nodes/editor";
+import { describeProblem, type EditorSectionError, type SceneLoadResult } from "@lovely-nodes/editor";
+
+/** A short human sentence for why a scene file's editor section was not read. */
+export function describeEditorSectionError(error: EditorSectionError): string {
+  switch (error.type) {
+    case "not-an-object":
+      return "the editor section is not a JSON object";
+    case "unknown-version":
+      return "the editor section has a missing or invalid version";
+    case "newer-version":
+      return `editor section version ${error.version} is newer than this playground`;
+  }
+}
+
+/** Why a scene file (or a bare graph) did not load cleanly, on one line. */
+export function describeSceneLoadFailure(failure: Extract<SceneLoadResult, { ok: false }>): string {
+  return failure.failed === "graph" ? describeLoadErrors(failure.errors) : describeEditorSectionError(failure.error);
+}
 
 /** A short human sentence for why a graph file was rejected. */
 export function describeLoadError(error: LoadError): string {

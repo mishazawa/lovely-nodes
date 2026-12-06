@@ -67,6 +67,22 @@ export {
 export type { Point, Rect } from "./geometry.js";
 export { IDLE, NO_MODIFIERS, selectMode } from "./gesture.js";
 export type { Drag, GestureContext, GestureResult, GestureState, Modifiers, SelectMode } from "./gesture.js";
+export {
+  EDITOR_SECTION_MIGRATIONS,
+  EDITOR_SECTION_VERSION,
+  EMPTY_EDITOR_DATA,
+  fitEditorData,
+  parseEditorSection,
+  saveEditorSection,
+} from "./editor-section.js";
+export type {
+  EditorData,
+  EditorSection,
+  EditorSectionError,
+  EditorSectionMigration,
+  EditorSectionResult,
+  NetworkItemsDocument,
+} from "./editor-section.js";
 export { extractContents } from "./extract-contents.js";
 export type { ExtractContentsInput } from "./extract-contents.js";
 export { createEditorHistory } from "./editor-history.js";
@@ -128,6 +144,8 @@ export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
+export { loadSceneFile, saveSceneFile } from "./scene-file.js";
+export type { SceneFile, SceneLoadResult } from "./scene-file.js";
 export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";
 export type {
   HitRegion,

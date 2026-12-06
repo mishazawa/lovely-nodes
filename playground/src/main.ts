@@ -1,20 +1,22 @@
 import { compile, formatCommand, type CompileResult } from "@lovely-nodes/adapter-ffmpeg";
-import { createStore, emptyGraph, loadGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
+import { createStore, emptyGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
 import {
+  EMPTY_EDITOR_DATA,
   createEditorHistory,
   describeProblem,
+  loadSceneFile,
   mountNetworkView,
   mountParmPanel,
+  type EditorData,
   type NetworkView,
   type ParmPanel,
   type ParmUpdate,
 } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
-import { describeCompileProblem, describeCompileWarning, describeLoadErrors } from "./describe.js";
+import { describeCompileProblem, describeCompileWarning, describeSceneLoadFailure } from "./describe.js";
 import { commandSegments } from "./fused-filters.js";
-import { FRESH_EDITOR_STATE, type EditorState } from "./editor-state.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
-import { persistSession, restoreSession, type KeyValueStorage } from "./persistence.js";
+import { persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
 import { playgroundTypes } from "./types.js";
 
 const types = playgroundTypes;
@@ -64,7 +66,7 @@ let editor: Editor = mountEditor(restored.editor);
  * Mounts the network view and the Parameter panel in the stored network; positions
  * not in `state` are auto-laid out, and a network without a stored view is framed.
  */
-function mountEditor(state: EditorState): Editor {
+function mountEditor(state: EditorData): Editor {
   const network = mountNetworkView({
     element: networkElement,
     store,
@@ -72,6 +74,7 @@ function mountEditor(state: EditorState): Editor {
     types,
     layout: state.layout,
     navigation: state.navigation,
+    boxes: state.boxes,
   });
   const panel = mountParmPanel({
     element: element("parms"),
@@ -86,17 +89,26 @@ function mountEditor(state: EditorState): Editor {
 }
 
 /**
- * Swaps in a whole graph (a loaded file, or New): clears the editor history and
- * starts the editor afresh, so every node is auto-laid out and the view frames
- * the network.
+ * Swaps in a whole graph (a loaded scene, or New): clears the editor history and
+ * remounts the editor with `state`; nodes without a position are auto-laid out
+ * and a network without a view is framed.
  */
-function replaceGraph(graph: Graph): void {
+function replaceScene(graph: Graph, state: EditorData): void {
   editor.panel.destroy();
   editor.network.destroy();
   store.replace(graph);
   history.clear();
-  editor = mountEditor(FRESH_EDITOR_STATE);
+  editor = mountEditor(state);
   persistNow();
+}
+
+/** The editor's data as it is now: what Save and storage write next to the graph. */
+function currentEditorData(): EditorData {
+  return {
+    layout: editor.network.getLayout(),
+    boxes: editor.network.getBoxes(),
+    navigation: editor.network.getNavigation(),
+  };
 }
 
 // ---- persistence ----
@@ -106,10 +118,7 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 function persistNow(): void {
   if (persistTimer !== null) clearTimeout(persistTimer);
   persistTimer = null;
-  const saved = persistSession(storage, store.getGraph(), {
-    layout: editor.network.getLayout(),
-    navigation: editor.network.getNavigation(),
-  });
+  const saved = persistSession(storage, store.getGraph(), currentEditorData());
   element("storage").hidden = saved;
 }
 
@@ -198,14 +207,13 @@ button("undo").addEventListener("click", () => history.undo());
 button("redo").addEventListener("click", () => history.redo());
 
 button("new").addEventListener("click", () => {
-  replaceGraph(emptyGraph());
+  replaceScene(emptyGraph(), EMPTY_EDITOR_DATA);
   showStatus("New empty graph.");
 });
 
 button("save").addEventListener("click", () => {
-  const text = `${JSON.stringify(saveGraph(store.getGraph()), null, 2)}\n`;
-  downloadText(document, "graph.json", text);
-  showStatus("Saved graph.json.");
+  downloadText(document, "scene.json", sceneFileText(store.getGraph(), currentEditorData()));
+  showStatus("Saved scene.json.");
 });
 
 const parmUpdateSelect = element("parm-update");
@@ -222,13 +230,19 @@ button("load").addEventListener("click", () => fileInput.click());
 onFilePicked(
   fileInput,
   (text, fileName) => {
-    const loaded = loadGraph(text, types);
-    if (!loaded.ok) {
-      showStatus(`Could not load ${fileName}: ${describeLoadErrors(loaded.errors)}.`, true);
+    const loaded = loadSceneFile(text, types);
+    if (loaded.ok) {
+      replaceScene(loaded.graph, loaded.editor);
+      showStatus(`Loaded ${fileName}.`);
       return;
     }
-    replaceGraph(loaded.graph);
-    showStatus(`Loaded ${fileName}.`);
+    if (loaded.failed === "graph") {
+      showStatus(`Could not load ${fileName}: ${describeSceneLoadFailure(loaded)}.`, true);
+      return;
+    }
+    // The graph is fine but the editor section is not readable: open the graph, laid out afresh.
+    replaceScene(loaded.graph, loaded.editor);
+    showStatus(`Loaded the graph of ${fileName}, but not its editor data: ${describeSceneLoadFailure(loaded)}.`, true);
   },
   (message) => showStatus(message, true),
 );
