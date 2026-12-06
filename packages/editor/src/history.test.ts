@@ -275,6 +275,33 @@ describe("editor history: keyed entries", () => {
     history.undo();
     expect(rate(store)).toBe(25);
   });
+
+  it("discard takes back the open entry's steps and leaves no entry", () => {
+    const { store, history, changes, layout } = setup();
+    history.dispatch([setRate("/source1", 30)]);
+    history.open("parm:/source1/rate");
+    history.dispatch([setRate("/source1", 40)]);
+    history.record(move("/source1", { x: 0, y: 0 }, { x: 5, y: 5 }));
+    history.dispatch([setRate("/source1", 50)]);
+    expect(history.discard()).toBe(true);
+    expect(rate(store)).toBe(30);
+    expect(layout()["/source1"]).toEqual({ x: 0, y: 0 });
+    expect(changes.at(-1)?.kind).toBe("discard");
+    expect(history.getHistory().open).toBeNull();
+    expect(history.getHistory().undo).toHaveLength(1);
+    history.undo();
+    expect(rate(store)).toBe(25);
+  });
+
+  it("discard of an entry without steps only closes it", () => {
+    const { store, history } = setup();
+    history.dispatch([setRate("/source1", 30)]);
+    history.open("parm:/source1/rate");
+    expect(history.discard()).toBe(true);
+    expect(rate(store)).toBe(30);
+    expect(history.getHistory()).toEqual({ ...history.getHistory(), open: null });
+    expect(history.getHistory().undo).toHaveLength(1);
+  });
 });
 
 describe("history (pure)", () => {

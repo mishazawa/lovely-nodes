@@ -4,9 +4,11 @@ import {
   canRedo,
   canUndo,
   closeEntry,
+  discardOpenEntry,
   entryToRedo,
   entryToUndo,
   openEntry,
+  openEntryMade,
   pushEntry,
   redone,
   undone,
@@ -24,10 +26,11 @@ import type { Layout } from "./layout.js";
  * entry left them alone). For an undo or redo, `entry` is the entry in its
  * forward form: `graph` holds the change the entry stands for (what redo
  * dispatches, against the graph as it is just after an undo or just before a
- * redo) and `layout` its positions; null for `record` and `clear`.
+ * redo) and `layout` its positions; null for `record`, `clear` and `discard`.
+ * A `discard` puts back `positions` (and `boxes`) like an undo.
  */
 export type HistoryChange = {
-  readonly kind: "record" | "undo" | "redo" | "clear";
+  readonly kind: "record" | "undo" | "redo" | "clear" | "discard";
   readonly positions: Layout;
   readonly boxes?: BoxesAndNotes;
   readonly entry: HistoryEntry | null;
@@ -58,6 +61,13 @@ export type EditorHistory = {
   /** Opens a keyed entry: following dispatches and records merge into one entry until `close`. */
   readonly open: (key: string) => void;
   readonly close: () => void;
+  /**
+   * Cancels the open keyed entry: takes back every step it made (the store
+   * returns to the state before the gesture) and drops the entry, so nothing
+   * is left to undo for it. Returns false when the store refused to take the
+   * steps back; the entry is then closed and kept.
+   */
+  readonly discard: () => boolean;
   /** Returns false when there is nothing to undo or the store refused the inverse. */
   readonly undo: () => boolean;
   /** Returns false when there is nothing to redo or the store refused it. */
@@ -128,9 +138,24 @@ export function createEditorHistory(store: Store): EditorHistory {
     return true;
   }
 
+  function discard(): boolean {
+    const entry = openEntryMade(history);
+    if (entry !== null && entry.graph !== null) {
+      const result = store.dispatch(entry.graph);
+      if (!result.ok) {
+        history = closeEntry(history);
+        return false;
+      }
+    }
+    history = discardOpenEntry(history);
+    notify(withBoxes({ kind: "discard", positions: entry?.layout?.before ?? {}, entry: null }, entry?.boxes?.before));
+    return true;
+  }
+
   return {
     dispatch,
     record,
+    discard,
     open: (key) => {
       history = openEntry(history, key);
     },

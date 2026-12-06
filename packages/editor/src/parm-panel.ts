@@ -9,6 +9,8 @@ import {
   type PanelSlider,
   type ParmPanelModel,
 } from "./parm-panel-model.js";
+import { startParmLadderDrag, type ParmLadderDrag } from "./parm-ladder-drag.js";
+import { showLadder, type LadderOverlay } from "./parm-ladder-dom.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
 import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
 import type { Selection } from "./scene.js";
@@ -27,7 +29,7 @@ export type ParmPanelOptions = {
   readonly history: EditorHistory;
   readonly types: NodeTypeRegistry;
   readonly selection: SelectionSource;
-  /** Whether a slider drag dispatches every step (`"live"`, the default) or only on release. */
+  /** Whether a slider or ladder drag dispatches every step (`"live"`, the default) or only on release. */
   readonly parmUpdate?: ParmUpdate;
   /**
    * Runs "Extract contents" on the subnet at `path`, e.g. the network view's
@@ -37,7 +39,7 @@ export type ParmPanelOptions = {
 };
 
 export type ParmPanel = {
-  /** Changes when slider drags dispatch; takes effect from the next drag. */
+  /** Changes when slider and ladder drags dispatch; takes effect from the next drag. */
   readonly setParmUpdate: (mode: ParmUpdate) => void;
   readonly getParmUpdate: () => ParmUpdate;
   /** Removes listeners and the panel's content. */
@@ -52,6 +54,9 @@ export type ParmPanel = {
  * Int and float parms get a slider beside the field; a drag is one keyed
  * history entry (`startParmSliderDrag`), and the panel is not redrawn until it
  * ends, so the slider under the pointer stays in place.
+ * A middle-button press on such a field or its slider opens a ladder
+ * (`startParmLadderDrag`): one keyed entry too, committed when the button
+ * comes up, cancelled by Esc.
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   const { element, store, history, types, selection } = options;
@@ -61,6 +66,12 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   let parmUpdate: ParmUpdate = options.parmUpdate ?? DEFAULT_PARM_UPDATE;
   /** The slider drag in progress, if any. */
   let drag: ParmSliderDrag | null = null;
+  /** The ladder drag in progress, if any, with its overlay and the controls that show its value. */
+  let ladder: {
+    readonly drag: ParmLadderDrag;
+    readonly overlay: LadderOverlay;
+    readonly controls: readonly HTMLInputElement[];
+  } | null = null;
 
   function render(): void {
     const focused = focusedField();
@@ -236,10 +247,82 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const field = parmControl(parm);
     const fieldElement = editableField(path, parm, field);
     if (parm.slider === null || !(field instanceof HTMLInputElement)) return fieldElement;
+    const slider = sliderControl(path, parm, parm.slider, field);
+    for (const control of [field, slider]) {
+      control.addEventListener("pointerdown", (event) => onLadderPress(event, path, parm, [field, slider]));
+      // Keeps the browser's middle-button autoscroll and paste away from the ladder.
+      control.addEventListener("mousedown", preventMiddle);
+      control.addEventListener("auxclick", preventMiddle);
+    }
     const wrapper = document.createElement("span");
     wrapper.className = "ln-slider-field";
-    wrapper.append(fieldElement, sliderControl(path, parm, parm.slider, field));
+    wrapper.append(fieldElement, slider);
     return wrapper;
+  }
+
+  /** A middle-button press on a float or int field or its slider opens the ladder at the pointer. */
+  function onLadderPress(event: PointerEvent, path: Path, parm: PanelParm, controls: readonly HTMLInputElement[]): void {
+    if (event.button !== 1) return;
+    event.preventDefault();
+    if (drag !== null || ladder !== null || parm.readOnly) return;
+    if ((parm.kind !== "float" && parm.kind !== "int") || typeof parm.value !== "number") return;
+    const ladderDrag = startParmLadderDrag({
+      store,
+      history,
+      types,
+      path,
+      parm: parm.name,
+      mode: parmUpdate,
+      kind: parm.kind,
+      value: parm.value,
+      point: { x: event.clientX, y: event.clientY },
+    });
+    ladder = { drag: ladderDrag, overlay: showLadder(document, ladderDrag.getLadder()), controls };
+    for (const control of controls) control.classList.add("ln-ladder-active");
+    document.addEventListener("pointermove", onLadderMove);
+    document.addEventListener("pointerup", onLadderUp);
+    document.addEventListener("pointercancel", cancelLadder);
+    window.addEventListener("keydown", onLadderKey, true);
+    window.addEventListener("blur", cancelLadder);
+  }
+
+  function onLadderMove(event: PointerEvent): void {
+    if (ladder === null) return;
+    const next = ladder.drag.move({ x: event.clientX, y: event.clientY });
+    ladder.overlay.update(next);
+    for (const control of ladder.controls) control.value = String(next.value);
+  }
+
+  function onLadderUp(event: PointerEvent): void {
+    if (event.button === 1) endLadder("release");
+  }
+
+  /** Esc closes the ladder before the network view's keymap sees it. */
+  function onLadderKey(event: KeyboardEvent): void {
+    if (event.key !== "Escape") return;
+    event.preventDefault();
+    event.stopImmediatePropagation();
+    cancelLadder();
+  }
+
+  function cancelLadder(): void {
+    endLadder("cancel");
+  }
+
+  /** Closes the ladder: `release` commits its value, `cancel` puts back the one from before the press. */
+  function endLadder(how: "release" | "cancel"): void {
+    if (ladder === null) return;
+    const ended = ladder;
+    ladder = null;
+    document.removeEventListener("pointermove", onLadderMove);
+    document.removeEventListener("pointerup", onLadderUp);
+    document.removeEventListener("pointercancel", cancelLadder);
+    window.removeEventListener("keydown", onLadderKey, true);
+    window.removeEventListener("blur", cancelLadder);
+    ended.overlay.remove();
+    if (how === "release") ended.drag.release();
+    else ended.drag.cancel();
+    render();
   }
 
   function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement): HTMLElement {
@@ -262,7 +345,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * each one is a step and shows the value in the field; `change`, pointer up
    * anywhere or losing focus ends it and redraws the panel.
    */
-  function sliderControl(path: Path, parm: PanelParm, slider: PanelSlider, field: HTMLInputElement): HTMLElement {
+  function sliderControl(path: Path, parm: PanelParm, slider: PanelSlider, field: HTMLInputElement): HTMLInputElement {
     const input = document.createElement("input");
     input.type = "range";
     input.className = "ln-slider";
@@ -319,7 +402,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   // During a drag the slider's own field already shows the value; redraw when it ends.
   const unsubscribeStore = store.subscribe(() => {
-    if (drag === null) render();
+    if (drag === null && ladder === null) render();
   });
   const unsubscribeSelection = selection.onSelectionChange(() => endDragOrRender());
   // A drag released back on its start value fires no `change`.
@@ -328,7 +411,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   render();
 
   function endDragOrRender(): void {
-    if (drag === null) render();
+    if (ladder !== null) endLadder("release");
+    else if (drag === null) render();
     else endDrag();
   }
 
@@ -342,6 +426,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
         drag.release();
         drag = null;
       }
+      endLadder("release");
       document.removeEventListener("pointerup", endDrag);
       document.removeEventListener("pointercancel", endDrag);
       unsubscribeStore();
@@ -350,4 +435,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       element.classList.remove("ln-parm-panel");
     },
   };
+}
+
+function preventMiddle(event: MouseEvent): void {
+  if (event.button === 1) event.preventDefault();
 }
