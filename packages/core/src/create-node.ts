@@ -8,22 +8,23 @@ import { baseNameOfType, freeName } from "./naming.js";
 import { nodesIn } from "./network.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { fillParms } from "./parms.js";
+import { checkSubnetParms, isSubnet } from "./subnet.js";
 import { ROOT, childPath, isValidName, nameOf, type Path } from "./path.js";
 
 /**
- * Creates a node: auto-named or suffixed, every parm filled from the type's defaults.
+ * Creates a node in the root or a subnet: auto-named or suffixed, every parm filled from
+ * the type's defaults; a subnet's port counts must be at least their minimum.
  * The first node in a network gets display; `flags.display` takes it from the sibling holding it.
  */
 export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeRegistry): CommandResult {
   const nodeType = getNodeType(types, command.nodeType);
   if (nodeType === undefined) return refuse({ type: "unknown-node-type", nodeType: command.nodeType });
 
-  // Subnets come later: until then the root is the only network.
+  // A network is the root or a subnet.
   if (command.parent !== ROOT) {
-    if (Object.hasOwn(graph.nodes, command.parent)) {
-      return refuse({ type: "parent-not-network", path: command.parent });
-    }
-    return refuse({ type: "path-not-found", path: command.parent });
+    const parent = graph.nodes[command.parent];
+    if (parent === undefined) return refuse({ type: "path-not-found", path: command.parent });
+    if (!isSubnet(parent)) return refuse({ type: "parent-not-network", path: command.parent });
   }
 
   if (command.name !== undefined && !isValidName(command.name)) {
@@ -32,6 +33,10 @@ export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeReg
 
   const filled = fillParms(nodeType, command.parms ?? {});
   if (!filled.ok) return refuse(filled.error);
+  if (isSubnet({ type: command.nodeType })) {
+    const outOfRange = checkSubnetParms(filled.parms);
+    if (outOfRange !== undefined) return refuse(outOfRange);
+  }
 
   const siblings = nodesIn(graph, command.parent);
   const taken = new Set(siblings.map(nameOf));

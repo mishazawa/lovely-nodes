@@ -24,5 +24,11 @@ describe("describeProblem", () => {
       "bypassed, but audio in and video out",
     );
     expect(describeProblem({ type: "too-few-inputs", path: "/a", min: 2, count: 1 })).toBe("needs at least 2 inputs, has 1");
+    expect(describeProblem({ type: "parent-not-subnet", path: "/a/b", parent: "/a" })).toBe("inside /a, which is not a subnet");
+    expect(describeProblem({ type: "outside-subnet", path: "/a" })).toBe("works only inside a subnet");
+    expect(describeProblem({ type: "subnet-port-out-of-range", path: "/s/in", parm: "input", value: 7, count: 4 })).toBe(
+      "input 7 is not in 1..4",
+    );
+    expect(describeProblem({ type: "missing-subnet-output", path: "/s", output: 1 })).toBe("output 2 has no subnet output inside");
   });
 });

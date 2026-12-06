@@ -122,7 +122,7 @@ describe("loadGraph round trip", () => {
       { type: "flag/set", path: "/f", flag: "display", value: true },
       { type: "flag/set", path: "/src", flag: "bypass", value: true },
     ]);
-    // Stage 1 has no subnet commands, so the nested node is added by hand.
+    // A node nested under a non-subnet is added by hand: it loads, and validate reports it.
     const graph: Graph = {
       ...built,
       nodes: { ...built.nodes, "/net/inner": { type: "test::filter::v1", parms: {}, flags: {} } },

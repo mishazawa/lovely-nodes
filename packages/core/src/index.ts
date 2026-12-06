@@ -30,7 +30,18 @@ export type { Path } from "./path.js";
 export { inputPortAt } from "./multi-input.js";
 export { portsOf } from "./ports.js";
 export type { NodePorts } from "./ports.js";
-export { effectiveSource } from "./effective-source.js";
+export { effectiveSource, sourceThroughSubnets } from "./effective-source.js";
+export {
+  MIN_SUBNET_INPUTS,
+  MIN_SUBNET_OUTPUTS,
+  SUBNET_INPUT_TYPE,
+  SUBNET_OUTPUT_TYPE,
+  SUBNET_TYPE,
+  coreNodeTypes,
+  isSubnet,
+  isSubnetBoundary,
+  subnetPortCounts,
+} from "./subnet.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
 export { createStore } from "./store.js";
