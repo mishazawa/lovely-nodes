@@ -169,3 +169,33 @@ h3 {
 .warning {
   color: var(--warn);
 }
+
+.cmd-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 8px;
+}
+
+.cmd-head .toggle {
+  font-size: 12px;
+  color: var(--dim);
+  cursor: pointer;
+}
+
+.cmd .fused {
+  background: #3a3320;
+  color: var(--warn);
+  border-radius: 2px;
+}
+
+.fused {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--dim);
+}
+
+.fused .fused-name {
+  color: var(--warn);
+  font-family: var(--mono);
+}

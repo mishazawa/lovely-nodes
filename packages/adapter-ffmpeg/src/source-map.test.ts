@@ -2,15 +2,17 @@ import { describe, expect, it } from "vitest";
 import { compile, createCompiler } from "./compile.js";
 import { ffmpegEmitters } from "./emit.js";
 import { ffmpegTypes } from "./node-types.js";
-import { ffmpegRewritePasses } from "./rewrite-passes.js";
 import { ratio } from "./stream-properties.js";
 import { buildGraph, bypass, create, display, wire } from "./test/build-graph.js";
 import { cropIntoConcat } from "./test/concat-graphs.js";
 
 const TESTSRC = { w: 320, h: 240, sar: ratio(1, 1), fps: 25, duration: 1 };
 
-/** The ffmpeg compiler without the concat check, so a mismatch reaches the command, and without cloning generators, so it keeps its split. */
-const compileUnchecked = createCompiler(ffmpegEmitters, ffmpegRewritePasses, { generators: new Set() });
+/**
+ * The ffmpeg compiler without the concat check, so a mismatch reaches the command, without
+ * cloning generators, so it keeps its split, and without rewrite passes, so its hflips stay.
+ */
+const compileUnchecked = createCompiler(ffmpegEmitters, [], { generators: new Set() });
 
 describe("compile source map", () => {
   it("maps each filter instance to its node and each input pad to the node feeding it", () => {

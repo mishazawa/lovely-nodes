@@ -33,8 +33,14 @@
       <aside id="parms" class="parms"></aside>
       <section class="bottom">
         <div>
-          <h3>ffmpeg command (display node)</h3>
+          <div class="cmd-head">
+            <h3>ffmpeg command (display node)</h3>
+            <label class="toggle" title="Compile the graph as drawn: no rewrite passes (transform fusion off)">
+              <input id="no-passes" type="checkbox" /> without optimisations
+            </label>
+          </div>
           <pre id="command" class="cmd"></pre>
+          <div id="fused" class="fused"></div>
         </div>
         <div>
           <h3>Problems</h3>
