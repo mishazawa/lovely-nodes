@@ -1,4 +1,4 @@
-import type { InputRef, OutputRef } from "./graph.js";
+import type { InputRef, OutputRef, Wire } from "./graph.js";
 import type { NodeTypeRef, ParmKind } from "./node-type.js";
 import type { Path } from "./path.js";
 
@@ -18,4 +18,8 @@ export type CommandError =
   | { readonly type: "wire-across-networks"; readonly from: OutputRef; readonly to: InputRef }
   | { readonly type: "wire-loop"; readonly from: OutputRef; readonly to: InputRef }
   | { readonly type: "no-wire"; readonly to: InputRef }
-  | { readonly type: "display-cannot-be-cleared"; readonly path: Path };
+  | { readonly type: "display-cannot-be-cleared"; readonly path: Path }
+  /** `node/reparent` into the node itself or one of its descendants. */
+  | { readonly type: "reparent-into-own-subtree"; readonly path: Path; readonly parent: Path }
+  /** `node/reparent` of a node wired to nodes that would stay behind; `wires` are those wires. */
+  | { readonly type: "reparent-with-outside-wires"; readonly path: Path; readonly wires: readonly Wire[] };

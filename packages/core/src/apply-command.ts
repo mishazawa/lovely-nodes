@@ -4,6 +4,7 @@ import { connectWire } from "./connect-wire.js";
 import { createNode } from "./create-node.js";
 import { deleteNode } from "./delete-node.js";
 import { renameNode } from "./rename-node.js";
+import { reparentNode } from "./reparent-node.js";
 import { disconnectWire } from "./disconnect-wire.js";
 import { reorderWire } from "./reorder-wire.js";
 import { setFlag } from "./set-flag.js";
@@ -23,6 +24,8 @@ export function applyCommand(graph: Graph, command: Command, types: NodeTypeRegi
       return deleteNode(graph, command, types);
     case "node/rename":
       return renameNode(graph, command);
+    case "node/reparent":
+      return reparentNode(graph, command);
     case "wire/connect":
       return connectWire(graph, command, types);
     case "wire/disconnect":
