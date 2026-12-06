@@ -1,7 +1,7 @@
 import type { Point } from "./geometry.js";
 
 /**
- * When a drag counts as a shake (ARCHITECTURE "Shake a node out of a chain"):
+ * When a drag counts as a shake (docs/editor/gestures.md "Shake a node out of a chain"):
  * `reversals` direction reversals on one axis (horizontal or vertical), each
  * stroke at least `minPx` screen pixels long, all within `windowMs`.
  */

@@ -49,7 +49,7 @@ export type InputOccupancy = {
 
 /**
  * Which input of a node that may already have wires a new wire carrying
- * `portType` goes into (the wire stroke's rule, ARCHITECTURE "Wire many nodes
+ * `portType` goes into (the wire stroke's rule, docs/editor/gestures.md "Wire many nodes
  * in one stroke"): the first free fixed input that accepts the type, else the
  * multi-input when it accepts it (appended after its `multiWires` wires),
  * else the first occupied fixed input that accepts it, replacing its wire (the

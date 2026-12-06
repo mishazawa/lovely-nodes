@@ -69,7 +69,7 @@ export type KeyPress = {
   readonly repeat?: boolean;
 };
 
-/** The defaults (ARCHITECTURE "Keymap" table), in the order bindings are tried. */
+/** The defaults (docs/editor/keymap.md), in the order bindings are tried. */
 export const DEFAULT_KEYMAP: Readonly<Record<KeymapAction, readonly string[]>> = {
   undo: ["Mod+Z"],
   redo: ["Mod+Shift+Z"],

@@ -19,7 +19,7 @@ export type WireStrokePlanInput = {
 };
 
 /**
- * Plans the wires a wire stroke makes (ARCHITECTURE "Wire many nodes in one
+ * Plans the wires a wire stroke makes (docs/editor/gestures.md "Wire many nodes in one
  * stroke"), in the order they are made. Pure. A node listed twice counts at
  * its first visit only.
  * - A node with inputs receives the output of the node visited before it.

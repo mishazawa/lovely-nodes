@@ -5,7 +5,7 @@ import { EMPTY_SELECTION } from "./scene.js";
 import { segmentCrossesCurve } from "./stroke-crossing.js";
 
 /**
- * Cut wires with a stroke (ARCHITECTURE "Editor gestures" → "Cut wires with a
+ * Cut wires with a stroke (docs/editor/gestures.md "Cut wires with a
  * stroke"). Pure. While the `knife` hold key is down a press anywhere starts
  * a free-hand stroke; every wire it crosses is marked (the scene draws it
  * dashed) and releasing disconnects exactly those, as one transaction. Esc
