@@ -57,7 +57,8 @@ export type {
 } from "./context-menu.js";
 export { openContextMenu } from "./context-menu-dom.js";
 export type { ContextMenu, ContextMenuOptions } from "./context-menu-dom.js";
-export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
+export { chainBridge } from "./chain-bridge.js";
+export { deleteSelectionCommands } from "./delete-selection.js";
 export { describePlanError } from "./describe-plan-error.js";
 export { describeProblem } from "./describe-problem.js";
 export { dotOnWire } from "./dot-on-wire.js";
@@ -205,6 +206,10 @@ export {
   strokeCrossesPolyline,
   wiresCrossed,
 } from "./stroke-crossing.js";
+export { graphWhileDragging, shakeLoose, shakeLooseCommands } from "./shake-loose.js";
+export type { ShakenLoose } from "./shake-loose.js";
+export { DEFAULT_SHAKE, detectShake, startShake, trackShake } from "./shake.js";
+export type { ShakeOptions, ShakeSample, ShakeTracker } from "./shake.js";
 export { addNodes, followSelection, isSelected, removeNodes, selectNode, selectNodes, selectWire } from "./selection.js";
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
 export { tabCreate } from "./tab-create.js";
