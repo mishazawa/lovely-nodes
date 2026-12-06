@@ -1,9 +1,21 @@
 import { validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
+import { graphOf, node, subnet, subnetTypes, wire } from "./test/fixtures.js";
 import { blendGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 describe("parmPanelModel", () => {
+  it("lists what feeds each input of a subnet, numbered from 1", () => {
+    const graph = graphOf({ "/file1": node("source"), "/net": subnet() }, [wire("/file1", "/net", 1)]);
+    const model = parmPanelModel(graph, subnetTypes, "/net", []);
+    expect(model?.inputs.map((input) => [input.label, input.source])).toEqual([
+      ["Input 1", null],
+      ["Input 2", { node: "/file1", output: 0 }],
+      ["Input 3", null],
+      ["Input 4", null],
+    ]);
+  });
+
   it("is null without a selected node or for a path that is gone", () => {
     expect(parmPanelModel(knobsGraph(), parmTypes, null, [])).toBeNull();
     expect(parmPanelModel(knobsGraph(), parmTypes, "/gone", [])).toBeNull();

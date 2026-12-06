@@ -49,6 +49,7 @@ function drawDraft(svg: SVGSVGElement, draft: SceneCurve): SVGElement {
 
 function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
   const classes = ["ln-node"];
+  if (node.role !== "node") classes.push(`ln-${node.role}`);
   if (node.selected) classes.push("ln-selected");
   if (node.current) classes.push("ln-current");
   if (node.bypass) classes.push("ln-bypassed");
@@ -64,7 +65,7 @@ function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
     flagRect(svg, "bypass", node.bypass, 0),
     flagRect(svg, "display", node.display, NODE_WIDTH - FLAG_WIDTH),
     text(svg, "ln-name", FLAG_WIDTH + 8, 19, node.name),
-    text(svg, "ln-type", NODE_WIDTH + 10, 19, node.typeLabel),
+    text(svg, node.caption === null ? "ln-type" : "ln-type ln-caption", NODE_WIDTH + 10, 19, node.caption ?? node.typeLabel),
   );
   if (node.problems.length > 0) {
     const warn = text(svg, "ln-warn", NODE_WIDTH - FLAG_WIDTH - 14, 19, "!");
@@ -72,7 +73,10 @@ function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
     group.append(warn);
   }
   if (node.multiInput !== null) group.append(...drawMultiInput(svg, node, node.multiInput));
-  for (const port of node.inputs) group.append(drawPort(svg, node, port, `input ${port.index}${port.required ? " (required)" : ""}`));
+  for (const port of node.inputs) {
+    group.append(drawPort(svg, node, port, `input ${port.number ?? port.index}${port.required ? " (required)" : ""}`));
+    if (port.number !== null) group.append(portNumber(svg, node, port, port.number));
+  }
   for (const port of node.outputs) group.append(drawPort(svg, node, port, `output ${port.index}`));
   return group;
 }
@@ -112,14 +116,24 @@ function drawMultiInput(svg: SVGSVGElement, node: SceneNode, multi: SceneMultiIn
 
 /** Ports are drawn relative to the node group. */
 function drawPort(svg: SVGSVGElement, node: SceneNode, port: ScenePort, title: string): SVGElement {
+  const classes = ["ln-port"];
+  if (port.problem) classes.push("ln-problem");
+  if (port.dimmed) classes.push("ln-dimmed");
   const circle = element(svg, "circle", {
-    class: port.problem ? "ln-port ln-problem" : "ln-port",
+    class: classes.join(" "),
     cx: String(port.x - node.box.x),
     cy: String(port.y - node.box.y),
     r: String(PORT_RADIUS),
   });
   circle.append(titleOf(svg, title));
   return circle;
+}
+
+/** A subnet input's number, just above its dot. */
+function portNumber(svg: SVGSVGElement, node: SceneNode, port: ScenePort, number: number): SVGElement {
+  const label = text(svg, port.dimmed ? "ln-port-number ln-dimmed" : "ln-port-number", port.x - node.box.x, port.y - node.box.y - 8, String(number));
+  label.setAttribute("text-anchor", "middle");
+  return label;
 }
 
 function text(svg: SVGSVGElement, className: string, x: number, y: number, content: string): SVGElement {

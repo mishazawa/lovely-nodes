@@ -4,7 +4,7 @@ import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometr
 import { hitTest } from "./hit-test.js";
 import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, wirePathData, type SceneInput } from "./scene.js";
 import { selectNode, selectNodes, selectWire } from "./selection.js";
-import { graphOf, node, types, wire } from "./test/fixtures.js";
+import { graphOf, node, subnet, subnetInput, subnetOutput, subnetTypes, types, wire } from "./test/fixtures.js";
 import { initialView } from "./view.js";
 
 function input(overrides: Partial<SceneInput> & Pick<SceneInput, "graph" | "layout">): SceneInput {
@@ -211,6 +211,95 @@ describe("hitTest", () => {
     const middle = w === undefined ? undefined : sampleWire(w)[8];
     expect(middle && hitTest(result, { x: middle.x + 4, y: middle.y })).toMatchObject({ kind: "wire", to: { node: "/f", input: 0 } });
     expect(hitTest(result, { x: 400, y: 400 })).toBeNull();
+  });
+});
+
+describe("scene at subnet boundaries", () => {
+  // Outside, a subnet fed into inputs 1 and 3 (ports 0 and 2); inside, one node per input and an output.
+  const graph = graphOf(
+    {
+      "/file1": node("source", { display: true }),
+      "/file2": node("source"),
+      "/grade": subnet(),
+      "/grade/subnet_input1": subnetInput(1),
+      "/grade/subnet_input2": subnetInput(2),
+      "/grade/subnet_input3": subnetInput(3),
+      "/grade/subnet_output1": subnetOutput(1),
+    },
+    [wire("/file1", "/grade", 0), wire("/file2", "/grade", 2, 0), wire("/grade/subnet_input1", "/grade/subnet_output1")],
+  );
+  const layout = {
+    "/file1": { x: 0, y: 0 },
+    "/file2": { x: 200, y: 0 },
+    "/grade": { x: 0, y: 100 },
+    "/grade/subnet_input1": { x: 0, y: 0 },
+    "/grade/subnet_input2": { x: 200, y: 0 },
+    "/grade/subnet_input3": { x: 400, y: 0 },
+    "/grade/subnet_output1": { x: 0, y: 100 },
+  };
+  const drawn = (network: string) =>
+    scene({ graph, types: subnetTypes, layout, view: initialView(network), selection: EMPTY_SELECTION, problems: validate(graph, subnetTypes) });
+
+  it("numbers a subnet's input dots from 1 and dims the unwired ones", () => {
+    const grade = drawn("/").nodes.find((n) => n.path === "/grade");
+    expect(grade?.role).toBe("subnet");
+    expect(grade?.inputs.map((port) => [port.number, port.connected, port.dimmed])).toEqual([
+      [1, true, false],
+      [2, false, true],
+      [3, true, false],
+      [4, false, true],
+    ]);
+  });
+
+  it("does not number or dim the dots of ordinary nodes", () => {
+    const [overlay] = scene(input({ graph: graphOf({ "/o": node("overlay") }), layout: { "/o": { x: 0, y: 0 } } })).nodes;
+    expect(overlay?.role).toBe("node");
+    expect(overlay?.caption).toBeNull();
+    expect(overlay?.inputs.map((port) => [port.number, port.dimmed])).toEqual([
+      [null, false],
+      [null, false],
+      [null, false],
+    ]);
+  });
+
+  it("labels each subnet_input inside with its input and the outer source feeding it", () => {
+    const inside = drawn("/grade").nodes;
+    expect(inside.map((n) => [n.path, n.role, n.caption])).toEqual([
+      ["/grade/subnet_input1", "subnet-input", "input 1 ← file1"],
+      ["/grade/subnet_input2", "subnet-input", "input 2 ← (not connected)"],
+      ["/grade/subnet_input3", "subnet-input", "input 3 ← file2"],
+      ["/grade/subnet_output1", "subnet-output", "output 1"],
+    ]);
+  });
+
+  it("names a source's output when it is not the first", () => {
+    const twoOutputs = graphOf(
+      { "/s": node("source"), "/n": subnet(), "/n/subnet_input1": subnetInput(1) },
+      [wire("/s", "/n", 0, 1)],
+    );
+    const result = scene({
+      graph: twoOutputs,
+      types: subnetTypes,
+      layout: { "/n/subnet_input1": { x: 0, y: 0 } },
+      view: initialView("/n"),
+      selection: EMPTY_SELECTION,
+      problems: [],
+    });
+    expect(result.nodes[0]?.caption).toBe("input 1 ← s (output 1)");
+  });
+
+  it("treats a boundary node outside any subnet as an ordinary node", () => {
+    const stray = graphOf({ "/subnet_input1": subnetInput(1) });
+    const [found] = scene({
+      graph: stray,
+      types: subnetTypes,
+      layout: { "/subnet_input1": { x: 0, y: 0 } },
+      view: initialView(),
+      selection: EMPTY_SELECTION,
+      problems: validate(stray, subnetTypes),
+    }).nodes;
+    expect(found?.role).toBe("node");
+    expect(found?.caption).toBeNull();
   });
 });
 

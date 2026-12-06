@@ -48,7 +48,8 @@ function chain(): Graph {
 }
 
 const sample = (): Graph => emptyGraph();
-const view = { network: "/", x: 30, y: 40, scale: 0.8 };
+const navigation = { network: "/", views: { "/": { x: 30, y: 40, scale: 0.8 } } };
+const fresh = { layout: {}, navigation: { network: "/", views: {} } };
 
 describe("readStored / writeStored", () => {
   it("read and write through the storage", () => {
@@ -70,29 +71,29 @@ describe("readStored / writeStored", () => {
 });
 
 describe("persistSession / restoreSession", () => {
-  it("round-trips the graph, positions and view under two keys", () => {
+  it("round-trips the graph, positions and navigation under two keys", () => {
     const storage = memoryStorage();
     const graph = chain();
     const layout = { "/testsrc1": { x: 0, y: 0 }, "/hflip1": { x: 0, y: 90 } };
-    expect(persistSession(storage, graph, { layout, view })).toBe(true);
+    expect(persistSession(storage, graph, { layout, navigation })).toBe(true);
     expect(Object.keys(storage.data).sort()).toEqual([EDITOR_STATE_KEY, GRAPH_KEY].sort());
 
     const restored = restoreSession(storage, ffmpegTypes, sample);
     expect(restored.graph).toEqual(graph);
-    expect(restored.editor).toEqual({ layout, view });
+    expect(restored.editor).toEqual({ layout, navigation });
     expect(restored.notice).toBeNull();
   });
 
   it("stores the graph as format v1 JSON", () => {
     const storage = memoryStorage();
-    persistSession(storage, chain(), { layout: {}, view: null });
+    persistSession(storage, chain(), fresh);
     expect(JSON.parse(storage.data[GRAPH_KEY] ?? "")).toEqual(saveGraph(chain()));
   });
 
   it("starts from the fallback when nothing is stored", () => {
     const fallback = chain();
     const restored = restoreSession(memoryStorage(), ffmpegTypes, () => fallback);
-    expect(restored).toEqual({ graph: fallback, editor: { layout: {}, view: null }, notice: null });
+    expect(restored).toEqual({ graph: fallback, editor: fresh, notice: null });
   });
 
   it("starts from the fallback when storage throws", () => {
@@ -104,11 +105,11 @@ describe("persistSession / restoreSession", () => {
   it("reports a stored graph that no longer loads, and ignores its positions", () => {
     const storage = memoryStorage({
       [GRAPH_KEY]: '{"format":"something-else"}',
-      [EDITOR_STATE_KEY]: JSON.stringify(saveEditorState({ layout: { "/a1": { x: 1, y: 1 } }, view }, chain())),
+      [EDITOR_STATE_KEY]: JSON.stringify(saveEditorState({ layout: { "/a1": { x: 1, y: 1 } }, navigation }, chain())),
     });
     const restored = restoreSession(storage, ffmpegTypes, sample);
     expect(restored.graph).toEqual(emptyGraph());
-    expect(restored.editor).toEqual({ layout: {}, view: null });
+    expect(restored.editor).toEqual(fresh);
     expect(restored.notice).toMatch(/could not be loaded/);
   });
 
@@ -116,16 +117,27 @@ describe("persistSession / restoreSession", () => {
     const storage = memoryStorage({ [GRAPH_KEY]: JSON.stringify(saveGraph(chain())), [EDITOR_STATE_KEY]: "{oops" });
     const restored = restoreSession(storage, ffmpegTypes, sample);
     expect(restored.graph).toEqual(chain());
-    expect(restored.editor).toEqual({ layout: {}, view: null });
+    expect(restored.editor).toEqual(fresh);
   });
 
-  it("drops a stored view of a network that is not in the graph", () => {
-    const storage = memoryStorage();
-    persistSession(storage, chain(), { layout: {}, view: { ...view, network: "/subnet1" } });
-    expect(restoreSession(storage, ffmpegTypes, sample).editor.view).toBeNull();
+  it("goes up from a stored network that is not in the graph and drops views of missing networks", () => {
+    const storage = memoryStorage({
+      [GRAPH_KEY]: JSON.stringify(saveGraph(chain())),
+      [EDITOR_STATE_KEY]: JSON.stringify({
+        format: "lovely-nodes-playground-editor",
+        version: 2,
+        network: "/subnet1/inner",
+        views: { "/": { x: 1, y: 2, scale: 1 }, "/subnet1": { x: 3, y: 4, scale: 1 } },
+        positions: {},
+      }),
+    });
+    expect(restoreSession(storage, ffmpegTypes, sample).editor.navigation).toEqual({
+      network: "/",
+      views: { "/": { x: 1, y: 2, scale: 1 } },
+    });
   });
 
   it("reports a failed write", () => {
-    expect(persistSession(throwingStorage, chain(), { layout: {}, view: null })).toBe(false);
+    expect(persistSession(throwingStorage, chain(), fresh)).toBe(false);
   });
 });

@@ -1,4 +1,4 @@
-import { createRegistry, type Graph, type GraphNode, type NodeTypeRegistry, type Wire } from "@lovely-nodes/core";
+import { coreNodeTypes, createRegistry, type Graph, type GraphNode, type NodeTypeRegistry, type Wire } from "@lovely-nodes/core";
 
 export const types: NodeTypeRegistry = createRegistry([
   { type: "test::source::v1", inputs: [], outputs: [{ type: "video" }], parms: [] },
@@ -33,4 +33,19 @@ export function wire(from: string, to: string, input = 0, output = 0): Wire {
 
 export function graphOf(nodes: Record<string, GraphNode>, wires: Wire[] = []): Graph {
   return { nodes, wires };
+}
+
+/** The test types plus core's subnet types. */
+export const subnetTypes: NodeTypeRegistry = createRegistry([...Object.values(types), ...coreNodeTypes]);
+
+export function subnet(): GraphNode {
+  return { type: "core::subnet::v1", parms: { inputs: 4, outputs: 1 }, flags: {} };
+}
+
+export function subnetInput(input: number): GraphNode {
+  return { type: "core::subnet_input::v1", parms: { input }, flags: {} };
+}
+
+export function subnetOutput(output = 1): GraphNode {
+  return { type: "core::subnet_output::v1", parms: { output }, flags: {} };
 }

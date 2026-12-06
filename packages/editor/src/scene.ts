@@ -1,5 +1,9 @@
 import {
+  SUBNET_INPUT_TYPE,
+  SUBNET_OUTPUT_TYPE,
+  isSubnet,
   nameOf,
+  parentOf,
   portsOf,
   type FlagName,
   type Graph,
@@ -78,6 +82,10 @@ export type ScenePort = {
   readonly required: boolean;
   /** Inputs only: empty while required, a type mismatch, or out of range. */
   readonly problem: boolean;
+  /** Subnet inputs only: the number drawn by the dot, counted from 1; null elsewhere. */
+  readonly number: number | null;
+  /** Drawn faint: an unwired subnet input. */
+  readonly dimmed: boolean;
 };
 
 /**
@@ -97,11 +105,21 @@ export type SceneMultiInput = {
   readonly problem: boolean;
 };
 
+/** What a node is to subnet navigation; the drawer styles each differently. */
+export type NodeRole = "node" | "subnet" | "subnet-input" | "subnet-output";
+
 export type SceneNode = {
   readonly path: Path;
   readonly name: string;
   /** The node type's short name, e.g. `hflip` for `ffmpeg::hflip::v1`. */
   readonly typeLabel: string;
+  readonly role: NodeRole;
+  /**
+   * Shown beside the node in place of the type label, or null: a `subnet_input`
+   * names its input and the outer source feeding it (`input 1 ← file1`), a
+   * `subnet_output` its output (`output 1`).
+   */
+  readonly caption: string | null;
   readonly box: Rect;
   readonly bypassFlag: Rect;
   readonly displayFlag: Rect;
@@ -229,6 +247,7 @@ function sceneNode(
   const counts = portCounts(graph, types, path, node);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
+  const role = roleOf(graph, path);
   const multi = counts.multi;
   const top = multi === null ? null : multiInputLayout(multi.first);
   const inputs: ScenePort[] = [];
@@ -237,13 +256,16 @@ function sceneNode(
     if (multi !== null && top !== null) {
       x = box.x + (index < multi.first ? top.fixedX(index) : top.barX + multiSlotOffset(index - multi.first, multi.count, top.barWidth));
     }
+    const connected = graph.wires.some((wire) => wire.to.node === path && wire.to.input === index);
     inputs.push({
       index,
       x,
       y: box.y,
-      connected: graph.wires.some((wire) => wire.to.node === path && wire.to.input === index),
+      connected,
       required: index < counts.minInputs,
       problem: problems.some((problem) => isInputProblem(problem, index)),
+      number: role === "subnet" ? index + 1 : null,
+      dimmed: role === "subnet" && !connected,
     });
   }
   let multiInput: SceneMultiInput | null = null;
@@ -265,6 +287,8 @@ function sceneNode(
       connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === index),
       required: false,
       problem: problems.some((problem) => problem.type === "port-out-of-range" && problem.port === "output" && problem.index === index),
+      number: null,
+      dimmed: false,
     });
   }
 
@@ -272,6 +296,8 @@ function sceneNode(
     path,
     name: nameOf(path),
     typeLabel: shortTypeName(node.type),
+    role,
+    caption: captionOf(graph, path, role),
     box,
     bypassFlag: { x: box.x, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
     displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
@@ -284,6 +310,37 @@ function sceneNode(
     outputs,
     multiInput,
   };
+}
+
+/** A boundary node counts as one only inside a subnet; at the root it is an ordinary (problem) node. */
+function roleOf(graph: Graph, path: Path): NodeRole {
+  const node = graph.nodes[path];
+  if (isSubnet(node)) return "subnet";
+  if (!isSubnet(graph.nodes[parentOf(path)])) return "node";
+  if (node?.type === SUBNET_INPUT_TYPE) return "subnet-input";
+  if (node?.type === SUBNET_OUTPUT_TYPE) return "subnet-output";
+  return "node";
+}
+
+/**
+ * `input N ← source` for a `subnet_input`: the subnet input it stands for and
+ * what feeds that input outside (`(not connected)` when nothing does);
+ * `output N` for a `subnet_output`.
+ */
+function captionOf(graph: Graph, path: Path, role: NodeRole): string | null {
+  const parms = graph.nodes[path]?.parms ?? {};
+  if (role === "subnet-output") return `output ${String(parms["output"])}`;
+  if (role !== "subnet-input") return null;
+  const number = parms["input"];
+  const subnet = parentOf(path);
+  const wire =
+    typeof number === "number" ? graph.wires.find((w) => w.to.node === subnet && w.to.input === number - 1) : undefined;
+  return `input ${String(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
+}
+
+/** `file1`, or `file1 (output 1)` for any output but the first, as the Parameter panel names sources. */
+function outputName(ref: OutputRef): string {
+  return ref.output === 0 ? nameOf(ref.node) : `${nameOf(ref.node)} (output ${ref.output})`;
 }
 
 type PortCounts = {
