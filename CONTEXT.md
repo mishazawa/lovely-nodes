@@ -19,7 +19,7 @@ The network the editor is showing and editing; you dive into a subnet to make it
 _Avoid_: active level, scope, context
 
 **Subnet**:
-A node that contains a network of its own. It has 4 inputs and 1 output.
+A node that contains a network of its own. It has at least 4 inputs and 1 output, fixed when it is created.
 _Avoid_: group, compound node
 
 **Subnet input**:
@@ -29,6 +29,14 @@ _Avoid_: indirect input, socket
 **Subnet output**:
 The node inside a subnet whose input is what the subnet outputs; without one, the inner display node is used.
 _Avoid_: output node (that is a file writer in ffmpeg)
+
+**Collapse**:
+Turning selected nodes into a new subnet in their place, with the wires that crossed the selection's edge routed through the subnet's ports.
+_Avoid_: group, wrap
+
+**Extract**:
+Replacing a subnet with its contents, one level, wiring them straight to the outside.
+_Avoid_: expand, ungroup, explode
 
 **Atomic node**:
 A node implemented directly by its adapter, with no network inside to dive into, like Houdini's built-in operators.

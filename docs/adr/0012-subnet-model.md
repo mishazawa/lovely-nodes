@@ -1,5 +1,7 @@
 # 0012: Subnet model
 
+> Port counts revised by [ADR 0014](0014-subnet-ports-and-commands.md): `inputs`/`outputs` are subnet parms fixed at creation (min 4 / 1), and `subnet_output` has an `output` index.
+
 ## Context
 Paths and the flat node table already allow nesting (ADR 0003), but nothing said how a subnet's ports reach its inner network or what it outputs. A wire always joins two nodes of one network, and `validate`, the compiler, chain matching (ADR 0011) and JSON v1 all rely on that. Houdini is the reference: a subnet has 4 inputs, appears inside as 4 indirect inputs, and outputs its Output node, else its display node. Settled in the stage 2 map ticket "Subnet model" (#60).
 
