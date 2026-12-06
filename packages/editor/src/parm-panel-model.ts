@@ -1,4 +1,5 @@
 import {
+  baseNameOfType,
   getNodeType,
   isFixedParm,
   isSubnet,
@@ -33,6 +34,8 @@ export type PanelParm = {
   readonly menu: readonly PanelMenuOption[];
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
+  /** The template's `help`, shown on hover; null when it has none. */
+  readonly help: string | null;
   /** Shown but not editable: a parm fixed at creation (a subnet's `inputs` / `outputs`), which `parm/set` refuses. */
   readonly readOnly: boolean;
 };
@@ -65,6 +68,10 @@ export type ParmPanelModel = {
   readonly path: Path;
   readonly name: string;
   readonly nodeType: NodeTypeRef;
+  /** The type's `label`, e.g. `Flip Horizontal`, or its short name (`hflip`) when it has none. */
+  readonly typeLabel: string;
+  /** The type's `description`; null when it has none or the type is not registered. */
+  readonly description: string | null;
   /** False when the node's type is not registered: no parms or inputs can be shown. */
   readonly known: boolean;
   readonly display: boolean;
@@ -124,6 +131,8 @@ export function parmPanelModel(
     path,
     name: nameOf(path),
     nodeType: node.type,
+    typeLabel: nodeType?.label ?? baseNameOfType(node.type),
+    description: nodeType?.description ?? null,
     known: nodeType !== undefined,
     display: node.flags.display === true,
     bypass: node.flags.bypass === true,
@@ -170,6 +179,7 @@ function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean):
     value,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
     slider: readOnly ? null : sliderOf(template, value),
+    help: template.help ?? null,
     readOnly,
   };
 }

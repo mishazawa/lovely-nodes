@@ -10,6 +10,9 @@ export const parmPanelCss = `
 }
 .ln-parm-panel .ln-panel-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
 .ln-parm-panel .ln-panel-type { margin: 0 0 10px; color: var(--ln-panel-dim); font: 11px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-parm-panel .ln-panel-type-label { font: 600 12px system-ui, -apple-system, sans-serif; color: var(--ln-panel-text); }
+.ln-parm-panel .ln-panel-description { margin: -4px 0 10px; color: var(--ln-panel-dim); font-size: 12px; }
+.ln-parm-panel td.ln-parm-label.ln-has-help { cursor: help; text-decoration: underline dotted; text-underline-offset: 3px; }
 .ln-parm-panel .ln-panel-empty { color: var(--ln-panel-dim); }
 .ln-parm-panel .ln-panel-more { margin: -6px 0 10px; color: var(--ln-panel-dim); font-size: 11px; }
 .ln-parm-panel table { width: 100%; border-collapse: collapse; }

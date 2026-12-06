@@ -14,11 +14,13 @@ export const parmTypes: NodeTypeRegistry = createRegistry([
   { type: "test::merge::v1", inputs: [], multiInput: { accepts: ["video"] }, outputs: [{ type: "video" }], parms: [] },
   {
     type: "test::knobs::v1",
+    label: "Knob Box",
+    description: "Every kind of parm, for tests.",
     inputs: [{ accepts: ["video"], label: "Main" }, { accepts: ["video"] }],
     outputs: [{ type: "video" }],
     minInputs: 1,
     parms: [
-      { name: "count", label: "Count", type: "int", default: 3 },
+      { name: "count", label: "Count", type: "int", default: 3, help: "How many copies." },
       { name: "gain", type: "float", default: 0.5 },
       { name: "title", label: "Title", type: "string", default: "hello" },
       { name: "loop", label: "Loop", type: "toggle", default: false },

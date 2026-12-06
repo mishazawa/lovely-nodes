@@ -43,6 +43,7 @@ export {
   vflip,
   volume,
 } from "./node-types.js";
+export { ffmpegNodeReference } from "./node-reference.js";
 export { d4FusionPass } from "./d4-fusion.js";
 export { ffmpegRewritePasses } from "./rewrite-passes.js";
 export { separateSequentialBranches } from "./separate-branches.js";

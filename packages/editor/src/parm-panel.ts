@@ -125,9 +125,20 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const title = document.createElement("h2");
     title.className = "ln-panel-title";
     title.textContent = model.name;
+    // The type's label and its reference, e.g. "Flip Horizontal · ffmpeg::hflip::v1", then what it does.
     const type = document.createElement("p");
     type.className = "ln-panel-type";
-    type.textContent = model.nodeType;
+    const typeLabel = document.createElement("span");
+    typeLabel.className = "ln-panel-type-label";
+    typeLabel.textContent = model.typeLabel;
+    type.append(typeLabel, ` · ${model.nodeType}`);
+    const header: HTMLElement[] = [title, type];
+    if (model.description !== null) {
+      const description = document.createElement("p");
+      description.className = "ln-panel-description";
+      description.textContent = model.description;
+      header.push(description);
+    }
 
     const table = document.createElement("table");
     table.append(row("Name", nameField(model)), row("Flags", ...flagButtons(model)));
@@ -140,11 +151,18 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     });
     model.parms.forEach((parm, index) => {
       const parmRow = row(parm.label, parmField(model.path, parm));
+      if (parm.help !== null) {
+        const labelCell = parmRow.cells[0];
+        if (labelCell !== undefined) {
+          labelCell.title = parm.help;
+          labelCell.classList.add("ln-has-help");
+        }
+      }
       if (index === 0) parmRow.classList.add("ln-section");
       table.append(parmRow);
     });
 
-    const content: HTMLElement[] = [title, type, table];
+    const content: HTMLElement[] = [...header, table];
     const onExtract = options.onExtractSubnet;
     if (model.extractable && onExtract !== undefined) content.push(extractButton(model.path, onExtract));
     if (model.problems.length > 0) {

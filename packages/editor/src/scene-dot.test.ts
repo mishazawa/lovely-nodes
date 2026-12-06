@@ -72,7 +72,7 @@ describe("scene: dots", () => {
 
 describe("Tab menu: dots", () => {
   it("offers the dot when core's types are registered", () => {
-    expect(tabMenuItems(types, "dot")[0]).toEqual({ nodeType: DOT_TYPE, label: "dot" });
+    expect(tabMenuItems(types, "dot")[0]).toEqual({ nodeType: DOT_TYPE, label: "Dot", name: "dot" });
   });
 
   it("offers the dot whatever output type the selection filters by, since it accepts `*`", () => {

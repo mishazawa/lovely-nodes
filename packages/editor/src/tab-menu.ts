@@ -101,10 +101,13 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
       row.className = index === highlight ? "ln-tab-item ln-highlight" : "ln-tab-item";
       const label = document.createElement("span");
       label.textContent = item.label;
-      const reference = document.createElement("span");
-      reference.className = "ln-tab-ref";
-      reference.textContent = item.nodeType;
-      row.append(label, reference);
+      // The short name the new node is named after (`hflip`), dimmed; the description and full reference on hover.
+      const name = document.createElement("span");
+      name.className = "ln-tab-ref";
+      name.textContent = item.name;
+      const description = types[item.nodeType]?.description;
+      row.title = description === undefined ? item.nodeType : `${description}\n\n${item.nodeType}`;
+      row.append(label, name);
       row.addEventListener("pointerdown", (event) => {
         event.preventDefault();
         pick(item.nodeType);

@@ -29,29 +29,36 @@ const ANY_OUTPUT: OutputPort = { type: "*" };
 export const coreNodeTypes: readonly NodeType[] = [
   {
     type: SUBNET_TYPE,
+    label: "Subnetwork",
+    description: "A node with a network of its own inside. Dive in to edit it; its inputs and outputs are the Subnet Input and Subnet Output nodes inside.",
+    aliases: ["group"],
     // The defaults; `portsOf` gives a subnet its ports from its parms.
     inputs: [ANY_INPUT, ANY_INPUT, ANY_INPUT, ANY_INPUT],
     outputs: [ANY_OUTPUT],
     minInputs: 0,
     parms: [
-      { name: "inputs", label: "Inputs", type: "int", default: MIN_SUBNET_INPUTS },
-      { name: "outputs", label: "Outputs", type: "int", default: MIN_SUBNET_OUTPUTS },
+      { name: "inputs", label: "Inputs", type: "int", default: MIN_SUBNET_INPUTS, help: "How many inputs the subnet has; fixed when it is created." },
+      { name: "outputs", label: "Outputs", type: "int", default: MIN_SUBNET_OUTPUTS, help: "How many outputs the subnet has; fixed when it is created." },
     ],
   },
   {
     type: SUBNET_INPUT_TYPE,
+    label: "Subnet Input",
+    description: "Inside a subnet, stands for one of the subnet's inputs: wires from it carry what is plugged into that input outside.",
     inputs: [],
     outputs: [ANY_OUTPUT],
-    parms: [{ name: "input", label: "Input", type: "int", default: 1 }],
+    parms: [{ name: "input", label: "Input", type: "int", default: 1, help: "Which of the subnet's inputs this node stands for, counted from 1." }],
   },
   {
     type: SUBNET_OUTPUT_TYPE,
+    label: "Subnet Output",
+    description: "Inside a subnet, what is wired into it is what the subnet outputs. Without one, the subnet outputs its display node.",
     inputs: [ANY_INPUT],
     outputs: [],
     // Like a bypassed node, it passes on what it gets: an empty input is reported by
     // whatever consumes the subnet's output.
     minInputs: 0,
-    parms: [{ name: "output", label: "Output", type: "int", default: 1 }],
+    parms: [{ name: "output", label: "Output", type: "int", default: 1, help: "Which of the subnet's outputs this node feeds, counted from 1." }],
   },
   dotNodeType,
 ];
