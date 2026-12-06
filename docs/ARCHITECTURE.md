@@ -151,6 +151,22 @@ Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 - **New subnet** from the Tab menu: one transaction creates the subnet with 4 `subnet_input` nodes (1–4) in a row at the top and one `subnet_output` at the bottom.
 - **Undo inside a subnet** stays in the current network, as Houdini does; if that network no longer exists (undoing a collapse), the view goes up to the nearest existing ancestor. An undo or redo that changed another network shows a short note naming it ("Undo: delete hflip1 in /"): `historyNote` derives it from the entry's commands and moved positions, and shows it when none of them is in the network the view shows after the step. Planner refusals (collapse of a loop, of a boundary node) show the same kind of transient note.
 
+### Editor gestures (map "Editor gestures", #76)
+
+Planned, not built yet. Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
+
+**Drop a node onto a wire** (map ticket #77)
+- **Qualifies:** dragging exactly one node that has no wires at all and has at least one input and one output. A dot, a subnet and a Merge-like node qualify; a source or an `ffmpeg::output` doesn't. A multi-selection drag, and an Alt+drag duplicate, only move.
+- **Target:** the wire under the pointer, with the same hit tolerance as clicking a wire; when several are under it, the nearest. While dragging, the target is drawn thicker in the accent colour, or in the problem colour when no input accepts its type. While the suppress modifier is held (its key is set in the keymap table), nothing is highlighted and releasing does not insert.
+- **Port choice:**
+  - **Input:** the wire's upper part goes into the first fixed input that accepts the wire's source type, else into the multi-input if it accepts it (the Tab-menu rule). When nothing accepts it, it still goes into input 0 and `validate` reports the mismatch (ADR 0004).
+  - **Output:** the lower part leaves from the first output whose type the consumer's input accepts, else from output 0.
+- **Transaction:** one history entry holding the layout move, `wire/connect` source → node, and `wire/connect` node → consumer. The second connect replaces the old wire at the same input, so a multi-input keeps its order.
+- **Tab on a selected wire:**
+  - **Menu:** lists only types that have at least one output and an input accepting the wire's source type. "Show all types" lifts only the type filter; types without an input or without an output are never offered while a wire is selected.
+  - **Result:** the new node lands under the cursor, is inserted by the same port rules, and becomes the selection. The transaction is `node/create` followed by the same two connects.
+- Neighbouring nodes are never moved to make room. No new core commands.
+
 ## adapters
 
 Own all domain knowledge: node types, port types, compile/evaluate strategy, rewrite rules.
