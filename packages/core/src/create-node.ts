@@ -1,6 +1,7 @@
 import type { Command, NodeCreate } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
-import { moveDisplayTo } from "./display.js";
+import { moveDisplayTo, takesDisplayOnArrival } from "./display.js";
+import { isDot } from "./dot.js";
 import type { GraphEvent } from "./event.js";
 import { normalizeFlags, withFlag } from "./flags.js";
 import type { Graph, GraphNode } from "./graph.js";
@@ -15,6 +16,8 @@ import { ROOT, childPath, isValidName, nameOf, type Path } from "./path.js";
  * Creates a node in the root or a subnet: auto-named or suffixed, every parm filled from
  * the type's defaults; a subnet's port counts must be at least their minimum.
  * The first node in a network gets display; `flags.display` takes it from the sibling holding it.
+ * Dots are skipped: a dot never gets display, and the first other node in a network of
+ * dots does. A dot created with a flag is refused.
  */
 export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeRegistry): CommandResult {
   const nodeType = getNodeType(types, command.nodeType);
@@ -47,13 +50,17 @@ export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeReg
   const path = childPath(command.parent, name);
 
   const requested = normalizeFlags(command.flags ?? {});
+  if (isDot({ type: command.nodeType })) {
+    const flag = requested.display === true ? "display" : requested.bypass === true ? "bypass" : undefined;
+    if (flag !== undefined) return refuse({ type: "flag-on-dot", path, flag });
+  }
   // Display is added below, together with clearing it on the siblings.
   const node: GraphNode = { type: command.nodeType, parms: filled.parms, flags: withFlag(requested, "display", false) };
   let nodes: Record<Path, GraphNode> = { ...graph.nodes, [path]: node };
   const events: GraphEvent[] = [{ type: "node:created", path, nodeType: command.nodeType }];
   const inverse: Command[] = [{ type: "node/delete", path }];
 
-  if (requested.display === true || siblings.length === 0) {
+  if (requested.display === true || takesDisplayOnArrival(graph, command.parent, node)) {
     const moved = moveDisplayTo({ nodes, wires: graph.wires }, path);
     nodes = moved.nodes;
     events.push(...moved.events);

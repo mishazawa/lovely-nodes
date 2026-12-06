@@ -1,3 +1,4 @@
+import { isDot } from "./dot.js";
 import type { GraphEvent } from "./event.js";
 import { withFlag } from "./flags.js";
 import type { Graph, GraphNode } from "./graph.js";
@@ -42,14 +43,35 @@ export function moveDisplayTo(
 }
 
 /**
- * Where display goes when `deleted` (the display node) is removed from `graph`:
- * the node wired into its input 0, else the first remaining sibling by name.
+ * Where display goes when `deleted` (the display node) is removed from `graph`: the
+ * node wired into its input 0, looking up through dots, else the first remaining
+ * sibling by name that is not a dot. Display never lands on a dot (ADR 0015), so a
+ * network left with only dots has no display node.
  */
 export function displaySuccessor(graph: Graph, deleted: Path): Path | undefined {
-  const upstream = wireInto(graph.wires, { node: deleted, input: 0 });
-  if (upstream !== undefined && upstream.from.node !== deleted) return upstream.from.node;
+  const upstream = upstreamPastDots(graph, deleted);
+  if (upstream !== undefined) return upstream;
   for (const sibling of nodesIn(graph, parentOf(deleted))) {
-    if (sibling !== deleted) return sibling;
+    if (sibling !== deleted && !isDot(graph.nodes[sibling])) return sibling;
+  }
+  return undefined;
+}
+
+/** Whether a node created or moved into `network` gets display: it is not a dot and no node there holds it. */
+export function takesDisplayOnArrival(graph: Graph, network: Path, node: Pick<GraphNode, "type">): boolean {
+  return !isDot(node) && displayHolder(graph, network) === undefined;
+}
+
+/** The first node up the wire into input 0 of `path` that is not a dot, other than `path` itself. */
+function upstreamPastDots(graph: Graph, path: Path): Path | undefined {
+  const visited = new Set<Path>([path]);
+  let wire = wireInto(graph.wires, { node: path, input: 0 });
+  while (wire !== undefined) {
+    const source = wire.from.node;
+    if (visited.has(source)) return undefined;
+    if (!isDot(graph.nodes[source])) return source;
+    visited.add(source);
+    wire = wireInto(graph.wires, { node: source, input: 0 });
   }
   return undefined;
 }

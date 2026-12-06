@@ -1,4 +1,4 @@
-import { FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
+import { DOT_RADIUS, FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
 import {
   wirePathData,
   type Scene,
@@ -59,6 +59,11 @@ function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
     "data-path": node.path,
     transform: `translate(${node.box.x} ${node.box.y})`,
   });
+  if (node.shape === "dot") {
+    group.classList.add("ln-dot");
+    group.append(drawDotBody(svg, node));
+    return group;
+  }
 
   group.append(
     element(svg, "rect", { class: "ln-body", width: String(NODE_WIDTH), height: String(NODE_HEIGHT), rx: "4" }),
@@ -79,6 +84,13 @@ function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
   }
   for (const port of node.outputs) group.append(drawPort(svg, node, port, `output ${port.index}`));
   return group;
+}
+
+/** A dot is only a circle: no name, flags or port marks; its ports are still hit regions. */
+function drawDotBody(svg: SVGSVGElement, node: SceneNode): SVGElement {
+  const circle = element(svg, "circle", { class: "ln-body", cx: String(DOT_RADIUS), cy: String(DOT_RADIUS), r: String(DOT_RADIUS) });
+  if (node.problems.length > 0) circle.append(titleOf(svg, node.problems.map((problem) => problem.type).join(", ")));
+  return circle;
 }
 
 function flagRect(svg: SVGSVGElement, flag: "bypass" | "display", on: boolean, x: number): SVGElement {

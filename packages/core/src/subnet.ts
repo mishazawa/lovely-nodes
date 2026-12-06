@@ -1,4 +1,5 @@
 import type { CommandError } from "./command-error.js";
+import { dotNodeType } from "./dot.js";
 import type { Graph, GraphNode, ParmValue } from "./graph.js";
 import { nodesIn } from "./network.js";
 import type { InputPort, NodeType, NodeTypeRef, OutputPort } from "./node-type.js";
@@ -24,7 +25,7 @@ const PORT_COUNT_MINIMUMS: Readonly<Record<string, number>> = {
 const ANY_INPUT: InputPort = { accepts: ["*"] };
 const ANY_OUTPUT: OutputPort = { type: "*" };
 
-/** The node types core itself provides. Register them next to an adapter's types. */
+/** The node types core itself provides (subnets and dots). Register them next to an adapter's types. */
 export const coreNodeTypes: readonly NodeType[] = [
   {
     type: SUBNET_TYPE,
@@ -52,6 +53,7 @@ export const coreNodeTypes: readonly NodeType[] = [
     minInputs: 0,
     parms: [{ name: "output", label: "Output", type: "int", default: 1 }],
   },
+  dotNodeType,
 ];
 
 export function isSubnet(node: Pick<GraphNode, "type"> | undefined): boolean {

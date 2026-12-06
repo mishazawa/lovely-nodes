@@ -1,6 +1,7 @@
 import {
   SUBNET_INPUT_TYPE,
   SUBNET_OUTPUT_TYPE,
+  isDot,
   isSubnet,
   nameOf,
   parentOf,
@@ -17,6 +18,7 @@ import {
 } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
 import {
+  DOT_RADIUS,
   FLAG_WIDTH,
   MULTI_BAR_HEIGHT,
   NODE_HEIGHT,
@@ -110,6 +112,11 @@ export type NodeRole = "node" | "subnet" | "subnet-input" | "subnet-output";
 
 export type SceneNode = {
   readonly path: Path;
+  /**
+   * `box` for an ordinary node; `dot` for a dot (ADR 0015), drawn as a small circle
+   * filling `box`, without name or flags: its flag rects are empty and not hit regions.
+   */
+  readonly shape: "box" | "dot";
   readonly name: string;
   /** The node type's short name, e.g. `hflip` for `ffmpeg::hflip::v1`. */
   readonly typeLabel: string;
@@ -244,6 +251,7 @@ function sceneNode(
 ): SceneNode {
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
+  if (isDot(node)) return dotNode(graph, path, position, selection, problems);
   const counts = portCounts(graph, types, path, node);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
@@ -294,6 +302,7 @@ function sceneNode(
 
   return {
     path,
+    shape: "box",
     name: nameOf(path),
     typeLabel: shortTypeName(node.type),
     role,
@@ -341,6 +350,59 @@ function captionOf(graph: Graph, path: Path, role: NodeRole): string | null {
 /** `file1`, or `file1 (output 1)` for any output but the first, as the Parameter panel names sources. */
 function outputName(ref: OutputRef): string {
   return ref.output === 0 ? nameOf(ref.node) : `${nameOf(ref.node)} (output ${ref.output})`;
+}
+
+/**
+ * A dot: a circle of `DOT_RADIUS` centred in the slot a node box would take at
+ * `position`, so layout and the Tab menu place it like any node. Input 0 on top,
+ * output 0 at the bottom; no flags, never bypassed or displayed.
+ */
+function dotNode(graph: Graph, path: Path, position: Point, selection: Selection, problems: readonly Problem[]): SceneNode {
+  const centre = { x: position.x + NODE_WIDTH / 2, y: position.y + NODE_HEIGHT / 2 };
+  const box: Rect = { x: centre.x - DOT_RADIUS, y: centre.y - DOT_RADIUS, width: 2 * DOT_RADIUS, height: 2 * DOT_RADIUS };
+  const noFlag: Rect = { x: box.x, y: box.y, width: 0, height: 0 };
+  const node = graph.nodes[path];
+  return {
+    path,
+    shape: "dot",
+    name: nameOf(path),
+    typeLabel: node === undefined ? "" : shortTypeName(node.type),
+    role: "node",
+    caption: null,
+    box,
+    bypassFlag: noFlag,
+    displayFlag: noFlag,
+    bypass: false,
+    display: false,
+    selected: selection.nodes.includes(path),
+    current: selection.current === path,
+    problems,
+    inputs: [
+      {
+        index: 0,
+        x: centre.x,
+        y: box.y,
+        connected: graph.wires.some((wire) => wire.to.node === path && wire.to.input === 0),
+        required: false,
+        problem: problems.some((problem) => isInputProblem(problem, 0)),
+        number: null,
+        dimmed: false,
+      },
+    ],
+    outputs: [
+      {
+        index: 0,
+        x: centre.x,
+        y: box.y + box.height,
+        connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === 0),
+        required: false,
+        problem: false,
+        number: null,
+        dimmed: false,
+      },
+    ],
+    multiInput: null,
+  };
 }
 
 type PortCounts = {
@@ -422,14 +484,16 @@ function bezierPoint(wire: SceneCurve, t: number): Point {
   };
 }
 
-/** Wires underneath, then each node's body, flags, multi-input bar and ports on top. */
+/** Wires underneath, then each node's body, flags (none on a dot), multi-input bar and ports on top. */
 function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): HitRegion[] {
   const hits: HitRegion[] = [];
   for (const wire of wires) hits.push({ kind: "wire", to: wire.to, points: sampleWire(wire), width: WIRE_HIT_WIDTH });
   for (const node of nodes) {
     hits.push({ kind: "node", path: node.path, rect: node.box });
-    hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
-    hits.push({ kind: "flag", path: node.path, flag: "display", rect: node.displayFlag });
+    if (node.shape === "box") {
+      hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
+      hits.push({ kind: "flag", path: node.path, flag: "display", rect: node.displayFlag });
+    }
     const multi = node.multiInput;
     if (multi !== null) {
       const rect = { x: multi.bar.x, y: node.box.y - PORT_HIT_RADIUS, width: multi.bar.width, height: 2 * PORT_HIT_RADIUS };

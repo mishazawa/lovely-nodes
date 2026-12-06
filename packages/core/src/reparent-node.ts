@@ -1,6 +1,6 @@
 import type { Command, NodeReparent } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
-import { displayHolder, displaySuccessor, moveDisplayTo } from "./display.js";
+import { displaySuccessor, moveDisplayTo, takesDisplayOnArrival } from "./display.js";
 import type { GraphEvent } from "./event.js";
 import { withFlag } from "./flags.js";
 import type { Graph, GraphNode, Wire } from "./graph.js";
@@ -15,8 +15,8 @@ import { isSubnet } from "./subnet.js";
  * rename does; a taken name gets the lowest free numeric suffix. Refused while the node
  * has wires to nodes outside the moved subtree.
  *
- * Display: the node arrives with display only when `parent` was empty (its first node);
- * into a network that has a display node it arrives without. When it held display in
+ * Display: the node arrives with display only when `parent` had no display node (it was
+ * empty or held only dots) and the node is not a dot; otherwise it arrives without. When it held display in
  * the network it leaves, display moves there as on delete.
  */
 export function reparentNode(graph: Graph, command: NodeReparent): CommandResult {
@@ -54,7 +54,7 @@ export function reparentNode(graph: Graph, command: NodeReparent): CommandResult
   let nodes: Record<Path, GraphNode> = rekeyed.graph.nodes;
   const wires = rekeyed.graph.wires;
   const carried = node.flags.display === true;
-  const arrivesWithDisplay = displayHolder(graph, parent) === undefined;
+  const arrivesWithDisplay = takesDisplayOnArrival(graph, parent, node);
   if (carried !== arrivesWithDisplay) {
     nodes = { ...nodes, [newPath]: { ...node, flags: withFlag(node.flags, "display", arrivesWithDisplay) } };
     events.push({ type: "flag:changed", path: newPath, flag: "display", value: arrivesWithDisplay });

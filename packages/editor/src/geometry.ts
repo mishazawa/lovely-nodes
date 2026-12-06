@@ -14,6 +14,9 @@ export const PORT_HIT_RADIUS = 8;
 /** How far from a wire's curve a click still picks the wire. */
 export const WIRE_HIT_WIDTH = 6;
 
+/** Radius of a dot (ADR 0015), drawn centred where a node box would be; its input sits on top, its output below. */
+export const DOT_RADIUS = 8;
+
 /** Drawn thickness of a multi-input bar. */
 export const MULTI_BAR_HEIGHT = 6;
 
