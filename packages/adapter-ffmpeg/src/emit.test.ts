@@ -44,6 +44,42 @@ describe("emitNode with the ffmpeg table", () => {
     expect(emitNode(ffmpegEmitters, "ffmpeg::output::v1", { file: "out.mp4" })).toEqual({ kind: "output", file: "out.mp4" });
   });
 
+  it("emits scale, crop, fps and overlay through the generic emitter", () => {
+    expect(emitNode(ffmpegEmitters, "ffmpeg::scale::v1", { w: "iw/2", h: "-2" })).toEqual({ kind: "filter", text: "scale=w=iw/2:h=-2" });
+    expect(emitNode(ffmpegEmitters, "ffmpeg::crop::v1", { w: "100", h: "80", x: "0", y: "(ih-oh)/2" })).toEqual({
+      kind: "filter",
+      text: "crop=w=100:h=80:x=0:y=(ih-oh)/2",
+    });
+    expect(emitNode(ffmpegEmitters, "ffmpeg::fps::v1", { fps: 12.5 })).toEqual({ kind: "filter", text: "fps=fps=12.5" });
+    expect(emitNode(ffmpegEmitters, "ffmpeg::overlay::v1", { x: "W-w-10", y: "10" })).toEqual({
+      kind: "filter",
+      text: "overlay=x=W-w-10:y=10",
+    });
+  });
+
+  it("escapes expressions that contain filtergraph separators", () => {
+    expect(emitNode(ffmpegEmitters, "ffmpeg::scale::v1", { w: "min(iw,320)", h: "-2" })).toEqual({
+      kind: "filter",
+      text: "scale=w=min(iw\\,320):h=-2",
+    });
+  });
+
+  it("emits trim with setpts so the kept part starts at 0", () => {
+    expect(emitNode(ffmpegEmitters, "ffmpeg::trim::v1", { start: 0.2, duration: 0.5 })).toEqual({
+      kind: "filter",
+      text: "trim=start=0.2:duration=0.5,setpts=PTS-STARTPTS",
+    });
+  });
+
+  it("emits drawtext with its text drawn literally", () => {
+    const parms = { text: "it's 100%: [a], b;", x: "10", y: "10", fontsize: 24, fontcolor: "white" };
+    expect(emitNode(ffmpegEmitters, "ffmpeg::drawtext::v1", parms)).toEqual({
+      kind: "filter",
+      // drawtext level: 100\% · option level: it\'s, 100\\%\: · graph level doubles those and escapes [ ] , ;
+      text: "drawtext=text=it\\\\\\'s 100\\\\\\\\%\\\\: \\[a\\]\\, b\\;:x=10:y=10:fontsize=24:fontcolor=white",
+    });
+  });
+
   it("has an emitter for every ffmpeg node type", () => {
     for (const nodeType of ffmpegNodeTypes) expect(Object.hasOwn(ffmpegEmitters, nodeType.type)).toBe(true);
   });

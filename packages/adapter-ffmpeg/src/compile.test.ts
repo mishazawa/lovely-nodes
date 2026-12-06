@@ -127,6 +127,79 @@ describe("compile golden commands", () => {
   });
 });
 
+describe("compile golden commands for stage 2 video nodes", () => {
+  /** testsrc1 → one node of `nodeType` (default parms), displayed. */
+  function singleStep(nodeType: string, name: string): string | undefined {
+    const graph = buildGraph([create("ffmpeg::testsrc::v1"), create(nodeType), wire("/testsrc1", `/${name}`), display(`/${name}`)]);
+    return commandOf(graph);
+  }
+
+  it.each([
+    ["ffmpeg::scale::v1", "scale1", "scale=w=iw/2:h=-2"],
+    ["ffmpeg::crop::v1", "crop1", "crop=w=iw/2:h=ih/2:x=(iw-ow)/2:y=(ih-oh)/2"],
+    ["ffmpeg::trim::v1", "trim1", "trim=start=0:duration=0.5,setpts=PTS-STARTPTS"],
+    ["ffmpeg::fps::v1", "fps1", "fps=fps=10"],
+    ["ffmpeg::drawtext::v1", "drawtext1", "drawtext=text=lovely-nodes:x=10:y=10:fontsize=24:fontcolor=white"],
+  ])("compiles %s with its default parms", (nodeType, name, filter) => {
+    expect(singleStep(nodeType, name)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]${filter}[${name}_o0]' -map '[${name}_o0]' -f null -`,
+    );
+  });
+
+  it("shell-quotes drawtext text with a single quote in it", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::drawtext::v1", { text: "it's" }),
+      wire("/testsrc1", "/drawtext1"),
+      display("/drawtext1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]drawtext=text=it\\\\\\'\\''s:x=10:y=10:fontsize=24:fontcolor=white[drawtext1_o0]' ` +
+        `-map '[drawtext1_o0]' -f null -`,
+    );
+  });
+
+  it("overlays a second source on the first, main into input 0", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::testsrc::v1", { size: "160x120" }),
+      create("ffmpeg::overlay::v1", { x: "W-w-10", y: "10" }),
+      wire("/testsrc1", "/overlay1", 0),
+      wire("/testsrc2", "/overlay1", 1),
+      display("/overlay1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];testsrc2=size=160x120:rate=25:duration=1[testsrc2_o0];` +
+        `[testsrc1_o0][testsrc2_o0]overlay=x=W-w-10:y=10[overlay1_o0]' -map '[overlay1_o0]' -f null -`,
+    );
+  });
+
+  it("splits one source fanned out into both overlay inputs", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::scale::v1", { w: "iw/4", h: "-2" }),
+      create("ffmpeg::overlay::v1"),
+      wire("/testsrc1", "/overlay1", 0),
+      wire("/testsrc1", "/scale1"),
+      wire("/scale1", "/overlay1", 1),
+      display("/overlay1"),
+    ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${SOURCE}[testsrc1_o0];[testsrc1_o0]split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
+        `[testsrc1_o0_s1]scale=w=iw/4:h=-2[scale1_o0];[testsrc1_o0_s0][scale1_o0]overlay=x=10:y=10[overlay1_o0]' ` +
+        `-map '[overlay1_o0]' -f null -`,
+    );
+  });
+
+  it("reports an overlay with no overlay input", () => {
+    const graph = buildGraph([create("ffmpeg::testsrc::v1"), create("ffmpeg::overlay::v1"), wire("/testsrc1", "/overlay1", 0), display("/overlay1")]);
+    expect(compile(graph, ffmpegTypes)).toEqual({
+      ok: false,
+      problems: [{ type: "empty-input", path: "/overlay1", input: 1 }],
+    });
+  });
+});
+
 describe("compile details", () => {
   it("sends the result to the given sink", () => {
     const graph = buildGraph([...chainCommands]);

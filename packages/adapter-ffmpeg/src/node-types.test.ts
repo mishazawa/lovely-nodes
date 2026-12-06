@@ -56,8 +56,39 @@ describe("ffmpeg node types", () => {
     expect(parmDefaults("ffmpeg::output::v1")).toEqual([["file", "output.mp4"]]);
   });
 
+  it.each([
+    ["ffmpeg::scale::v1", [["w", "iw/2"], ["h", "-2"]]],
+    ["ffmpeg::crop::v1", [["w", "iw/2"], ["h", "ih/2"], ["x", "(iw-ow)/2"], ["y", "(ih-oh)/2"]]],
+    ["ffmpeg::trim::v1", [["start", 0], ["duration", 0.5]]],
+    ["ffmpeg::fps::v1", [["fps", 10]]],
+    [
+      "ffmpeg::drawtext::v1",
+      [["text", "lovely-nodes"], ["x", "10"], ["y", "10"], ["fontsize", 24], ["fontcolor", "white"]],
+    ],
+  ])("registers %s as one required video input to one video output", (ref, defaults) => {
+    const nodeType = getNodeType(ffmpegTypes, ref);
+    expect(nodeType?.inputs).toEqual([{ accepts: ["video"] }]);
+    expect(nodeType?.outputs).toEqual([{ type: "video" }]);
+    expect(nodeType?.minInputs).toBe(1);
+    expect(parmDefaults(ref)).toEqual(defaults);
+  });
+
+  it("registers overlay with two required video inputs, main then overlay", () => {
+    const overlay = getNodeType(ffmpegTypes, "ffmpeg::overlay::v1");
+    expect(overlay?.inputs).toEqual([
+      { accepts: ["video"], label: "Main" },
+      { accepts: ["video"], label: "Overlay" },
+    ]);
+    expect(overlay?.outputs).toEqual([{ type: "video" }]);
+    expect(overlay?.minInputs).toBe(2);
+    expect(parmDefaults("ffmpeg::overlay::v1")).toEqual([
+      ["x", "10"],
+      ["y", "10"],
+    ]);
+  });
+
   it("registers every listed node type", () => {
     expect(Object.keys(ffmpegTypes).sort()).toEqual(ffmpegNodeTypes.map((t) => t.type).sort());
-    expect(ffmpegNodeTypes).toHaveLength(6);
+    expect(ffmpegNodeTypes).toHaveLength(12);
   });
 });
