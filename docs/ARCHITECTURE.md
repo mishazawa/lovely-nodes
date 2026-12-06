@@ -93,6 +93,8 @@ Settled in the map ticket "Multi-select model" (#63); Houdini is the model.
 ### History (stage 2)
 
 - One history for graph and layout, owned by the editor ([ADR 0013](adr/0013-history-lives-in-the-editor.md)). An entry holds a graph inverse and/or a layout change; Cmd+Z undoes the latest entry as one step and Cmd+Shift+Z redoes it. Moving nodes is an entry; deleting nodes is one entry that also restores their positions.
+- **Merged entries** (map ticket "Merge rapid edits into one undo entry", #66): a continuous gesture opens an entry with a key (e.g. `parm:/eq1/contrast`); every step of the gesture joins it and releasing closes it, so undo returns to the value before the gesture. Ladder drags and arrow-key nudges (map "Editor gestures") use the same mechanism.
+- **Sliders**: float and int parms get a slider beside the field. The editor option `parmUpdate: "live" | "release"` (default `"live"`, like Houdini's Auto Update / On Mouse Up) decides whether each step dispatches a `parm/set` or only the release does; either way the gesture is one entry. The playground has a toggle for it. Text fields dispatch on Enter or blur, as before.
 
 ### Subnet navigation (stage 2)
 
