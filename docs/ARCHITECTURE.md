@@ -153,11 +153,11 @@ Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 
 ### Editor gestures (map "Editor gestures", #76)
 
-Planned, not built yet. Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
+Planned, not built yet (the map is complete). Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
 
 **Drop a node onto a wire** (map ticket #77)
 - **Qualifies:** dragging exactly one node that has no wires at all and has at least one input and one output. A dot, a subnet and a Merge-like node qualify; a source or an `ffmpeg::output` doesn't. A multi-selection drag, and an Alt+drag duplicate, only move.
-- **Target:** the wire under the pointer, with the same hit tolerance as clicking a wire; when several are under it, the nearest. While dragging, the target is drawn thicker in the accent colour, or in the problem colour when no input accepts its type. While the suppress modifier is held (its key is set in the keymap table), nothing is highlighted and releasing does not insert.
+- **Target:** the wire under the pointer, with the same hit tolerance as clicking a wire; when several are under it, the nearest. While dragging, the target is drawn thicker in the accent colour, or in the problem colour when no input accepts its type. While Shift is held, nothing is highlighted and releasing does not insert.
 - **Port choice:**
   - **Input:** the wire's upper part goes into the first fixed input that accepts the wire's source type, else into the multi-input if it accepts it (the Tab-menu rule). When nothing accepts it, it still goes into input 0 and `validate` reports the mismatch (ADR 0004).
   - **Output:** the lower part leaves from the first output whose type the consumer's input accepts, else from output 0.
@@ -168,7 +168,7 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 - Neighbouring nodes are never moved to make room. No new core commands.
 
 **Cut wires with a stroke** (map ticket #78)
-- **Trigger:** hold the cut key (default Y, as in Houdini; the keymap table fixes it) and left-drag. While the key is held the knife takes precedence over box select and over dragging nodes and wires, so the stroke may start anywhere.
+- **Trigger:** hold the knife key (default Y, as in Houdini) and left-drag. While the key is held the knife takes precedence over box select and over dragging nodes and wires, so the stroke may start anywhere.
 - **Stroke:** a free-hand polyline following the pointer. Every wire it has crossed so far is drawn dashed in the problem colour. Releasing the mouse disconnects exactly those wires. Esc, or letting go of the key before the mouse, cancels. A click without movement cuts nothing.
 - **Transaction:** one history entry of `wire/disconnect` commands. Several wires into one multi-input are disconnected highest input first (ADR 0008), so indices stay valid and undo restores the order.
 - **Edge cases:** a wire drawn to a collapsed network box's bar can be cut. A cut selected wire clears the selection.
@@ -181,7 +181,7 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 **Reordering multi-input wires** (map ticket #80): there is no drag gesture for it. Reorder stays with the Parameter panel's up/down controls; a wire end on the bar keeps its pick-up/rewire/disconnect behaviour.
 
 **Wire many nodes in one stroke** (map ticket #81)
-- **Trigger:** hold the wire key (default J, as in Houdini; the keymap table fixes it) and drag a free-hand stroke. A node is visited when the stroke crosses its box; revisits are ignored, so the gesture cannot close a loop.
+- **Trigger:** hold the wire-stroke key (default J, as in Houdini) and drag a free-hand stroke. A node is visited when the stroke crosses its box; revisits are ignored, so the gesture cannot close a loop.
 - **Wiring in visit order:** each node with inputs receives the output of the node visited before it. Nodes without inputs accumulate, and the next node with inputs takes all of them: onto its multi-input in visit order, or one per free fixed input that accepts the type. Accumulated sources left over after that stay unconnected.
 - **Port choice:** the input is a free fixed input accepting the type, else the multi-input (appended), else an occupied input replaced by the Tab-menu rule; when no input accepts the type, input 0 (ADR 0004). The output is the first output whose type that input accepts, else output 0.
 - **Feedback and transaction:** visited nodes are highlighted and the wires to be made are drawn dashed. Esc, or letting go of the key before the mouse, cancels. Release makes one history entry of `wire/connect` commands.
@@ -196,6 +196,40 @@ Planned, not built yet. Each gesture is one transaction of catalog commands, or 
 - **Wires:** right-clicking a wire does nothing. **Alt+click on a wire** inserts a dot at the click point, in one history entry (`node/create` then two `wire/connect`).
 - **Boxes and notes:** right-clicking them does nothing yet.
 - **Extract contents** has no key.
+
+**Keymap** (map ticket #83)
+- **Configurable keys:** the editor option `keymap` maps action names to key combos and partly overrides the defaults below. `Mod` is Cmd on macOS and Ctrl elsewhere. Pointer gestures and their modifiers are fixed and cannot be configured. Keys are ignored while the Tab menu or an in-place text editor has focus. Auto-repeat is ignored for the hold keys.
+
+| Action (`keymap`) | Default | Does |
+|---|---|---|
+| `undo` / `redo` | Mod+Z / Mod+Shift+Z | undo / redo |
+| `selectAll` | Mod+A | select every node of the current network |
+| `copy` / `cut` / `paste` | Mod+C / Mod+X / Mod+V | clipboard |
+| `delete` | Delete, Backspace | delete the selection (heals a chain), or the selected wire, box or note |
+| `tabMenu` | Tab | node creation menu |
+| `enter` / `up` | I / U | enter the current subnet / go up |
+| `frame` | H | frame the network |
+| `collapse` | Shift+C | collapse the selection into a subnet |
+| `networkBox` | Shift+O | network box around the selection |
+| `stickyNote` | Shift+P | sticky note at the pointer |
+| `knife` (hold) | Y | cut wires with a stroke |
+| `wireStroke` (hold) | J | wire many nodes in one stroke |
+| `cancel` | Esc | cancel the current gesture, or close a menu |
+
+- **Fixed pointer gestures:**
+
+| Gesture | Does |
+|---|---|
+| left-drag a node | move it (with the selection); dropped on a wire, insert it |
+| hold Shift while dragging | suppress drop-onto-wire |
+| shake while dragging | shake the node or set out of its chain |
+| Alt+drag a node | duplicate |
+| left-drag empty space | box select (Shift adds, Cmd removes) |
+| click / Shift+click / Cmd+click | select / add / remove |
+| double-click a subnet / box title / note | enter / edit the text |
+| Alt+click a wire | insert a dot |
+| right-click | node context menu; on empty space, the Tab menu |
+| middle-drag, Space+left-drag / wheel | pan / zoom |
 
 ## adapters
 
