@@ -137,7 +137,8 @@ function consumersOf(
  * order they are reached, one `-filter_complex` (when there are filters), a `split` or
  * `asplit` per fanned-out output, one `-map` per result stream, then the output file or
  * the sink. Every filter gets an instance name (`crop@crop1`) and an entry in the
- * source map, with the stream properties `streams` knows for each input pad.
+ * source map, with the stream properties `streams` knows for each input pad; a cloned
+ * node (`origins`) is named by its own path but mapped to the node it copies.
  */
 export function emitCommand(
   graph: Graph,
@@ -146,7 +147,9 @@ export function emitCommand(
   target: Path,
   sink: readonly string[],
   streams: StreamLookup = () => ({}),
+  origins: Readonly<Record<Path, Path>> = {},
 ): CompileResult {
+  const originOf = (path: Path): Path => origins[path] ?? path;
   const resolved = destinationOf(graph, types, emitters, target);
   if (!resolved.ok) return { ok: false, problems: [resolved.problem] };
   const { sources, file } = resolved.destination;
@@ -189,7 +192,7 @@ export function emitCommand(
         const source = effectiveSource(graph, { node: path, input });
         if (label === undefined || source === undefined) continue;
         inputPads += `[${label}]`;
-        pads.push({ input, node: source.node, output: source.output, stream: streams(source) });
+        pads.push({ input, node: originOf(source.node), output: source.output, stream: streams(source) });
       }
       let outputPads = "";
       for (let output = 0; output < nodeType.outputs.length; output++) {
@@ -200,8 +203,8 @@ export function emitCommand(
       const instances = chainInstances(nameOf(path), emission.filters.map((filter) => filter.name));
       emission.filters.forEach((filter, index) => {
         // A later filter in the chain is fed by the one before it, inside the same node.
-        const inputs = index === 0 ? pads : [{ input: 0, node: path, output: 0, stream: {} }];
-        sourceMap[`${filter.name}@${instances[index] ?? ""}`] = { role: "node", node: path, inputs };
+        const inputs = index === 0 ? pads : [{ input: 0, node: originOf(path), output: 0, stream: {} }];
+        sourceMap[`${filter.name}@${instances[index] ?? ""}`] = { role: "node", node: originOf(path), inputs };
       });
       filters.push(`${inputPads}${chainText(emission.filters, instances)}${outputPads}`);
     }
@@ -225,7 +228,8 @@ export function emitCommand(
       const split = splitFilterFor(nodeType.outputs[output]?.type);
       const instance = splitInstance(nameOf(path), output);
       const stream = streams({ node: path, output });
-      sourceMap[`${split}@${instance}`] = { role: "split", node: path, output, inputs: [{ input: 0, node: path, output, stream }] };
+      const node = originOf(path);
+      sourceMap[`${split}@${instance}`] = { role: "split", node, output, inputs: [{ input: 0, node, output, stream }] };
       filters.push(`[${label}]${split}@${instance}=${readers.length}${branchPads}`);
     }
   }
@@ -242,5 +246,5 @@ export function emitCommand(
   if (filters.length > 0) args.push("-filter_complex", filters.join(";"));
   args.push(...mapArgs);
   args.push(...(file === undefined ? sink : [file]));
-  return { ok: true, args, sourceMap };
+  return { ok: true, args, sourceMap, warnings: [] };
 }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { describeCompileProblem, describeLoadError, describeLoadErrors } from "./describe.js";
+import { describeCompileProblem, describeCompileWarning, describeLoadError, describeLoadErrors } from "./describe.js";
 
 describe("describeLoadError", () => {
   it("describes each kind of load error", () => {
@@ -53,6 +53,18 @@ describe("describeCompileProblem", () => {
     );
     expect(describeCompileProblem({ ...mismatch, property: "fps", value: "10", reference: { ...mismatch.reference, value: "25" } })).toBe(
       "concat1: input 2 (crop1) runs at 10 fps, input 0 (hflip2) runs at 25 fps",
+    );
+  });
+});
+
+describe("describeCompileWarning", () => {
+  it("names the consumer, its inputs and the shared file, with the estimate when known", () => {
+    const warning = { type: "split-buffering", path: "/concat1", inputs: [0, 1, 2, 3], sources: ["/input1"] } as const;
+    expect(describeCompileWarning(warning)).toBe(
+      "concat1: inputs 0–3 share source input1 through split; ffmpeg buffers waiting segments in memory",
+    );
+    expect(describeCompileWarning({ ...warning, inputs: [0, 2], estimate: { bytes: 4_665_600_000, w: 1920, h: 1080, duration: 60 } })).toBe(
+      "concat1: inputs 0, 2 share source input1 through split; ffmpeg buffers waiting segments in memory (≈ 4.7 GB for 1920x1080, 60 s)",
     );
   });
 });

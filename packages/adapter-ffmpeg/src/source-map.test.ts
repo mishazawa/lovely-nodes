@@ -9,8 +9,8 @@ import { cropIntoConcat } from "./test/concat-graphs.js";
 
 const TESTSRC = { w: 320, h: 240, sar: ratio(1, 1), fps: 25, duration: 1 };
 
-/** The ffmpeg compiler without the concat check, so a mismatch reaches the command. */
-const compileUnchecked = createCompiler(ffmpegEmitters, ffmpegRewritePasses);
+/** The ffmpeg compiler without the concat check, so a mismatch reaches the command, and without cloning generators, so it keeps its split. */
+const compileUnchecked = createCompiler(ffmpegEmitters, ffmpegRewritePasses, { generators: new Set() });
 
 describe("compile source map", () => {
   it("maps each filter instance to its node and each input pad to the node feeding it", () => {

@@ -1,11 +1,11 @@
-export { compile, createCompiler, ffmpegChecks } from "./compile.js";
+export { compile, createCompiler, ffmpegChecks, ffmpegGeneratorTypes, ffmpegSequentialTypes } from "./compile.js";
 export type { Compile, CompileOptions, CompilerOptions } from "./compile.js";
 export { concatCheck } from "./concat-check.js";
 export type { CompileCheck } from "./concat-check.js";
 export { evaluateExpression } from "./expression.js";
 export { ffmpegStreamRules, formatRatio, inferStreams, ratio } from "./stream-properties.js";
 export type { Ratio, StreamLookup, StreamProperties, StreamRule, StreamRules } from "./stream-properties.js";
-export type { CompileProblem, CompileResult, FilterSource, PadSource, SourceMap } from "./compile-result.js";
+export type { CompileProblem, CompileResult, CompileWarning, FilterSource, PadSource, SourceMap } from "./compile-result.js";
 export { explainFfmpegError } from "./explain-ffmpeg-error.js";
 export {
   amixFilter,
@@ -44,4 +44,6 @@ export {
   volume,
 } from "./node-types.js";
 export { applyRewritePasses, ffmpegRewritePasses } from "./rewrite-passes.js";
+export { separateSequentialBranches } from "./separate-branches.js";
+export type { BranchOptions, BranchSeparation } from "./separate-branches.js";
 export type { RewritePass } from "./rewrite-passes.js";

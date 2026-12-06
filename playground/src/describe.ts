@@ -1,5 +1,5 @@
 import { nameOf, type LoadError } from "@lovely-nodes/core";
-import type { CompileProblem } from "@lovely-nodes/adapter-ffmpeg";
+import type { CompileProblem, CompileWarning } from "@lovely-nodes/adapter-ffmpeg";
 import { describeProblem } from "@lovely-nodes/editor";
 
 /** A short human sentence for why a graph file was rejected. */
@@ -69,4 +69,33 @@ function describeStreamMismatch(problem: StreamMismatch): string {
     return `is ${value}`;
   };
   return `${segment(problem.input, problem.source)} ${state(problem.value)}, ${segment(reference.input, reference.source)} ${state(reference.value)}`;
+}
+
+/** `0–3` for a run of inputs, `0, 2` otherwise. */
+function describeInputs(inputs: readonly number[]): string {
+  const first = inputs[0];
+  const last = inputs[inputs.length - 1];
+  if (first === undefined || last === undefined) return "";
+  const contiguous = inputs.every((input, index) => input === first + index);
+  return contiguous && inputs.length > 2 ? `${String(first)}–${String(last)}` : inputs.join(", ");
+}
+
+/** A byte count in GB (10^9), one decimal. */
+function gigabytes(bytes: number): string {
+  return `${(bytes / 1e9).toFixed(1)} GB`;
+}
+
+/**
+ * `concat1: inputs 0–3 share source input1 through split; ffmpeg buffers waiting segments
+ * in memory (≈ 4.5 GB for 1920x1080, 60 s)`.
+ */
+export function describeCompileWarning(warning: CompileWarning): string {
+  const sources = warning.sources.map(nameOf).join(", ");
+  const shared = `inputs ${describeInputs(warning.inputs)} share source ${sources} through split`;
+  const { estimate } = warning;
+  const amount =
+    estimate === undefined
+      ? ""
+      : ` (≈ ${gigabytes(estimate.bytes)} for ${String(estimate.w)}x${String(estimate.h)}, ${String(estimate.duration)} s)`;
+  return `${nameOf(warning.path)}: ${shared}; ffmpeg buffers waiting segments in memory${amount}`;
 }

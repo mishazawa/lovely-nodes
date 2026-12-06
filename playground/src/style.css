@@ -6,6 +6,7 @@
   --text: #d8dbe0;
   --dim: #8b929c;
   --err: #e5605a;
+  --warn: #e0b24f;
   --mono: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
 }
 
@@ -68,6 +69,10 @@ h3 {
 
 .problem {
   color: var(--err);
+}
+
+.warning {
+  color: var(--warn);
 }
 
 .app {
@@ -145,4 +150,8 @@ h3 {
 
 .cmd.problem {
   color: var(--err);
+}
+
+.warning {
+  color: var(--warn);
 }

@@ -450,7 +450,7 @@ describe("compile golden commands for multi-input nodes", () => {
     );
   });
 
-  it("splits one video source fanned out into a concat", () => {
+  it("gives each later concat segment its own copy of a shared testsrc instead of a split (#55)", () => {
     const graph = buildGraph([
       create("ffmpeg::testsrc::v1"),
       create("ffmpeg::hflip::v1"),
@@ -460,10 +460,26 @@ describe("compile golden commands for multi-input nodes", () => {
       wire("/hflip1", "/concat1", 1),
       display("/concat1"),
     ]);
+    expect(commandOf(graph)).toBe(
+      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];${source("testsrc1_c1")}[testsrc1_c1_o0];` +
+        `[testsrc1_c1_o0]hflip@hflip1[hflip1_o0];[testsrc1_o0][hflip1_o0]concat@concat1=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+    );
+  });
+
+  it("splits a file fanned out into a concat", () => {
+    const graph = buildGraph([
+      create("ffmpeg::input::v1", { file: "in.mp4" }),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::concat::v1"),
+      wire("/input1", "/concat1", 0),
+      wire("/input1", "/hflip1"),
+      wire("/hflip1", "/concat1", 1),
+      display("/concat1"),
+    ]);
     // Branches go to consumers in path order: /concat1 before /hflip1.
     expect(commandOf(graph)).toBe(
-      `ffmpeg -filter_complex '${source("testsrc1")}[testsrc1_o0];[testsrc1_o0]split@testsrc1_split=2[testsrc1_o0_s0][testsrc1_o0_s1];` +
-        `[testsrc1_o0_s1]hflip@hflip1[hflip1_o0];[testsrc1_o0_s0][hflip1_o0]concat@concat1=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -`,
+      "ffmpeg -i in.mp4 -filter_complex '[0:v]split@input1_split=2[input1_o0_s0][input1_o0_s1];" +
+        "[input1_o0_s1]hflip@hflip1[hflip1_o0];[input1_o0_s0][hflip1_o0]concat@concat1=n=2:v=1:a=0[concat1_o0]' -map '[concat1_o0]' -f null -",
     );
   });
 

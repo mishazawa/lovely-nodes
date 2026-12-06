@@ -1,6 +1,6 @@
-import { effectiveSource, getNodeType, type Graph, type NodeTypeRegistry, type OutputRef, type Path } from "@lovely-nodes/core";
+import type { Graph, NodeTypeRegistry, Path } from "@lovely-nodes/core";
 import type { CompileProblem } from "./compile-result.js";
-import { inputCountOf } from "./input-count.js";
+import { multiInputSources } from "./multi-input-sources.js";
 import { formatRatio, type StreamLookup, type StreamProperties } from "./stream-properties.js";
 
 /** A check on the compile subgraph once stream properties are known; its problems fail the compile. */
@@ -17,20 +17,6 @@ const COMPARED: readonly Compared[] = [
   { property: "sar", valueOf: (s) => (s.sar === undefined ? undefined : formatRatio(s.sar)) },
   { property: "fps", valueOf: (s) => (s.fps === undefined ? undefined : String(s.fps)) },
 ];
-
-/** The streams reaching a node's multi-input, with the input index each arrives at; empty ones left out. */
-function multiInputSources(graph: Graph, types: NodeTypeRegistry, path: Path): { input: number; source: OutputRef }[] {
-  const node = graph.nodes[path];
-  const nodeType = node === undefined ? undefined : getNodeType(types, node.type);
-  if (nodeType?.multiInput === undefined) return [];
-  const sources: { input: number; source: OutputRef }[] = [];
-  const inputCount = inputCountOf(graph, types, path);
-  for (let input = nodeType.inputs.length; input < inputCount; input++) {
-    const source = effectiveSource(graph, { node: path, input });
-    if (source !== undefined) sources.push({ input, source });
-  }
-  return sources;
-}
 
 /**
  * ffmpeg's `concat` needs every segment in the same size and pixel aspect (and, for a

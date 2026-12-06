@@ -15,6 +15,7 @@ describe("emitCommand", () => {
       ok: true,
       args: ["-filter_complex", "testsrc2@src=size=8x8:rate=1:duration=1[src_o0]", "-map", "[src_o0]", ...SINK],
       sourceMap: { "testsrc2@src": { role: "node", node: "/src", inputs: [] } },
+      warnings: [],
     });
   });
 

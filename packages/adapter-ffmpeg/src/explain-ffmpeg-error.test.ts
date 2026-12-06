@@ -6,8 +6,8 @@ import { ffmpegTypes } from "./node-types.js";
 import { ffmpegRewritePasses } from "./rewrite-passes.js";
 import { cropIntoConcat } from "./test/concat-graphs.js";
 
-/** The #53 graph compiled without the concat check, so ffmpeg would see the mismatch. */
-const compiled = createCompiler(ffmpegEmitters, ffmpegRewritePasses)(cropIntoConcat(), ffmpegTypes);
+/** The #53 graph compiled without the concat check, so ffmpeg would see the mismatch, and with testsrc split rather than cloned. */
+const compiled = createCompiler(ffmpegEmitters, ffmpegRewritePasses, { generators: new Set() })(cropIntoConcat(), ffmpegTypes);
 
 const MISMATCH =
   "Input link in0:v0 parameters (size 160x120, SAR 1:1) do not match the corresponding output link in0:v0 parameters (320x240, SAR 1:1)";

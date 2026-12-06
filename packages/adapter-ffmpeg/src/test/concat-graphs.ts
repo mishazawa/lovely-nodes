@@ -33,3 +33,30 @@ export function cropIntoConcat(options: { scaleBack?: boolean; source?: Readonly
   commands.push(display("/concat1"));
   return buildGraph(commands);
 }
+
+/**
+ * #55: `source` (default testsrc1) fanned out into `concat1` through
+ * `hflip1 → hflip2` (input 0), `hflip3` (input 1), and `hflip4`, itself fanned out into
+ * inputs 2 and 3. `before` commands come first, so a source chain can be built there;
+ * `source` names the node the branches start from.
+ */
+export function fanOutIntoConcat(options: { before?: readonly Command[]; source?: string } = {}): Graph {
+  const source = options.source ?? "/testsrc1";
+  return buildGraph([
+    ...(options.before ?? [create("ffmpeg::testsrc::v1")]),
+    create("ffmpeg::hflip::v1"),
+    create("ffmpeg::hflip::v1"),
+    create("ffmpeg::hflip::v1"),
+    create("ffmpeg::hflip::v1"),
+    create("ffmpeg::concat::v1"),
+    wire(source, "/hflip1"),
+    wire("/hflip1", "/hflip2"),
+    wire("/hflip2", "/concat1", 0),
+    wire(source, "/hflip3"),
+    wire("/hflip3", "/concat1", 1),
+    wire(source, "/hflip4"),
+    wire("/hflip4", "/concat1", 2),
+    wire("/hflip4", "/concat1", 3),
+    display("/concat1"),
+  ]);
+}

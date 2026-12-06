@@ -12,7 +12,7 @@ import { hasFfmpeg, runFfmpeg } from "./test/run-ffmpeg.js";
 
 describe.skipIf(!hasFfmpeg())("ffmpeg integration: explaining ffmpeg errors", () => {
   it("names concat1 and its crop1 segment for the size mismatch ffmpeg reports", () => {
-    const compiled = createCompiler(ffmpegEmitters, ffmpegRewritePasses)(cropIntoConcat(), ffmpegTypes, { sink: ["-f", "null", "-"] });
+    const compiled = createCompiler(ffmpegEmitters, ffmpegRewritePasses, { generators: new Set() })(cropIntoConcat(), ffmpegTypes, { sink: ["-f", "null", "-"] });
     if (!compiled.ok) throw new Error(JSON.stringify(compiled.problems));
     const run = runFfmpeg(compiled.args);
     expect(run.status).not.toBe(0);

@@ -33,7 +33,7 @@ export type CompileProblem =
 export type PadSource = {
   /** The node input this pad stands for (the flat index, ADR 0008); 0 for a split. */
   readonly input: number;
-  /** The output that feeds it, by graph node. */
+  /** The output that feeds it, by graph node (the original of a cloned copy). */
   readonly node: Path;
   readonly output: number;
   /** What the compiler inferred about the stream; empty when unknown. */
@@ -44,6 +44,7 @@ export type PadSource = {
 export type FilterSource = {
   /** `node`: (part of) the node's own chain; `split`: inserted to fan out the node's `output`. */
   readonly role: "node" | "split";
+  /** The graph node; for a cloned copy (`testsrc1_c1`), the node it was copied from. */
   readonly node: Path;
   readonly output?: number;
   /** One per input pad, in pad order. */
@@ -56,6 +57,31 @@ export type FilterSource = {
  */
 export type SourceMap = Readonly<Record<string, FilterSource>>;
 
+/**
+ * Something about a compiled command worth knowing that doesn't stop it. Shaped like a
+ * problem: a discriminant and the node it is about.
+ */
+export type CompileWarning = {
+  /**
+   * Several inputs of a node that reads them one after another (`concat`, `aconcat`)
+   * share a file source through `split`, so ffmpeg queues the frames of every segment
+   * still waiting to be read. `sources` are the file inputs upstream; `estimate`, when
+   * the waiting segments' size, frame rate and duration are known, is
+   * (waiting segments) × (frames per segment) × (bytes per frame, 8-bit 4:2:0),
+   * with the first waiting segment's size and duration for the message.
+   */
+  readonly type: "split-buffering";
+  readonly path: Path;
+  readonly inputs: readonly number[];
+  readonly sources: readonly Path[];
+  readonly estimate?: { readonly bytes: number; readonly w: number; readonly h: number; readonly duration: number };
+};
+
 export type CompileResult =
-  | { readonly ok: true; readonly args: readonly string[]; readonly sourceMap: SourceMap }
+  | {
+      readonly ok: true;
+      readonly args: readonly string[];
+      readonly sourceMap: SourceMap;
+      readonly warnings: readonly CompileWarning[];
+    }
   | { readonly ok: false; readonly problems: readonly CompileProblem[] };
