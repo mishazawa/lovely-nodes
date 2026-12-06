@@ -18,6 +18,7 @@ import { BOX_TITLE_HEIGHT, EMPTY_BOXES_AND_NOTES, itemsIn, sameItem, type BoxesA
 import { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
 import { collapseSelection, type SubnetEdit } from "./collapse-selection.js";
 import { describePlanError } from "./describe-plan-error.js";
+import { dotOnWire } from "./dot-on-wire.js";
 import { drawScene } from "./draw-svg.js";
 import { duplicateDrag } from "./duplicate-drag.js";
 import type { EditorHistory } from "./editor-history.js";
@@ -52,8 +53,8 @@ import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
 import { installNetworkViewStyles } from "./styles.js";
-import { tabCreate } from "./tab-create.js";
-import { tabFilterOutputType } from "./tab-filter.js";
+import { tabCreate, type TabCreateResult } from "./tab-create.js";
+import { tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
 import { openTabMenu, type TabMenu } from "./tab-menu.js";
 import { frameView, initialView, panView, toNetwork, toScreen, zoomView, type View } from "./view.js";
 
@@ -193,6 +194,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       box,
       boxes,
       selectedItem: gesture.item ?? null,
+      insertTarget: drag?.kind === "nodes" ? drag.insert : null,
     });
   }
 
@@ -317,7 +319,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function gestureContext(): GestureContext {
-    return { graph: store.getGraph(), scene: current, layout, boxes };
+    return { graph: store.getGraph(), scene: current, layout, boxes, types };
   }
 
   const unsubscribe = store.subscribe((batch) => {
@@ -381,6 +383,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         applyGesture(duplicate);
         return;
       }
+      // Alt+click on a wire inserts a dot there.
+      const dot = dotOnWire(gestureContext(), types, view.network, networkPoint(event));
+      if (dot !== null) {
+        svg.releasePointerCapture(event.pointerId);
+        gesturePointer = null;
+        dispatchCreate(dot, "lovely-nodes: dot insert refused");
+        return;
+      }
     }
     applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event), modifiers));
     // A box or note toggled or recoloured by the press: one entry, right away.
@@ -390,7 +400,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerMove(event: PointerEvent): void {
     lastPointer = localPoint(event);
     if (gesturePointer === event.pointerId && gesture.drag !== null) {
-      applyGesture(pointerMove(gesture, gestureContext(), networkPoint(event)));
+      applyGesture(pointerMove(gesture, gestureContext(), networkPoint(event), pointerModifiers(event)));
       return;
     }
     if (pan === null || event.pointerId !== pan.pointerId) return;
@@ -404,7 +414,13 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
       const drag = gesture.drag;
-      applyGesture(pointerUp(gesture, gestureContext(), networkPoint(event)));
+      const result = pointerUp(gesture, gestureContext(), networkPoint(event), pointerModifiers(event));
+      if (drag?.kind === "nodes" && result.transaction !== null) {
+        dropOntoWire(drag.start, drag.paths, result);
+        endDuplicate();
+        return;
+      }
+      applyGesture(result);
       // The whole set moved together (joining or leaving boxes): one history entry.
       if (drag?.kind === "nodes") history.record(layoutChange(drag.start, layout, drag.paths), boxesChange(boxesAtPress, boxes));
       // A box with its nodes and notes, or a note, moved or resized: one entry.
@@ -415,6 +431,21 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       return;
     }
     endPan(event);
+  }
+
+  /** A node released onto a wire: the move and the two connects are one history entry. */
+  function dropOntoWire(start: Layout, paths: readonly Path[], result: GestureResult): void {
+    setGesture(result.state);
+    layout = result.layout;
+    if (result.boxes !== undefined) boxes = result.boxes;
+    const before = boxesAtPress;
+    const move = layoutChange(start, layout, paths);
+    const outcome = history.dispatch(result.transaction ?? [], move, () => boxesChange(before, boxes));
+    if (!outcome.ok) {
+      console.warn("lovely-nodes: drop onto a wire refused", outcome.error);
+      history.record(move, boxesChange(before, boxes));
+    }
+    render();
   }
 
   /** A cancelled gesture is dropped without a transaction. */
@@ -625,6 +656,11 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     });
   }
 
+  /** The modifiers a pointer step reads; Cmd on macOS, Ctrl stands in for it elsewhere. */
+  function pointerModifiers(event: PointerEvent): { shift: boolean; command: boolean } {
+    return { shift: event.shiftKey, command: event.metaKey || event.ctrlKey };
+  }
+
   /** Opens the Tab menu at the pointer, or in the middle of the view when the pointer is elsewhere. */
   function openMenu(): void {
     if (tabMenu !== null) return;
@@ -638,6 +674,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       at: { x: at.x + rect.left - box.left, y: at.y + rect.top - box.top },
       types: typesOfferedIn(types, graph, view.network),
       outputType: tabFilterOutputType({ graph, types, selection: gesture.selection, network: view.network }),
+      through: tabFilterThrough({ graph, types, selection: gesture.selection, network: view.network }),
       onPick: (nodeType) => createFromMenu(nodeType, toNetwork(view, at)),
       onClose: () => {
         tabMenu = null;
@@ -649,7 +686,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** The Tab menu's pick: one transaction; the new node lands under the cursor, selected. */
   function createFromMenu(nodeType: NodeTypeRef, at: Point): void {
     if (gesture.drag !== null) return;
-    const previousLayout = layout;
     const result = tabCreate({
       graph: store.getGraph(),
       types,
@@ -659,11 +695,17 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       selection: gesture.selection,
       layout,
     });
+    dispatchCreate(result, "lovely-nodes: Tab menu create refused");
+  }
+
+  /** Dispatches a create (Tab menu, Alt+click dot) with its positions as one entry and selects what it made. */
+  function dispatchCreate(result: TabCreateResult, refused: string): void {
+    const previousLayout = layout;
     layout = result.layout;
     const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, result.created));
     if (!outcome.ok) {
       layout = previousLayout;
-      console.warn("lovely-nodes: Tab menu create refused", outcome.error);
+      console.warn(refused, outcome.error);
       return;
     }
     setGesture({ selection: result.selection, drag: null });

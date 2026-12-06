@@ -1,9 +1,9 @@
-import type { Command, Graph, Path } from "@lovely-nodes/core";
+import type { Command, Graph, NodeTypeRegistry, Path } from "@lovely-nodes/core";
 import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
 import type { HoldAction } from "./keymap.js";
 import type { Layout } from "./layout.js";
-import { EMPTY_SELECTION, type Scene, type Selection, type WireDraft } from "./scene.js";
+import { EMPTY_SELECTION, type InsertTarget, type Scene, type Selection, type WireDraft } from "./scene.js";
 
 /** How a box or click combines with the selection: Shift adds, Cmd (Ctrl off macOS) removes. */
 export type SelectMode = "replace" | "add" | "remove";
@@ -25,6 +25,13 @@ export type Drag =
        */
       readonly clickSelects: Path | null;
       readonly moved: boolean;
+      /**
+       * True when the drag may end in a drop onto a wire (`canDropOntoWire`);
+       * never for an Alt+drag duplicate.
+       */
+      readonly insertable: boolean;
+      /** The wire the node would be inserted into if released now, drawn highlighted. */
+      readonly insert: InsertTarget | null;
     }
   | { readonly kind: "wire"; readonly draft: WireDraft }
   | {
@@ -88,6 +95,8 @@ export type GestureContext = {
   readonly layout: Layout;
   /** Network boxes and sticky notes; dropped nodes join and leave them. None when absent. */
   readonly boxes?: BoxesAndNotes;
+  /** Node types, for the port choice of a drop onto a wire; without them a dragged node only moves. */
+  readonly types?: NodeTypeRegistry;
 };
 
 /**

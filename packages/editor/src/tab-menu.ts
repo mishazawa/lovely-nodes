@@ -13,6 +13,11 @@ export type TabMenuOptions = {
    * checkbox lifts the filter. Null or left out offers every type.
    */
   readonly outputType?: PortType | null;
+  /**
+   * A wire is selected and the new node goes into it: types without an input
+   * or without an output are left out, "Show all types" or not.
+   */
+  readonly through?: boolean;
   /** Called with the picked type; the menu has closed by then. */
   readonly onPick: (nodeType: NodeTypeRef) => void;
   /** Called once when the menu closes, picked or not. */
@@ -34,6 +39,7 @@ const MENU_MAX_HEIGHT = 280;
 export function openTabMenu(options: TabMenuOptions): TabMenu {
   const { container, types } = options;
   const outputType = options.outputType ?? null;
+  const through = options.through === true;
   const document = container.ownerDocument;
 
   const menu = document.createElement("div");
@@ -76,9 +82,9 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   let open = true;
 
   function fill(): void {
-    items = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked });
+    items = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked, through });
     if (outputType !== null) {
-      const hidden = tabMenuItems(types, search.value).length - items.length;
+      const hidden = tabMenuItems(types, search.value, { outputType: null, showAll: false, through }).length - items.length;
       showAllText.textContent = showAll.checked || hidden === 0 ? "Show all types" : `Show all types (${hidden} hidden)`;
     }
     highlight = items.length === 0 ? -1 : Math.min(Math.max(highlight, 0), items.length - 1);

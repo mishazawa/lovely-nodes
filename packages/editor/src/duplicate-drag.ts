@@ -40,6 +40,9 @@ export function duplicateDrag(
     start: positionsOf(pasted.layout, pasted.paths),
     clickSelects: null,
     moved: false,
+    // A duplicate only moves; it is never dropped into a wire.
+    insertable: false,
+    insert: null,
   };
   return { state: { selection: pasted.selection, drag }, layout: pasted.layout, transaction: pasted.transaction };
 }

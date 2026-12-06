@@ -49,7 +49,9 @@ export type { CollapseSelectionInput, SubnetEdit } from "./collapse-selection.js
 export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
 export { describePlanError } from "./describe-plan-error.js";
 export { describeProblem } from "./describe-problem.js";
+export { dotOnWire } from "./dot-on-wire.js";
 export { drawScene } from "./draw-svg.js";
+export { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./drop-onto-wire.js";
 export { duplicateDrag } from "./duplicate-drag.js";
 export { copyFragment, fragmentText, parseFragment, topLevelCorner } from "./fragment.js";
 export type { Fragment } from "./fragment.js";
@@ -107,7 +109,9 @@ export {
 } from "./history.js";
 export type { BoxesChange, History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
 export { historyNote, touchedNetworks } from "./history-note.js";
-export { hitTest } from "./hit-test.js";
+export { hitTest, wireUnder } from "./hit-test.js";
+export { insertIntoWire } from "./insert-into-wire.js";
+export type { InsertIntoWireInput, InsertIntoWirePlan } from "./insert-into-wire.js";
 export { keyAction } from "./key-gestures.js";
 export type { KeyAction } from "./key-gestures.js";
 export {
@@ -156,12 +160,15 @@ export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
+export { chooseInput, chooseOutput, wireSourceType } from "./port-choice.js";
+export type { InputChoice } from "./port-choice.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { loadSceneFile, saveSceneFile } from "./scene-file.js";
 export type { SceneFile, SceneLoadResult } from "./scene-file.js";
 export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";
 export type {
   HitRegion,
+  InsertTarget,
   NodeRole,
   Scene,
   SceneCurve,
@@ -177,7 +184,7 @@ export { addNodes, followSelection, isSelected, removeNodes, selectNode, selectN
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
 export { tabCreate } from "./tab-create.js";
 export type { TabCreateInput, TabCreateResult } from "./tab-create.js";
-export { NO_TAB_FILTER, passesTabFilter, tabFilterOutputType } from "./tab-filter.js";
+export { NO_TAB_FILTER, passesTabFilter, tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
 export type { TabFilterInput, TabMenuFilter } from "./tab-filter.js";
 export { openTabMenu } from "./tab-menu.js";
 export type { TabMenu, TabMenuOptions } from "./tab-menu.js";

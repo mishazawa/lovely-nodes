@@ -27,6 +27,8 @@ export const networkViewCss = `
 .ln-wire { fill: none; stroke: var(--ln-wire); stroke-width: 2; }
 .ln-wire.ln-selected { stroke: var(--ln-accent); stroke-width: 3; }
 .ln-wire.ln-problem { stroke: var(--ln-problem); }
+.ln-wire.ln-insert { stroke: var(--ln-accent); stroke-width: 5; }
+.ln-wire.ln-insert.ln-insert-mismatch { stroke: var(--ln-problem); }
 .ln-wire.ln-draft { stroke-dasharray: 5 4; pointer-events: none; }
 .ln-node .ln-body { fill: var(--ln-node); stroke: var(--ln-node-edge); stroke-width: 1; }
 .ln-node:hover .ln-body { fill: var(--ln-node-hover); }
