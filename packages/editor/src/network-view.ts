@@ -56,6 +56,8 @@ import { createPathBar } from "./path-bar.js";
 import { panelEditCommands } from "./parm-edit.js";
 import { cornerUnderCursor, pasteFragment, type PasteResult } from "./paste-fragment.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
+import { graphWhileDragging } from "./shake-loose.js";
+import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
 import { installNetworkViewStyles } from "./styles.js";
@@ -87,6 +89,12 @@ export type NetworkViewOptions = {
    * cannot be read throws here.
    */
   readonly keymap?: Keymap;
+  /**
+   * When dragging counts as a shake that takes nodes out of their chain;
+   * given fields replace those of `DEFAULT_SHAKE` (3 reversals of at least
+   * 20 screen px within 600 ms).
+   */
+  readonly shake?: Partial<ShakeOptions>;
 };
 
 export type NetworkView = {
@@ -133,6 +141,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const window = document.defaultView;
   if (window === null) throw new Error("mountNetworkView: element is not in a window");
   const keymap = resolveKeymap(options.keymap, platformOf(window.navigator.platform || window.navigator.userAgent));
+  const shake: ShakeOptions = { ...DEFAULT_SHAKE, ...options.shake };
   installNetworkViewStyles(document);
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -186,7 +195,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   /** Places any node that has no position yet, then computes the scene. */
   function buildScene(): Scene {
-    const graph = store.getGraph();
+    // A drag shaken loose shows its wires gone (and the chain healed) until release.
+    const graph = graphWhileDragging(gesture, store.getGraph());
     layout = autoLayout(graph, layout, view.network);
     const drag = gesture.drag;
     const wireDraft = drag?.kind === "wire" ? drag.draft : null;
@@ -330,7 +340,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function gestureContext(): GestureContext {
-    return { graph: store.getGraph(), scene: current, layout, boxes, types };
+    return { graph: store.getGraph(), scene: current, layout, boxes, types, shake };
   }
 
   const unsubscribe = store.subscribe((batch) => {
@@ -414,7 +424,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerMove(event: PointerEvent): void {
     lastPointer = localPoint(event);
     if (gesturePointer === event.pointerId && gesture.drag !== null) {
-      applyGesture(pointerMove(gesture, gestureContext(), networkPoint(event), pointerModifiers(event)));
+      applyGesture(pointerMove(gesture, gestureContext(), networkPoint(event), pointerModifiers(event), event.timeStamp));
       return;
     }
     if (pan === null || event.pointerId !== pan.pointerId) return;
@@ -447,7 +457,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     endPan(event);
   }
 
-  /** A node released onto a wire: the move and the two connects are one history entry. */
+  /**
+   * A node drag that ends in commands (shaken loose, dropped onto a wire, or
+   * both): the move and the commands are one history entry.
+   */
   function dropOntoWire(start: Layout, paths: readonly Path[], result: GestureResult): void {
     setGesture(result.state);
     layout = result.layout;
@@ -456,7 +469,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const move = layoutChange(start, layout, paths);
     const outcome = history.dispatch(result.transaction ?? [], move, () => boxesChange(before, boxes));
     if (!outcome.ok) {
-      console.warn("lovely-nodes: drop onto a wire refused", outcome.error);
+      console.warn("lovely-nodes: shake or drop onto a wire refused", outcome.error);
       history.record(move, boxesChange(before, boxes));
     }
     render();

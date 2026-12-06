@@ -1,6 +1,7 @@
 import { createStore, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
+import { chainBridge } from "./chain-bridge.js";
+import { deleteSelectionCommands } from "./delete-selection.js";
 import { createEditorHistory } from "./editor-history.js";
 import { deletedPositions, restorePositions } from "./history.js";
 import type { Layout } from "./layout.js";

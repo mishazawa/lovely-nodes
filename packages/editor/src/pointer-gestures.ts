@@ -10,6 +10,11 @@ import { extendKnife, finishKnife, startKnife } from "./knife.js";
 import type { Layout } from "./layout.js";
 import type { HitRegion, InsertTarget, Scene, SceneNode, Selection, WireDraft } from "./scene.js";
 import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./selection.js";
+import { shakeLoose } from "./shake-loose.js";
+import { DEFAULT_SHAKE, startShake, trackShake } from "./shake.js";
+import { toScreen } from "./view.js";
+
+type NodeDrag = Extract<Drag, { kind: "nodes" }>;
 
 /**
  * Primary-button press at `point` (network space). Pure: decides from the
@@ -89,6 +94,8 @@ function pressNode(state: GestureState, context: GestureContext, path: Path, poi
     moved: false,
     insertable: canDropOntoWire(context.graph, context.types, selection.nodes),
     insert: null,
+    shake: startShake(toScreen(context.scene.view, point)),
+    loose: null,
   };
   return unchanged({ selection, drag }, context);
 }
@@ -97,9 +104,18 @@ function pressNode(state: GestureState, context: GestureContext, path: Path, poi
  * Pointer moved to `point` while the button is held: moves the grabbed nodes
  * together, the wire's loose end, or the selection box (whose nodes are
  * selected as it goes). A single unwired node dragged over a wire marks it as
- * the insert target, unless Shift is held.
+ * the insert target, unless Shift is held. With the event's `time` (ms), a
+ * node drag also watches for a shake (`trackShake`): once shaken, the nodes
+ * come loose from their chain in the drag's graph (`loose`), which the view
+ * draws, and a single node left unwired may then be dropped onto a wire.
  */
-export function pointerMove(state: GestureState, context: GestureContext, point: Point, modifiers: Modifiers = NO_MODIFIERS): GestureResult {
+export function pointerMove(
+  state: GestureState,
+  context: GestureContext,
+  point: Point,
+  modifiers: Modifiers = NO_MODIFIERS,
+  time?: number,
+): GestureResult {
   const drag = state.drag;
   if (drag === null) return unchanged(state, context);
   switch (drag.kind) {
@@ -112,8 +128,9 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
         if (position !== undefined) layout[path] = { x: position.x + dx, y: position.y + dy };
       }
       const moved = drag.moved || dx !== 0 || dy !== 0;
-      const insert = insertTargetOf(drag, context, point, modifiers);
-      return { state: { ...state, drag: { ...drag, moved, insert } }, layout, transaction: null };
+      const shaken = time === undefined ? drag : shakeStep(drag, context, point, time);
+      const insert = insertTargetOf(shaken, context, point, modifiers);
+      return { state: { ...state, drag: { ...shaken, moved, insert } }, layout, transaction: null };
     }
     case "wire":
       return unchanged({ ...state, drag: { kind: "wire", draft: { ...drag.draft, pointer: point } } }, context);
@@ -135,7 +152,8 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
  * theirs they leave it. A click with no move on a node of a larger selection
  * selects only that node. A single unwired node released over a wire (Shift
  * not held) is inserted into it: the two connects are the transaction, which
- * the view records with the move as one entry. A box or note drag ends as
+ * the view records with the move as one entry. A drag that was shaken loose
+ * puts its disconnects and heal first in that transaction. A box or note drag ends as
  * `releaseItem` says. A box ends with the selection it shows. A wire ends as one
  * transaction: the picked-up wire is disconnected and/or the new one connected.
  * The knife ends as `finishKnife` says.
@@ -150,7 +168,9 @@ export function pointerUp(state: GestureState, context: GestureContext, point: P
     if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
     if (!drag.moved) return unchanged(released, context);
     const path = drag.paths[0];
-    const transaction = drag.insertable && path !== undefined ? dropOntoWireCommands(context, path, point, modifiers) : null;
+    const drop = drag.insertable && path !== undefined ? dropOntoWireCommands(afterShake(drag, context), path, point, modifiers) : null;
+    const commands = [...(drag.loose?.commands ?? []), ...(drop ?? [])];
+    const transaction = commands.length === 0 ? null : commands;
     const result = { state: released, layout: context.layout, transaction };
     if (context.boxes === undefined) return result;
     const boxes = dropNodes(context.boxes, context.scene.view.network, drag.paths, context.layout);
@@ -161,10 +181,33 @@ export function pointerUp(state: GestureState, context: GestureContext, point: P
 }
 
 /** The wire a node drag would drop into at `point`; null unless the drag is insertable. */
-function insertTargetOf(drag: Extract<Drag, { kind: "nodes" }>, context: GestureContext, point: Point, modifiers: Modifiers): InsertTarget | null {
+function insertTargetOf(drag: NodeDrag, context: GestureContext, point: Point, modifiers: Modifiers): InsertTarget | null {
   const path = drag.paths[0];
   if (!drag.insertable || path === undefined) return null;
-  return dropOntoWireTarget(context, path, point, modifiers);
+  return dropOntoWireTarget(afterShake(drag, context), path, point, modifiers);
+}
+
+/**
+ * Feeds the pointer sample to the shake detector. On a shake the dragged
+ * nodes come loose (`shakeLoose`), and a single node that is then unwired
+ * becomes insertable. A drag already loose, one without a detector (a
+ * duplicate), and a set with no wires to the outside are left as they are.
+ */
+function shakeStep(drag: NodeDrag, context: GestureContext, point: Point, time: number): NodeDrag {
+  const types = context.types;
+  if (drag.shake === undefined || (drag.loose ?? null) !== null || types === undefined) return drag;
+  const screen = toScreen(context.scene.view, point);
+  const step = trackShake(drag.shake, { x: screen.x, y: screen.y, time }, context.shake ?? DEFAULT_SHAKE);
+  if (!step.shaken) return { ...drag, shake: step.tracker };
+  const loose = shakeLoose(context.graph, types, drag.paths);
+  if (loose === null) return { ...drag, shake: step.tracker };
+  return { ...drag, shake: step.tracker, loose, insertable: canDropOntoWire(loose.graph, types, drag.paths) };
+}
+
+/** The context with the graph as the shake left it, which the scene already shows. */
+function afterShake(drag: NodeDrag, context: GestureContext): GestureContext {
+  const loose = drag.loose ?? null;
+  return loose === null ? context : { ...context, graph: loose.graph };
 }
 
 /** The positions of `paths` that have one. */

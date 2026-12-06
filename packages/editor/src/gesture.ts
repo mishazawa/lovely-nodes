@@ -4,6 +4,8 @@ import type { Point } from "./geometry.js";
 import type { HoldAction } from "./keymap.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, type InsertTarget, type Scene, type Selection, type WireDraft } from "./scene.js";
+import type { ShakenLoose } from "./shake-loose.js";
+import type { ShakeOptions, ShakeTracker } from "./shake.js";
 
 /** How a box or click combines with the selection: Shift adds, Cmd (Ctrl off macOS) removes. */
 export type SelectMode = "replace" | "add" | "remove";
@@ -32,6 +34,17 @@ export type Drag =
       readonly insertable: boolean;
       /** The wire the node would be inserted into if released now, drawn highlighted. */
       readonly insert: InsertTarget | null;
+      /**
+       * The shake detector's state; absent for a drag that cannot shake
+       * nodes loose (an Alt+drag duplicate).
+       */
+      readonly shake?: ShakeTracker;
+      /**
+       * Set once a shake took the dragged nodes out of their chain: the
+       * disconnects and heal to dispatch on release, and the graph drawn
+       * until then. Absent or null before.
+       */
+      readonly loose?: ShakenLoose | null;
     }
   | { readonly kind: "wire"; readonly draft: WireDraft }
   | {
@@ -105,6 +118,8 @@ export type GestureContext = {
   readonly boxes?: BoxesAndNotes;
   /** Node types, for the port choice of a drop onto a wire; without them a dragged node only moves. */
   readonly types?: NodeTypeRegistry;
+  /** When a node drag counts as a shake; `DEFAULT_SHAKE` when absent. */
+  readonly shake?: ShakeOptions;
 };
 
 /**
