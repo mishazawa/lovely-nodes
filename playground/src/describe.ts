@@ -50,7 +50,23 @@ export function describeCompileProblem(problem: CompileProblem): string {
       return `${nameOf(problem.path)}: bypassed with nothing to pass through`;
     case "misplaced-output":
       return `${nameOf(problem.path)}: an output node only writes a file; it can't feed other nodes`;
+    case "stream-mismatch":
+      return `${nameOf(problem.path)}: ${describeStreamMismatch(problem)}`;
     default:
       return `${nameOf(problem.path)}: ${describeProblem(problem)}`;
   }
+}
+
+type StreamMismatch = Extract<CompileProblem, { type: "stream-mismatch" }>;
+
+/** `input 2 (crop1) is 160x120, input 0 (hflip2) is 320x240`, in the property's own words. */
+function describeStreamMismatch(problem: StreamMismatch): string {
+  const { reference } = problem;
+  const segment = (input: number, source: string): string => `input ${String(input)} (${nameOf(source)})`;
+  const state = (value: string): string => {
+    if (problem.property === "sar") return `has pixel aspect ${value}`;
+    if (problem.property === "fps") return `runs at ${value} fps`;
+    return `is ${value}`;
+  };
+  return `${segment(problem.input, problem.source)} ${state(problem.value)}, ${segment(reference.input, reference.source)} ${state(reference.value)}`;
 }

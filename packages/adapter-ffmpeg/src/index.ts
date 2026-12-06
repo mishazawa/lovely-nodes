@@ -1,5 +1,10 @@
-export { compile, createCompiler } from "./compile.js";
-export type { Compile, CompileOptions } from "./compile.js";
+export { compile, createCompiler, ffmpegChecks } from "./compile.js";
+export type { Compile, CompileOptions, CompilerOptions } from "./compile.js";
+export { concatCheck } from "./concat-check.js";
+export type { CompileCheck } from "./concat-check.js";
+export { evaluateExpression } from "./expression.js";
+export { ffmpegStreamRules, formatRatio, inferStreams, ratio } from "./stream-properties.js";
+export type { Ratio, StreamLookup, StreamProperties, StreamRule, StreamRules } from "./stream-properties.js";
 export type { CompileProblem, CompileResult } from "./compile-result.js";
 export {
   amixFilter,

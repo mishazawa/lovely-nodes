@@ -13,7 +13,20 @@ export type CompileProblem =
    */
   | { readonly type: "nothing-to-compile"; readonly path: Path }
   /** A file writer that is not the target; it has no output to feed anything with. */
-  | { readonly type: "misplaced-output"; readonly path: Path };
+  | { readonly type: "misplaced-output"; readonly path: Path }
+  /**
+   * Two streams into a node that needs them alike (`concat`'s segments) differ in a known
+   * property. `value` and `reference.value` are written as in ffmpeg: `160x120`, `1:1`, `25`.
+   */
+  | {
+      readonly type: "stream-mismatch";
+      readonly path: Path;
+      readonly property: "size" | "sar" | "fps";
+      readonly input: number;
+      readonly source: Path;
+      readonly value: string;
+      readonly reference: { readonly input: number; readonly source: Path; readonly value: string };
+    };
 
 export type CompileResult =
   | { readonly ok: true; readonly args: readonly string[] }

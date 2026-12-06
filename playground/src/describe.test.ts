@@ -39,4 +39,20 @@ describe("describeCompileProblem", () => {
     );
     expect(describeCompileProblem({ type: "empty-input", path: "/hflip2", input: 0 })).toBe("hflip2: input 0 is empty");
   });
+
+  it("names both concat segments of a stream mismatch", () => {
+    const mismatch = {
+      type: "stream-mismatch",
+      path: "/concat1",
+      input: 2,
+      source: "/crop1",
+      reference: { input: 0, source: "/hflip2", value: "320x240" },
+    } as const;
+    expect(describeCompileProblem({ ...mismatch, property: "size", value: "160x120" })).toBe(
+      "concat1: input 2 (crop1) is 160x120, input 0 (hflip2) is 320x240",
+    );
+    expect(describeCompileProblem({ ...mismatch, property: "fps", value: "10", reference: { ...mismatch.reference, value: "25" } })).toBe(
+      "concat1: input 2 (crop1) runs at 10 fps, input 0 (hflip2) runs at 25 fps",
+    );
+  });
 });
