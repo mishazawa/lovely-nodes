@@ -67,6 +67,96 @@ export const output: NodeType = {
   parms: [{ name: "file", label: "File", type: "string", default: "output.mp4" }],
 };
 
-export const ffmpegNodeTypes: readonly NodeType[] = [testsrc, input, transpose, hflip, vflip, output];
+/** Resizes to `w`×`h`; both are ffmpeg expressions (`-2` keeps the aspect ratio, even). */
+export const scale: NodeType = {
+  type: "ffmpeg::scale::v1",
+  inputs: [VIDEO_IN],
+  outputs: [VIDEO_OUT],
+  minInputs: 1,
+  parms: [
+    { name: "w", label: "Width", type: "string", default: "iw/2" },
+    { name: "h", label: "Height", type: "string", default: "-2" },
+  ],
+};
+
+/** Cuts a `w`×`h` window at `x`,`y`; the defaults keep the centre half. */
+export const crop: NodeType = {
+  type: "ffmpeg::crop::v1",
+  inputs: [VIDEO_IN],
+  outputs: [VIDEO_OUT],
+  minInputs: 1,
+  parms: [
+    { name: "w", label: "Width", type: "string", default: "iw/2" },
+    { name: "h", label: "Height", type: "string", default: "ih/2" },
+    { name: "x", label: "X", type: "string", default: "(iw-ow)/2" },
+    { name: "y", label: "Y", type: "string", default: "(ih-oh)/2" },
+  ],
+};
+
+/** Keeps `duration` seconds from `start`; the kept part starts at time 0. */
+export const trim: NodeType = {
+  type: "ffmpeg::trim::v1",
+  inputs: [VIDEO_IN],
+  outputs: [VIDEO_OUT],
+  minInputs: 1,
+  parms: [
+    { name: "start", label: "Start", type: "float", default: 0 },
+    { name: "duration", label: "Duration", type: "float", default: 0.5 },
+  ],
+};
+
+/** Converts to a constant frame rate by dropping or duplicating frames. */
+export const fps: NodeType = {
+  type: "ffmpeg::fps::v1",
+  inputs: [VIDEO_IN],
+  outputs: [VIDEO_OUT],
+  minInputs: 1,
+  parms: [{ name: "fps", label: "Frame rate", type: "float", default: 10 }],
+};
+
+/** Draws input 1 over input 0 at `x`,`y` (expressions; `W`/`H` main size, `w`/`h` overlay size). */
+export const overlay: NodeType = {
+  type: "ffmpeg::overlay::v1",
+  inputs: [
+    { accepts: ["video"], label: "Main" },
+    { accepts: ["video"], label: "Overlay" },
+  ],
+  outputs: [VIDEO_OUT],
+  minInputs: 2,
+  parms: [
+    { name: "x", label: "X", type: "string", default: "10" },
+    { name: "y", label: "Y", type: "string", default: "10" },
+  ],
+};
+
+/** Draws `text` literally at `x`,`y` with the system default font (needs fontconfig). */
+export const drawtext: NodeType = {
+  type: "ffmpeg::drawtext::v1",
+  inputs: [VIDEO_IN],
+  outputs: [VIDEO_OUT],
+  minInputs: 1,
+  parms: [
+    { name: "text", label: "Text", type: "string", default: "lovely-nodes" },
+    { name: "x", label: "X", type: "string", default: "10" },
+    { name: "y", label: "Y", type: "string", default: "10" },
+    { name: "fontsize", label: "Font size", type: "int", default: 24 },
+    { name: "fontcolor", label: "Font color", type: "string", default: "white" },
+  ],
+};
+
+export const ffmpegNodeTypes: readonly NodeType[] = [
+  testsrc,
+  input,
+  transpose,
+  hflip,
+  vflip,
+  output,
+  scale,
+  crop,
+  trim,
+  fps,
+  overlay,
+  drawtext,
+];
 
 export const ffmpegTypes = createRegistry(ffmpegNodeTypes);

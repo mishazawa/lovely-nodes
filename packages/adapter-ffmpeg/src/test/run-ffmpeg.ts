@@ -16,3 +16,11 @@ export function md5Of(args: readonly string[]): string {
   if (match?.[1] === undefined) throw new Error(`no MD5 in ffmpeg output: ${result.stdout}`);
   return match[1];
 }
+
+/** True when ffmpeg has drawtext and can find a default font (fontconfig) to draw with. */
+export function canDrawText(): boolean {
+  if (!hasFfmpeg()) return false;
+  const probe = ["-f", "lavfi", "-i", "color=size=64x64:duration=0.1", "-vf", "drawtext=text=a", "-frames:v", "1", "-f", "null", "-"];
+  const result = spawnSync("ffmpeg", ["-nostdin", "-hide_banner", "-v", "error", ...probe], { encoding: "utf8" });
+  return result.error === undefined && result.status === 0;
+}

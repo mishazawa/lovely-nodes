@@ -1,9 +1,25 @@
 export { compile, createCompiler } from "./compile.js";
 export type { Compile, CompileOptions } from "./compile.js";
 export type { CompileProblem, CompileResult } from "./compile-result.js";
-export { emitNode, ffmpegEmitters, fileInput, fileOutput, optionsFilter } from "./emit.js";
+export { drawtextFilter, emitNode, ffmpegEmitters, fileInput, fileOutput, optionsFilter, trimFilter } from "./emit.js";
+export { escapeDrawtextText, escapeGraphLevel, escapeOptionLevel, escapeOptionValue } from "./filtergraph-escape.js";
 export type { Emission, EmitTable, Emitter } from "./emit.js";
 export { formatCommand, shellQuote } from "./format-command.js";
-export { ffmpegNodeTypes, ffmpegTypes, hflip, input, output, testsrc, transpose, vflip } from "./node-types.js";
+export {
+  crop,
+  drawtext,
+  ffmpegNodeTypes,
+  ffmpegTypes,
+  fps,
+  hflip,
+  input,
+  output,
+  overlay,
+  scale,
+  testsrc,
+  transpose,
+  trim,
+  vflip,
+} from "./node-types.js";
 export { applyRewritePasses, ffmpegRewritePasses } from "./rewrite-passes.js";
 export type { RewritePass } from "./rewrite-passes.js";
