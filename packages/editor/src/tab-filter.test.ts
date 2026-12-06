@@ -1,0 +1,91 @@
+import { createRegistry, type GraphNode } from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { EMPTY_SELECTION } from "./scene.js";
+import { selectNode } from "./selection.js";
+import { passesTabFilter, tabFilterOutputType, type TabFilterInput, type TabMenuFilter } from "./tab-filter.js";
+import { tabMenuItems } from "./tab-search.js";
+
+// Every ffmpeg type is video today, so the filter is tested with a fake
+// registry that mixes video and audio.
+const types = createRegistry([
+  { type: "fake::vsrc::v1", inputs: [], outputs: [{ type: "video" }], parms: [] },
+  { type: "fake::asrc::v1", inputs: [], outputs: [{ type: "audio" }], parms: [] },
+  { type: "fake::vflip::v1", inputs: [{ accepts: ["video"] }], outputs: [{ type: "video" }], parms: [] },
+  { type: "fake::volume::v1", inputs: [{ accepts: ["audio"] }], outputs: [{ type: "audio" }], parms: [] },
+  // Accepts audio only on its second input.
+  { type: "fake::mux::v1", inputs: [{ accepts: ["video"] }, { accepts: ["audio"] }], outputs: [{ type: "video" }], parms: [] },
+  { type: "fake::null::v1", inputs: [{ accepts: ["*"] }], outputs: [{ type: "video" }], parms: [] },
+  { type: "fake::sink::v1", inputs: [{ accepts: ["video", "audio"] }], outputs: [], parms: [] },
+]);
+
+function node(name: string): GraphNode {
+  return { type: `fake::${name}::v1`, parms: {}, flags: {} };
+}
+
+const graph = {
+  nodes: { "/vsrc1": node("vsrc"), "/asrc1": node("asrc"), "/sink1": node("sink"), "/sub": node("vsrc"), "/sub/v1": node("vsrc"), "/odd1": { type: "fake::gone::v1", parms: {}, flags: {} } },
+  wires: [],
+};
+
+function outputType(selected: string | null, network = "/"): string | null {
+  const input: TabFilterInput = { graph, types, network, selection: selected === null ? EMPTY_SELECTION : selectNode(selected) };
+  return tabFilterOutputType(input);
+}
+
+function labels(filter: TabMenuFilter, query = ""): string[] {
+  return tabMenuItems(types, query, filter).map((item) => item.label);
+}
+
+describe("tabFilterOutputType", () => {
+  it("is the selected node's output-0 type", () => {
+    expect(outputType("/vsrc1")).toBe("video");
+    expect(outputType("/asrc1")).toBe("audio");
+  });
+
+  it("is null with no selection", () => {
+    expect(outputType(null)).toBeNull();
+  });
+
+  it("is null for a selected node with no outputs", () => {
+    expect(outputType("/sink1")).toBeNull();
+  });
+
+  it("is null for a node outside the shown network or of an unknown type", () => {
+    expect(outputType("/sub/v1")).toBeNull();
+    expect(outputType("/sub/v1", "/sub")).toBe("video");
+    expect(outputType("/odd1")).toBeNull();
+  });
+});
+
+describe("tabMenuItems with a port filter", () => {
+  it("offers only types with an input accepting the selected output type", () => {
+    expect(labels({ outputType: "audio", showAll: false })).toEqual(["mux", "null", "sink", "volume"]);
+    expect(labels({ outputType: "video", showAll: false })).toEqual(["mux", "null", "sink", "vflip"]);
+  });
+
+  it("lets an input accepting `*` through for any type", () => {
+    expect(labels({ outputType: "subtitle", showAll: false })).toEqual(["null"]);
+  });
+
+  it("offers every type when nothing is selected", () => {
+    expect(labels({ outputType: null, showAll: false })).toEqual(["asrc", "mux", "null", "sink", "vflip", "volume", "vsrc"]);
+    expect(tabMenuItems(types, "").length).toBe(7);
+  });
+
+  it("offers every type when show-all is on", () => {
+    expect(labels({ outputType: "audio", showAll: true })).toEqual(["asrc", "mux", "null", "sink", "vflip", "volume", "vsrc"]);
+  });
+
+  it("applies the search after the port filter", () => {
+    expect(labels({ outputType: "audio", showAll: false }, "vo")).toEqual(["volume"]);
+    expect(labels({ outputType: "audio", showAll: false }, "src")).toEqual([]);
+    expect(labels({ outputType: "audio", showAll: true }, "src")).toEqual(["asrc", "vsrc"]);
+  });
+});
+
+describe("passesTabFilter", () => {
+  it("rejects a type with no inputs while filtering", () => {
+    expect(passesTabFilter(types, "fake::vsrc::v1", { outputType: "video", showAll: false })).toBe(false);
+    expect(passesTabFilter(types, "fake::vsrc::v1", { outputType: null, showAll: false })).toBe(true);
+  });
+});

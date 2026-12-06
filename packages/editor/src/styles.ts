@@ -37,9 +37,12 @@ export const networkViewCss = `
 .ln-tab-menu { position: absolute; z-index: 10; width: 230px; padding: 6px; background: #2a2d32; color: var(--ln-name);
   border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   font: 13px system-ui, -apple-system, sans-serif; }
-.ln-tab-menu input { box-sizing: border-box; width: 100%; margin-bottom: 4px; padding: 3px 7px; font: inherit;
+.ln-tab-menu input[type="text"] { box-sizing: border-box; width: 100%; margin-bottom: 4px; padding: 3px 7px; font: inherit;
   color: inherit; background: #33373d; border: 1px solid #41464e; border-radius: 4px; outline: none; }
-.ln-tab-menu input:focus { border-color: var(--ln-accent); }
+.ln-tab-menu input[type="text"]:focus { border-color: var(--ln-accent); }
+.ln-tab-filter { display: flex; align-items: center; gap: 6px; margin: 0 2px 4px; color: var(--ln-dim); font-size: 11px;
+  cursor: pointer; user-select: none; }
+.ln-tab-filter input { margin: 0; accent-color: var(--ln-accent); }
 .ln-tab-list { max-height: 230px; overflow-y: auto; }
 .ln-tab-item { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .ln-tab-item.ln-highlight, .ln-tab-item:hover { background: #3a3f47; }

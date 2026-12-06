@@ -10,6 +10,7 @@ import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
 import { installNetworkViewStyles } from "./styles.js";
 import { tabCreate } from "./tab-create.js";
+import { tabFilterOutputType } from "./tab-filter.js";
 import { openTabMenu, type TabMenu } from "./tab-menu.js";
 import { frameView, initialView, panView, toNetwork, zoomView, type View } from "./view.js";
 
@@ -244,6 +245,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       container: element,
       at,
       types,
+      outputType: tabFilterOutputType({ graph: store.getGraph(), types, selection: gesture.selection, network: view.network }),
       onPick: (nodeType) => createFromMenu(nodeType, toNetwork(view, at)),
       onClose: () => {
         tabMenu = null;
