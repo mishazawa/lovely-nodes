@@ -1,5 +1,7 @@
 import type { Command, FlagName, Graph, InputRef, OutputRef, Path } from "@lovely-nodes/core";
 import { boxRect, boxSelection, nodesTouching } from "./box-select.js";
+import { dropNodes } from "./box-note-edits.js";
+import { dragItem, pressItem, releaseItem } from "./box-note-gestures.js";
 import type { Point } from "./geometry.js";
 import { NO_MODIFIERS, selectMode, type Drag, type GestureContext, type GestureResult, type GestureState, type Modifiers } from "./gesture.js";
 import { hitTest } from "./hit-test.js";
@@ -17,7 +19,8 @@ import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./sel
  * - a wired input dot (a multi-input's wire ends included): picks that wire up
  *   by its input end;
  * - a wire: selects it alone;
- * - a node body or a multi-input bar between its wire ends: see `pressNode`.
+ * - a node body or a multi-input bar between its wire ends: see `pressNode`;
+ * - a network box or sticky note: see `pressItem`.
  */
 export function pointerDown(
   state: GestureState,
@@ -48,6 +51,8 @@ export function pointerDown(
     case "node":
     case "multi-input":
       return pressNode(state, context, hit.path, point, modifiers);
+    case "item":
+      return pressItem(state, context, hit, point);
   }
 }
 
@@ -108,23 +113,29 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
       const touched = nodesTouching(context.scene, boxRect(drag.origin, point));
       return unchanged({ selection: boxSelection(drag.base, touched, drag.mode), drag: { ...drag, pointer: point } }, context);
     }
+    case "item":
+      return dragItem(state, context, drag, point);
   }
 }
 
 /**
  * Button released at `point`. A node move ends with no transaction (positions
  * are editor data; the view records the move in the editor history as one
- * entry); a click with no move on a node of a larger selection selects only
- * that node. A box ends with the selection it shows. A wire ends as one
+ * entry): moved nodes dropped inside a network box join it, dragged out of
+ * theirs they leave it. A click with no move on a node of a larger selection
+ * selects only that node. A box or note drag ends as `releaseItem` says. A box ends with the selection it shows. A wire ends as one
  * transaction: the picked-up wire is disconnected and/or the new one connected.
  */
 export function pointerUp(state: GestureState, context: GestureContext, point: Point): GestureResult {
   const drag = state.drag;
   const released: GestureState = { ...state, drag: null };
   if (drag === null || drag.kind === "box") return unchanged(released, context);
+  if (drag.kind === "item") return releaseItem(released, context, drag);
   if (drag.kind === "nodes") {
     if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
-    return unchanged(released, context);
+    if (!drag.moved || context.boxes === undefined) return unchanged(released, context);
+    const boxes = dropNodes(context.boxes, context.scene.view.network, drag.paths, context.layout);
+    return { ...unchanged(released, context), boxes };
   }
   const hit = hitTest(context.scene, point);
   return { state: released, layout: context.layout, transaction: wireDrop(context.graph, context.scene, drag.draft, hit) };
@@ -169,7 +180,7 @@ type DropTarget = {
  * the end of its multi-input, else input 0. Never the node the wire starts from.
  */
 function dropTarget(graph: Graph, scene: Scene, draft: WireDraft, hit: HitRegion | null): DropTarget | null {
-  if (hit === null || hit.kind === "wire") return null;
+  if (hit === null || hit.kind === "wire" || hit.kind === "item") return null;
   if (hit.path === draft.from.node) return null;
   const node = scene.nodes.find((candidate) => candidate.path === hit.path);
   if (hit.kind === "input") {

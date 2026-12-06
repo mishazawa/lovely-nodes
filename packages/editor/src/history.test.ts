@@ -3,6 +3,7 @@ import { describe, expect, it } from "vitest";
 import { createEditorHistory, type HistoryChange } from "./editor-history.js";
 import {
   EMPTY_HISTORY,
+  boxesChange,
   canRedo,
   canUndo,
   closeEntry,
@@ -320,6 +321,19 @@ describe("history (pure)", () => {
       before: { "/a": { x: 0, y: 0 }, "/b": { x: 5, y: 5 } },
       after: { "/a": { x: 2, y: 2 }, "/b": { x: 6, y: 6 } },
     });
+  });
+
+  it("merges boxes parts: the older before, the newer after; carries them through undo and redo", () => {
+    const a = { "/": { boxes: {}, notes: {}, members: { "/a": "box1" } } };
+    const b = { "/": { boxes: {}, notes: {}, members: { "/b": "box1" } } };
+    const c = {};
+    const merged = mergeEntries({ graph: null, layout: null, boxes: { before: a, after: b } }, { graph: null, layout: null, boxes: { before: b, after: c } });
+    expect(merged.boxes).toEqual({ before: a, after: c });
+    expect(mergeEntries(entry(null), entry(null)).boxes).toBeUndefined();
+    const pushed = pushEntry(EMPTY_HISTORY, merged);
+    expect(undone(pushed, null).redo[0]?.boxes).toEqual({ before: a, after: c });
+    expect(boxesChange(a, a)).toBeNull();
+    expect(boxesChange(a, b)).toEqual({ before: a, after: b });
   });
 
   it("layoutChange lists the paths that moved, or null when none did", () => {

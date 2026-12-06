@@ -1,4 +1,5 @@
 import type { Command, Graph, Path } from "@lovely-nodes/core";
+import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, type Scene, type Selection, type WireDraft } from "./scene.js";
@@ -26,6 +27,18 @@ export type Drag =
     }
   | { readonly kind: "wire"; readonly draft: WireDraft }
   | {
+      /** A network box or sticky note being moved (a box takes its nodes and notes) or resized. */
+      readonly kind: "item";
+      readonly item: NetworkItemRef;
+      readonly mode: "move" | "resize";
+      readonly origin: Point;
+      /** Boxes and notes at the press; the drag is applied to these. */
+      readonly startBoxes: BoxesAndNotes;
+      /** Positions of the box's nodes at the press (empty for a note or a resize). */
+      readonly start: Layout;
+      readonly moved: boolean;
+    }
+  | {
       readonly kind: "box";
       readonly origin: Point;
       readonly pointer: Point;
@@ -38,6 +51,11 @@ export type Drag =
 export type GestureState = {
   readonly selection: Selection;
   readonly drag: Drag | null;
+  /**
+   * A network box or sticky note selected instead of nodes (Delete removes it).
+   * Any state built without it has none selected.
+   */
+  readonly item?: NetworkItemRef | null;
 };
 
 export const IDLE: GestureState = { selection: EMPTY_SELECTION, drag: null };
@@ -62,6 +80,8 @@ export type GestureContext = {
   readonly graph: Graph;
   readonly scene: Scene;
   readonly layout: Layout;
+  /** Network boxes and sticky notes; dropped nodes join and leave them. None when absent. */
+  readonly boxes?: BoxesAndNotes;
 };
 
 /**
@@ -72,4 +92,6 @@ export type GestureResult = {
   readonly state: GestureState;
   readonly layout: Layout;
   readonly transaction: readonly Command[] | null;
+  /** New boxes and notes; absent when the step leaves them as they were. */
+  readonly boxes?: BoxesAndNotes;
 };

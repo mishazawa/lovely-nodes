@@ -2,6 +2,47 @@ export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, nodesIn } fr
 export { boxRect, boxSelection, nodesTouching } from "./box-select.js";
 export { createClipboardIO } from "./clipboard-io.js";
 export type { ClipboardIO, SystemClipboard } from "./clipboard-io.js";
+export {
+  boxAroundNodes,
+  createNote,
+  deleteItem,
+  dropNodes,
+  dropNote,
+  moveItem,
+  nextColour,
+  nodeRect,
+  resizeItem,
+  setItemColour,
+  setItemText,
+  toggleCollapsed,
+} from "./box-note-edits.js";
+export { boxNoteKeyAction, dragItem, pressItem, releaseItem } from "./box-note-gestures.js";
+export type { BoxNoteKeyInput, BoxNoteKeyResult } from "./box-note-gestures.js";
+export {
+  BOX_COLOURS,
+  BOX_PADDING,
+  BOX_TITLE_HEIGHT,
+  EMPTY_BOXES_AND_NOTES,
+  EMPTY_BOX_SIZE,
+  EMPTY_NETWORK_ITEMS,
+  ITEM_BUTTON_SIZE,
+  MIN_ITEM_SIZE,
+  NOTE_COLOURS,
+  NOTE_LINE_HEIGHT,
+  NOTE_SIZE,
+  RESIZE_HANDLE_SIZE,
+  boxAt,
+  drawnBoxRect,
+  drawnNoteRect,
+  itemsIn,
+  membersOf,
+  notesOf,
+  withItems,
+} from "./boxes-notes.js";
+export type { BoxesAndNotes, NetworkBox, NetworkBoxesAndNotes, NetworkItemRef, StickyNote } from "./boxes-notes.js";
+export { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
+export { barInlet, barOutlet, itemHitRegions, sceneItems } from "./boxes-notes-scene.js";
+export type { ItemHit, ItemPart, SceneBox, SceneItems, SceneNote } from "./boxes-notes-scene.js";
 export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
 export { describeProblem } from "./describe-problem.js";
 export { drawScene } from "./draw-svg.js";
@@ -27,6 +68,7 @@ export { createEditorHistory } from "./editor-history.js";
 export type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
 export {
   EMPTY_HISTORY,
+  boxesChange,
   canRedo,
   canUndo,
   closeEntry,
@@ -41,7 +83,7 @@ export {
   restorePositions,
   undone,
 } from "./history.js";
-export type { History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
+export type { BoxesChange, History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
 export { hitTest } from "./hit-test.js";
 export { keyAction } from "./key-gestures.js";
 export type { KeyAction, KeyPress } from "./key-gestures.js";
@@ -65,6 +107,8 @@ export {
 export type { Navigation, NetworkMove, PathBarItem, ViewMemory, ViewTransform } from "./navigation.js";
 export { createPathBar } from "./path-bar.js";
 export type { PathBar } from "./path-bar.js";
+export { openItemTextEditor } from "./item-text-editor.js";
+export type { ItemTextEditor, ItemTextEditorOptions } from "./item-text-editor.js";
 export { panelEditCommands, parseParmInput } from "./parm-edit.js";
 export type { PanelEdit } from "./parm-edit.js";
 export { mountParmPanel } from "./parm-panel.js";

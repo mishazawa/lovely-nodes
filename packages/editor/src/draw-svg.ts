@@ -1,4 +1,5 @@
 import { DOT_RADIUS, FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
+import { drawBoxesAndNotes } from "./draw-boxes-notes.js";
 import {
   wirePathData,
   type Scene,
@@ -23,7 +24,7 @@ export function drawScene(svg: SVGSVGElement, scene: Scene): void {
   if (scene.draft !== null) wires.append(drawDraft(svg, scene.draft));
   const nodes = element(svg, "g", { class: "ln-nodes" });
   for (const node of scene.nodes) nodes.append(drawNode(svg, node));
-  viewport.append(wires, nodes);
+  viewport.append(drawBoxesAndNotes(svg, scene.boxes, scene.notes), wires, nodes);
   if (scene.box !== null) {
     const { x, y, width, height } = scene.box;
     viewport.append(element(svg, "rect", { class: "ln-select-box", x: String(x), y: String(y), width: String(width), height: String(height) }));

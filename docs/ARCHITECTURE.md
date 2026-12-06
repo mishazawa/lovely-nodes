@@ -106,7 +106,7 @@ Settled in the map ticket "Multi-select model" (#63); Houdini is the model.
 
 ### History (stage 2)
 
-- One history for graph and layout, owned by the editor ([ADR 0013](adr/0013-history-lives-in-the-editor.md)). An entry holds a graph inverse and/or a layout change; Cmd+Z undoes the latest entry as one step and Cmd+Shift+Z redoes it. Moving nodes is an entry; deleting nodes is one entry that also restores their positions.
+- One history for graph and layout, owned by the editor ([ADR 0013](adr/0013-history-lives-in-the-editor.md)). An entry holds a graph inverse, a layout change and/or a boxes-and-notes change (snapshots before and after); Cmd+Z undoes the latest entry as one step and Cmd+Shift+Z redoes it. Moving nodes is an entry; deleting nodes is one entry that also restores their positions.
 - **Merged entries** (map ticket "Merge rapid edits into one undo entry", #66): a continuous gesture opens an entry with a key (e.g. `parm:/eq1/contrast`); every step of the gesture joins it and releasing closes it, so undo returns to the value before the gesture. Ladder drags and arrow-key nudges (map "Editor gestures") use the same mechanism.
 - **Sliders**: float and int parms get a slider beside the field. The editor option `parmUpdate: "live" | "release"` (default `"live"`, like Houdini's Auto Update / On Mouse Up) decides whether each step dispatches a `parm/set` or only the release does; either way the gesture is one entry. The playground has a toggle for it. Text fields dispatch on Enter or blur, as before. The slider range is the parm template's optional `range: [min, max]` (a soft range: typed values outside it stay valid; node types only, so the graph JSON is unchanged); without one it is 0–1 for a float (0–10 for an int) when the default lies there, otherwise 0 to twice the default, and it always grows to take in the current value.
 
@@ -127,7 +127,8 @@ Settled in the map ticket "Network boxes, sticky notes and dots" (#65); ADR 0015
 - **Network box** (editor data, per network): rectangle, title, colour, collapsed flag; membership node → box, one box per node, no nesting yet. Shift+O boxes the selection. Dropping a node inside a box adds it and grows the box; dragging it out removes it; dragging the box moves its nodes. Collapsed, the box is a titled bar, its nodes hidden and their wires drawn to its edge. Deleting a box keeps its nodes.
 - **Sticky note** (editor data, per network): rectangle, plain text, colour; collapses to its first line; may belong to a box, moving and hiding with it.
 - **Dot**: a core node (see core "Dots"), drawn as a small circle without name or flags, centred where a node box would sit (its input on top, its output below; no flag hit regions); the Tab menu lists it as `dot` once `coreNodeTypes` are registered, as the playground does. Plugging a new source into a dot rewires everything after it in one transaction, because the wires really start at the dot.
-- Every change to boxes and notes is one entry in the editor history.
+- Every change to boxes and notes is one entry in the editor history. A transaction that drops memberships (deleting or reparenting a member) records the boxes and notes from before it, so undo restores them.
+- **Gestures**: a drag on a box's title bar or body moves the box (not a selection box); the title-bar triangle collapses, the swatch cycles the colour, the corner handle resizes. A press selects the box or note in place of nodes; Delete removes it. Shift+P puts a note at the pointer. Double-click a box title or a note to edit it in place.
 - **Scene file**: `{ graph, editor }`; `editor` carries its own `version`, positions, boxes, notes and per-network views.
 
 ### Subnet editing (stage 2)
