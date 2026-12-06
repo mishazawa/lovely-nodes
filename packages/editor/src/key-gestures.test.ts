@@ -1,13 +1,23 @@
 import { createEditorHistory } from "./editor-history.js";
 import { deletedPositions } from "./history.js";
-import { createStore } from "@lovely-nodes/core";
+import { createStore, type Graph, type Path } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { keyAction, type KeyPress } from "./key-gestures.js";
-import { EMPTY_SELECTION } from "./scene.js";
+import { keyAction as actionFor } from "./key-gestures.js";
+import { matchKey, resolveKeymap, type KeyPress, type ResolvedKeymap } from "./keymap.js";
+import { EMPTY_SELECTION, type Selection } from "./scene.js";
 import { selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, subnet, types, wire } from "./test/fixtures.js";
 
 const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }) }, [wire("/src", "/f")]);
+
+const mac = resolveKeymap({}, "mac");
+const other = resolveKeymap({}, "other");
+
+/** A key press goes through the keymap (macOS defaults unless given), then to `keyAction`. */
+function keyAction(press: KeyPress, ...rest: [Selection, Graph, Path, ResolvedKeymap?]) {
+  const [selection, graphNow, network, keymap = mac] = rest;
+  return actionFor(matchKey(press, keymap), selection, graphNow, network);
+}
 
 function press(key: string, modifiers: Partial<Omit<KeyPress, "key">> = {}): KeyPress {
   return { key, meta: false, ctrl: false, shift: false, ...modifiers };
@@ -67,19 +77,21 @@ describe("keyAction", () => {
     expect(keyAction(press("Delete"), selectWire({ node: "/src", input: 0 }), graph, "/")).toBeNull();
   });
 
-  it("maps Cmd+Z and Ctrl+Z to undo, and with Shift to redo", () => {
+  it("maps Mod+Z to undo and Mod+Shift+Z to redo: Cmd on macOS, Ctrl elsewhere", () => {
     expect(keyAction(press("z", { meta: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "undo" });
-    expect(keyAction(press("z", { ctrl: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "undo" });
+    expect(keyAction(press("z", { ctrl: true }), EMPTY_SELECTION, graph, "/", other)).toEqual({ kind: "undo" });
+    expect(keyAction(press("z", { ctrl: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
     expect(keyAction(press("Z", { meta: true, shift: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "redo" });
+    expect(keyAction(press("Z", { ctrl: true, shift: true }), EMPTY_SELECTION, graph, "/", other)).toEqual({ kind: "redo" });
   });
 
-  it("selects every node of the network with Cmd+A (or Ctrl+A), keeping the current node", () => {
+  it("selects every node of the network with Mod+A, keeping the current node", () => {
     const nested = graphOf({ ...graph.nodes, "/src/inner": node("source") }, [...graph.wires]);
     expect(keyAction(press("a", { meta: true }), selectNode("/src"), nested, "/")).toEqual({
       kind: "select",
       selection: { nodes: ["/f", "/src"], current: "/src", wire: null },
     });
-    expect(keyAction(press("a", { ctrl: true }), selectWire({ node: "/f", input: 0 }), nested, "/")).toEqual({
+    expect(keyAction(press("a", { ctrl: true }), selectWire({ node: "/f", input: 0 }), nested, "/", other)).toEqual({
       kind: "select",
       selection: { nodes: ["/f", "/src"], current: "/src", wire: null },
     });
@@ -111,9 +123,9 @@ describe("keyAction", () => {
     expect(keyAction(press("u", { ctrl: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
   });
 
-  it("copies, cuts and pastes with Cmd+C, Cmd+X and Cmd+V", () => {
+  it("copies, cuts and pastes with Mod+C, Mod+X and Mod+V", () => {
     expect(keyAction(press("c", { meta: true }), selectNode("/src"), graph, "/")).toEqual({ kind: "copy" });
-    expect(keyAction(press("x", { ctrl: true }), selectNode("/src"), graph, "/")).toEqual({
+    expect(keyAction(press("x", { ctrl: true }), selectNode("/src"), graph, "/", other)).toEqual({
       kind: "cut",
       commands: [{ type: "node/delete", path: "/src" }],
     });
@@ -150,6 +162,14 @@ describe("keyAction", () => {
     expect(keyAction(press("C", { shift: true }), selectNode("/src"), graph, "/")).toEqual({ kind: "collapse" });
     expect(keyAction(press("c"), selectNode("/src"), graph, "/")).toBeNull();
     expect(keyAction(press("C", { shift: true, meta: true }), selectNode("/src"), graph, "/")).toBeNull();
+  });
+
+  it("follows an overridden keymap", () => {
+    const keymap = resolveKeymap({ delete: "X", undo: "Mod+U" }, "mac");
+    expect(keyAction(press("x"), selectNode("/src"), graph, "/", keymap)).toEqual({ kind: "transaction", commands: [{ type: "node/delete", path: "/src" }] });
+    expect(keyAction(press("Delete"), selectNode("/src"), graph, "/", keymap)).toBeNull();
+    expect(keyAction(press("u", { meta: true }), EMPTY_SELECTION, graph, "/", keymap)).toEqual({ kind: "undo" });
+    expect(keyAction(press("u"), EMPTY_SELECTION, graph, "/", keymap)).toEqual({ kind: "up" });
   });
 
   it("leaves other keys alone", () => {

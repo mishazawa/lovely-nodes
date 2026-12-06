@@ -8,7 +8,7 @@ import { createEditorHistory } from "./editor-history.js";
 import type { Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { boxesChange, deletedPositions, layoutChange, restorePositions } from "./history.js";
-import type { KeyPress } from "./key-gestures.js";
+import { matchKey, resolveKeymap, type KeyPress } from "./keymap.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene } from "./scene.js";
@@ -35,6 +35,7 @@ const at = {
 };
 
 const key = (k: string, shift = false): KeyPress => ({ key: k, meta: false, ctrl: false, shift });
+const keymap = resolveKeymap({}, "mac");
 
 /**
  * A store, the editor history and the state the network view keeps (layout,
@@ -101,7 +102,7 @@ function editor(startBoxes: BoxesAndNotes = boxed, start: Graph = graph) {
   }
 
   function press(k: KeyPress, pointer: Point = { x: 0, y: 0 }): void {
-    const result = boxNoteKeyAction(k, { selection: state.selection, item: state.item ?? null, boxes, layout: positions, network: "/", at: pointer });
+    const result = boxNoteKeyAction(matchKey(k, keymap), { selection: state.selection, item: state.item ?? null, boxes, layout: positions, network: "/", at: pointer });
     if (result === null) return;
     history.record(null, boxesChange(boxes, result.boxes));
     boxes = result.boxes;

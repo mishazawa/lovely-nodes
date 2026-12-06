@@ -1,6 +1,7 @@
 import type { Command, Graph, Path } from "@lovely-nodes/core";
 import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
+import type { HoldAction } from "./keymap.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, type Scene, type Selection, type WireDraft } from "./scene.js";
 
@@ -56,6 +57,11 @@ export type GestureState = {
    * Any state built without it has none selected.
    */
   readonly item?: NetworkItemRef | null;
+  /**
+   * The hold key down right now (`knife` or `wireStroke`, see the keymap), or
+   * none. Only plumbing so far: no gesture reads it yet.
+   */
+  readonly hold?: HoldAction | null;
 };
 
 export const IDLE: GestureState = { selection: EMPTY_SELECTION, drag: null };

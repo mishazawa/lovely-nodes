@@ -10,6 +10,7 @@ import {
 } from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
 import { boxRect } from "./box-select.js";
+import { cancelDrag } from "./cancel-drag.js";
 import { createClipboardIO } from "./clipboard-io.js";
 import { setItemText } from "./box-note-edits.js";
 import { boxNoteKeyAction } from "./box-note-gestures.js";
@@ -29,6 +30,7 @@ import { hitTest } from "./hit-test.js";
 import { openItemTextEditor, type ItemTextEditor } from "./item-text-editor.js";
 import { historyNote } from "./history-note.js";
 import { keyAction } from "./key-gestures.js";
+import { isHoldAction, matchKey, platformOf, releasesHold, resolveKeymap, type KeyPress, type Keymap, type KeymapAction } from "./keymap.js";
 import { followLayoutEvents, type Layout } from "./layout.js";
 import {
   enterSubnet,
@@ -72,6 +74,12 @@ export type NetworkViewOptions = {
   readonly navigation?: Navigation;
   /** Network boxes and sticky notes to start from (ADR 0015). */
   readonly boxes?: BoxesAndNotes;
+  /**
+   * Key bindings that replace the defaults of the actions they name (see
+   * `DEFAULT_KEYMAP`); `Mod` is Cmd on macOS and Ctrl elsewhere. A combo that
+   * cannot be read throws here.
+   */
+  readonly keymap?: Keymap;
 };
 
 export type NetworkView = {
@@ -117,6 +125,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const document = element.ownerDocument;
   const window = document.defaultView;
   if (window === null) throw new Error("mountNetworkView: element is not in a window");
+  const keymap = resolveKeymap(options.keymap, platformOf(window.navigator.platform || window.navigator.userAgent));
   installNetworkViewStyles(document);
 
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
@@ -160,6 +169,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let lastPress: { path: Path; time: number } | null = null;
   /** True while an Alt+drag duplicate is under way: its create and its move are one history entry. */
   let duplicating = false;
+  /** The selection when an Alt+drag duplicate began; Esc gives it back. */
+  let selectionBeforeDuplicate: Selection = gesture.selection;
   // navigator.clipboard is missing outside secure contexts, whatever the DOM types say.
   const systemClipboard: Clipboard | undefined = window.navigator.clipboard ?? undefined;
   const clipboard = createClipboardIO(systemClipboard);
@@ -278,9 +289,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     return toNetwork(view, localPoint(event));
   }
 
+  /** Sets the gesture state; a state built without `hold` keeps the hold key that is down. */
   function setGesture(next: GestureState): void {
     const previous = gesture.selection;
-    gesture = next;
+    gesture = next.hold === undefined ? { ...next, hold: gesture.hold ?? null } : next;
     if (next.selection !== previous) for (const listener of selectionListeners) listener(next.selection);
   }
 
@@ -363,6 +375,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     if (event.altKey && primary) {
       const duplicate = duplicateDrag(gesture, gestureContext(), types, view.network, networkPoint(event));
       if (duplicate !== null) {
+        selectionBeforeDuplicate = gesture.selection;
         history.open("duplicate");
         duplicating = true;
         applyGesture(duplicate);
@@ -408,16 +421,31 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerCancel(event: PointerEvent): void {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
-      // A cancelled node drag goes back to where it started; a cancelled box to the selection before it.
-      const drag = gesture.drag;
-      if (drag?.kind === "nodes" || drag?.kind === "item") layout = { ...layout, ...drag.start };
-      if (drag?.kind === "item") boxes = drag.startBoxes;
-      setGesture({ selection: drag?.kind === "box" ? drag.base : gesture.selection, drag: null });
+      applyGesture(cancelDrag(gesture, gestureContext()));
       endDuplicate();
-      render();
       return;
     }
     endPan(event);
+  }
+
+  /**
+   * Esc while a pointer gesture is under way: drops it as a pointer cancel
+   * does (moved nodes go back, nothing is recorded) and lets go of the
+   * pointer, so its release does nothing. An Alt+drag duplicate is undone
+   * too, and the selection from before it comes back.
+   */
+  function cancelPointerGesture(): void {
+    if (gesturePointer === null) return;
+    const pointer = gesturePointer;
+    gesturePointer = null;
+    if (svg.hasPointerCapture(pointer)) svg.releasePointerCapture(pointer);
+    applyGesture(cancelDrag(gesture, gestureContext()));
+    if (!duplicating) return;
+    duplicating = false;
+    history.close();
+    history.undo();
+    setGesture({ selection: selectionBeforeDuplicate, drag: null });
+    render();
   }
 
   /** Closes the history entry an Alt+drag duplicate opened. */
@@ -442,33 +470,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   function onKeyDown(event: KeyboardEvent): void {
     if (!hovered && document.activeElement !== element) return;
+    // The Tab menu's search and the in-place text editor keep their keys.
     if (isTyping(event.target)) return;
-    if (boxNoteKey(event)) return;
-    const action = keyAction(
-      { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey },
-      gesture.selection,
-      store.getGraph(),
-      view.network,
-    );
+    const action = matchKey(keyPress(event), keymap);
     if (action !== null) {
       event.preventDefault();
-      // Undo or a delete in the middle of a drag would pull the graph from under it.
-      if (gesture.drag !== null) return;
-      if (action.kind === "undo") history.undo();
-      else if (action.kind === "redo") history.redo();
-      else if (action.kind === "tab-menu") openMenu();
-      else if (action.kind === "enter") navigate(enterSubnet(store.getGraph(), action.path));
-      else if (action.kind === "up") navigate(goUp(store.getGraph(), view.network));
-      else if (action.kind === "copy") copySelection();
-      else if (action.kind === "cut") {
-        copySelection();
-        dispatch(action.commands);
-      } else if (action.kind === "paste") void paste();
-      else if (action.kind === "collapse") collapseCurrentSelection();
-      else if (action.kind === "select") {
-        setGesture({ selection: action.selection, drag: null });
-        render();
-      } else dispatch(action.commands);
+      runKeyAction(action);
       return;
     }
     if (event.code === "Space") {
@@ -477,12 +484,43 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         spaceHeld = true;
         element.classList.add("ln-pan-ready");
       }
+    }
+  }
+
+  function runKeyAction(action: KeymapAction): void {
+    if (action === "cancel") {
+      cancelPointerGesture();
       return;
     }
-    if (event.key.toLowerCase() === "h" && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      event.preventDefault();
-      frameAll();
+    if (isHoldAction(action)) {
+      // Plumbing only: the knife and wire-stroke gestures read it in their own tickets.
+      setGesture({ ...gesture, hold: action });
+      return;
     }
+    if (action === "frame") {
+      frameAll();
+      return;
+    }
+    // Undo or a delete in the middle of a drag would pull the graph from under it.
+    if (gesture.drag !== null) return;
+    if (boxNoteKey(action)) return;
+    const result = keyAction(action, gesture.selection, store.getGraph(), view.network);
+    if (result === null) return;
+    if (result.kind === "undo") history.undo();
+    else if (result.kind === "redo") history.redo();
+    else if (result.kind === "tab-menu") openMenu();
+    else if (result.kind === "enter") navigate(enterSubnet(store.getGraph(), result.path));
+    else if (result.kind === "up") navigate(goUp(store.getGraph(), view.network));
+    else if (result.kind === "copy") copySelection();
+    else if (result.kind === "cut") {
+      copySelection();
+      dispatch(result.commands);
+    } else if (result.kind === "paste") void paste();
+    else if (result.kind === "collapse") collapseCurrentSelection();
+    else if (result.kind === "select") {
+      setGesture({ selection: result.selection, drag: null });
+      render();
+    } else dispatch(result.commands);
   }
 
   function copySelection(): void {
@@ -524,15 +562,17 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     render();
   }
 
-  /** Shift+O, Shift+P and Delete on a selected box or note: one history entry each. Returns true when handled. */
-  function boxNoteKey(event: KeyboardEvent): boolean {
-    const result = boxNoteKeyAction(
-      { key: event.key, meta: event.metaKey, ctrl: event.ctrlKey, shift: event.shiftKey },
-      { selection: gesture.selection, item: gesture.item ?? null, boxes, layout, network: view.network, at: cursorPoint() },
-    );
+  /** Network box, sticky note, and delete on a selected box or note: one history entry each. Returns true when handled. */
+  function boxNoteKey(action: KeymapAction): boolean {
+    const result = boxNoteKeyAction(action, {
+      selection: gesture.selection,
+      item: gesture.item ?? null,
+      boxes,
+      layout,
+      network: view.network,
+      at: cursorPoint(),
+    });
     if (result === null) return false;
-    event.preventDefault();
-    if (gesture.drag !== null) return true;
     history.record(null, boxesChange(boxes, result.boxes));
     boxes = result.boxes;
     gesture = { ...gesture, item: result.item };
@@ -632,6 +672,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   function onKeyUp(event: KeyboardEvent): void {
     if (event.code === "Space") releaseSpace();
+    const held = gesture.hold ?? null;
+    if (held !== null && releasesHold(keyPress(event), keymap, held)) setGesture({ ...gesture, hold: null });
+  }
+
+  /** Keys held when the window loses focus never come up here: let go of them. */
+  function releaseKeys(): void {
+    releaseSpace();
+    if ((gesture.hold ?? null) !== null) setGesture({ ...gesture, hold: null });
   }
 
   function releaseSpace(): void {
@@ -679,7 +727,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   element.addEventListener("pointerleave", onLeave);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
-  window.addEventListener("blur", releaseSpace);
+  window.addEventListener("blur", releaseKeys);
 
   if (startTransform === undefined) frameAll();
 
@@ -710,13 +758,25 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       selectionListeners.clear();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
-      window.removeEventListener("blur", releaseSpace);
+      window.removeEventListener("blur", releaseKeys);
       element.removeEventListener("pointerenter", onEnter);
       element.removeEventListener("pointerleave", onLeave);
       svg.remove();
       pathBar.element.remove();
       element.classList.remove("ln-network", "ln-panning", "ln-pan-ready");
     },
+  };
+}
+
+function keyPress(event: KeyboardEvent): KeyPress {
+  return {
+    key: event.key,
+    code: event.code,
+    meta: event.metaKey,
+    ctrl: event.ctrlKey,
+    shift: event.shiftKey,
+    alt: event.altKey,
+    repeat: event.repeat,
   };
 }
 

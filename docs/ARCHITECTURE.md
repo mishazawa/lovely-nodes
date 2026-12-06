@@ -153,7 +153,7 @@ Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 
 ### Editor gestures (map "Editor gestures", #76)
 
-Planned, not built yet (the map is complete). Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
+Planned (the map is complete); built so far: the keymap (#129). Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
 
 **Drop a node onto a wire** (map ticket #77)
 - **Qualifies:** dragging exactly one node that has no wires at all and has at least one input and one output. A dot, a subnet and a Merge-like node qualify; a source or an `ffmpeg::output` doesn't. A multi-selection drag, and an Alt+drag duplicate, only move.
@@ -199,6 +199,7 @@ Planned, not built yet (the map is complete). Each gesture is one transaction of
 
 **Keymap** (map ticket #83)
 - **Configurable keys:** the editor option `keymap` maps action names to key combos and partly overrides the defaults below. `Mod` is Cmd on macOS and Ctrl elsewhere. Pointer gestures and their modifiers are fixed and cannot be configured. Keys are ignored while the Tab menu or an in-place text editor has focus. Auto-repeat is ignored for the hold keys.
+- **Built (#129):** `keymap.ts` is pure: `parseCombo` reads `"Mod+Shift+Z"` (case-insensitive; modifiers `Mod`, `Cmd`/`Meta`, `Ctrl`, `Alt`/`Option`, `Shift`; key aliases such as `Esc`, `Space`), `resolveKeymap(keymap, platform)` fills in `DEFAULT_KEYMAP` and throws on an unknown action or an unreadable combo, `matchKey(press, keymap, textFocused)` returns the action of the first binding whose key and exact modifiers match. A given action replaces all its defaults (an empty list unbinds it). A letter or digit combo also matches by physical key (`KeyboardEvent.code`) when the typed key is not a Latin letter or digit (another layout, an Alt symbol). Mod is strict: on macOS Ctrl+Z is not undo. `keyAction` and `boxNoteKeyAction` take the matched action, not the raw key. The gesture state's `hold` names the hold key that is down (set on keydown, cleared on its keyup or window blur); no gesture reads it yet. `cancel` during a pointer gesture runs `cancelDrag`, as a pointer cancel does: moved nodes, boxes and notes go back, a box select restores the selection before it, a wire drag is dropped; nothing is recorded. An Alt+drag duplicate is undone too.
 
 | Action (`keymap`) | Default | Does |
 |---|---|---|
