@@ -72,14 +72,14 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **`playground`** composes the editor with the ffmpeg adapter and shows the command (`compile` + `formatCommand`), problems and JSON. It never runs ffmpeg.
 - **Network view (stage 1)**: nodes as boxes with the bypass flag on the left edge and display on the right; wires flow top to bottom from an output dot to an input dot; problem nodes and empty required inputs are marked red; drag a node to move it; drag from an output to an input (or onto a node's body: its first empty input) to wire; pick a wire up by its input end to re-wire or drop it to disconnect; click a wire and press Delete to disconnect; Delete removes the selected node; Cmd+Z / Cmd+Shift+Z undo and redo.
 - **Multi-inputs** ([ADR 0008](adr/0008-multi-inputs.md)): drawn as a wide bar right of the fixed inputs (Houdini's Merge) with one wire end per wire, in order, and a free slot after them. Dropping a wire on the bar, or on the body of a node whose fixed inputs are all taken, appends; dropping on a wire end replaces that wire; picking a wire up by its end removes it and the list compacts. The Parameter panel's Inputs section lists the wires in order with up/down controls that dispatch `wire/reorder`. A selected multi-input wire follows reorders and compaction.
-- **Tab menu**: opens at the cursor with a search field; the new node lands under the cursor and is wired to the selected node, in one transaction (one undo entry). The wire goes into the first fixed input accepting the selected node's output type, else onto the multi-input when that accepts it. With a node selected, it lists only types with an input (fixed or multi) accepting that node's output-0 type; a "Show all types" checkbox lifts the filter.
+- **Tab menu**: opens at the cursor with a search field; the new node lands under the cursor and is wired to the selected node, in one transaction (one undo entry). The wire goes into the first fixed input accepting the selected node's output type, else onto the multi-input when that accepts it. With a node selected, it lists only types with an input (fixed or multi) accepting that node's output-0 type; a "Show all types" checkbox lifts the filter. With a wire selected, the new node is inserted into it (see "Editor gestures").
 - **Layout data**: node positions are editor state keyed by path, outside the graph (ADR 0003). They follow `node:renamed` (rename and reparent) and survive delete so undo restores them.
 - **Rendering** ([ADR 0007](adr/0007-svg-network-view-behind-a-scene.md)): a pure `scene({ graph, types, layout, view, selection, problems, wireDraft? }) → scene` function computes node boxes, wire curves, the wire being dragged and hit regions (`types` gives port counts; `problems` from `validate` mark nodes, ports and wires red); a thin SVG drawer renders the scene. Swapping in Canvas2D or WebGL later replaces only the drawer.
 - **Gestures**: pure functions turn a pointer or key event, the current scene's hit regions and the editor's gesture state (selection + drag) into new state, new layout and at most one transaction (`pointerDown` / `pointerMove` / `pointerUp`, `keyAction`); the network view only wires DOM events to them and dispatches the transaction. Moving a node changes layout only and dispatches nothing; it is undone through the editor history (stage 2).
 - **Pan and zoom**: pan by dragging empty space with the middle button or with Space held; zoom with the wheel towards the cursor; **H** frames the whole network. The view is one translate + scale applied to the scene.
 - **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
 - **Persistence (playground)**: the session is one scene file `{ graph, editor }` (ADR 0015; see "Scene file" below) kept in `localStorage` under one key and restored on reload; a session stored before the scene file (the graph and the version 1/2 editor state under two keys) still restores, its editor state migrated. Save downloads the scene file (`scene.json`); Load accepts a scene file or a bare graph (auto-laid out). A scene whose editor section cannot be read opens its graph laid out afresh and says why.
-- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select. Drop-onto-wire, cut, shake, one-stroke wiring, a context menu and the keymap table are planned in the map "Editor gestures" (#76), not in stage 2.
+- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select. Drop-onto-wire, cut, shake, one-stroke wiring, a context menu and the keymap table are settled in the map "Editor gestures" (#76), not in stage 2; see "Editor gestures" for which are built.
 
 ### Selection (stage 2)
 
@@ -153,19 +153,20 @@ Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 
 ### Editor gestures (map "Editor gestures", #76)
 
-Planned (the map is complete); built so far: the keymap (#129). Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
+The map is complete. Built so far: the keymap (#129); drop a node onto a wire, Tab on a selected wire and the Alt+click dot (#130). The rest is planned, not built yet. Each gesture is one transaction of catalog commands, or a layout-only entry, in the editor history (ADR 0013).
 
 **Drop a node onto a wire** (map ticket #77)
 - **Qualifies:** dragging exactly one node that has no wires at all and has at least one input and one output. A dot, a subnet and a Merge-like node qualify; a source or an `ffmpeg::output` doesn't. A multi-selection drag, and an Alt+drag duplicate, only move.
 - **Target:** the wire under the pointer, with the same hit tolerance as clicking a wire; when several are under it, the nearest. While dragging, the target is drawn thicker in the accent colour, or in the problem colour when no input accepts its type. While Shift is held, nothing is highlighted and releasing does not insert.
 - **Port choice:**
-  - **Input:** the wire's upper part goes into the first fixed input that accepts the wire's source type, else into the multi-input if it accepts it (the Tab-menu rule). When nothing accepts it, it still goes into input 0 and `validate` reports the mismatch (ADR 0004).
+  - **Input:** the wire's upper part goes into the first fixed input that accepts the wire's source type, else into the multi-input if it accepts it (the Tab-menu rule). When nothing accepts it, it still goes into input 0 and `validate` reports the mismatch (ADR 0004). The source type is looked up through dots and subnet boundaries, as `validate` does; when that leads nowhere (an empty dot) the type is unknown and input 0 takes it, highlighted as accepted.
   - **Output:** the lower part leaves from the first output whose type the consumer's input accepts, else from output 0.
 - **Transaction:** one history entry holding the layout move, `wire/connect` source → node, and `wire/connect` node → consumer. The second connect replaces the old wire at the same input, so a multi-input keeps its order.
 - **Tab on a selected wire:**
   - **Menu:** lists only types that have at least one output and an input accepting the wire's source type. "Show all types" lifts only the type filter; types without an input or without an output are never offered while a wire is selected.
   - **Result:** the new node lands under the cursor, is inserted by the same port rules, and becomes the selection. The transaction is `node/create` followed by the same two connects.
 - Neighbouring nodes are never moved to make room. No new core commands.
+- **Pure pieces** in `editor`: `chooseInput` / `chooseOutput` / `wireSourceType` (`port-choice.ts`) hold the port rule, shared by the Tab menu's wire to the current node, this gesture and later gestures (one-stroke wiring, shake); `insertIntoWire({ graph, types, wire, path, ports })` plans the two connects; `canDropOntoWire`, `dropOntoWireTarget` and `dropOntoWireCommands` are the drag's steps (`wireUnder` finds the nearest wire under the pointer). A node drag carries `insertable` and the current `insert` target; the scene draws that wire with `insert: "accepted" | "mismatch"`. `pointerMove` and `pointerUp` read Shift from the pointer event; the view dispatches the connects with the move as one entry.
 
 **Cut wires with a stroke** (map ticket #78)
 - **Trigger:** hold the knife key (default Y, as in Houdini) and left-drag. While the key is held the knife takes precedence over box select and over dragging nodes and wires, so the stroke may start anywhere.
@@ -193,7 +194,7 @@ Planned (the map is complete); built so far: the keymap (#129). Each gesture is 
   - **What each item acts on:** set actions (clipboard, Delete, Collapse, Network box) act on the selection; node actions (flags, Rename, Enter, Extract) act on the node that was clicked.
   - **Behaviour:** an item runs the same transaction as its key. Unavailable items are greyed out. Esc or a click elsewhere closes the menu.
 - **Right-click on empty space** opens the Tab menu at the click point.
-- **Wires:** right-clicking a wire does nothing. **Alt+click on a wire** inserts a dot at the click point, in one history entry (`node/create` then two `wire/connect`).
+- **Wires:** right-clicking a wire does nothing. **Alt+click on a wire** inserts a dot at the click point, in one history entry (`node/create` then two `wire/connect`), built as Tab on a selected wire would (`dotOnWire`); the dot becomes the selection.
 - **Boxes and notes:** right-clicking them does nothing yet.
 - **Extract contents** has no key.
 

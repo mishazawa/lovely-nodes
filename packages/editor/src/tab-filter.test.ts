@@ -1,8 +1,8 @@
 import { createRegistry, type GraphNode } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { EMPTY_SELECTION } from "./scene.js";
-import { selectNode } from "./selection.js";
-import { passesTabFilter, tabFilterOutputType, type TabFilterInput, type TabMenuFilter } from "./tab-filter.js";
+import { selectNode, selectWire } from "./selection.js";
+import { passesTabFilter, tabFilterOutputType, tabFilterThrough, type TabFilterInput, type TabMenuFilter } from "./tab-filter.js";
 import { tabMenuItems } from "./tab-search.js";
 
 // Every ffmpeg type is video today, so the filter is tested with a fake
@@ -80,6 +80,27 @@ describe("tabMenuItems with a port filter", () => {
     expect(labels({ outputType: "audio", showAll: false }, "vo")).toEqual(["volume"]);
     expect(labels({ outputType: "audio", showAll: false }, "src")).toEqual([]);
     expect(labels({ outputType: "audio", showAll: true }, "src")).toEqual(["asrc", "vsrc"]);
+  });
+});
+
+describe("Tab menu on a selected wire", () => {
+  const wired = {
+    nodes: { "/asrc1": node("asrc"), "/volume1": node("volume") },
+    wires: [{ from: { node: "/asrc1", output: 0 }, to: { node: "/volume1", input: 0 } }],
+  };
+  const onWire: TabFilterInput = { graph: wired, types, network: "/", selection: selectWire({ node: "/volume1", input: 0 }) };
+
+  it("filters by the wire's type and asks for types with an input and an output", () => {
+    expect(tabFilterOutputType(onWire)).toBe("audio");
+    expect(tabFilterThrough(onWire)).toBe(true);
+    expect(tabFilterThrough({ ...onWire, network: "/sub" })).toBe(false);
+    expect(tabFilterThrough({ ...onWire, selection: selectNode("/asrc1") })).toBe(false);
+  });
+
+  it("never offers a type without an input or an output; show-all lifts only the type filter", () => {
+    expect(labels({ outputType: "audio", showAll: false, through: true })).toEqual(["mux", "null", "volume"]);
+    expect(labels({ outputType: "audio", showAll: true, through: true })).toEqual(["mux", "null", "vflip", "volume"]);
+    expect(labels({ outputType: null, showAll: false, through: true })).toEqual(["mux", "null", "vflip", "volume"]);
   });
 });
 

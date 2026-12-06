@@ -2,11 +2,12 @@ import type { Command, FlagName, Graph, InputRef, OutputRef, Path } from "@lovel
 import { boxRect, boxSelection, nodesTouching } from "./box-select.js";
 import { dropNodes } from "./box-note-edits.js";
 import { dragItem, pressItem, releaseItem } from "./box-note-gestures.js";
+import { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./drop-onto-wire.js";
 import type { Point } from "./geometry.js";
 import { NO_MODIFIERS, selectMode, type Drag, type GestureContext, type GestureResult, type GestureState, type Modifiers } from "./gesture.js";
 import { hitTest } from "./hit-test.js";
 import type { Layout } from "./layout.js";
-import type { HitRegion, Scene, SceneNode, Selection, WireDraft } from "./scene.js";
+import type { HitRegion, InsertTarget, Scene, SceneNode, Selection, WireDraft } from "./scene.js";
 import { addNodes, isSelected, removeNodes, selectNode, selectWire } from "./selection.js";
 
 /**
@@ -83,6 +84,8 @@ function pressNode(state: GestureState, context: GestureContext, path: Path, poi
     start: positionsOf(context.layout, selection.nodes),
     clickSelects,
     moved: false,
+    insertable: canDropOntoWire(context.graph, context.types, selection.nodes),
+    insert: null,
   };
   return unchanged({ selection, drag }, context);
 }
@@ -90,9 +93,10 @@ function pressNode(state: GestureState, context: GestureContext, path: Path, poi
 /**
  * Pointer moved to `point` while the button is held: moves the grabbed nodes
  * together, the wire's loose end, or the selection box (whose nodes are
- * selected as it goes).
+ * selected as it goes). A single unwired node dragged over a wire marks it as
+ * the insert target, unless Shift is held.
  */
-export function pointerMove(state: GestureState, context: GestureContext, point: Point): GestureResult {
+export function pointerMove(state: GestureState, context: GestureContext, point: Point, modifiers: Modifiers = NO_MODIFIERS): GestureResult {
   const drag = state.drag;
   if (drag === null) return unchanged(state, context);
   switch (drag.kind) {
@@ -105,7 +109,8 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
         if (position !== undefined) layout[path] = { x: position.x + dx, y: position.y + dy };
       }
       const moved = drag.moved || dx !== 0 || dy !== 0;
-      return { state: { ...state, drag: { ...drag, moved } }, layout, transaction: null };
+      const insert = insertTargetOf(drag, context, point, modifiers);
+      return { state: { ...state, drag: { ...drag, moved, insert } }, layout, transaction: null };
     }
     case "wire":
       return unchanged({ ...state, drag: { kind: "wire", draft: { ...drag.draft, pointer: point } } }, context);
@@ -123,22 +128,36 @@ export function pointerMove(state: GestureState, context: GestureContext, point:
  * are editor data; the view records the move in the editor history as one
  * entry): moved nodes dropped inside a network box join it, dragged out of
  * theirs they leave it. A click with no move on a node of a larger selection
- * selects only that node. A box or note drag ends as `releaseItem` says. A box ends with the selection it shows. A wire ends as one
+ * selects only that node. A single unwired node released over a wire (Shift
+ * not held) is inserted into it: the two connects are the transaction, which
+ * the view records with the move as one entry. A box or note drag ends as
+ * `releaseItem` says. A box ends with the selection it shows. A wire ends as one
  * transaction: the picked-up wire is disconnected and/or the new one connected.
  */
-export function pointerUp(state: GestureState, context: GestureContext, point: Point): GestureResult {
+export function pointerUp(state: GestureState, context: GestureContext, point: Point, modifiers: Modifiers = NO_MODIFIERS): GestureResult {
   const drag = state.drag;
   const released: GestureState = { ...state, drag: null };
   if (drag === null || drag.kind === "box") return unchanged(released, context);
   if (drag.kind === "item") return releaseItem(released, context, drag);
   if (drag.kind === "nodes") {
     if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
-    if (!drag.moved || context.boxes === undefined) return unchanged(released, context);
+    if (!drag.moved) return unchanged(released, context);
+    const path = drag.paths[0];
+    const transaction = drag.insertable && path !== undefined ? dropOntoWireCommands(context, path, point, modifiers) : null;
+    const result = { state: released, layout: context.layout, transaction };
+    if (context.boxes === undefined) return result;
     const boxes = dropNodes(context.boxes, context.scene.view.network, drag.paths, context.layout);
-    return { ...unchanged(released, context), boxes };
+    return { ...result, boxes };
   }
   const hit = hitTest(context.scene, point);
   return { state: released, layout: context.layout, transaction: wireDrop(context.graph, context.scene, drag.draft, hit) };
+}
+
+/** The wire a node drag would drop into at `point`; null unless the drag is insertable. */
+function insertTargetOf(drag: Extract<Drag, { kind: "nodes" }>, context: GestureContext, point: Point, modifiers: Modifiers): InsertTarget | null {
+  const path = drag.paths[0];
+  if (!drag.insertable || path === undefined) return null;
+  return dropOntoWireTarget(context, path, point, modifiers);
 }
 
 /** The positions of `paths` that have one. */

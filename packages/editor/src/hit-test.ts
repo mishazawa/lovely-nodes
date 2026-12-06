@@ -1,3 +1,4 @@
+import type { InputRef } from "@lovely-nodes/core";
 import { distance, rectContains, type Point } from "./geometry.js";
 import type { HitRegion, Scene } from "./scene.js";
 
@@ -8,6 +9,25 @@ export function hitTest(scene: Scene, point: Point): HitRegion | null {
     if (hit !== undefined && contains(hit, point)) return hit;
   }
   return null;
+}
+
+/**
+ * The wire under `point` whatever lies on top of it (a dragged node does),
+ * with the same tolerance as clicking a wire; the nearest one when several
+ * are. Null when there is none.
+ */
+export function wireUnder(scene: Scene, point: Point): InputRef | null {
+  let nearest: InputRef | null = null;
+  let best = Number.POSITIVE_INFINITY;
+  for (const hit of scene.hits) {
+    if (hit.kind !== "wire") continue;
+    const gap = distanceToPolyline(hit.points, point);
+    if (gap <= hit.width && gap < best) {
+      best = gap;
+      nearest = hit.to;
+    }
+  }
+  return nearest;
 }
 
 function contains(hit: HitRegion, point: Point): boolean {
@@ -26,12 +46,17 @@ function contains(hit: HitRegion, point: Point): boolean {
 }
 
 function nearPolyline(points: readonly Point[], point: Point, width: number): boolean {
+  return distanceToPolyline(points, point) <= width;
+}
+
+function distanceToPolyline(points: readonly Point[], point: Point): number {
+  let nearest = Number.POSITIVE_INFINITY;
   for (let index = 1; index < points.length; index++) {
     const a = points[index - 1];
     const b = points[index];
-    if (a !== undefined && b !== undefined && distanceToSegment(point, a, b) <= width) return true;
+    if (a !== undefined && b !== undefined) nearest = Math.min(nearest, distanceToSegment(point, a, b));
   }
-  return false;
+  return nearest;
 }
 
 function distanceToSegment(point: Point, a: Point, b: Point): number {

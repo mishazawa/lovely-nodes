@@ -62,6 +62,15 @@ export type WireDraft = {
   readonly pointer: Point;
 };
 
+/**
+ * The wire a dragged node would be inserted into on release (drop onto a
+ * wire), and whether one of the node's inputs accepts the wire's type.
+ */
+export type InsertTarget = {
+  readonly wire: InputRef;
+  readonly accepted: boolean;
+};
+
 export type SceneInput = {
   readonly graph: Graph;
   readonly types: NodeTypeRegistry;
@@ -74,6 +83,8 @@ export type SceneInput = {
   readonly wireDraft?: WireDraft | null;
   /** The selection box being dragged, in network space, if any. */
   readonly box?: Rect | null;
+  /** The wire a dragged node would drop into, if any; drawn highlighted. */
+  readonly insertTarget?: InsertTarget | null;
   /** Network boxes and sticky notes (editor data, ADR 0015); none when absent. */
   readonly boxes?: BoxesAndNotes;
   /** The box or note selected in place of nodes, if any. */
@@ -163,6 +174,12 @@ export type SceneWire = SceneCurve & {
   readonly to: InputRef;
   readonly selected: boolean;
   readonly problem: boolean;
+  /**
+   * The target of a node dropped onto a wire: drawn thicker in the accent
+   * colour (`accepted`), or in the problem colour when no input of the node
+   * accepts the wire's type (`mismatch`). Null for every other wire.
+   */
+  readonly insert: "accepted" | "mismatch" | null;
 };
 
 /** Where a pointer can land, topmost last. Interactions (#23) hit-test these. */
@@ -208,6 +225,7 @@ const WIRE_SAMPLES = 16;
 export function scene(input: SceneInput): Scene {
   const { graph, types, layout, view, selection, problems } = input;
   const wireDraft = input.wireDraft ?? null;
+  const insertTarget = input.insertTarget ?? null;
   const problemsByPath = groupProblems(problems);
   const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
 
@@ -234,6 +252,7 @@ export function scene(input: SceneInput): Scene {
       sceneWire(wire.from, wire.to, start, end, {
         selected: selection.wire !== null && sameInput(selection.wire, wire.to),
         problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
+        insert: insertTarget !== null && sameInput(insertTarget.wire, wire.to) ? (insertTarget.accepted ? "accepted" : "mismatch") : null,
       }),
     );
   }
@@ -462,7 +481,7 @@ function sceneWire(
   to: InputRef,
   start: Point,
   end: Point,
-  state: { selected: boolean; problem: boolean },
+  state: { selected: boolean; problem: boolean; insert: SceneWire["insert"] },
 ): SceneWire {
   return { from, to, ...curve(start, end), ...state };
 }

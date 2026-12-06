@@ -36,6 +36,7 @@ function drawWire(svg: SVGSVGElement, wire: SceneWire): SVGElement {
   const classes = ["ln-wire"];
   if (wire.selected) classes.push("ln-selected");
   if (wire.problem) classes.push("ln-problem");
+  if (wire.insert !== null) classes.push(wire.insert === "accepted" ? "ln-insert" : "ln-insert ln-insert-mismatch");
   return element(svg, "path", {
     class: classes.join(" "),
     d: wirePathData(wire),

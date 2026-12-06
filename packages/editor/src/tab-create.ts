@@ -3,7 +3,6 @@ import {
   SUBNET_INPUT_TYPE,
   SUBNET_OUTPUT_TYPE,
   SUBNET_TYPE,
-  acceptsPortType,
   baseNameOfType,
   childPath,
   freeName,
@@ -19,7 +18,9 @@ import {
 } from "@lovely-nodes/core";
 import { LAYOUT_LAYER_HEIGHT, nodesIn } from "./auto-layout.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
+import { insertIntoWire } from "./insert-into-wire.js";
 import { nodeRow, setPosition, type Layout } from "./layout.js";
+import { chooseInput } from "./port-choice.js";
 import type { Selection } from "./scene.js";
 import { selectNode } from "./selection.js";
 
@@ -40,7 +41,7 @@ export type TabCreateResult = {
   readonly path: Path;
   /** Every node the transaction creates: `path`, then a new subnet's boundary nodes. */
   readonly created: readonly Path[];
-  /** One transaction: the create, and the wire from the current node when there is one. */
+  /** One transaction: the create, and the wire from the current node (or the insert into the selected wire) when there is one. */
   readonly transaction: readonly Command[];
   /** The layout with the new node placed under the cursor (and a new subnet's children inside it). */
   readonly layout: Layout;
@@ -54,9 +55,12 @@ export type TabCreateResult = {
  * one transaction (one undo entry). The new node is named up front (the same
  * name core would give it) so the wire can refer to it. The wire goes into
  * the first fixed input that accepts the output's port type, else onto the
- * multi-input (appended, as its first wire) when that accepts it, else input 0;
- * there is none when the current node has no output, the new type has no
- * input, or the current node is in another network.
+ * multi-input (appended, as its first wire) when that accepts it, else input 0
+ * (`chooseInput`); there is none when the current node has no output, the new
+ * type has no input, or the current node is in another network.
+ *
+ * With a wire selected instead, the new node is inserted into it as a dropped
+ * node is (`insertIntoWire`): the create, then the two connects.
  *
  * A new subnet comes with its boundary nodes in the same transaction: 4
  * `subnet_input`s (1–4) in a row at the top and one `subnet_output` at the
@@ -71,6 +75,7 @@ export function tabCreate(input: TabCreateInput): TabCreateResult {
   const to = wireTarget(input, path);
   const from = input.selection.current;
   if (from !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: from, output: 0 }, to });
+  transaction.push(...wireInsert(input, path));
 
   const position = { x: input.at.x - NODE_WIDTH / 2, y: input.at.y - NODE_HEIGHT / 2 };
   let layout = setPosition(input.layout, path, position);
@@ -117,11 +122,15 @@ function wireTarget(input: TabCreateInput, path: Path): InputRef | null {
   // The node does not exist yet: it gets the ports of a fresh node of its type.
   const created = portsOf({ type: input.nodeType, parms: {} }, input.types);
   if (output === undefined || created === undefined) return null;
-  const { inputs, multiInput } = created;
-  if (inputs.length === 0 && multiInput === undefined) return null;
-  const accepting = inputs.findIndex((port) => acceptsPortType(port, output.type));
-  if (accepting !== -1) return { node: path, input: accepting };
-  // The new node's multi-input is empty, so its first wire is input `inputs.length`.
-  if (multiInput !== undefined && acceptsPortType(multiInput, output.type)) return { node: path, input: inputs.length };
-  return { node: path, input: 0 };
+  const choice = chooseInput(created, output.type);
+  return choice === null ? null : { node: path, input: choice.input };
+}
+
+/** The two connects inserting the new node into the selected wire, or none when no wire of the network is selected. */
+function wireInsert(input: TabCreateInput, path: Path): readonly Command[] {
+  const wire = input.selection.wire;
+  if (wire === null || parentOf(wire.node) !== input.network) return [];
+  const ports = portsOf({ type: input.nodeType, parms: {} }, input.types);
+  if (ports === undefined) return [];
+  return insertIntoWire({ graph: input.graph, types: input.types, wire, path, ports })?.commands ?? [];
 }
