@@ -17,6 +17,8 @@ export type Problem =
       readonly menuItems: readonly string[];
     }
   | { readonly type: "empty-input"; readonly path: Path; readonly input: number }
+  /** The multi-input has fewer wires receiving something than its `min`. */
+  | { readonly type: "too-few-inputs"; readonly path: Path; readonly min: number; readonly count: number }
   | {
       readonly type: "port-type-mismatch";
       readonly path: Path;

@@ -2,25 +2,40 @@ import type { Command, NodeDelete } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
 import { displaySuccessor, moveDisplayTo } from "./display.js";
 import type { GraphEvent } from "./event.js";
-import type { Graph, GraphNode } from "./graph.js";
+import type { Graph, GraphNode, Wire } from "./graph.js";
+import { compactMultiInput, isMultiIndex, multiWireCount, reinsertCommands } from "./multi-input.js";
+import { getNodeType, type NodeType, type NodeTypeRegistry } from "./node-type.js";
 import { nameOf, parentOf, type Path } from "./path.js";
 import { wiresTouching } from "./wires.js";
 
 /**
- * Deletes a node and every wire touching it. Deleting the display node moves display
- * to the node wired into its input 0, else to the first remaining sibling by name.
+ * Deletes a node and every wire touching it; multi-inputs it fed compact. Deleting the
+ * display node moves display to the node wired into its input 0, else to the first
+ * remaining sibling by name.
  */
-export function deleteNode(graph: Graph, command: NodeDelete): CommandResult {
+export function deleteNode(graph: Graph, command: NodeDelete, types: NodeTypeRegistry): CommandResult {
   const node = graph.nodes[command.path];
   if (node === undefined) return refuse({ type: "path-not-found", path: command.path });
 
   const removedWires = wiresTouching(graph.wires, command.path);
   let nodes: Record<Path, GraphNode> = { ...graph.nodes };
   delete nodes[command.path];
-  const wires = graph.wires.filter((wire) => !removedWires.includes(wire));
+  let wires = graph.wires.filter((wire) => !removedWires.includes(wire));
+  const compacted = new Set<Path>();
+  for (const wire of removedWires) {
+    const target = wire.to.node;
+    const targetType = typeOf(graph, types, target);
+    if (target === command.path || targetType === undefined || compacted.has(target)) continue;
+    if (!isMultiIndex(targetType, wire.to.input)) continue;
+    wires = compactMultiInput(wires, target, targetType.inputs.length);
+    compacted.add(target);
+  }
 
+  // Highest input first per node: applied one by one, each disconnect compacts correctly.
   const events: GraphEvent[] = [];
-  for (const wire of removedWires) events.push({ type: "wire:disconnected", from: wire.from, to: wire.to });
+  for (const wire of [...removedWires].sort(highestInputFirst)) {
+    events.push({ type: "wire:disconnected", from: wire.from, to: wire.to });
+  }
   events.push({ type: "node:deleted", path: command.path });
 
   if (node.flags.display === true) {
@@ -43,7 +58,45 @@ export function deleteNode(graph: Graph, command: NodeDelete): CommandResult {
       flags: node.flags,
     },
   ];
-  for (const wire of removedWires) inverse.push({ type: "wire/connect", from: wire.from, to: wire.to });
+  inverse.push(...reconnectCommands(graph, types, removedWires, wires));
 
   return { ok: true, graph: { nodes, wires }, inverse, events };
+}
+
+/**
+ * Commands that put the removed wires back, in sorted order. A wire into another node's
+ * multi-input is re-inserted at its old position; `remaining` gives where each such
+ * multi-input ends before the first re-insertion.
+ */
+function reconnectCommands(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  removed: readonly Wire[],
+  remaining: readonly Wire[],
+): Command[] {
+  const commands: Command[] = [];
+  const ends = new Map<Path, number>();
+  for (const wire of removed) {
+    const target = wire.to.node;
+    const targetType = typeOf(graph, types, target);
+    if (targetType === undefined || !isMultiIndex(targetType, wire.to.input)) {
+      commands.push({ type: "wire/connect", from: wire.from, to: wire.to });
+      continue;
+    }
+    const first = targetType.inputs.length;
+    const end = ends.get(target) ?? first + multiWireCount(remaining, target, first);
+    commands.push(...reinsertCommands(wire, end));
+    ends.set(target, end + 1);
+  }
+  return commands;
+}
+
+function typeOf(graph: Graph, types: NodeTypeRegistry, path: Path): NodeType | undefined {
+  const node = graph.nodes[path];
+  return node === undefined ? undefined : getNodeType(types, node.type);
+}
+
+function highestInputFirst(a: Wire, b: Wire): number {
+  if (a.to.node !== b.to.node) return a.to.node < b.to.node ? -1 : 1;
+  return b.to.input - a.to.input;
 }

@@ -3,15 +3,18 @@ import { refuse, type CommandResult } from "./command-result.js";
 import type { GraphEvent } from "./event.js";
 import type { Graph } from "./graph.js";
 import { parentOf } from "./path.js";
+import { inputPortAt, isMultiIndex, multiWireCount } from "./multi-input.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { reaches, wireInto, withWire, withoutWireInto } from "./wires.js";
 
 /**
  * Connects an output to an input; a wire already in that input is replaced, as in Houdini.
+ * Onto a multi-input, an index past its last wire appends at the end instead.
  * Both ends must be in one network, and the wire must not close a loop.
  */
 export function connectWire(graph: Graph, command: WireConnect, types: NodeTypeRegistry): CommandResult {
-  const { from, to } = command;
+  const { from } = command;
+  let to = command.to;
   const fromNode = graph.nodes[from.node];
   if (fromNode === undefined) return refuse({ type: "path-not-found", path: from.node });
   const toNode = graph.nodes[to.node];
@@ -29,8 +32,12 @@ export function connectWire(graph: Graph, command: WireConnect, types: NodeTypeR
   if (!Number.isInteger(from.output) || from.output < 0 || from.output >= fromType.outputs.length) {
     return refuse({ type: "port-out-of-range", path: from.node, port: "output", index: from.output });
   }
-  if (!Number.isInteger(to.input) || to.input < 0 || to.input >= toType.inputs.length) {
+  if (inputPortAt(toType, to.input) === undefined) {
     return refuse({ type: "port-out-of-range", path: to.node, port: "input", index: to.input });
+  }
+  if (isMultiIndex(toType, to.input)) {
+    const end = toType.inputs.length + multiWireCount(graph.wires, to.node, toType.inputs.length);
+    if (to.input > end) to = { node: to.node, input: end };
   }
 
   // The wire it replaces enters `to.node`, so it never lies on a path leaving it.

@@ -12,6 +12,15 @@ export type InputPort = {
   readonly label?: string;
 };
 
+/**
+ * A multi-input: an ordered list of wires that compacts when one is removed. Its wires
+ * continue the input numbering after the fixed inputs (flat numbering).
+ */
+export type MultiInputPort = InputPort & {
+  /** Fewest wires `validate` accepts; defaults to 0. */
+  readonly min?: number;
+};
+
 export type OutputPort = {
   readonly type: PortType;
   readonly label?: string;
@@ -32,9 +41,12 @@ export type ParmTemplate = {
 /** The schema an adapter registers for a kind of node. */
 export type NodeType = {
   readonly type: NodeTypeRef;
+  /** Fixed inputs, numbered from 0; each keeps its index. */
   readonly inputs: readonly InputPort[];
+  /** At most one, always after the fixed inputs: its wires are inputs `inputs.length`, `inputs.length + 1`, … */
+  readonly multiInput?: MultiInputPort;
   readonly outputs: readonly OutputPort[];
-  /** How many leading inputs are required; defaults to all of them. */
+  /** How many leading fixed inputs are required; defaults to all of them. The multi-input has its own `min`. */
   readonly minInputs?: number;
   readonly parms: readonly ParmTemplate[];
 };
