@@ -1,4 +1,4 @@
-import type { Graph, GraphNode } from "@lovely-nodes/core";
+import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE, type Graph, type GraphNode } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { upstreamSubgraph } from "./upstream-subgraph.js";
 
@@ -57,5 +57,69 @@ describe("upstreamSubgraph", () => {
       ],
     };
     expect(upstreamSubgraph(graph, "/b")).toEqual({ ok: false, loop: "/b" });
+  });
+
+  describe("across subnets", () => {
+    const subnet = (outputs = 1): GraphNode => ({ type: SUBNET_TYPE, parms: { outputs }, flags: {} });
+    const subnetInput = (input: number): GraphNode => ({ type: SUBNET_INPUT_TYPE, parms: { input }, flags: {} });
+    const subnetOutput = (output: number): GraphNode => ({ type: SUBNET_OUTPUT_TYPE, parms: { output }, flags: {} });
+    const w = (from: string, to: string, input = 0, output = 0) => ({ from: { node: from, output }, to: { node: to, input } });
+
+    it("takes the inside feeding the subnet output read, and what feeds the subnet inputs read inside", () => {
+      // src → sub[in1 → a → out1; in2 → x → out2]; other → sub input 2; b reads sub output 1 only.
+      const graph: Graph = {
+        nodes: {
+          "/b": flip,
+          "/other": source,
+          "/src": source,
+          "/sub": subnet(2),
+          "/sub/a": flip,
+          "/sub/in1": subnetInput(1),
+          "/sub/in2": subnetInput(2),
+          "/sub/out1": subnetOutput(1),
+          "/sub/out2": subnetOutput(2),
+          "/sub/x": flip,
+        },
+        wires: [
+          w("/sub", "/b"),
+          w("/src", "/sub", 0),
+          w("/other", "/sub", 1),
+          w("/sub/in1", "/sub/a"),
+          w("/sub/a", "/sub/out1"),
+          w("/sub/x", "/sub/out2"),
+          w("/sub/in2", "/sub/x"),
+        ],
+      };
+      const result = upstreamSubgraph(graph, "/b");
+      expect(result.ok && Object.keys(result.graph.nodes).sort()).toEqual(["/b", "/src", "/sub", "/sub/a", "/sub/in1", "/sub/out1"]);
+      expect(result.ok && result.graph.wires).toEqual([w("/sub", "/b"), w("/src", "/sub", 0), w("/sub/in1", "/sub/a"), w("/sub/a", "/sub/out1")]);
+    });
+
+    it("takes the enclosing subnets of a nested target", () => {
+      const graph: Graph = {
+        nodes: { "/src": source, "/s": subnet(), "/s/t": subnet(), "/s/t/in1": subnetInput(1), "/s/t/a": flip, "/s/in1": subnetInput(1) },
+        wires: [w("/src", "/s"), w("/s/in1", "/s/t"), w("/s/t/in1", "/s/t/a")],
+      };
+      const result = upstreamSubgraph(graph, "/s/t/a");
+      expect(result.ok && Object.keys(result.graph.nodes).sort()).toEqual(["/s", "/s/in1", "/s/t", "/s/t/a", "/s/t/in1", "/src"]);
+    });
+
+    it("falls back to the inner display node for output 1", () => {
+      const graph: Graph = {
+        nodes: { "/sub": subnet(), "/sub/s": source, "/sub/a": { ...flip, flags: { display: true } }, "/b": flip },
+        wires: [w("/sub", "/b"), w("/sub/s", "/sub/a")],
+      };
+      const result = upstreamSubgraph(graph, "/b");
+      expect(result.ok && Object.keys(result.graph.nodes).sort()).toEqual(["/b", "/sub", "/sub/a", "/sub/s"]);
+    });
+
+    it("reports a loop through a subnet boundary", () => {
+      // sub[in1 → a → out1]; sub's output feeds b, which feeds sub's input 1.
+      const graph: Graph = {
+        nodes: { "/b": flip, "/sub": subnet(), "/sub/in1": subnetInput(1), "/sub/a": flip, "/sub/out1": subnetOutput(1) },
+        wires: [w("/sub", "/b"), w("/b", "/sub"), w("/sub/in1", "/sub/a"), w("/sub/a", "/sub/out1")],
+      };
+      expect(upstreamSubgraph(graph, "/b")).toEqual({ ok: false, loop: "/b" });
+    });
   });
 });

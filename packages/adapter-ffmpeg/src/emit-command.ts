@@ -1,6 +1,5 @@
 import {
   effectiveSource,
-  nameOf,
   portsOf,
   type Graph,
   type NodeTypeRegistry,
@@ -10,6 +9,7 @@ import {
 } from "@lovely-nodes/core";
 import type { CompileProblem, CompileResult, FilterSource, PadSource } from "./compile-result.js";
 import { emissionOrder } from "./emission-order.js";
+import { instanceName } from "./instance-name.js";
 import { chainText, emitNode, type EmitTable } from "./emit.js";
 import { inputCountOf } from "./input-count.js";
 import type { StreamLookup } from "./stream-properties.js";
@@ -79,9 +79,15 @@ function wiredSources(graph: Graph, types: NodeTypeRegistry, path: Path, first =
 /**
  * An output target maps each wired input (video, then audio) to its file, or to the sink
  * when it is bypassed; another bypassed target forwards its input 0 to the sink; any
- * other target sends its output 0 to the sink.
+ * other target sends its output `targetOutput` to the sink.
  */
-function destinationOf(graph: Graph, types: NodeTypeRegistry, emitters: EmitTable, target: Path): DestinationResult {
+function destinationOf(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  emitters: EmitTable,
+  target: Path,
+  targetOutput: number,
+): DestinationResult {
   const node = graph.nodes[target];
   if (node === undefined) return { ok: false, problem: { type: "path-not-found", path: target } };
   const bypassed = node.flags.bypass === true;
@@ -100,7 +106,7 @@ function destinationOf(graph: Graph, types: NodeTypeRegistry, emitters: EmitTabl
   }
 
   if (emission === undefined) return { ok: false, problem: { type: "no-emitter", path: target, nodeType: node.type } };
-  return { ok: true, destination: { sources: [{ node: target, output: 0 }], file: undefined } };
+  return { ok: true, destination: { sources: [{ node: target, output: targetOutput }], file: undefined } };
 }
 
 /** Every reader of each output among `order`, sorted so split branches go out in path order. */
@@ -138,7 +144,10 @@ function consumersOf(
  * `asplit` per fanned-out output, one `-map` per result stream, then the output file or
  * the sink. Every filter gets an instance name (`crop@crop1`) and an entry in the
  * source map, with the stream properties `streams` knows for each input pad; a cloned
- * node (`origins`) is named by its own path but mapped to the node it copies.
+ * node (`origins`) is named by its own path but mapped to the node it copies. A node
+ * inside a subnet is named by its whole path (`instanceName`). `targetOutput` picks which
+ * output of an ordinary target goes to the sink (a subnet target compiles the output of
+ * the node feeding it, which may be another than 0).
  */
 export function emitCommand(
   graph: Graph,
@@ -148,9 +157,10 @@ export function emitCommand(
   sink: readonly string[],
   streams: StreamLookup = () => ({}),
   origins: Readonly<Record<Path, Path>> = {},
+  targetOutput = 0,
 ): CompileResult {
   const originOf = (path: Path): Path => origins[path] ?? path;
-  const resolved = destinationOf(graph, types, emitters, target);
+  const resolved = destinationOf(graph, types, emitters, target, targetOutput);
   if (!resolved.ok) return { ok: false, problems: [resolved.problem] };
   const { sources, file } = resolved.destination;
 
@@ -196,11 +206,11 @@ export function emitCommand(
       }
       let outputPads = "";
       for (let output = 0; output < ports.outputs.length; output++) {
-        const label = `${nameOf(path)}_o${output}`;
+        const label = `${instanceName(path)}_o${output}`;
         outputLabels.push(label);
         outputPads += `[${label}]`;
       }
-      const instances = chainInstances(nameOf(path), emission.filters.map((filter) => filter.name));
+      const instances = chainInstances(instanceName(path), emission.filters.map((filter) => filter.name));
       emission.filters.forEach((filter, index) => {
         // A later filter in the chain is fed by the one before it, inside the same node.
         const inputs = index === 0 ? pads : [{ input: 0, node: originOf(path), output: 0, stream: {} }];
@@ -221,12 +231,12 @@ export function emitCommand(
       let branchPads = "";
       for (let branch = 0; branch < readers.length; branch++) {
         const reader = readers[branch];
-        const branchLabel = `${nameOf(path)}_o${output}_s${branch}`;
+        const branchLabel = `${instanceName(path)}_o${output}_s${branch}`;
         if (reader !== undefined) labelOf.set(consumerKey(reader), branchLabel);
         branchPads += `[${branchLabel}]`;
       }
       const split = splitFilterFor(ports.outputs[output]?.type);
-      const instance = splitInstance(nameOf(path), output);
+      const instance = splitInstance(instanceName(path), output);
       const stream = streams({ node: path, output });
       const node = originOf(path);
       sourceMap[`${split}@${instance}`] = { role: "split", node, output, inputs: [{ input: 0, node, output, stream }] };
