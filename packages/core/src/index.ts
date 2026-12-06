@@ -1,7 +1,7 @@
 export { applyCommand } from "./apply-command.js";
 export { applyTransaction } from "./apply-transaction.js";
 export type { TransactionResult } from "./apply-transaction.js";
-export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
+export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, NodeReparent, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
 export type { GraphEvent, StoreEvent } from "./event.js";
