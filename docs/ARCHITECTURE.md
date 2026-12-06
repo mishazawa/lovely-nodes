@@ -78,7 +78,7 @@ Layout follows Houdini: network view on the left, Parameter panel for the select
 - **Pan and zoom**: pan by dragging empty space with the middle button or with Space held; zoom with the wheel towards the cursor; **H** frames the whole network. The view is one translate + scale applied to the scene.
 - **Auto-layout**: nodes without a position (a graph written by an agent, lost layout) are placed automatically: layered top to bottom in topological order.
 - **Persistence (playground)**: the graph (format v1 JSON) and the editor state (positions keyed by path, view translate/scale) are kept in `localStorage` under two keys and restored on reload; Load / Save buttons read and write the graph JSON as a file. Layout files and other storage come later.
-- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select.
+- **Not in stage 1**: drop-onto-wire insert, cut gesture, shake to disconnect, network boxes, sticky notes, dots, multi-select. Drop-onto-wire, cut, shake, drag-reorder on the multi-input bar, one-stroke wiring, a context menu and the keymap table are planned in the map "Editor gestures" (#76), not in stage 2.
 
 ### Selection (stage 2)
 
@@ -108,7 +108,7 @@ Settled in the map ticket "Subnet navigation UX" (#62) by a prototype: variant A
 
 Settled in the map ticket "Subnet commands and undo" (#61); ADR 0014.
 - **Collapse**: Shift+C collapses the selection into a subnet (one transaction from `collapseIntoSubnetCommands`). The moved nodes keep their relative layout inside; the subnet lands at their centre and becomes the selection.
-- **Extract**: an editor action runs `extractSubnetCommands`; the children land where the subnet was, keeping their relative layout, and become the selection. Its key belongs to the gestures ticket.
+- **Extract**: an "Extract contents" button in a subnet's Parameter panel runs `extractSubnetCommands`; the children land where the subnet was, keeping their relative layout, and become the selection. A key and a context menu come with the separate map "Editor gestures" (#76).
 - **New subnet** from the Tab menu: one transaction creates the subnet with 4 `subnet_input` nodes (1–4) in a row at the top and one `subnet_output` at the bottom.
 - **Undo inside a subnet** stays in the current network, as Houdini does; if that network no longer exists (undoing a collapse), the view goes up to the nearest existing ancestor. An undo or redo that changed another network shows a short note naming it ("Undo: delete hflip1 in /").
 
