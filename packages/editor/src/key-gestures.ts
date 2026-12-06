@@ -21,7 +21,13 @@ export type KeyAction =
   /** Make the subnet at `path` the current network. */
   | { readonly kind: "enter"; readonly path: Path }
   /** Go up to the parent network. */
-  | { readonly kind: "up" };
+  | { readonly kind: "up" }
+  /** Put the selected nodes on the clipboard. */
+  | { readonly kind: "copy" }
+  /** Put the selected nodes on the clipboard, then dispatch `commands` (their delete) as one entry. */
+  | { readonly kind: "cut"; readonly commands: readonly Command[] }
+  /** Paste the clipboard into `network` under the cursor. */
+  | { readonly kind: "paste" };
 
 /**
  * Maps a key press to what the view should do, or null for keys it leaves
@@ -32,6 +38,9 @@ export type KeyAction =
  * - Cmd+A selects every node of `network`, keeping the current node.
  * - Tab opens the Tab menu.
  * - **I** enters the current node when it is a subnet; **U** goes up a network.
+ * - Cmd+C copies the selected nodes; Cmd+X copies them and deletes them as
+ *   Delete does; Cmd+V pastes. Copy and cut need selected nodes (a selected
+ *   wire alone is not copied); the view does the clipboard work.
  */
 export function keyAction(press: KeyPress, selection: Selection, graph: Graph, network: Path): KeyAction | null {
   const command = press.meta || press.ctrl;
@@ -46,8 +55,17 @@ export function keyAction(press: KeyPress, selection: Selection, graph: Graph, n
       return selected !== null && isSubnet(graph.nodes[selected]) ? { kind: "enter", path: selected } : null;
     }
   }
+  if (command && !press.shift && (key === "c" || key === "x" || key === "v")) return clipboardAction(key, selection, graph);
   if (command || (press.key !== "Delete" && press.key !== "Backspace")) return null;
 
   const commands = deleteSelectionCommands(graph, selection);
   return commands === null ? null : { kind: "transaction", commands };
+}
+
+function clipboardAction(key: "c" | "x" | "v", selection: Selection, graph: Graph): KeyAction | null {
+  if (key === "v") return { kind: "paste" };
+  if (!selection.nodes.some((path) => graph.nodes[path] !== undefined)) return null;
+  if (key === "c") return { kind: "copy" };
+  const commands = deleteSelectionCommands(graph, selection);
+  return commands === null ? null : { kind: "cut", commands };
 }

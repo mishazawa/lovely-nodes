@@ -10,8 +10,11 @@ import {
 } from "@lovely-nodes/core";
 import { autoLayout } from "./auto-layout.js";
 import { boxRect } from "./box-select.js";
+import { createClipboardIO } from "./clipboard-io.js";
 import { drawScene } from "./draw-svg.js";
+import { duplicateDrag } from "./duplicate-drag.js";
 import type { EditorHistory } from "./editor-history.js";
+import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import type { Point } from "./geometry.js";
 import { IDLE, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { deletedPositions, layoutChange, restorePositions } from "./history.js";
@@ -32,6 +35,7 @@ import {
   type ViewMemory,
 } from "./navigation.js";
 import { createPathBar } from "./path-bar.js";
+import { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { followSelection } from "./selection.js";
@@ -122,6 +126,11 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let tabMenu: TabMenu | null = null;
   /** The last primary press on a subnet, to tell a double-click. */
   let lastPress: { path: Path; time: number } | null = null;
+  /** True while an Alt+drag duplicate is under way: its create and its move are one history entry. */
+  let duplicating = false;
+  // navigator.clipboard is missing outside secure contexts, whatever the DOM types say.
+  const systemClipboard: Clipboard | undefined = window.navigator.clipboard ?? undefined;
+  const clipboard = createClipboardIO(systemClipboard);
 
   /** Places any node that has no position yet, then computes the scene. */
   function buildScene(): Scene {
@@ -248,6 +257,15 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     gesturePointer = event.pointerId;
     // Cmd on macOS; Ctrl stands in for it elsewhere.
     const modifiers = { shift: event.shiftKey, command: event.metaKey || event.ctrlKey };
+    if (event.altKey && primary) {
+      const duplicate = duplicateDrag(gesture, gestureContext(), types, view.network, networkPoint(event));
+      if (duplicate !== null) {
+        history.open("duplicate");
+        duplicating = true;
+        applyGesture(duplicate);
+        return;
+      }
+    }
     applyGesture(pointerDown(gesture, gestureContext(), networkPoint(event), modifiers));
   }
 
@@ -274,6 +292,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         const moved = layoutChange(drag.start, layout, drag.paths);
         if (moved !== null) history.record(moved);
       }
+      endDuplicate();
       return;
     }
     endPan(event);
@@ -287,10 +306,18 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       const drag = gesture.drag;
       if (drag?.kind === "nodes") layout = { ...layout, ...drag.start };
       setGesture({ selection: drag?.kind === "box" ? drag.base : gesture.selection, drag: null });
+      endDuplicate();
       render();
       return;
     }
     endPan(event);
+  }
+
+  /** Closes the history entry an Alt+drag duplicate opened. */
+  function endDuplicate(): void {
+    if (!duplicating) return;
+    duplicating = false;
+    history.close();
   }
 
   function endPan(event: PointerEvent): void {
@@ -324,6 +351,11 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       else if (action.kind === "tab-menu") openMenu();
       else if (action.kind === "enter") navigate(enterSubnet(store.getGraph(), action.path));
       else if (action.kind === "up") navigate(goUp(store.getGraph(), view.network));
+      else if (action.kind === "copy") copySelection();
+      else if (action.kind === "cut") {
+        copySelection();
+        dispatch(action.commands);
+      } else if (action.kind === "paste") void paste();
       else if (action.kind === "select") {
         setGesture({ selection: action.selection, drag: null });
         render();
@@ -342,6 +374,45 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       event.preventDefault();
       frameAll();
     }
+  }
+
+  function copySelection(): void {
+    const fragment = copyFragment(store.getGraph(), layout, view.network, gesture.selection.nodes);
+    if (fragment !== null) clipboard.write(fragmentText(fragment));
+  }
+
+  /** The pointer in network space, or the middle of the view when the pointer is elsewhere. */
+  function cursorPoint(): Point {
+    const rect = svg.getBoundingClientRect();
+    const at = hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 };
+    return toNetwork(view, at);
+  }
+
+  /** Pastes the clipboard under the cursor as one entry and selects it; text that is not a fragment is ignored. */
+  async function paste(): Promise<void> {
+    const text = await clipboard.read();
+    const fragment = parseFragment(text, types);
+    if (fragment === null || gesture.drag !== null) return;
+    const previousLayout = layout;
+    const result = pasteFragment({
+      graph: store.getGraph(),
+      types,
+      fragment,
+      network: view.network,
+      layout,
+      corner: cornerUnderCursor(fragment, cursorPoint()),
+    });
+    if (result === null) return;
+    layout = result.layout;
+    const placed = Object.keys(result.layout).filter((path) => result.layout[path] !== previousLayout[path]);
+    const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, placed));
+    if (!outcome.ok) {
+      layout = previousLayout;
+      console.warn("lovely-nodes: paste refused", outcome.error);
+      return;
+    }
+    setGesture({ selection: result.selection, drag: null });
+    render();
   }
 
   /** Opens the Tab menu at the pointer, or in the middle of the view when the pointer is elsewhere. */

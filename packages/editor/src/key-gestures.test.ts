@@ -1,4 +1,5 @@
 import { createEditorHistory } from "./editor-history.js";
+import { deletedPositions } from "./history.js";
 import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { keyAction, type KeyPress } from "./key-gestures.js";
@@ -108,6 +109,41 @@ describe("keyAction", () => {
   it("goes up with U", () => {
     expect(keyAction(press("u"), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "up" });
     expect(keyAction(press("u", { ctrl: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
+  });
+
+  it("copies, cuts and pastes with Cmd+C, Cmd+X and Cmd+V", () => {
+    expect(keyAction(press("c", { meta: true }), selectNode("/src"), graph, "/")).toEqual({ kind: "copy" });
+    expect(keyAction(press("x", { ctrl: true }), selectNode("/src"), graph, "/")).toEqual({
+      kind: "cut",
+      commands: [{ type: "node/delete", path: "/src" }],
+    });
+    expect(keyAction(press("v", { meta: true }), EMPTY_SELECTION, graph, "/")).toEqual({ kind: "paste" });
+    // Copy and cut need selected nodes; a wire alone is not copied.
+    expect(keyAction(press("c", { meta: true }), EMPTY_SELECTION, graph, "/")).toBeNull();
+    expect(keyAction(press("x", { meta: true }), selectWire({ node: "/f", input: 0 }), graph, "/")).toBeNull();
+    expect(keyAction(press("c"), selectNode("/src"), graph, "/")).toBeNull();
+  });
+
+  it("cut deletes as one entry; undo restores the nodes, wires and positions", () => {
+    const chain = graphOf({ "/a": node("source"), "/b": node("filter"), "/c": node("filter", { display: true }) }, [
+      wire("/a", "/b"),
+      wire("/b", "/c"),
+    ]);
+    const layout = { "/a": { x: 0, y: 0 }, "/b": { x: 0, y: 80 }, "/c": { x: 0, y: 160 } };
+    const action = keyAction(press("x", { meta: true }), selectNode("/b"), chain, "/");
+    if (action?.kind !== "cut") throw new Error("expected a cut");
+    const store = createStore({ graph: chain, types });
+    const history = createEditorHistory(store);
+    let restored = {};
+    history.subscribe((change) => {
+      restored = change.positions;
+    });
+    expect(history.dispatch(action.commands, deletedPositions(layout, action.commands)).ok).toBe(true);
+    expect(store.getGraph().nodes["/b"]).toBeUndefined();
+    expect(store.getGraph().wires).toEqual([wire("/a", "/c")]);
+    history.undo();
+    expect(store.getGraph()).toEqual(chain);
+    expect(restored).toEqual({ "/b": { x: 0, y: 80 } });
   });
 
   it("leaves other keys alone", () => {
