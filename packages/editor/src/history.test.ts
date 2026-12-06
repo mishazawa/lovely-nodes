@@ -160,7 +160,7 @@ describe("editor history: graph entries", () => {
     history.clear();
     expect(history.canUndo()).toBe(false);
     expect(history.canRedo()).toBe(false);
-    expect(changes.at(-1)).toEqual({ kind: "clear", positions: {} });
+    expect(changes.at(-1)).toEqual({ kind: "clear", positions: {}, entry: null });
   });
 });
 

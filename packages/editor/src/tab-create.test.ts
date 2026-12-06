@@ -5,7 +5,7 @@ import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { selectNode } from "./selection.js";
 import { tabCreate, type TabCreateInput } from "./tab-create.js";
-import { graphOf, node, types, wire } from "./test/fixtures.js";
+import { graphOf, node, subnetTypes, types, wire } from "./test/fixtures.js";
 
 const graph = graphOf(
   { "/source1": node("source", { display: true }), "/filter1": node("filter"), "/a1": node("audio") },
@@ -102,5 +102,39 @@ describe("tabCreate", () => {
     expect(result.path).toBe("/net/filter2");
     expect(result.transaction[0]).toMatchObject({ parent: "/net", name: "filter2" });
     expect(tabCreate(input({ graph: nested, network: "/net", selection: selectNode("/net") })).transaction).toHaveLength(1);
+  });
+
+  it("creates a new subnet with 4 subnet inputs in a row at the top and one subnet output below, in one entry", () => {
+    const store = createStore({ graph, types: subnetTypes });
+    const history = createEditorHistory(store);
+    const result = tabCreate(input({ types: subnetTypes, nodeType: "core::subnet::v1" }));
+    expect(result.path).toBe("/subnet1");
+    expect(result.created).toEqual([
+      "/subnet1",
+      "/subnet1/subnet_output1",
+      "/subnet1/subnet_input1",
+      "/subnet1/subnet_input2",
+      "/subnet1/subnet_input3",
+      "/subnet1/subnet_input4",
+    ]);
+    expect(history.dispatch(result.transaction).ok).toBe(true);
+    const created = store.getGraph();
+    expect(Object.keys(created.nodes).filter((path) => path.startsWith("/subnet1/"))).toHaveLength(5);
+    for (const input of [1, 2, 3, 4]) {
+      expect(created.nodes[`/subnet1/subnet_input${input}`]).toMatchObject({ type: "core::subnet_input::v1", parms: { input } });
+    }
+    expect(created.nodes["/subnet1/subnet_output1"]).toMatchObject({ type: "core::subnet_output::v1", parms: { output: 1 } });
+    // Wired from the selected node into the subnet's first input, as any Tab create.
+    expect(created.wires).toContainEqual(wire("/filter1", "/subnet1"));
+
+    const inputs = [1, 2, 3, 4].map((n) => result.layout[`/subnet1/subnet_input${n}`]);
+    const output = result.layout["/subnet1/subnet_output1"];
+    expect(new Set(inputs.map((point) => point?.y)).size).toBe(1);
+    expect(inputs.map((point) => point?.x ?? 0)).toEqual([...inputs.map((point) => point?.x ?? 0)].sort((a, b) => a - b));
+    expect(output?.y).toBeGreaterThan(inputs[0]?.y ?? Infinity);
+
+    expect(history.undo()).toBe(true);
+    expect(store.getGraph()).toEqual(graph);
+    expect(history.canUndo()).toBe(false);
   });
 });

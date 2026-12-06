@@ -27,7 +27,9 @@ export type KeyAction =
   /** Put the selected nodes on the clipboard, then dispatch `commands` (their delete) as one entry. */
   | { readonly kind: "cut"; readonly commands: readonly Command[] }
   /** Paste the clipboard into `network` under the cursor. */
-  | { readonly kind: "paste" };
+  | { readonly kind: "paste" }
+  /** Collapse the selected nodes into a new subnet. */
+  | { readonly kind: "collapse" };
 
 /**
  * Maps a key press to what the view should do, or null for keys it leaves
@@ -41,6 +43,7 @@ export type KeyAction =
  * - Cmd+C copies the selected nodes; Cmd+X copies them and deletes them as
  *   Delete does; Cmd+V pastes. Copy and cut need selected nodes (a selected
  *   wire alone is not copied); the view does the clipboard work.
+ * - Shift+C collapses the selection into a subnet.
  */
 export function keyAction(press: KeyPress, selection: Selection, graph: Graph, network: Path): KeyAction | null {
   const command = press.meta || press.ctrl;
@@ -48,6 +51,7 @@ export function keyAction(press: KeyPress, selection: Selection, graph: Graph, n
   if (command && key === "z") return press.shift ? { kind: "redo" } : { kind: "undo" };
   if (command && key === "a" && !press.shift) return { kind: "select", selection: selectNodes(nodesIn(graph, network), selection.current) };
   if (press.key === "Tab" && !command && !press.shift) return { kind: "tab-menu" };
+  if (!command && press.shift && key === "c") return { kind: "collapse" };
   if (!command && !press.shift) {
     if (key === "u") return { kind: "up" };
     if (key === "i") {

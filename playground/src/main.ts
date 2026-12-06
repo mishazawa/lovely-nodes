@@ -73,7 +73,15 @@ function mountEditor(state: EditorState): Editor {
     layout: state.layout,
     navigation: state.navigation,
   });
-  const panel = mountParmPanel({ element: element("parms"), store, history, types, selection: network, parmUpdate });
+  const panel = mountParmPanel({
+    element: element("parms"),
+    store,
+    history,
+    types,
+    selection: network,
+    parmUpdate,
+    onExtractSubnet: (path) => network.extractSubnet(path),
+  });
   return { network, panel };
 }
 

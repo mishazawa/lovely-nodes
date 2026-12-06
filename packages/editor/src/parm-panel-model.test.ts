@@ -16,6 +16,23 @@ describe("parmPanelModel", () => {
     ]);
   });
 
+  it("shows a subnet's inputs and outputs read-only, without a slider, and offers extract", () => {
+    const graph = graphOf({ "/net": subnet() });
+    const model = parmPanelModel(graph, subnetTypes, "/net", []);
+    expect(model?.extractable).toBe(true);
+    expect(model?.parms.map((parm) => [parm.name, parm.value, parm.readOnly, parm.slider])).toEqual([
+      ["inputs", 4, true, null],
+      ["outputs", 1, true, null],
+    ]);
+  });
+
+  it("keeps other parms editable and other nodes not extractable", () => {
+    const model = parmPanelModel(knobsGraph(), parmTypes, "/knobs", []);
+    expect(model?.extractable).toBe(false);
+    expect(model?.parms.every((parm) => !parm.readOnly)).toBe(true);
+    expect(model?.parms.find((parm) => parm.name === "count")?.slider).not.toBeNull();
+  });
+
   it("is null without a selected node or for a path that is gone", () => {
     expect(parmPanelModel(knobsGraph(), parmTypes, null, [])).toBeNull();
     expect(parmPanelModel(knobsGraph(), parmTypes, "/gone", [])).toBeNull();

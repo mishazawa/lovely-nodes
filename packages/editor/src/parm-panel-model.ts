@@ -1,5 +1,6 @@
 import {
   getNodeType,
+  isFixedParm,
   isSubnet,
   nameOf,
   portsOf,
@@ -30,8 +31,10 @@ export type PanelParm = {
   readonly value: ParmValue;
   /** Empty unless `kind` is `menu`. */
   readonly menu: readonly PanelMenuOption[];
-  /** The slider beside an int or float field; null for other kinds. */
+  /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
+  /** Shown but not editable: a parm fixed at creation (a subnet's `inputs` / `outputs`), which `parm/set` refuses. */
+  readonly readOnly: boolean;
 };
 
 /** Bounds and step of a parm's slider. */
@@ -66,6 +69,8 @@ export type ParmPanelModel = {
   readonly known: boolean;
   readonly display: boolean;
   readonly bypass: boolean;
+  /** A subnet: the panel offers "Extract contents". */
+  readonly extractable: boolean;
   readonly inputs: readonly PanelInput[];
   readonly parms: readonly PanelParm[];
   readonly problems: readonly Problem[];
@@ -110,7 +115,8 @@ export function parmPanelModel(
   }
   if (nodeType !== undefined) {
     for (const template of nodeType.parms) {
-      parms.push(panelParm(template, node.parms[template.name] ?? template.default));
+      const readOnly = isFixedParm(node.type, template.name);
+      parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly));
     }
   }
 
@@ -121,6 +127,7 @@ export function parmPanelModel(
     known: nodeType !== undefined,
     display: node.flags.display === true,
     bypass: node.flags.bypass === true,
+    extractable: isSubnet(node),
     inputs,
     parms,
     problems: problems.filter((problem) => problem.path === path),
@@ -155,14 +162,15 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }));
 }
 
-function panelParm(template: ParmTemplate, value: ParmValue): PanelParm {
+function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean): PanelParm {
   return {
     name: template.name,
     label: template.label ?? template.name,
     kind: template.type,
     value,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
-    slider: sliderOf(template, value),
+    slider: readOnly ? null : sliderOf(template, value),
+    readOnly,
   };
 }
 

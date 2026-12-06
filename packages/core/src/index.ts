@@ -43,6 +43,7 @@ export {
   SUBNET_OUTPUT_TYPE,
   SUBNET_TYPE,
   coreNodeTypes,
+  isFixedParm,
   isSubnet,
   isSubnetBoundary,
   subnetOutputNode,

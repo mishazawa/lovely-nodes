@@ -32,6 +32,8 @@ export const parmPanelCss = `
 .ln-parm-panel .ln-unwired { color: var(--ln-panel-dim); }
 .ln-parm-panel button.ln-reorder { margin: 0 0 0 4px; padding: 0 5px; font-size: 10px; }
 .ln-parm-panel button.ln-reorder:disabled { opacity: 0.35; cursor: default; }
+.ln-parm-panel input:disabled { color: var(--ln-panel-dim); background: transparent; cursor: default; }
+.ln-parm-panel button.ln-extract { margin-top: 12px; }
 .ln-parm-panel .ln-panel-problems { margin-top: 10px; }
 .ln-parm-panel .ln-panel-problem { color: var(--ln-panel-problem); }
 `;

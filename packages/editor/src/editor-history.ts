@@ -21,12 +21,16 @@ import type { Layout } from "./layout.js";
 /**
  * What changed in the history; `positions` are the node positions an undo or
  * redo puts back, `boxes` the boxes and notes it puts back (absent when the
- * entry left them alone).
+ * entry left them alone). For an undo or redo, `entry` is the entry in its
+ * forward form: `graph` holds the change the entry stands for (what redo
+ * dispatches, against the graph as it is just after an undo or just before a
+ * redo) and `layout` its positions; null for `record` and `clear`.
  */
 export type HistoryChange = {
   readonly kind: "record" | "undo" | "redo" | "clear";
   readonly positions: Layout;
   readonly boxes?: BoxesAndNotes;
+  readonly entry: HistoryEntry | null;
 };
 
 export type HistoryListener = (change: HistoryChange) => void;
@@ -85,14 +89,14 @@ export function createEditorHistory(store: Store): EditorHistory {
     const result = store.dispatch(commands);
     if (!result.ok) return result;
     history = pushEntry(history, entryOf(result.inverse, layout, boxes?.() ?? null));
-    notify({ kind: "record", positions: {} });
+    notify({ kind: "record", positions: {}, entry: null });
     return result;
   }
 
   function record(layout: LayoutChange | null, boxes: BoxesChange | null = null): void {
     if (layout === null && boxes === null) return;
     history = pushEntry(history, entryOf(null, layout, boxes));
-    notify({ kind: "record", positions: {} });
+    notify({ kind: "record", positions: {}, entry: null });
   }
 
   function undo(): boolean {
@@ -106,7 +110,7 @@ export function createEditorHistory(store: Store): EditorHistory {
       inverse = result.inverse;
     }
     history = undone(history, inverse);
-    notify(withBoxes({ kind: "undo", positions: entry.layout?.before ?? {} }, entry.boxes?.before));
+    notify(withBoxes({ kind: "undo", positions: entry.layout?.before ?? {}, entry: { graph: inverse, layout: entry.layout } }, entry.boxes?.before));
     return true;
   }
 
@@ -120,7 +124,7 @@ export function createEditorHistory(store: Store): EditorHistory {
       inverse = result.inverse;
     }
     history = redone(history, inverse);
-    notify(withBoxes({ kind: "redo", positions: entry.layout?.after ?? {} }, entry.boxes?.after));
+    notify(withBoxes({ kind: "redo", positions: entry.layout?.after ?? {}, entry: { graph: entry.graph, layout: entry.layout } }, entry.boxes?.after));
     return true;
   }
 
@@ -139,7 +143,7 @@ export function createEditorHistory(store: Store): EditorHistory {
     canRedo: () => canRedo(history),
     clear: () => {
       history = EMPTY_HISTORY;
-      notify({ kind: "clear", positions: {} });
+      notify({ kind: "clear", positions: {}, entry: null });
     },
     getHistory: () => history,
     subscribe(listener) {
