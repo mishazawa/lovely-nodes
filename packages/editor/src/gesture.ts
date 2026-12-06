@@ -1,8 +1,11 @@
-import type { Command, Graph, Path } from "@lovely-nodes/core";
+import type { Command, Graph, InputRef, NodeTypeRegistry, Path, Wire } from "@lovely-nodes/core";
 import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
+import type { HoldAction } from "./keymap.js";
 import type { Layout } from "./layout.js";
-import { EMPTY_SELECTION, type Scene, type Selection, type WireDraft } from "./scene.js";
+import { EMPTY_SELECTION, type InsertTarget, type Scene, type Selection, type WireDraft } from "./scene.js";
+import type { ShakenLoose } from "./shake-loose.js";
+import type { ShakeOptions, ShakeTracker } from "./shake.js";
 
 /** How a box or click combines with the selection: Shift adds, Cmd (Ctrl off macOS) removes. */
 export type SelectMode = "replace" | "add" | "remove";
@@ -24,6 +27,24 @@ export type Drag =
        */
       readonly clickSelects: Path | null;
       readonly moved: boolean;
+      /**
+       * True when the drag may end in a drop onto a wire (`canDropOntoWire`);
+       * never for an Alt+drag duplicate.
+       */
+      readonly insertable: boolean;
+      /** The wire the node would be inserted into if released now, drawn highlighted. */
+      readonly insert: InsertTarget | null;
+      /**
+       * The shake detector's state; absent for a drag that cannot shake
+       * nodes loose (an Alt+drag duplicate).
+       */
+      readonly shake?: ShakeTracker;
+      /**
+       * Set once a shake took the dragged nodes out of their chain: the
+       * disconnects and heal to dispatch on release, and the graph drawn
+       * until then. Absent or null before.
+       */
+      readonly loose?: ShakenLoose | null;
     }
   | { readonly kind: "wire"; readonly draft: WireDraft }
   | {
@@ -45,6 +66,24 @@ export type Drag =
       readonly mode: SelectMode;
       /** The selection when the box started; the box's nodes are combined with it. */
       readonly base: Selection;
+    }
+  | {
+      /** The knife (hold key `knife`): a free-hand stroke cutting the wires it crosses. */
+      readonly kind: "knife";
+      /** The stroke so far, in network space, from the press on. */
+      readonly stroke: readonly Point[];
+      /** Input ends of the wires the stroke has crossed so far, in the order it crossed them. */
+      readonly cut: readonly InputRef[];
+    }
+  | {
+      /** The wire stroke (hold key `wireStroke`): a free-hand stroke wiring the nodes it visits. */
+      readonly kind: "wireStroke";
+      /** The stroke so far, in network space, from the press on. */
+      readonly stroke: readonly Point[];
+      /** The nodes whose box the stroke has crossed, in visit order, each once. */
+      readonly visited: readonly Path[];
+      /** The wires releasing now would make (`planWireStroke`), drawn dashed. */
+      readonly wires: readonly Wire[];
     };
 
 /** Editor-side interaction state of the network view. */
@@ -56,6 +95,12 @@ export type GestureState = {
    * Any state built without it has none selected.
    */
   readonly item?: NetworkItemRef | null;
+  /**
+   * The hold key down right now (`knife` or `wireStroke`, see the keymap), or
+   * none. While `knife` or `wireStroke` is held a press starts that stroke
+   * wherever it lands.
+   */
+  readonly hold?: HoldAction | null;
 };
 
 export const IDLE: GestureState = { selection: EMPTY_SELECTION, drag: null };
@@ -82,6 +127,10 @@ export type GestureContext = {
   readonly layout: Layout;
   /** Network boxes and sticky notes; dropped nodes join and leave them. None when absent. */
   readonly boxes?: BoxesAndNotes;
+  /** Node types, for the port choice of a drop onto a wire; without them a dragged node only moves. */
+  readonly types?: NodeTypeRegistry;
+  /** When a node drag counts as a shake; `DEFAULT_SHAKE` when absent. */
+  readonly shake?: ShakeOptions;
 };
 
 /**

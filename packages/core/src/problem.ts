@@ -28,7 +28,6 @@ export type Problem =
       readonly accepts: readonly PortType[];
     }
   | { readonly type: "port-out-of-range"; readonly path: Path; readonly port: "input" | "output"; readonly index: number }
-  | { readonly type: "bypass-type-mismatch"; readonly path: Path; readonly inputType: PortType; readonly outputType: PortType }
   /** The node's parent is a node that is not a subnet, so it has no network to live in. */
   | { readonly type: "parent-not-subnet"; readonly path: Path; readonly parent: Path }
   /** A `subnet_input` or `subnet_output` in the root network. */

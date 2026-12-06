@@ -35,7 +35,7 @@ export type { Path } from "./path.js";
 export { inputPortAt } from "./multi-input.js";
 export { portsOf } from "./ports.js";
 export type { NodePorts } from "./ports.js";
-export { effectiveSource, sourceThroughSubnets } from "./effective-source.js";
+export { effectiveSource, forwardedSource, sourceThroughSubnets } from "./effective-source.js";
 export {
   MIN_SUBNET_INPUTS,
   MIN_SUBNET_OUTPUTS,

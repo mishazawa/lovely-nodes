@@ -1,16 +1,9 @@
 import { isSubnet, type Command, type Graph, type Path } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
 import { deleteSelectionCommands } from "./delete-selection.js";
+import type { KeymapAction } from "./keymap.js";
 import type { Selection } from "./scene.js";
 import { selectNodes } from "./selection.js";
-
-/** The parts of a keyboard event the network view's keymap reads. */
-export type KeyPress = {
-  readonly key: string;
-  readonly meta: boolean;
-  readonly ctrl: boolean;
-  readonly shift: boolean;
-};
 
 export type KeyAction =
   | { readonly kind: "transaction"; readonly commands: readonly Command[] }
@@ -32,44 +25,55 @@ export type KeyAction =
   | { readonly kind: "collapse" };
 
 /**
- * Maps a key press to what the view should do, or null for keys it leaves
- * alone. Cmd is `meta` on macOS; `ctrl` counts as Cmd too.
- * - Delete / Backspace removes the selection as one transaction
+ * What the view should do for a keymap action (see `matchKey`), or null for
+ * actions this leaves to others (boxes and notes, frame, cancel, hold keys) or
+ * that do nothing now.
+ * - `delete` removes the selection as one transaction
  *   (`deleteSelectionCommands`: an unbroken chain is bridged).
- * - Cmd+Z undoes, Cmd+Shift+Z redoes.
- * - Cmd+A selects every node of `network`, keeping the current node.
- * - Tab opens the Tab menu.
- * - **I** enters the current node when it is a subnet; **U** goes up a network.
- * - Cmd+C copies the selected nodes; Cmd+X copies them and deletes them as
- *   Delete does; Cmd+V pastes. Copy and cut need selected nodes (a selected
+ * - `undo` / `redo`.
+ * - `selectAll` selects every node of `network`, keeping the current node.
+ * - `tabMenu` opens the Tab menu.
+ * - `enter` enters the current node when it is a subnet; `up` goes up a network.
+ * - `copy` copies the selected nodes; `cut` copies them and deletes them as
+ *   `delete` does; `paste` pastes. Copy and cut need selected nodes (a selected
  *   wire alone is not copied); the view does the clipboard work.
- * - Shift+C collapses the selection into a subnet.
+ * - `collapse` collapses the selection into a subnet.
  */
-export function keyAction(press: KeyPress, selection: Selection, graph: Graph, network: Path): KeyAction | null {
-  const command = press.meta || press.ctrl;
-  const key = press.key.toLowerCase();
-  if (command && key === "z") return press.shift ? { kind: "redo" } : { kind: "undo" };
-  if (command && key === "a" && !press.shift) return { kind: "select", selection: selectNodes(nodesIn(graph, network), selection.current) };
-  if (press.key === "Tab" && !command && !press.shift) return { kind: "tab-menu" };
-  if (!command && press.shift && key === "c") return { kind: "collapse" };
-  if (!command && !press.shift) {
-    if (key === "u") return { kind: "up" };
-    if (key === "i") {
+export function keyAction(action: KeymapAction | null, selection: Selection, graph: Graph, network: Path): KeyAction | null {
+  switch (action) {
+    case "undo":
+      return { kind: "undo" };
+    case "redo":
+      return { kind: "redo" };
+    case "selectAll":
+      return { kind: "select", selection: selectNodes(nodesIn(graph, network), selection.current) };
+    case "tabMenu":
+      return { kind: "tab-menu" };
+    case "collapse":
+      return { kind: "collapse" };
+    case "up":
+      return { kind: "up" };
+    case "enter": {
       const selected = selection.current;
       return selected !== null && isSubnet(graph.nodes[selected]) ? { kind: "enter", path: selected } : null;
     }
+    case "copy":
+    case "cut":
+    case "paste":
+      return clipboardAction(action, selection, graph);
+    case "delete": {
+      const commands = deleteSelectionCommands(graph, selection);
+      return commands === null ? null : { kind: "transaction", commands };
+    }
+    default:
+      return null;
   }
-  if (command && !press.shift && (key === "c" || key === "x" || key === "v")) return clipboardAction(key, selection, graph);
-  if (command || (press.key !== "Delete" && press.key !== "Backspace")) return null;
-
-  const commands = deleteSelectionCommands(graph, selection);
-  return commands === null ? null : { kind: "transaction", commands };
 }
 
-function clipboardAction(key: "c" | "x" | "v", selection: Selection, graph: Graph): KeyAction | null {
-  if (key === "v") return { kind: "paste" };
+function clipboardAction(key: "copy" | "cut" | "paste", selection: Selection, graph: Graph): KeyAction | null {
+  if (key === "paste") return { kind: "paste" };
   if (!selection.nodes.some((path) => graph.nodes[path] !== undefined)) return null;
-  if (key === "c") return { kind: "copy" };
+  if (key === "copy") return { kind: "copy" };
   const commands = deleteSelectionCommands(graph, selection);
   return commands === null ? null : { kind: "cut", commands };
 }

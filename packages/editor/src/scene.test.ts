@@ -303,6 +303,24 @@ describe("scene at subnet boundaries", () => {
   });
 });
 
+describe("drop-onto-wire highlight", () => {
+  it("marks the target wire accepted or mismatched, and no other", () => {
+    const graph = graphOf({ "/src": node("source"), "/f": node("filter"), "/a": node("audio"), "/m": node("mix") }, [
+      wire("/src", "/f"),
+      wire("/a", "/m", 1),
+    ]);
+    const layout = { "/src": { x: 0, y: 0 }, "/f": { x: 0, y: 100 }, "/a": { x: 200, y: 0 }, "/m": { x: 200, y: 100 } };
+    const accepted = scene(input({ graph, layout, insertTarget: { wire: { node: "/f", input: 0 }, accepted: true } }));
+    expect(accepted.wires.map((w) => [w.to.node, w.insert])).toEqual([
+      ["/f", "accepted"],
+      ["/m", null],
+    ]);
+    const mismatch = scene(input({ graph, layout, insertTarget: { wire: { node: "/m", input: 1 }, accepted: false } }));
+    expect(mismatch.wires.map((w) => w.insert)).toEqual([null, "mismatch"]);
+    expect(scene(input({ graph, layout })).wires.map((w) => w.insert)).toEqual([null, null]);
+  });
+});
+
 describe("shortTypeName", () => {
   it("takes the middle of a namespaced type", () => {
     expect(shortTypeName("ffmpeg::hflip::v1")).toBe("hflip");

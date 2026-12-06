@@ -7,17 +7,22 @@ import {
   type NodeTypeRegistry,
   type Path,
   type PortType,
+  type Wire,
 } from "@lovely-nodes/core";
+import { wireSourceType } from "./port-choice.js";
 import type { Selection } from "./scene.js";
 
 /**
  * How the Tab menu narrows the node types by port type (ADR 0004). With an
  * `outputType`, only types with an input accepting it are offered, unless
- * `showAll` is on. A null `outputType` offers every type.
+ * `showAll` is on. A null `outputType` offers every type. With `through` (a
+ * wire is selected, so the new node is inserted into it), types without an
+ * input or without an output are never offered, `showAll` or not.
  */
 export type TabMenuFilter = {
   readonly outputType: PortType | null;
   readonly showAll: boolean;
+  readonly through?: boolean;
 };
 
 export const NO_TAB_FILTER: TabMenuFilter = { outputType: null, showAll: false };
@@ -32,11 +37,14 @@ export type TabFilterInput = {
 
 /**
  * The port type the Tab menu filters by: the current node's output 0, the
- * output `tabCreate` wires from. Null, so every type shows, when nothing is
- * selected, the node is in another network, or it has no output (or an
+ * output `tabCreate` wires from; with a wire selected, the type it carries
+ * (`wireSourceType`). Null, so every type shows, when nothing is selected,
+ * the node or wire is in another network, or the node has no output (or an
  * unknown type), since then no wire will be made.
  */
 export function tabFilterOutputType(input: TabFilterInput): PortType | null {
+  const wire = selectedWire(input);
+  if (wire !== undefined) return wireSourceType(input.graph, input.types, wire.from);
   const selected = input.selection.current;
   if (selected === null || parentOf(selected) !== input.network) return null;
   const node = input.graph.nodes[selected];
@@ -44,12 +52,30 @@ export function tabFilterOutputType(input: TabFilterInput): PortType | null {
   return portsOf(node, input.types)?.outputs[0]?.type ?? null;
 }
 
-/** True when the filter lets `nodeType` through: it has a fixed input or a multi-input accepting the filtered type. */
+/** True when a wire of the current network is selected: the Tab menu then offers only types it can insert into it. */
+export function tabFilterThrough(input: TabFilterInput): boolean {
+  return selectedWire(input) !== undefined;
+}
+
+function selectedWire(input: TabFilterInput): Wire | undefined {
+  const to = input.selection.wire;
+  if (to === null || parentOf(to.node) !== input.network) return undefined;
+  return input.graph.wires.find((wire) => wire.to.node === to.node && wire.to.input === to.input);
+}
+
+/**
+ * True when the filter lets `nodeType` through: it has a fixed input or a
+ * multi-input accepting the filtered type, and with `through` an input and an output.
+ */
 export function passesTabFilter(types: NodeTypeRegistry, nodeType: NodeTypeRef, filter: TabMenuFilter): boolean {
   const { outputType } = filter;
-  if (outputType === null || filter.showAll) return true;
   // The ports a fresh node of this type would have.
   const found = portsOf({ type: nodeType, parms: {} }, types);
+  if (filter.through === true) {
+    if (found === undefined || found.outputs.length === 0) return false;
+    if (found.inputs.length === 0 && found.multiInput === undefined) return false;
+  }
+  if (outputType === null || filter.showAll) return true;
   if (found === undefined) return false;
   for (const port of found.inputs) {
     if (acceptsPortType(port, outputType)) return true;

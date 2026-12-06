@@ -27,7 +27,15 @@ export const networkViewCss = `
 .ln-wire { fill: none; stroke: var(--ln-wire); stroke-width: 2; }
 .ln-wire.ln-selected { stroke: var(--ln-accent); stroke-width: 3; }
 .ln-wire.ln-problem { stroke: var(--ln-problem); }
+.ln-wire.ln-insert { stroke: var(--ln-accent); stroke-width: 5; }
+.ln-wire.ln-insert.ln-insert-mismatch { stroke: var(--ln-problem); }
 .ln-wire.ln-draft { stroke-dasharray: 5 4; pointer-events: none; }
+.ln-wire.ln-cut { stroke: var(--ln-problem); stroke-dasharray: 6 4; }
+.ln-wire.ln-planned { stroke: var(--ln-accent); stroke-dasharray: 6 4; pointer-events: none; }
+.ln-wire-stroke { fill: none; stroke: var(--ln-accent); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none; }
+.ln-knife { fill: none; stroke: var(--ln-problem); stroke-width: 1.5; stroke-linecap: round; stroke-linejoin: round;
+  vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-node .ln-body { fill: var(--ln-node); stroke: var(--ln-node-edge); stroke-width: 1; }
 .ln-node:hover .ln-body { fill: var(--ln-node-hover); }
 .ln-node.ln-subnet .ln-body { fill: var(--ln-subnet); stroke: var(--ln-subnet-edge); stroke-width: 1.5; }
@@ -37,6 +45,7 @@ export const networkViewCss = `
 .ln-node.ln-problem .ln-body { stroke: var(--ln-problem); stroke-width: 2; }
 .ln-node.ln-selected .ln-body { stroke: var(--ln-accent); stroke-width: 2; }
 .ln-node.ln-current .ln-body { stroke-width: 3.5; }
+.ln-node.ln-visited .ln-body { fill: #5b4a2c; stroke: var(--ln-accent); stroke-width: 2; }
 .ln-select-box { fill: rgba(240, 166, 64, 0.08); stroke: var(--ln-accent); stroke-width: 1; stroke-dasharray: 4 3;
   vector-effect: non-scaling-stroke; pointer-events: none; }
 .ln-flag { fill: var(--ln-flag); stroke: var(--ln-node-edge); }
@@ -94,6 +103,16 @@ export const networkViewCss = `
 .ln-tab-item.ln-highlight, .ln-tab-item:hover { background: #3a3f47; }
 .ln-tab-ref, .ln-tab-none { color: var(--ln-dim); font-size: 11px; }
 .ln-tab-none { padding: 4px 8px; }
+.ln-context-menu { position: absolute; z-index: 10; width: 240px; box-sizing: border-box; padding: 4px; background: #2a2d32;
+  color: var(--ln-name); border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
+  font: 13px system-ui, -apple-system, sans-serif; outline: none; user-select: none; }
+.ln-context-item { display: flex; align-items: center; gap: 6px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
+.ln-context-item.ln-highlight { background: #3a3f47; }
+.ln-context-item.ln-disabled { color: var(--ln-dim); opacity: 0.55; cursor: default; }
+.ln-context-check { width: 12px; color: var(--ln-accent); }
+.ln-context-label { flex: 1; }
+.ln-context-key { color: var(--ln-dim); font-size: 11px; }
+.ln-context-separator { height: 1px; margin: 4px 6px; background: #41464e; }
 `;
 
 const STYLE_ID = "ln-network-view-styles";

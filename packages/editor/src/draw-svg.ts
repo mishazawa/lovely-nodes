@@ -23,11 +23,23 @@ export function drawScene(svg: SVGSVGElement, scene: Scene): void {
   for (const wire of scene.wires) wires.append(drawWire(svg, wire));
   if (scene.draft !== null) wires.append(drawDraft(svg, scene.draft));
   const nodes = element(svg, "g", { class: "ln-nodes" });
-  for (const node of scene.nodes) nodes.append(drawNode(svg, node));
+  const visited = new Set(scene.wireStroke?.visited ?? []);
+  for (const node of scene.nodes) nodes.append(drawNode(svg, node, visited.has(node.path)));
+  for (const planned of scene.wireStroke?.wires ?? []) {
+    wires.append(element(svg, "path", { class: "ln-wire ln-planned", d: wirePathData(planned) }));
+  }
   viewport.append(drawBoxesAndNotes(svg, scene.boxes, scene.notes), wires, nodes);
   if (scene.box !== null) {
     const { x, y, width, height } = scene.box;
     viewport.append(element(svg, "rect", { class: "ln-select-box", x: String(x), y: String(y), width: String(width), height: String(height) }));
+  }
+  if (scene.knife !== null) {
+    const points = scene.knife.map((point) => `${point.x},${point.y}`).join(" ");
+    viewport.append(element(svg, "polyline", { class: "ln-knife", points }));
+  }
+  if (scene.wireStroke !== null) {
+    const points = scene.wireStroke.stroke.map((point) => `${point.x},${point.y}`).join(" ");
+    viewport.append(element(svg, "polyline", { class: "ln-wire-stroke", points }));
   }
   svg.replaceChildren(viewport);
 }
@@ -36,6 +48,8 @@ function drawWire(svg: SVGSVGElement, wire: SceneWire): SVGElement {
   const classes = ["ln-wire"];
   if (wire.selected) classes.push("ln-selected");
   if (wire.problem) classes.push("ln-problem");
+  if (wire.insert !== null) classes.push(wire.insert === "accepted" ? "ln-insert" : "ln-insert ln-insert-mismatch");
+  if (wire.cut) classes.push("ln-cut");
   return element(svg, "path", {
     class: classes.join(" "),
     d: wirePathData(wire),
@@ -48,8 +62,9 @@ function drawDraft(svg: SVGSVGElement, draft: SceneCurve): SVGElement {
   return element(svg, "path", { class: "ln-wire ln-draft", d: wirePathData(draft) });
 }
 
-function drawNode(svg: SVGSVGElement, node: SceneNode): SVGElement {
+function drawNode(svg: SVGSVGElement, node: SceneNode, visited: boolean): SVGElement {
   const classes = ["ln-node"];
+  if (visited) classes.push("ln-visited");
   if (node.role !== "node") classes.push(`ln-${node.role}`);
   if (node.selected) classes.push("ln-selected");
   if (node.current) classes.push("ln-current");

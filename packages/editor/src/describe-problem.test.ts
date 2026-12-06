@@ -20,9 +20,6 @@ describe("describeProblem", () => {
     expect(
       describeProblem({ type: "invalid-menu-token", path: "/a", parm: "dir", value: "up", menuItems: ["clock"] }),
     ).toBe('dir: "up" is not a menu item');
-    expect(describeProblem({ type: "bypass-type-mismatch", path: "/a", inputType: "audio", outputType: "video" })).toBe(
-      "bypassed, but audio in and video out",
-    );
     expect(describeProblem({ type: "too-few-inputs", path: "/a", min: 2, count: 1 })).toBe("needs at least 2 inputs, has 1");
     expect(describeProblem({ type: "parent-not-subnet", path: "/a/b", parent: "/a" })).toBe("inside /a, which is not a subnet");
     expect(describeProblem({ type: "outside-subnet", path: "/a" })).toBe("works only inside a subnet");

@@ -139,7 +139,7 @@ describe("validate", () => {
     ]);
   });
 
-  it("reports a bypassed node that would forward a type other than its output 0 type", () => {
+  it("checks a bypassed node's consumer against the forwarded type, not the bypassed node's output type", () => {
     const graph: Graph = {
       nodes: {
         "/snd": node("test::audio::v1"),
@@ -149,8 +149,40 @@ describe("validate", () => {
       wires: [wire("/snd", "/conv"), wire("/conv", "/blur")],
     };
     expect(validate(graph, types)).toEqual([
-      { type: "bypass-type-mismatch", path: "/conv", inputType: "audio", outputType: "video" },
+      {
+        type: "port-type-mismatch",
+        path: "/blur",
+        input: 0,
+        from: { node: "/conv", output: 0 },
+        portType: "audio",
+        accepts: ["video"],
+      },
     ]);
+  });
+
+  it("reports nothing on a bypassed node whose inputs don't accept what is wired in (pass-through)", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1"),
+        "/conv": node("test::tovideo::v1", { bypass: true }),
+        "/blur": node("test::vfilter::v1"),
+      },
+      wires: [wire("/src", "/conv"), wire("/conv", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([]);
+  });
+
+  it("looks through a chain of bypassed nodes for the forwarded type", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1"),
+        "/c1": node("test::tovideo::v1", { bypass: true }),
+        "/c2": node("test::tovideo::v1", { bypass: true }),
+        "/blur": node("test::vfilter::v1"),
+      },
+      wires: [wire("/src", "/c1"), wire("/c1", "/c2"), wire("/c2", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([]);
   });
 
   it("does not report a bypassed node that forwards its own output type", () => {

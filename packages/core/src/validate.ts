@@ -1,4 +1,4 @@
-import { effectiveSource, sourceThroughSubnets } from "./effective-source.js";
+import { effectiveSource, forwardedSource } from "./effective-source.js";
 import type { Graph, GraphNode, OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
 import { inputPortAt, multiWireCount } from "./multi-input.js";
@@ -33,13 +33,13 @@ export function validate(graph: Graph, types: NodeTypeRegistry): Problem[] {
     const ports = portsOf(node, types);
     if (ports === undefined) continue;
     problems.push(...portRangeProblems(graph, path, ports));
+    // A bypassed node is a pass-through (ADR 0016): what it receives is not checked
+    // against its own ports; its consumers are checked against what it forwards, and a
+    // consumer that ends up with nothing reports the empty input.
+    if (node.flags.bypass === true) continue;
     problems.push(...portTypeProblems(graph, types, path, ports));
-    if (node.flags.bypass === true) {
-      problems.push(...bypassProblems(graph, types, path, ports));
-    } else {
-      problems.push(...emptyInputProblems(graph, path, ports));
-      if (isSubnet(node)) problems.push(...missingSubnetOutputProblems(graph, path));
-    }
+    problems.push(...emptyInputProblems(graph, path, ports));
+    if (isSubnet(node)) problems.push(...missingSubnetOutputProblems(graph, path));
   }
   return problems;
 }
@@ -164,27 +164,12 @@ function emptyInputProblems(graph: Graph, path: Path, ports: NodePorts): Problem
 }
 
 /**
- * A bypassed node forwards what reaches its input 0 in place of its output 0; it is a
- * problem when that type differs from the output 0 type. A bypassed node's own empty
- * inputs are not its problem: the consumer that ends up with nothing reports it.
- */
-function bypassProblems(graph: Graph, types: NodeTypeRegistry, path: Path, ports: NodePorts): Problem[] {
-  const output = ports.outputs[0];
-  // A `*` output (a subnet's) forwards any type.
-  if (inputPortAt(ports, 0) === undefined || output === undefined || output.type === "*") return [];
-  const source = effectiveSource(graph, { node: path, input: 0 });
-  if (source === undefined) return [];
-  const inputType = outputTypeOf(graph, types, source);
-  if (inputType === undefined || inputType === output.type) return [];
-  return [{ type: "bypass-type-mismatch", path, inputType, outputType: output.type }];
-}
-
-/**
- * The declared type of an output, seen through subnet boundaries (ADR 0012); undefined
- * when its node, type or port is unknown or the boundary leads to nothing.
+ * The type a consumer of an output really receives: the declared type of the output it
+ * stands for once subnet boundaries, dots and bypassed nodes are passed through (ADR
+ * 0012, 0016); undefined when its node, type or port is unknown or the way leads to nothing.
  */
 function outputTypeOf(graph: Graph, types: NodeTypeRegistry, start: OutputRef): PortType | undefined {
-  const ref = sourceThroughSubnets(graph, start);
+  const ref = forwardedSource(graph, start);
   if (ref === undefined) return undefined;
   const node = graph.nodes[ref.node];
   if (node === undefined) return undefined;

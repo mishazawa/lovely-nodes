@@ -10,3 +10,4 @@ Ports declare types (outputs one type, inputs an accepted set, `*` for any), but
 - Commands have no "rejected for type" path, and agent-written JSON with bad wiring still loads.
 - A graph can be saved in an invalid state; every consumer (editor, playground, adapters) must surface `validate` problems.
 - Switching to strict typing later would break saved graphs that contain mismatches.
+- A bypassed node is a pass-through for these checks: [ADR 0016](0016-bypass-is-a-pass-through.md).

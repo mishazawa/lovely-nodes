@@ -18,6 +18,7 @@ export {
 } from "./box-note-edits.js";
 export { boxNoteKeyAction, dragItem, pressItem, releaseItem } from "./box-note-gestures.js";
 export type { BoxNoteKeyInput, BoxNoteKeyResult } from "./box-note-gestures.js";
+export { cancelDrag } from "./cancel-drag.js";
 export {
   BOX_COLOURS,
   BOX_PADDING,
@@ -45,11 +46,27 @@ export { barInlet, barOutlet, itemHitRegions, sceneItems } from "./boxes-notes-s
 export type { ItemHit, ItemPart, SceneBox, SceneItems, SceneNote } from "./boxes-notes-scene.js";
 export { collapseSelection } from "./collapse-selection.js";
 export type { CollapseSelectionInput, SubnetEdit } from "./collapse-selection.js";
-export { chainBridge, deleteSelectionCommands } from "./delete-selection.js";
+export { contextMenuItems, contextMenuPress, contextMenuSelection } from "./context-menu.js";
+export type {
+  ContextMenuAction,
+  ContextMenuInput,
+  ContextMenuItem,
+  ContextMenuItemId,
+  ContextMenuKeyAction,
+  ContextMenuPress,
+} from "./context-menu.js";
+export { openContextMenu } from "./context-menu-dom.js";
+export type { ContextMenu, ContextMenuOptions } from "./context-menu-dom.js";
+export { chainBridge } from "./chain-bridge.js";
+export { deleteSelectionCommands } from "./delete-selection.js";
 export { describePlanError } from "./describe-plan-error.js";
 export { describeProblem } from "./describe-problem.js";
+export { dotOnWire } from "./dot-on-wire.js";
 export { drawScene } from "./draw-svg.js";
+export { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./drop-onto-wire.js";
 export { duplicateDrag } from "./duplicate-drag.js";
+export { DUPLICATE_OFFSET, duplicateSelection } from "./duplicate-selection.js";
+export type { DuplicateSelectionInput } from "./duplicate-selection.js";
 export { copyFragment, fragmentText, parseFragment, topLevelCorner } from "./fragment.js";
 export type { Fragment } from "./fragment.js";
 export {
@@ -106,9 +123,26 @@ export {
 } from "./history.js";
 export type { BoxesChange, History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
 export { historyNote, touchedNetworks } from "./history-note.js";
-export { hitTest } from "./hit-test.js";
+export { hitTest, wireUnder } from "./hit-test.js";
+export { insertIntoWire } from "./insert-into-wire.js";
+export type { InsertIntoWireInput, InsertIntoWirePlan } from "./insert-into-wire.js";
+export { cutCommands, extendKnife, finishKnife, startKnife } from "./knife.js";
 export { keyAction } from "./key-gestures.js";
-export type { KeyAction, KeyPress } from "./key-gestures.js";
+export type { KeyAction } from "./key-gestures.js";
+export {
+  DEFAULT_KEYMAP,
+  comboLabel,
+  isHoldAction,
+  isKeymapAction,
+  keyLabel,
+  matchKey,
+  normalizeKey,
+  parseCombo,
+  platformOf,
+  releasesHold,
+  resolveKeymap,
+} from "./keymap.js";
+export type { HoldAction, KeyBinding, KeyCombo, KeyPress, Keymap, KeymapAction, Platform, ResolvedKeymap } from "./keymap.js";
 export { ROW_GAP, followLayoutEvents, layoutBounds, nodeBoxAt, nodeRow, rectCentre, setPosition } from "./layout.js";
 export type { Layout } from "./layout.js";
 export { mountNetworkView } from "./network-view.js";
@@ -143,12 +177,16 @@ export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
+export { chooseFreeInput, chooseInput, chooseOutput, wireSourceType } from "./port-choice.js";
+export type { InputChoice, InputOccupancy } from "./port-choice.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { loadSceneFile, saveSceneFile } from "./scene-file.js";
 export type { SceneFile, SceneLoadResult } from "./scene-file.js";
 export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";
 export type {
   HitRegion,
+  InsertTarget,
+  KnifeStroke,
   NodeRole,
   Scene,
   SceneCurve,
@@ -157,14 +195,30 @@ export type {
   SceneNode,
   ScenePort,
   SceneWire,
+  SceneWireStroke,
   Selection,
   WireDraft,
+  WireStroke,
 } from "./scene.js";
+export {
+  segmentCrossesCurve,
+  segmentCrossesPolyline,
+  segmentEntersRect,
+  segmentsIntersect,
+  strokeCrossesCurve,
+  strokeCrossesPolyline,
+  strokeCrossesRect,
+  wiresCrossed,
+} from "./stroke-crossing.js";
+export { graphWhileDragging, shakeLoose, shakeLooseCommands } from "./shake-loose.js";
+export type { ShakenLoose } from "./shake-loose.js";
+export { DEFAULT_SHAKE, detectShake, startShake, trackShake } from "./shake.js";
+export type { ShakeOptions, ShakeSample, ShakeTracker } from "./shake.js";
 export { addNodes, followSelection, isSelected, removeNodes, selectNode, selectNodes, selectWire } from "./selection.js";
 export { installNetworkViewStyles, networkViewCss } from "./styles.js";
 export { tabCreate } from "./tab-create.js";
 export type { TabCreateInput, TabCreateResult } from "./tab-create.js";
-export { NO_TAB_FILTER, passesTabFilter, tabFilterOutputType } from "./tab-filter.js";
+export { NO_TAB_FILTER, passesTabFilter, tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
 export type { TabFilterInput, TabMenuFilter } from "./tab-filter.js";
 export { openTabMenu } from "./tab-menu.js";
 export type { TabMenu, TabMenuOptions } from "./tab-menu.js";
@@ -183,3 +237,6 @@ export {
   zoomView,
 } from "./view.js";
 export type { View, ViewportSize } from "./view.js";
+export { extendWireStroke, finishWireStroke, startWireStroke } from "./wire-stroke.js";
+export { planWireStroke, wireStrokeCommands } from "./wire-stroke-plan.js";
+export type { WireStrokePlanInput } from "./wire-stroke-plan.js";
