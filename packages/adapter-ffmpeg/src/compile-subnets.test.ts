@@ -136,6 +136,19 @@ describe("compile across subnets", () => {
     ]);
   });
 
+  it("compiles a target inside a subnet that reads a subnet input with what feeds that input from outside", () => {
+    const result = compile(splitChain(), types, { target: "/sub1/hflip1" });
+    expect(result.ok && result.args).toEqual([
+      "-filter_complex",
+      `${SOURCE}[testsrc1_o0];[testsrc1_o0]hflip@sub1.hflip1[sub1.hflip1_o0]`,
+      "-map",
+      "[sub1.hflip1_o0]",
+      "-f",
+      "null",
+      "-",
+    ]);
+  });
+
   it("compiles a subnet target whose output is another output than 0 of the node inside", () => {
     // sub1[input1 (file); input1 audio → out1]
     const graph = build([
