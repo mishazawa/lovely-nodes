@@ -18,7 +18,10 @@ export type TabMenuOptions = {
    * or without an output are left out, "Show all types" or not.
    */
   readonly through?: boolean;
-  /** Called with the picked type; the menu has closed by then. */
+  /**
+   * Called with the picked type, before the menu closes (so a pick that closes
+   * the menu itself, as `node/add` does, comes before `onClose`).
+   */
   readonly onPick: (nodeType: NodeTypeRef) => void;
   /** Called once when the menu closes, picked or not. */
   readonly onClose: () => void;
@@ -126,8 +129,8 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   }
 
   function pick(nodeType: NodeTypeRef): void {
-    close();
     options.onPick(nodeType);
+    close();
   }
 
   function onKeyDown(event: KeyboardEvent): void {

@@ -1,14 +1,14 @@
-import { nameOf, validate, type Command, type Graph, type NodeTypeRef, type Path, type Problem } from "@lovely-nodes/core";
+import { nameOf, validate, type Command, type Graph, type Path, type Problem } from "@lovely-nodes/core";
 import { boxRect } from "./box-select.js";
 import { cancelDrag } from "./cancel-drag.js";
 import { createClipboardIO } from "./clipboard-io.js";
 import { BOX_TITLE_HEIGHT, itemsIn, sameItem, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { contextMenuItems, contextMenuPress, type ContextMenuItem } from "./context-menu.js";
-import { openContextMenu, type ContextMenu } from "./context-menu-dom.js";
+import { openContextMenu } from "./context-menu-dom.js";
 import { dotOnWire } from "./dot-on-wire.js";
 import { drawScene } from "./draw-svg.js";
 import { duplicateDrag } from "./duplicate-drag.js";
-import type { EditorState } from "./editor-state.js";
+import type { EditorState, Overlay } from "./editor-state.js";
 import type { EditorNotification, EditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { FLAG_WIDTH, NODE_HEIGHT, type Point } from "./geometry.js";
@@ -16,7 +16,7 @@ import type { Drag, GestureContext, GestureResult, GestureState } from "./gestur
 import { gestureStateOf, withGestureOutcome } from "./gesture-outcome.js";
 import { boxesChange, deletedPositions, layoutChange } from "./history.js";
 import { hitTest } from "./hit-test.js";
-import { openItemTextEditor, type ItemTextEditor } from "./item-text-editor.js";
+import { openItemTextEditor } from "./item-text-editor.js";
 import type { Intent } from "./intents.js";
 import {
   isHoldAction,
@@ -40,7 +40,8 @@ import { scene, type Scene, type Selection } from "./scene.js";
 import { installNetworkViewStyles } from "./styles.js";
 import type { TabCreateResult } from "./tab-create.js";
 import { tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
-import { openTabMenu, type TabMenu } from "./tab-menu.js";
+import { openTabMenu } from "./tab-menu.js";
+import { keepsOverlayWidget } from "./overlay-widget.js";
 import { toNetwork, toScreen } from "./view.js";
 
 export type NetworkViewOptions = {
@@ -87,8 +88,11 @@ const NOTE_MS = 3000;
  * toast. Keys, menus, double-clicks, pan and zoom become intents
  * (`editorStore.dispatch`); pointer gestures still run the pure gesture steps
  * here, writing what they change back to the editor store and recording
- * through its transitional history, one entry per gesture. The drag in
- * progress, the held key and raw input stay here.
+ * through its transitional history, one entry per gesture. What is open over
+ * the network is `state.overlay`: the view opens the Tab menu, the node menu
+ * or the in-place text editor it names and keeps only what their input holds
+ * (the search, the highlighted row, uncommitted text) and where they sit on
+ * screen. The drag in progress, the held key and raw input stay here.
  */
 export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const { element, editorStore } = options;
@@ -124,7 +128,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let hold: HoldAction | null = null;
   /** Boxes and notes when the current pointer gesture began; what its history entry goes back to. */
   let boxesAtPress: BoxesAndNotes = state().boxes;
-  let itemEditor: ItemTextEditor | null = null;
+  /** The menu or in-place editor drawing `state.overlay`, while one is open. */
+  let shown: ShownOverlay | null = null;
   /** The last primary press on an editable part of a box or note, to tell a double-click. */
   let lastItemPress: { item: NetworkItemRef; time: number } | null = null;
   let gesturePointer: number | null = null;
@@ -139,9 +144,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let hovered = false;
   /** The pointer's last position over the view, in its pixels; where the Tab menu opens. */
   let lastPointer: Point | null = null;
-  let tabMenu: TabMenu | null = null;
-  /** The node context menu, while it is open. */
-  let contextMenu: ContextMenu | null = null;
   /** The last primary press on a subnet, to tell a double-click. */
   let lastPress: { path: Path; time: number } | null = null;
   /** True while an Alt+drag duplicate is under way: its create and its move are one history entry. */
@@ -291,18 +293,15 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   const unsubscribe = editorStore.subscribe((notification) => {
     if (notification.events.some((event) => event.type === "graph:replaced")) dropLocalState();
-    // Another network became current: what was open over the old one closes.
-    if (notification.events.some((event) => event.type === "network:changed")) {
-      tabMenu?.close();
-      contextMenu?.close();
-    }
     showMessage(notification);
     // A network shown for the first time (entered, gone up to, loaded) is framed; its notification redraws.
     if (!hasCurrentView(state())) {
+      syncOverlay();
       frameAll();
       return;
     }
     render();
+    syncOverlay();
   });
 
   /** A notification's message as a toast: a refusal (nothing changed) as a problem, an undo note plainly. */
@@ -311,7 +310,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     showNote(notification.message, notification.events.length === 0);
   }
 
-  /** A whole graph swapped in: the drag, the menus and the in-place editor of the old one go. */
+  /**
+   * A whole graph swapped in: the drag of the old one goes (the editor store
+   * closes what was open over it, and `syncOverlay` takes its widget down).
+   */
   function dropLocalState(): void {
     if (gesturePointer !== null && svg.hasPointerCapture(gesturePointer)) svg.releasePointerCapture(gesturePointer);
     gesturePointer = null;
@@ -322,9 +324,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     }
     lastPress = null;
     lastItemPress = null;
-    tabMenu?.close();
-    contextMenu?.close();
-    itemEditor?.close();
   }
 
   function onPointerDown(event: PointerEvent): void {
@@ -497,6 +496,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   function runKeyAction(action: KeymapAction): void {
     if (action === "cancel") {
+      // The menus and editors catch their own Esc; this closes one that lost the focus.
+      if (gesturePointer === null && state().overlay !== null) editorStore.dispatch({ type: "overlay/close" });
       cancelPointerGesture();
       return;
     }
@@ -535,7 +536,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         void paste();
         return;
       case "tabMenu":
-        openMenu();
+        if (state().overlay?.type !== "tab-menu") act({ type: "overlay/tab-menu", at: cursorPoint() });
         return;
       case "enter": {
         const current = state().selection.current;
@@ -586,7 +587,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
    * press redraws, so the browser never fires `dblclick`.
    */
   function isDoubleClickOnItem(event: PointerEvent): boolean {
-    const hit = itemEditor === null ? hitTest(current, networkPoint(event)) : null;
+    const hit = state().overlay?.type !== "text-editor" ? hitTest(current, networkPoint(event)) : null;
     const editable = hit !== null && hit.kind === "item" && (hit.item.type === "note" ? hit.part === "body" : hit.part === "title");
     const item = editable ? hit.item : null;
     const previous = lastItemPress;
@@ -595,32 +596,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       return false;
     }
     lastItemPress = null;
-    editItemText(item);
+    act({ type: "overlay/text-editor", target: item });
     return true;
-  }
-
-  function editItemText(item: NetworkItemRef): void {
-    const itemNetwork = network();
-    const items = itemsIn(state().boxes, itemNetwork);
-    const box = item.type === "box" ? items.boxes[item.id] : undefined;
-    const note = item.type === "note" ? items.notes[item.id] : undefined;
-    const area = box !== undefined ? { ...box.rect, height: BOX_TITLE_HEIGHT } : note?.rect;
-    if (area === undefined) return;
-    const view = currentView(state());
-    const corner = toScreen(view, { x: area.x, y: area.y });
-    itemEditor = openItemTextEditor({
-      container: element,
-      rect: { x: corner.x, y: corner.y, width: area.width * view.scale, height: Math.max(BOX_TITLE_HEIGHT, area.height * view.scale) },
-      multiline: item.type === "note",
-      value: box?.title ?? note?.text ?? "",
-      onCommit: (text) => {
-        if (network() === itemNetwork) act({ type: "item/set-text", id: item.id, text });
-      },
-      onClose: () => {
-        itemEditor = null;
-        element.focus({ preventScroll: true });
-      },
-    });
   }
 
   /** The modifiers a pointer step reads; Cmd on macOS, Ctrl stands in for it elsewhere. */
@@ -629,29 +606,83 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   /**
-   * Opens the Tab menu at `point` (the svg's pixels; a right-click's), else at
-   * the pointer, or in the middle of the view when the pointer is elsewhere.
+   * Makes the widget over the network match `state.overlay`: keeps the one
+   * open when it draws the same overlay (with what its input holds), else
+   * takes it down without keeping its edit and opens the one the state names.
    */
-  function openMenu(point?: Point): void {
-    if (tabMenu !== null) return;
-    contextMenu?.close();
-    const rect = svg.getBoundingClientRect();
-    const at = point ?? (hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 });
+  function syncOverlay(): void {
+    const wanted = state().overlay;
+    if (shown !== null && wanted !== null && keepsOverlayWidget(shown.overlay, wanted)) {
+      // A node's name editor follows a rename of its node.
+      shown.overlay = wanted;
+      return;
+    }
+    if (shown === null && wanted === null) return;
+    const previous = shown;
+    shown = null;
+    previous?.dismiss();
+    if (wanted !== null) shown = openOverlay(wanted);
+  }
+
+  /**
+   * Opens the widget for `overlay`, placed from the scene and the current
+   * view. When it cannot be drawn (what it names is not in the scene), the
+   * overlay is closed and null returned.
+   */
+  function openOverlay(overlay: Overlay): ShownOverlay | null {
+    const opened: ShownOverlay = { overlay, dismiss: () => {} };
+    const dismiss = openWidget(opened);
+    if (dismiss === null) {
+      editorStore.dispatch({ type: "overlay/close" });
+      return null;
+    }
+    opened.dismiss = dismiss;
+    return opened;
+  }
+
+  function openWidget(opened: ShownOverlay): (() => void) | null {
+    const overlay = opened.overlay;
+    switch (overlay.type) {
+      case "tab-menu":
+        return openTabMenuAt(opened, overlay.at);
+      case "node-menu":
+        return openNodeMenu(opened, overlay.path, overlay.at);
+      case "text-editor":
+        return overlay.target.type === "node-name" ? openNameEditor(opened, overlay.target.path) : openItemEditor(opened, overlay.target);
+    }
+  }
+
+  /**
+   * A widget closed itself (a pick, Esc, a click elsewhere, a kept edit): the
+   * focus goes back to the view, and the overlay closes unless what the widget
+   * did already closed or replaced it.
+   */
+  function widgetClosed(opened: ShownOverlay): void {
+    element.focus({ preventScroll: true });
+    if (shown !== opened) return;
+    shown = null;
+    editorStore.dispatch({ type: "overlay/close" });
+  }
+
+  /**
+   * The Tab menu at `at` (network space). Where it sits on screen is fixed when
+   * it opens; a pick creates under that spot in the view as it is then.
+   */
+  function openTabMenuAt(opened: ShownOverlay, at: Point): () => void {
+    const screen = toScreen(currentView(state()), at);
     const graph = store.getGraph();
     const now = state();
     const inNetwork = now.navigation.network;
-    tabMenu = openTabMenu({
+    const menu = openTabMenu({
       container: element,
-      at: inElement(at),
+      at: inElement(screen),
       types: typesOfferedIn(types, graph, inNetwork),
       outputType: tabFilterOutputType({ graph, types, selection: now.selection, network: inNetwork }),
       through: tabFilterThrough({ graph, types, selection: now.selection, network: inNetwork }),
-      onPick: (nodeType) => createFromMenu(nodeType, toNetwork(currentView(state()), at)),
-      onClose: () => {
-        tabMenu = null;
-        element.focus({ preventScroll: true });
-      },
+      onPick: (nodeType) => act({ type: "node/add", nodeType, at: toNetwork(currentView(state()), screen) }),
+      onClose: () => widgetClosed(opened),
     });
+    return menu.close;
   }
 
   /** A point in the svg's pixels in the element's: the menus are placed in the element, which has the path bar above the svg. */
@@ -671,38 +702,32 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     // A knife or wire stroke is a drag too, so this covers it.
     if (gesturePointer !== null || pan !== null || drag !== null) return;
     element.focus({ preventScroll: true });
-    tabMenu?.close();
-    contextMenu?.close();
-    const point = localPoint(event);
+    const at = networkPoint(event);
     const selection = state().selection;
-    const press = contextMenuPress(current, selection, toNetwork(currentView(state()), point));
+    const press = contextMenuPress(current, selection, at);
     if (press.kind === "tab-menu") {
       // A selected wire is dropped first, so the menu creates at the click rather than inserting into the wire.
       if (press.selection !== selection) setGesture({ selection: press.selection, drag: null });
-      openMenu(point);
+      act({ type: "overlay/tab-menu", at });
       return;
     }
     if (press.kind === "none") return;
-    setGesture({ selection: press.selection, drag: null });
-    const items = contextMenuItems({
-      graph: store.getGraph(),
-      types,
-      layout: state().layout,
-      path: press.path,
-      selection: press.selection,
-      keymap,
-    });
-    contextMenu = openContextMenu({
+    act({ type: "overlay/node-menu", path: press.path, at });
+  }
+
+  /** The node context menu of `path` at `at` (network space), its items for the selection as it is now. */
+  function openNodeMenu(opened: ShownOverlay, path: Path, at: Point): () => void {
+    const now = state();
+    const items = contextMenuItems({ graph: store.getGraph(), types, layout: now.layout, path, selection: now.selection, keymap });
+    const menu = openContextMenu({
       container: element,
-      at: inElement(point),
+      at: inElement(toScreen(currentView(now), at)),
       items,
       onPick: runMenuItem,
       isCancel: (key) => matchKey(keyPress(key), keymap) === "cancel",
-      onClose: () => {
-        contextMenu = null;
-        element.focus({ preventScroll: true });
-      },
+      onClose: () => widgetClosed(opened),
     });
+    return menu.close;
   }
 
   /** Runs a context menu item: the same transaction as its key; a greyed item only shows why. */
@@ -721,7 +746,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act({ type: "graph/edit", commands: action.commands });
         return;
       case "rename":
-        renameInPlace(action.path);
+        act({ type: "overlay/text-editor", target: { type: "node-name", path: action.path } });
         return;
       case "duplicate":
         act({ type: "selection/duplicate" });
@@ -732,31 +757,50 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     }
   }
 
-  /** Rename…: the in-place text editor over the node's name; keeping it renames the node in one entry. */
-  function renameInPlace(path: Path): void {
+  /**
+   * Rename…: the in-place text editor over the node's name; keeping it renames
+   * the node in one entry. It follows a rename of the node while open.
+   */
+  function openNameEditor(opened: ShownOverlay, path: Path): (() => void) | null {
     const node = current.nodes.find((candidate) => candidate.path === path);
-    if (node === undefined || itemEditor !== null) return;
+    if (node === undefined) return null;
     const dot = node.shape === "dot";
     const left = dot ? node.box.x : node.box.x + FLAG_WIDTH;
     const width = dot ? 0 : node.box.width - 2 * FLAG_WIDTH;
     const view = currentView(state());
     const corner = inElement(toScreen(view, { x: left, y: node.box.y }));
-    itemEditor = openItemTextEditor({
+    const editor = openItemTextEditor({
       container: element,
       rect: { x: corner.x, y: corner.y, width: Math.max(120, width * view.scale), height: Math.max(NODE_HEIGHT * view.scale, 22) },
       multiline: false,
       value: nameOf(path),
-      onCommit: (text) => act({ type: "node/rename", path, name: text }),
-      onClose: () => {
-        itemEditor = null;
-        element.focus({ preventScroll: true });
+      onCommit: (text) => {
+        const target = opened.overlay.type === "text-editor" ? opened.overlay.target : null;
+        if (target?.type === "node-name") act({ type: "node/rename", path: target.path, name: text });
       },
+      onClose: () => widgetClosed(opened),
     });
+    return editor.dismiss;
   }
 
-  /** The Tab menu's pick (`node/add`): the new node lands under the cursor, selected. */
-  function createFromMenu(nodeType: NodeTypeRef, at: Point): void {
-    act({ type: "node/add", nodeType, at });
+  /** Double-click on a box's title or a note: its title or text edited in place; keeping it is one entry. */
+  function openItemEditor(opened: ShownOverlay, item: NetworkItemRef): (() => void) | null {
+    const items = itemsIn(state().boxes, network());
+    const box = item.type === "box" ? items.boxes[item.id] : undefined;
+    const note = item.type === "note" ? items.notes[item.id] : undefined;
+    const area = box !== undefined ? { ...box.rect, height: BOX_TITLE_HEIGHT } : note?.rect;
+    if (area === undefined) return null;
+    const view = currentView(state());
+    const corner = toScreen(view, { x: area.x, y: area.y });
+    const editor = openItemTextEditor({
+      container: element,
+      rect: { x: corner.x, y: corner.y, width: area.width * view.scale, height: Math.max(BOX_TITLE_HEIGHT, area.height * view.scale) },
+      multiline: item.type === "note",
+      value: box?.title ?? note?.text ?? "",
+      onCommit: (text) => act({ type: "item/set-text", id: item.id, text }),
+      onClose: () => widgetClosed(opened),
+    });
+    return editor.dismiss;
   }
 
   /**
@@ -840,17 +884,21 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   window.addEventListener("blur", releaseKeys);
 
   if (!hasCurrentView(state())) frameAll();
+  // An overlay already open in the editor store (an agent's, say) shows at once.
+  syncOverlay();
 
   return {
     getScene: () => current,
     frameAll,
     destroy() {
-      tabMenu?.close();
-      contextMenu?.close();
-      itemEditor?.close();
+      const open = shown;
+      shown = null;
+      open?.dismiss();
       if (noteTimer !== null) clearTimeout(noteTimer);
       note.remove();
       unsubscribe();
+      // What was open over this view closes with it.
+      if (state().overlay !== null) editorStore.dispatch({ type: "overlay/close" });
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", releaseKeys);
@@ -862,6 +910,13 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     },
   };
 }
+
+/**
+ * The menu or in-place editor drawing an overlay of the state: the overlay it
+ * draws (re-pointed when a rename moves its node) and how to take it down
+ * without keeping its edit.
+ */
+type ShownOverlay = { overlay: Overlay; dismiss: () => void };
 
 function keyPress(event: KeyboardEvent): KeyPress {
   return {

@@ -66,7 +66,7 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 
 Network view, DOM Parameter panel generated from parm templates, Tab menu, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag of the **current network** ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "What the viewer shows"): inside a subnet the viewer shows that subnet's display node, whether or not it has a `subnet_output`; the application reads the current network from the editor state (`state.navigation.network`), takes its display node as the compile target, and recomputes on `network:changed` and on graph events (`flag:changed` among them). The playground does this with `displayNodeOf(graph, network)` (`playground/src/viewer.ts`) and names the shown node in the command panel when it is not in the root network. Talks to core **only through commands and events**.
 
-**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, partly built) moves the editor's state into an editor store driven by intents. The state, the history and the one-shot intents are built; pointer gestures, the Parameter panel's slider and ladder and the overlays are not yet. Until the remaining issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
+**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, partly built) moves the editor's state into an editor store driven by intents. The state, the history, the one-shot intents and the overlays are built; pointer gestures and the Parameter panel's slider and ladder are not yet. Until the remaining issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
 
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.
@@ -204,9 +204,9 @@ store.replace(graph)            // e.g. after loading a file: emits graph:replac
 
 ## Intent catalog (editor)
 
-What the user or an agent asks the editor to do ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "Intents"): plain data with a `type` named `noun/verb`, sent with `editorStore.dispatch(intent)`. Where an intent means exactly one core command it has that command's name and fields. `point` fields are in network coordinates; screen pixels say so. Each runs as a pure step `intentStep({ state, graph, types }, intent) → { state, transaction, message }`; a refusal (by the step or by core) leaves the state unchanged, notifies only its message and logs the reason. Every one-shot intent below is one history entry when it changes the graph, positions, boxes or notes, and none when it changes only the selection or the navigation. Undo and redo are the editor store's methods, not intents; copy is not an intent (the edge writes the clipboard), cut is that write followed by `selection/delete`.
+What the user or an agent asks the editor to do ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "Intents"): plain data with a `type` named `noun/verb`, sent with `editorStore.dispatch(intent)`. Where an intent means exactly one core command it has that command's name and fields. `point` fields are in network coordinates; screen pixels say so. Each runs as a pure step `intentStep({ state, graph, types }, intent) → { state, transaction, message }`; a refusal (by the step or by core) leaves the state unchanged, notifies only its message and logs the reason. Every one-shot intent below is one history entry when it changes the graph, positions, boxes or notes, and none when it changes only the selection, the navigation or the overlay. Undo and redo are the editor store's methods, not intents; copy is not an intent (the edge writes the clipboard), cut is that write followed by `selection/delete`.
 
-Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O overlay. These are the one-shot intents; the pointer, Parameter panel drag and overlay intents of the ADR come with the gesture in the editor store.
+Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O overlay. These are the one-shot intents; the pointer and Parameter panel drag intents of the ADR come with the gesture in the editor store.
 
 | Intent | Fields | Changes |
 |---|---|---|
@@ -233,6 +233,12 @@ Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O o
 | `network/enter` | `path` | N, S, O closed |
 | `network/up` | none | N, S (the subnet left), O closed |
 | `network/go` | `path` | N, S, O closed |
+| `overlay/tab-menu` | `at: point` (the pointer, or the middle of the view) | O: the Tab menu, in place of what was open |
+| `overlay/node-menu` | `path` (a node of the current network), `at: point` | O, S: the node's context menu; an unselected node becomes the only selected node, a selected one becomes current |
+| `overlay/text-editor` | `target`: `{ type: "node-name", path }`, or a box or note `{ type: "box" \| "note", id }` of the current network | O: the in-place text editor; refused when the target is not in the current network |
+| `overlay/close` | none | O: nothing open |
+
+At most one overlay is open (`state.overlay`); opening one closes another. Overlay intents make no history entry and give `overlay:changed`. Following core's events closes an overlay whose node, box or note is gone and re-points a node menu or a name editor on a rename; navigating to another network closes it. The view draws the overlay and keeps only what its input holds (search, highlighted row, uncommitted text) and its screen rectangle, computed from the scene.
 
 ## Event catalog
 

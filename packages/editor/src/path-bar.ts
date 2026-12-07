@@ -4,7 +4,7 @@ import { pathBarItems } from "./navigation.js";
 export type PathBar = {
   /** The bar's element, to place above the network. */
   readonly element: HTMLElement;
-  /** Redraws the bar for the current network. */
+  /** Shows the bar for the current network (redrawn only when it is another network). */
   readonly show: (network: Path) => void;
 };
 
@@ -21,7 +21,12 @@ export function createPathBar(document: Document, onJump: (network: Path) => voi
   // A press here must not start a gesture or move focus away from the view.
   element.addEventListener("pointerdown", (event) => event.preventDefault());
 
+  /** The network the bar shows; it is rebuilt only for another one, so a click's button outlives redraws made by its press. */
+  let shown: Path | null = null;
+
   function show(network: Path): void {
+    if (network === shown) return;
+    shown = network;
     const up = button("↑", "Up to the parent network (U)", network === ROOT, onUp);
     up.classList.add("ln-up");
     const parts: HTMLElement[] = [up];

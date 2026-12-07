@@ -1,5 +1,6 @@
 import type { Command, FlagName, NodeTypeRef, Path } from "@lovely-nodes/core";
 import type { Fragment } from "./fragment.js";
+import type { TextEditorTarget } from "./editor-state.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import type { ViewportSize } from "./view.js";
@@ -7,8 +8,8 @@ import type { ViewportSize } from "./view.js";
 /**
  * What the user or an agent asks the editor to do in one step, as plain data
  * (ADR 0019, "Intents"): `editorStore.dispatch(intent)`. These are the
- * one-shot intents; the pointer gestures, the slider and ladder and the
- * overlays come with the gesture in the editor store.
+ * one-shot intents; the pointer gestures and the slider and ladder come with
+ * the gesture in the editor store.
  *
  * `point` fields are in network coordinates (the same as node positions);
  * sizes and pan distances in screen pixels say so.
@@ -64,6 +65,19 @@ export type Intent =
   /** Goes up to the parent network, selecting the subnet left. */
   | { readonly type: "network/up" }
   /** Makes the network at `path` current, as the path bar does. */
-  | { readonly type: "network/go"; readonly path: Path };
+  | { readonly type: "network/go"; readonly path: Path }
+  // Overlays: at most one is open; opening one closes another. No history entry.
+  /** Opens the Tab menu at `at` (the pointer, or the middle of the view). */
+  | { readonly type: "overlay/tab-menu"; readonly at: Point }
+  /**
+   * Opens the context menu of the node at `path` (in the current network) at
+   * `at`. An unselected node becomes the only selected node; a selected one
+   * keeps the selection and becomes current.
+   */
+  | { readonly type: "overlay/node-menu"; readonly path: Path; readonly at: Point }
+  /** Opens the in-place text editor of a node's name, or of a box title or a note, of the current network. */
+  | { readonly type: "overlay/text-editor"; readonly target: TextEditorTarget }
+  /** Closes what is open over the network. */
+  | { readonly type: "overlay/close" };
 
 export type IntentType = Intent["type"];
