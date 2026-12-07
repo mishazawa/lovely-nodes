@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { resolveReferencePath } from "./resolve-reference-path.js";
+import { referenceTargetPath, resolveReferencePath } from "./resolve-reference-path.js";
 
 describe("resolveReferencePath", () => {
   it("reads a bare name as the holder's own parm", () => {
@@ -40,5 +40,12 @@ describe("resolveReferencePath", () => {
 
   it("takes the last segment as the parm name as written", () => {
     expect(resolveReferencePath("/a", "b/..")).toEqual({ node: "/a/b", parm: ".." });
+  });
+});
+
+describe("referenceTargetPath", () => {
+  it("writes a target as an absolute parm path", () => {
+    expect(referenceTargetPath({ node: "/net/box1", parm: "sizey" })).toBe("/net/box1/sizey");
+    expect(referenceTargetPath({ node: "/", parm: "q" })).toBe("/q");
   });
 });

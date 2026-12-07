@@ -53,6 +53,19 @@ describe("scene", () => {
     expect([w?.control1.x, w?.control2.x]).toEqual([NODE_WIDTH / 2, NODE_WIDTH / 2]);
   });
 
+  it("marks a node holding a broken reference or a reference cycle as a problem node, its ports untouched", () => {
+    const src = { ...node("source"), parms: { a: { expr: "(ch ../gone/x)" }, b: { expr: "(ch b)" } } };
+    const graph = graphOf({ "/src": src, "/f": node("filter") }, [wire("/src", "/f")]);
+    const result = scene(input({ graph, layout: chainLayout }));
+    const srcNode = result.nodes.find((n) => n.path === "/src");
+    expect(srcNode?.problems.map((p) => p.type).filter((type) => type !== "undeclared-parm")).toEqual([
+      "broken-reference",
+      "reference-cycle",
+    ]);
+    expect(srcNode?.outputs.map((p) => p.problem)).toEqual([false]);
+    expect(result.wires[0]?.problem).toBe(false);
+  });
+
   it("marks problem nodes, empty required inputs and mismatched wires", () => {
     const graph = graphOf(
       { "/a": node("audio"), "/f": node("filter"), "/o": node("overlay") },

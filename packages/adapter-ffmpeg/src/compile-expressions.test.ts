@@ -8,8 +8,8 @@ import { buildGraph, create, display, wire } from "./test/build-graph.js";
 describe("compile with expressions (ADR 0023)", () => {
   it("fails with expression-unsupported on each parm holding an expression upstream of the target", () => {
     const graph = buildGraph([
-      create("ffmpeg::testsrc::v1", { rate: { expr: "(ch ../fps1/fps)" } }),
-      create("ffmpeg::scale::v1", { w: { expr: "(* 2 (ch ../crop1/w))" }, h: { expr: "" } }),
+      create("ffmpeg::testsrc::v1", { rate: { expr: "(ch ../scale1/h)" } }),
+      create("ffmpeg::scale::v1", { w: { expr: "(* 2 (ch ../testsrc1/duration))" }, h: { expr: "" } }),
       wire("/testsrc1", "/scale1"),
       display("/scale1"),
     ]);
@@ -61,6 +61,56 @@ describe("compile with expressions (ADR 0023)", () => {
     expect(compile(graph, types)).toEqual({
       ok: false,
       problems: [{ type: "expression-unsupported", path: "/subnet1/testsrc1", parm: "duration" }],
+    });
+  });
+
+  it("fails on a broken reference or a reference cycle upstream, before expression-unsupported", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1", { rate: { expr: "(ch ../gone1/fps)" } }),
+      create("ffmpeg::scale::v1", { w: { expr: "(ch h)" }, h: { expr: "(ch w)" } }),
+      wire("/testsrc1", "/scale1"),
+      display("/scale1"),
+    ]);
+    const cycle = [
+      { path: "/scale1", parm: "h" },
+      { path: "/scale1", parm: "w" },
+    ];
+    expect(compile(graph, ffmpegTypes)).toEqual({
+      ok: false,
+      problems: [
+        { type: "reference-cycle", path: "/scale1", parm: "w", cycle },
+        { type: "reference-cycle", path: "/scale1", parm: "h", cycle },
+        { type: "broken-reference", path: "/testsrc1", parm: "rate", reference: "../gone1/fps", target: "/gone1/fps", reason: "no-node" },
+        { type: "expression-unsupported", path: "/scale1", parm: "h" },
+        { type: "expression-unsupported", path: "/scale1", parm: "w" },
+        { type: "expression-unsupported", path: "/testsrc1", parm: "rate" },
+      ],
+    });
+  });
+
+  it("is not blocked by a broken reference or a cycle outside the target's upstream", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1"),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::scale::v1", { w: { expr: "(ch ../gone1/x)" }, h: { expr: "(ch h)" } }),
+      wire("/testsrc1", "/hflip1"),
+      wire("/hflip1", "/scale1"),
+    ]);
+    const result = compile(graph, ffmpegTypes, { target: "/hflip1" });
+    expect(result.ok).toBe(true);
+  });
+
+  it("resolves a reference out of the upstream subgraph against the whole graph", () => {
+    const graph = buildGraph([
+      create("ffmpeg::testsrc::v1", { rate: { expr: "(ch ../scale1/w)" } }),
+      create("ffmpeg::hflip::v1"),
+      create("ffmpeg::scale::v1"),
+      wire("/testsrc1", "/hflip1"),
+      wire("/hflip1", "/scale1"),
+    ]);
+    expect(compile(graph, ffmpegTypes, { target: "/hflip1" })).toEqual({
+      ok: false,
+      problems: [{ type: "expression-unsupported", path: "/testsrc1", parm: "rate" }],
     });
   });
 });
