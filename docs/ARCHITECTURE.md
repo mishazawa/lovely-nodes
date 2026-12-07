@@ -72,8 +72,8 @@ Network view, DOM Parameter panel generated from parm templates, Tab menu, keyma
 Settled in [ADR 0019](adr/0019-editor-state-and-editor-store.md), "Public API":
 
 ```ts
-mountEditor({ network, parms, graph | store, types, data?, keymap?, shake? })  // → { store, editorStore, destroy }
-createEditorStore({ store, types, data?, shake? })   // one per core store
+mountEditor({ network, parms, graph | store, types, data?, keymap?, shake?, onRefused? })  // → { store, editorStore, destroy }
+createEditorStore({ store, types, data?, shake?, onRefused? })   // one per core store
 mountNetworkView({ element, editorStore, keymap? })  // → { frameAll, destroy }
 mountParmPanel({ element, editorStore })             // → { destroy }
 
@@ -106,7 +106,7 @@ editorStore.destroy()
 - The saved part is `getData()` (`editorDataOf(state)`). The current view is `navigation.views[navigation.network]`; a network with no view is framed on first show. Every node has a position: a pure auto-layout fills in missing ones after any change, and auto-placed positions are not history entries.
 - Not state: the toast (a step's `message`, handed to listeners once); raw input (hover, the last pointer, double-click memory, held keys, a pan in progress), which stays in the DOM module and reaches steps as fields of an intent; the scene and the problems, which are derived (the scene once per state).
 - A foreign `store.dispatch` is followed with the same pure function and notified, never recorded; existing entries stay and follow its renames. The editor store knows its own batch by the dispatch it made; a `replace` is never its own. On a foreign `store.replace` it keeps the data of paths that still exist, empties the selection, goes to the root if the current network is gone, closes what is open and clears the history; a running gesture is dropped. A foreign graph change during a gesture completes it as it is.
-- Refusals (by ownership, a step, or core): a one-shot step leaves the state unchanged; a step inside a gesture is skipped; a refused release completes the gesture with what it has done. A gesture never hangs. Every refusal returns a message and logs the reason.
+- Refusals (by ownership, a step, or core): a one-shot step leaves the state unchanged; a step inside a gesture is skipped; a refused release completes the gesture with what it has done. A gesture never hangs. Every refusal returns and notifies a message. A transaction core refuses is also reported as plain data `{ action, message, error }` (`Refusal`: the intent type or `undo`/`redo`, and core's `CommandError`) to the `onRefused` option of `createEditorStore` and `mountEditor`, or written to the console without one; refusals by ownership or by a step are expected answers and are not reported.
 
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.
@@ -244,7 +244,7 @@ store.replace(graph)            // e.g. after loading a file: emits graph:replac
 
 ## Intent catalog (editor)
 
-What the user or an agent asks the editor to do ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "Intents"): plain data with a `type` named `noun/verb`, sent with `editorStore.dispatch(intent)`. Where an intent means exactly one core command it has that command's name and fields. `point` fields are in network coordinates; screen pixels say so. Each runs as a pure step `intentStep({ state, graph, types }, intent) → { state, transaction, message }`; a refusal (by the step or by core) leaves the state unchanged, notifies only its message and logs the reason. Every one-shot intent below is one history entry when it changes the graph, positions, boxes or notes, and none when it changes only the selection, the navigation or the overlay. Undo and redo are the editor store's methods, not intents; copy is not an intent (the edge writes the clipboard), cut is that write followed by `selection/delete`.
+What the user or an agent asks the editor to do ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "Intents"): plain data with a `type` named `noun/verb`, sent with `editorStore.dispatch(intent)`. Where an intent means exactly one core command it has that command's name and fields. `point` fields are in network coordinates; screen pixels say so. Each runs as a pure step `intentStep({ state, graph, types }, intent) → { state, transaction, message }`; a refusal (by the step or by core) leaves the state unchanged and notifies only its message; one by core also goes to `onRefused`. Every one-shot intent below is one history entry when it changes the graph, positions, boxes or notes, and none when it changes only the selection, the navigation or the overlay. Undo and redo are the editor store's methods, not intents; copy is not an intent (the edge writes the clipboard), cut is that write followed by `selection/delete`.
 
 Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O overlay. The pointer intents and `gesture/cancel` start, step, complete or cancel the gesture the editor store runs (see "Pointer" below), and so do the Parameter panel's slider and ladder (see "Parameter panel drags" below).
 

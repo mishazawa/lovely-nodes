@@ -111,6 +111,7 @@ export { parmDragStep } from "./parm-drag-steps.js";
 export type { ParmDragStepInput, ParmDragStepResult } from "./parm-drag-steps.js";
 export { pointerStep } from "./pointer-steps.js";
 export type { PointerStepInput, PointerStepResult } from "./pointer-steps.js";
+export { reportRefusal } from "./refusal.js";
 export { editorScene } from "./editor-scene.js";
 export type { EditorSceneInput } from "./editor-scene.js";
 export { intentStep } from "./intent-steps.js";

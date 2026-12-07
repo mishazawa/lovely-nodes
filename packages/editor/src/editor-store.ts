@@ -1,4 +1,4 @@
-import type { Command, Graph, NodeTypeRegistry, Store, StoreBatch, StoreEvent, TransactionResult } from "@lovely-nodes/core";
+import type { Command, CommandError, Graph, NodeTypeRegistry, Store, StoreBatch, StoreEvent, TransactionResult } from "@lovely-nodes/core";
 import { layoutEveryNetwork } from "./auto-layout.js";
 import { diffEditorStates, type EditorEvent } from "./editor-diff.js";
 import { editorScene } from "./editor-scene.js";
@@ -35,6 +35,7 @@ import { intentStep, type StepResult } from "./intent-steps.js";
 import { isNavigationIntent, type Intent, type ParmDragIntent, type PointerIntent } from "./intents.js";
 import { parmDragStep } from "./parm-drag-steps.js";
 import { pointerStep } from "./pointer-steps.js";
+import { reportRefusal, type RefusalListener, type RefusedAction } from "./refusal.js";
 import type { Scene } from "./scene.js";
 import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
 import { withStepChanges } from "./step-changes.js";
@@ -77,6 +78,14 @@ export type EditorStoreOptions = {
    * within 600 ms).
    */
   readonly shake?: Partial<ShakeOptions>;
+  /**
+   * Called once for every transaction the editor store planned and core
+   * refused, with what was attempted and core's error; the notification
+   * still carries the message. Without it the refusal is written to the
+   * console. Intents refused before reaching core (while a gesture runs, or
+   * by their own step) are not reported here.
+   */
+  readonly onRefused?: RefusalListener;
 };
 
 export type EditorStore = {
@@ -98,7 +107,7 @@ export type EditorStore = {
    * none. While a
    * gesture runs, every other intent is refused except those changing only
    * the navigation. A refusal (by ownership, the step or core) notifies its
-   * message and logs the reason; see `docs/editor/gestures.md` for what each
+   * message; one by core is also reported to `onRefused`; see `docs/editor/gestures.md` for what each
    * phase keeps.
    */
   readonly dispatch: (intent: Intent) => EditorDispatchResult;
@@ -212,16 +221,21 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     notify({ state, gesture, graph, events, message });
   }
 
-  /** A refusal: the state stays, the message is notified and the reason logged. */
-  function refuse(message: string, reason: unknown): void {
-    console.warn(`lovely-nodes: ${message}`, reason);
+  /** A refusal: the state stays and the message is notified. */
+  function refuse(message: string): void {
     notify({ state, gesture, graph: store.getGraph(), events: [], message });
   }
 
   /** `refuse`, as what `dispatch` returns. */
-  function refused(message: string, reason: unknown): EditorDispatchResult {
-    refuse(message, reason);
+  function refused(message: string): EditorDispatchResult {
+    refuse(message);
     return { ok: false, message };
+  }
+
+  /** A transaction core refused: reported to `onRefused` (or the console), then refused as `refused`. */
+  function refusedByCore(action: RefusedAction, error: CommandError, message = REFUSED): EditorDispatchResult {
+    reportRefusal({ action, message, error }, options.onRefused);
+    return refused(message);
   }
 
   /**
@@ -314,7 +328,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       case "parm/drag-end":
         return parmDrag(intent);
       default:
-        if (gesture !== null && !isNavigationIntent(intent)) return refused(BUSY, intent);
+        if (gesture !== null && !isNavigationIntent(intent)) return refused(BUSY);
         return runOneShot(state, intentStep({ state, graph: store.getGraph(), types }, intent), intent);
     }
   }
@@ -328,7 +342,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     if (step.transaction === null) {
       if (step.state === before) {
         if (step.message === null) return { ok: true, message: null };
-        return refused(step.message, intent);
+        return refused(step.message);
       }
       const graph = store.getGraph();
       settleStep(before, withStepChanges(before, step.state, before, graph), graph, [], null, step.message);
@@ -337,7 +351,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     let outcome: EditorDispatchResult = { ok: true, message: step.message };
     ownDispatch(step.transaction, (result) => {
       if (!result.ok) {
-        outcome = refused(REFUSED, result.error);
+        outcome = refusedByCore(intent.type, result.error);
         return;
       }
       const followed = followEvents(before, result.events, result.graph, types);
@@ -367,16 +381,18 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   function pointer(intent: PointerIntent): EditorDispatchResult {
     const running = gesture;
     const owned = intent.type === "pointer/move" || intent.type === "pointer/up";
-    if (running !== null && !owned) return refused(BUSY, intent);
+    if (running !== null && !owned) return refused(BUSY);
     const drag = pointerDragOf(running);
     if (drag === null && owned) return { ok: true, message: null };
     const before = state;
     const input = { state: before, drag, graph: store.getGraph(), types, scene: currentScene(), shake };
     const step = pointerStep(input, intent);
     if (running === null) {
-      return step.drag === null ? runOneShot(before, step, intent) : beginGesture(before, step, step.drag);
+      return step.drag === null ? runOneShot(before, step, intent) : beginGesture(intent.type, before, step, step.drag);
     }
-    return step.drag === null ? completeGesture(running, before, step) : stepGesture(running, before, step, step.drag);
+    return step.drag === null
+      ? completeGesture(intent.type, running, before, step)
+      : stepGesture(intent.type, running, before, step, step.drag);
   }
 
   /**
@@ -388,19 +404,21 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   function parmDrag(intent: ParmDragIntent): EditorDispatchResult {
     const running = gesture;
     const starts = intent.type === "parm/drag-start";
-    if (running !== null && (starts || running.drag.kind !== "parm")) return refused(BUSY, intent);
+    if (running !== null && (starts || running.drag.kind !== "parm")) return refused(BUSY);
     if (running === null && !starts) return { ok: true, message: null };
     const before = state;
     const drag = running !== null && running.drag.kind === "parm" ? running.drag : null;
     const step = parmDragStep({ state: before, graph: store.getGraph(), types, drag }, intent);
     if (running === null) {
-      return step.drag === null ? runOneShot(before, step, intent) : beginGesture(before, step, step.drag);
+      return step.drag === null ? runOneShot(before, step, intent) : beginGesture(intent.type, before, step, step.drag);
     }
-    return step.drag === null ? completeGesture(running, before, step) : stepGesture(running, before, step, step.drag);
+    return step.drag === null
+      ? completeGesture(intent.type, running, before, step)
+      : stepGesture(intent.type, running, before, step, step.drag);
   }
 
   /** The start: the press's transaction (a duplicate's copies) is sent at once; no entry yet. */
-  function beginGesture(before: EditorState, step: StepResult, drag: GestureDrag): EditorDispatchResult {
+  function beginGesture(action: RefusedAction, before: EditorState, step: StepResult, drag: GestureDrag): EditorDispatchResult {
     const graph = store.getGraph();
     if (step.transaction === null) {
       gesture = startGesture(before, drag, null);
@@ -411,7 +429,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     ownDispatch(step.transaction, (result) => {
       if (!result.ok) {
         // Nothing has started: the press is refused as a whole.
-        outcome = refused(REFUSED, result.error);
+        outcome = refusedByCore(action, result.error);
         return;
       }
       gesture = startGesture(before, drag, result.inverse);
@@ -422,7 +440,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   }
 
   /** A step in progress; a step whose transaction core refuses is skipped. */
-  function stepGesture(running: Gesture, before: EditorState, step: StepResult, drag: GestureDrag): EditorDispatchResult {
+  function stepGesture(action: RefusedAction, running: Gesture, before: EditorState, step: StepResult, drag: GestureDrag): EditorDispatchResult {
     const graph = store.getGraph();
     if (step.transaction === null) {
       gesture = steppedGesture(running, drag, null);
@@ -432,7 +450,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     let outcome: EditorDispatchResult = { ok: true, message: step.message };
     ownDispatch(step.transaction, (result) => {
       if (!result.ok) {
-        outcome = refused(REFUSED, result.error);
+        outcome = refusedByCore(action, result.error);
         return;
       }
       gesture = steppedGesture(running, drag, result.inverse);
@@ -449,7 +467,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
    * the gesture has done and the release's own state changes (a drop onto a
    * wire refused keeps the move); a gesture never hangs.
    */
-  function completeGesture(running: Gesture, before: EditorState, step: StepResult): EditorDispatchResult {
+  function completeGesture(action: RefusedAction, running: Gesture, before: EditorState, step: StepResult): EditorDispatchResult {
     const finish = (next: EditorState, graph: Graph, coreEvents: readonly StoreEvent[], undo: readonly Command[] | null, message: string | null): void => {
       const historyBefore = history;
       gesture = null;
@@ -465,7 +483,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     let outcome: EditorDispatchResult = { ok: true, message: step.message };
     ownDispatch(step.transaction, (result) => {
       if (!result.ok) {
-        console.warn(`lovely-nodes: ${REFUSED}`, result.error);
+        reportRefusal({ action, message: REFUSED, error: result.error }, options.onRefused);
         finish(withStepChanges(before, step.state, before, graph), graph, [], undoOfSent(running.sent), REFUSED);
         outcome = { ok: false, message: REFUSED };
         return;
@@ -495,7 +513,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     ownDispatch(undo, (result) => {
       gesture = null;
       if (!result.ok) {
-        console.warn(`lovely-nodes: ${REFUSED}`, result.error);
+        reportRefusal({ action: "gesture/cancel", message: REFUSED, error: result.error }, options.onRefused);
         const historyBefore = history;
         const entry = gestureEntry(running.before, state, undo);
         if (entry !== null) history = pushEntry(history, entry);
@@ -539,7 +557,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
    */
   function travel(kind: "undo" | "redo"): boolean {
     if (gesture !== null) {
-      refuse(BUSY, kind);
+      refuse(BUSY);
       return false;
     }
     const entry = kind === "undo" ? entryToUndo(history) : entryToRedo(history);
@@ -559,7 +577,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     let ok = false;
     ownDispatch(entry.graph, (result) => {
       if (!result.ok) {
-        refuse(kind === "undo" ? "Can't undo: that change no longer applies" : "Can't redo: that change no longer applies", result.error);
+        refusedByCore(kind, result.error, kind === "undo" ? "Can't undo: that change no longer applies" : "Can't redo: that change no longer applies");
         return;
       }
       ok = true;
