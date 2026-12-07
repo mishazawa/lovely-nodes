@@ -60,6 +60,22 @@ describe("panelEditCommands: parms", () => {
     expect(commandsFor({ kind: "parm", parm: "nope", input: "1" })).toBeNull();
     expect(panelEditCommands(knobsGraph(), parmTypes, "/gone", { kind: "parm", parm: "count", input: "1" })).toBeNull();
   });
+
+  it("replaces an expression with a plain value, even one equal to the expression's text", () => {
+    const base = knobsGraph();
+    const knobs = base.nodes["/knobs"];
+    if (knobs === undefined) throw new Error("fixture");
+    const parms = { count: { expr: "3" }, gain: { expr: "" }, title: { expr: "hello" }, loop: { expr: "1" }, dir: { expr: "clock" } };
+    const graph = { ...base, nodes: { ...base.nodes, "/knobs": { ...knobs, parms } } };
+    const edit = (parm: string, input: string | boolean) => panelEditCommands(graph, parmTypes, "/knobs", { kind: "parm", parm, input });
+    expect(edit("count", "3")).toEqual(parmSet("count", 3));
+    expect(edit("gain", "0.25")).toEqual(parmSet("gain", 0.25));
+    expect(edit("title", "hello")).toEqual(parmSet("title", "hello"));
+    expect(edit("loop", false)).toEqual(parmSet("loop", false));
+    expect(edit("dir", "clock")).toEqual(parmSet("dir", "clock"));
+    // Text that is not a value of the parm's kind leaves the expression alone.
+    expect(edit("count", "(ch x)")).toBeNull();
+  });
 });
 
 describe("panelEditCommands: name and flags", () => {

@@ -3,6 +3,8 @@ import {
   childPath,
   freeName,
   getNodeType,
+  isExpression,
+  isFixedParm,
   nameOf,
   parentOf,
   portsOf,
@@ -149,13 +151,18 @@ function createCommand(
   return Object.keys(flags).length === 0 ? command : { ...command, flags };
 }
 
-/** The node's parms its type declares with a value of the right kind. */
+/**
+ * The node's parms its type declares with a value of the right kind or an expression
+ * (any kind may hold one, ADR 0023), except an expression on a parm fixed at creation.
+ */
 function declaredParms(node: GraphNode, types: NodeTypeRegistry): Record<string, ParmValue> {
   const templates = getNodeType(types, node.type)?.parms ?? [];
   const parms: Record<string, ParmValue> = {};
   for (const template of templates) {
     const value = node.parms[template.name];
-    if (value !== undefined && fitsTemplate(value, template)) parms[template.name] = value;
+    if (value === undefined) continue;
+    const fits = isExpression(value) ? !isFixedParm(node.type, template.name) : fitsTemplate(value, template);
+    if (fits) parms[template.name] = value;
   }
   return parms;
 }

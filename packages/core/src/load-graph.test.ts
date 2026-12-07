@@ -133,6 +133,20 @@ describe("loadGraph round trip", () => {
     expect(stringify(saveGraph(loaded))).toBe(first);
   });
 
+  it("round-trips expressions on int, float, string, toggle and menu parms", () => {
+    const parms = {
+      count: { expr: "(+ 1 (ch ../other/count))" },
+      loop: { expr: "" },
+      mode: { expr: "(ch mode2)" },
+      rate: { expr: "\\(ch not/a/reference)" },
+      size: { expr: "640x480" },
+    };
+    const text = stringify(doc({ "/src": { type: "test::source::v1", parms } }));
+    const graph = mustLoad(JSON.parse(text));
+    expect(graph.nodes["/src"]?.parms).toEqual(parms);
+    expect(stringify(saveGraph(graph))).toBe(text);
+  });
+
   it("the checked-in v1 fixture loads and saves back byte-identical", () => {
     const graph = mustLoad(JSON.parse(fixtureV1));
     expect(Object.keys(graph.nodes)).toHaveLength(5);
@@ -246,9 +260,18 @@ describe("loadGraph rejects", () => {
     ]);
   });
 
+  it("a parm object that is not exactly { expr: string }, at that parm", () => {
+    const shapes: unknown[] = [{}, { expr: 1 }, { expr: null }, { expr: "x", extra: true }, { value: "x" }, []];
+    for (const shape of shapes) {
+      expect(errorsOf(doc({ "/a": { type: "test::source::v1", parms: { count: shape } } }))).toEqual([
+        { type: "malformed", at: "/nodes/~1a/parms/count", expected: "number, string, boolean or { expr: string }" },
+      ]);
+    }
+  });
+
   it("wrong primitive kinds", () => {
     expect(errorsOf(doc({ "/a": { type: "test::filter::v1", parms: { x: null } } }))).toEqual([
-      { type: "malformed", at: "/nodes/~1a/parms/x", expected: "number, string or boolean" },
+      { type: "malformed", at: "/nodes/~1a/parms/x", expected: "number, string, boolean or { expr: string }" },
     ]);
     expect(errorsOf(doc({ "/a": { type: "test::filter::v1", flags: { display: "yes" } } }))).toEqual([
       { type: "malformed", at: "/nodes/~1a/flags/display", expected: "boolean" },

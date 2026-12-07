@@ -24,6 +24,7 @@ import { ffmpegEmitters, type EmitTable } from "./emit.js";
 import { ffmpegRewritePasses } from "./rewrite-passes.js";
 import { separateSequentialBranches } from "./separate-branches.js";
 import { ffmpegStreamRules, inferStreams, type StreamRules } from "./stream-properties.js";
+import { unsupportedExpressions } from "./unsupported-expressions.js";
 import { upstreamSubgraph } from "./upstream-subgraph.js";
 
 export type CompileOptions = {
@@ -94,8 +95,8 @@ function withRewriteOrigins(sourceMap: SourceMap, origins: Readonly<Record<Path,
 
 /**
  * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
- * it and everything upstream (across subnet boundaries), `validate` that subgraph
- * (problems elsewhere don't block), flatten subnets and remove dots (a subnet or dot
+ * it and everything upstream (across subnet boundaries), `validate` that subgraph and
+ * report every parm in it holding an expression (problems elsewhere don't block), flatten subnets and remove dots (a subnet or dot
  * target compiles what feeds its output; nested nodes keep their paths), run the rewrite passes until a round
  * changes nothing (skipped with `{ passes: false }`; a runaway pass is a
  * `rewrite-limit` problem; a fused target hands over to its stand-in),
@@ -116,7 +117,7 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     const upstream = upstreamSubgraph(graph, target);
     if (!upstream.ok) return { ok: false, problems: [{ type: "loop", path: upstream.loop }] };
 
-    const problems = validate(upstream.graph, types);
+    const problems = [...validate(upstream.graph, types), ...unsupportedExpressions(upstream.graph)];
     if (problems.length > 0) return { ok: false, problems };
 
     const compiledOutput = compiledOutputOf(upstream.graph, target);

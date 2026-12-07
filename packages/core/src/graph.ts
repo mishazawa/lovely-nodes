@@ -1,8 +1,18 @@
 import type { NodeTypeRef } from "./node-type.js";
 import type { Path } from "./path.js";
 
-/** Stage 1 parm values; expressions arrive later as an added object form. */
-export type ParmValue = number | string | boolean;
+/**
+ * Text a parm holds in place of a plain value (ADR 0023). What it means belongs to the
+ * adapter; core reads only the parm references in it.
+ */
+export type Expression = { readonly expr: string };
+
+/** A plain value, or an expression of any parm kind. */
+export type ParmValue = number | string | boolean | Expression;
+
+export function isExpression(value: ParmValue | undefined): value is Expression {
+  return typeof value === "object";
+}
 
 /** Missing means off. */
 export type Flags = {

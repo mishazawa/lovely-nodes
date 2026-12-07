@@ -1,4 +1,4 @@
-import type { ParmValue } from "./graph.js";
+import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
 import type { InputPort, NodeType, ParmTemplate } from "./node-type.js";
 
@@ -108,6 +108,7 @@ function parmHelp(parm: ParmTemplate): string {
 }
 
 function defaultText(value: ParmValue): string {
+  if (isExpression(value)) return `expression \`${cell(value.expr)}\``;
   if (typeof value === "string") return value === "" ? "(empty)" : `\`${cell(value)}\``;
   return `\`${String(value)}\``;
 }

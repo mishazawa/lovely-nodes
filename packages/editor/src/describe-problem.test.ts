@@ -27,5 +27,8 @@ describe("describeProblem", () => {
       "input 7 is not in 1..4",
     );
     expect(describeProblem({ type: "missing-subnet-output", path: "/s", output: 1 })).toBe("output 2 has no subnet output inside");
+    expect(describeProblem({ type: "expression-unsupported", path: "/a", parm: "w" })).toBe(
+      "w holds an expression, which this adapter cannot evaluate",
+    );
   });
 });

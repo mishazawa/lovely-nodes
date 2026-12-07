@@ -119,7 +119,7 @@ function readParms(value: unknown, at: string, errors: LoadError[]): Record<stri
     if (isParmValue(raw)) {
       parms[name] = raw;
     } else {
-      errors.push({ type: "malformed", at: pointer(at, name), expected: "number, string or boolean" });
+      errors.push({ type: "malformed", at: pointer(at, name), expected: "number, string, boolean or { expr: string }" });
       valid = false;
     }
   }
@@ -128,7 +128,14 @@ function readParms(value: unknown, at: string, errors: LoadError[]): Record<stri
 
 function isParmValue(value: unknown): value is ParmValue {
   if (typeof value === "number") return Number.isFinite(value);
+  if (isRecord(value)) return isExpressionObject(value);
   return typeof value === "string" || typeof value === "boolean";
+}
+
+/** Exactly one key, `expr`, holding a string; extra keys are rejected, never dropped (ADR 0023). */
+function isExpressionObject(value: Record<string, unknown>): boolean {
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === "expr" && typeof value["expr"] === "string";
 }
 
 /** The type's defaults under the parms from the file; an unknown type keeps the file's parms only. */

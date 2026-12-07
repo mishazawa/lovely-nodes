@@ -6,6 +6,7 @@ export const parmPanelCss = `
 .ln-parm-panel {
   --ln-panel-text: #d8dbe0; --ln-panel-dim: #8b929c; --ln-panel-field: #33373d; --ln-panel-line: #41464e;
   --ln-panel-accent: #f0a640; --ln-panel-problem: #e5605a; --ln-panel-display: #3f8be0; --ln-panel-bypass: #e3cf43;
+  --ln-panel-expression: #7fc6a4;
   color: var(--ln-panel-text); font: 13px/1.4 system-ui, -apple-system, sans-serif;
 }
 .ln-parm-panel .ln-panel-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
@@ -40,6 +41,12 @@ export const parmPanelCss = `
 .ln-parm-panel .ln-panel-problems { margin-top: 10px; }
 .ln-parm-panel .ln-panel-problem { color: var(--ln-panel-problem); }
 .ln-parm-panel input.ln-ladder-active { border-color: var(--ln-panel-accent); }
+.ln-parm-panel .ln-expression-field { display: flex; align-items: center; gap: 6px; }
+.ln-parm-panel .ln-expression-mark {
+  padding: 0 4px; border-radius: 3px; background: var(--ln-panel-expression); color: #222;
+  font: 600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-parm-panel input.ln-expression, .ln-parm-panel select.ln-expression, .ln-parm-panel .ln-expression-text {
+  flex: 1; min-width: 0; color: var(--ln-panel-expression); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ln-parm-ladder {
   --ln-ladder-bg: #2a2d32ee; --ln-ladder-text: #d8dbe0; --ln-ladder-line: #41464e; --ln-ladder-accent: #f0a640;
   position: fixed; z-index: 1000; box-sizing: border-box; pointer-events: none; user-select: none;

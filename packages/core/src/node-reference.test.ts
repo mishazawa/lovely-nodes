@@ -58,6 +58,16 @@ describe("nodeReferenceMarkdown", () => {
     expect(page).toContain("| mode | `mode` | menu | `a` | One of `a` (Longest), `b`. |");
     expect(page).toContain("| note | `note` | string | (empty) |  |");
   });
+
+  it("shows a default that is an expression as its text, marked as one", () => {
+    const scaled: NodeType = {
+      type: "demo::scaled::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "w", type: "int", default: { expr: "(* 2 (ch ../a/w))" } }],
+    };
+    expect(nodeReferenceMarkdown([scaled], { title: "t" })).toContain("| w | `w` | int | expression `(* 2 (ch ../a/w))` |  |");
+  });
 });
 
 describe("labelInitials", () => {

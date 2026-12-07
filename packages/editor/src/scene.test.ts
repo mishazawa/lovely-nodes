@@ -1,4 +1,4 @@
-import { validate } from "@lovely-nodes/core";
+import { SUBNET_INPUT_TYPE, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
@@ -314,6 +314,22 @@ describe("scene at subnet boundaries", () => {
       problems: [],
     });
     expect(result.nodes[0]?.caption).toBe("input 1 ← s (output 1)");
+  });
+
+  it("captions a boundary node whose port number is an expression with the expression's text", () => {
+    const graph = graphOf({
+      "/n": subnet(),
+      "/n/subnet_input1": { type: SUBNET_INPUT_TYPE, parms: { input: { expr: "(ch ../k)" } }, flags: {} },
+    });
+    const result = scene({
+      graph,
+      types: subnetTypes,
+      layout: { "/n/subnet_input1": { x: 0, y: 0 } },
+      view: initialView("/n"),
+      selection: EMPTY_SELECTION,
+      problems: [],
+    });
+    expect(result.nodes[0]?.caption).toBe("input (ch ../k) ← (not connected)");
   });
 
   it("treats a boundary node outside any subnet as an ordinary node", () => {

@@ -1,11 +1,14 @@
 import type { ParmSet } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
-import type { Graph } from "./graph.js";
+import { isExpression, type Graph } from "./graph.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { isValueOfKind } from "./parms.js";
 import { isFixedParm } from "./subnet.js";
 
-/** Sets one parm the node's type declares, to a value of the declared kind; a parm fixed at creation is refused. */
+/**
+ * Sets one parm the node's type declares, to a value of the declared kind or an
+ * expression (whose kind is not checked); a parm fixed at creation is refused.
+ */
 export function setParm(graph: Graph, command: ParmSet, types: NodeTypeRegistry): CommandResult {
   const { path, parm, value } = command;
   const node = graph.nodes[path];
@@ -17,7 +20,7 @@ export function setParm(graph: Graph, command: ParmSet, types: NodeTypeRegistry)
   const template = nodeType.parms.find((candidate) => candidate.name === parm);
   if (template === undefined) return refuse({ type: "undeclared-parm", nodeType: node.type, parm });
   if (isFixedParm(node.type, parm)) return refuse({ type: "parm-fixed", path, parm });
-  if (!isValueOfKind(value, template.type)) return refuse({ type: "wrong-parm-kind", parm, expected: template.type });
+  if (!isExpression(value) && !isValueOfKind(value, template.type)) return refuse({ type: "wrong-parm-kind", parm, expected: template.type });
 
   // Every declared parm is stored from creation on; the default covers a hand-built graph.
   const previous = node.parms[parm] ?? template.default;
