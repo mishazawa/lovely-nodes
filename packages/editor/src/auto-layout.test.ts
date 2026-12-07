@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes } from "./auto-layout.js";
+import { LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, layoutEveryNetwork } from "./auto-layout.js";
 import { NODE_WIDTH } from "./geometry.js";
 import { graphOf, node, wire } from "./test/fixtures.js";
 
@@ -57,5 +57,20 @@ describe("autoLayout", () => {
     const graph = graphOf({ "/a": node("source") });
     const layout = { "/a": { x: 0, y: 0 } };
     expect(autoLayout(graph, layout, "/")).toBe(layout);
+  });
+});
+
+describe("layoutEveryNetwork", () => {
+  it("places the missing nodes of every network, not only one", () => {
+    const graph = graphOf({ "/src": node("source"), "/net": node("filter"), "/net/a": node("source"), "/net/b/c": node("source") });
+    const layout = layoutEveryNetwork(graph, { "/src": { x: 7, y: 7 } });
+    expect(Object.keys(layout).sort()).toEqual(["/net", "/net/a", "/net/b/c", "/src"]);
+    expect(layout["/src"]).toEqual({ x: 7, y: 7 });
+  });
+
+  it("returns the layout itself when every node has a position", () => {
+    const graph = graphOf({ "/src": node("source") });
+    const layout = { "/src": { x: 0, y: 0 }, "/gone": { x: 1, y: 1 } };
+    expect(layoutEveryNetwork(graph, layout)).toBe(layout);
   });
 });

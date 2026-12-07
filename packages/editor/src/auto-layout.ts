@@ -35,6 +35,20 @@ export function autoLayout(graph: Graph, layout: Layout, network: Path): Layout 
   return result;
 }
 
+/**
+ * `autoLayout` over every network of `graph` that has a node with no position,
+ * so every node has one after. Returns `layout` itself when none is missing.
+ */
+export function layoutEveryNetwork(graph: Graph, layout: Layout): Layout {
+  const networks = new Set<Path>();
+  for (const path of Object.keys(graph.nodes)) {
+    if (layout[path] === undefined) networks.add(parentOf(path));
+  }
+  let next = layout;
+  for (const network of [...networks].sort()) next = autoLayout(graph, next, network);
+  return next;
+}
+
 /** Paths of the nodes directly inside `network`, sorted. */
 export function nodesIn(graph: Graph, network: Path): Path[] {
   const paths: Path[] = [];
