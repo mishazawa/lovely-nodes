@@ -124,6 +124,18 @@ describe("scene", () => {
     const view = { network: "/", x: 12, y: 34, scale: 0.5 };
     expect(scene(input({ graph: chain, layout: chainLayout, view })).view).toBe(view);
   });
+
+  it("puts the selected nodes after the others and the current one last, so it is drawn on top and hit first", () => {
+    const graph = graphOf({ "/a": node("source"), "/b": node("filter"), "/c": node("filter"), "/d": node("filter") });
+    // All four on one spot.
+    const layout = { "/a": { x: 0, y: 0 }, "/b": { x: 0, y: 0 }, "/c": { x: 0, y: 0 }, "/d": { x: 0, y: 0 } };
+    const plain = scene(input({ graph, layout }));
+    const order = plain.nodes.map((n) => n.path);
+    const [first, second, third, fourth] = order;
+    const result = scene(input({ graph, layout, selection: selectNodes([first ?? "", third ?? ""], first ?? "") }));
+    expect(result.nodes.map((n) => n.path)).toEqual([second, fourth, third, first]);
+    expect(hitTest(result, { x: 40, y: 15 })).toMatchObject({ kind: "node", path: first });
+  });
 });
 
 describe("scene: multi-inputs", () => {

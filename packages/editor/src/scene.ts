@@ -258,6 +258,8 @@ const WIRE_SAMPLES = 16;
 
 /**
  * Computes everything the drawer needs for the network `view.network`. Pure.
+ * Nodes come in network order, then the selected ones, the current node last
+ * (drawn on top and hit first).
  * Nodes without a layout position are left out (run `autoLayout` first), and so
  * are wires touching them. Nodes in a collapsed box are hidden; a wire to or
  * from one runs to the box's bar instead, and a wire between two nodes of the
@@ -282,6 +284,7 @@ export function scene(input: SceneInput): Scene {
     nodes.push(built);
     byPath.set(path, built);
   }
+  raiseSelected(nodes);
 
   const wires: SceneWire[] = [];
   for (const wire of graph.wires) {
@@ -315,6 +318,16 @@ export function scene(input: SceneInput): Scene {
     knife: knife === null ? null : knife.stroke,
     wireStroke: sceneWireStroke(byPath, input.wireStroke ?? null),
   };
+}
+
+/**
+ * Moves the selected nodes after the others and the current node last, keeping
+ * their order otherwise: later nodes are drawn on top and hit first, so the
+ * node being worked on lies over any node under it.
+ */
+function raiseSelected(nodes: SceneNode[]): void {
+  const rank = (node: SceneNode): number => (node.current ? 2 : node.selected ? 1 : 0);
+  nodes.sort((a, b) => rank(a) - rank(b));
 }
 
 function sceneWireStroke(byPath: ReadonlyMap<Path, SceneNode>, stroke: WireStroke | null): SceneWireStroke | null {
