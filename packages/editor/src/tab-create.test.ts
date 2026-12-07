@@ -1,4 +1,4 @@
-import { historyOver } from "./test/history-over.js";
+import { createEditorStore } from "./editor-store.js";
 import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
@@ -46,16 +46,16 @@ describe("tabCreate", () => {
 
   it("is one undo entry", () => {
     const store = createStore({ graph, types });
-    const history = historyOver(store, types);
+    const editorStore = createEditorStore({ store, types: types });
     const result = tabCreate(input({}));
-    expect(history.dispatch(result.transaction).ok).toBe(true);
+    expect(editorStore.dispatch({ type: "graph/edit", commands: result.transaction }).ok).toBe(true);
     expect(store.getGraph().nodes["/filter2"]?.type).toBe("test::filter::v1");
     expect(store.getGraph().wires).toContainEqual(wire("/filter1", "/filter2"));
 
-    expect(history.undo()).toBe(true);
+    expect(editorStore.undo()).toBe(true);
     expect(store.getGraph()).toEqual(graph);
-    expect(history.canUndo()).toBe(false);
-    expect(history.redo()).toBe(true);
+    expect(editorStore.canUndo()).toBe(false);
+    expect(editorStore.redo()).toBe(true);
     expect(store.getGraph().nodes["/filter2"]).toBeDefined();
   });
 
@@ -83,10 +83,10 @@ describe("tabCreate", () => {
     expect(mixedVideo.transaction[1]).toMatchObject({ to: { node: "/mix1", input: 0 } });
 
     const store = createStore({ graph, types });
-    const history = historyOver(store, types);
-    expect(history.dispatch(mixedAudio.transaction).ok).toBe(true);
+    const editorStore = createEditorStore({ store, types: types });
+    expect(editorStore.dispatch({ type: "graph/edit", commands: mixedAudio.transaction }).ok).toBe(true);
     expect(store.getGraph().wires).toContainEqual(wire("/a1", "/mix1", 1));
-    expect(history.undo()).toBe(true);
+    expect(editorStore.undo()).toBe(true);
     expect(store.getGraph()).toEqual(graph);
   });
 
@@ -106,7 +106,7 @@ describe("tabCreate", () => {
 
   it("creates a new subnet with 4 subnet inputs in a row at the top and one subnet output below, in one entry", () => {
     const store = createStore({ graph, types: subnetTypes });
-    const history = historyOver(store, types);
+    const editorStore = createEditorStore({ store, types: types });
     const result = tabCreate(input({ types: subnetTypes, nodeType: "core::subnet::v1" }));
     expect(result.path).toBe("/subnet1");
     expect(result.created).toEqual([
@@ -117,7 +117,7 @@ describe("tabCreate", () => {
       "/subnet1/subnet_input3",
       "/subnet1/subnet_input4",
     ]);
-    expect(history.dispatch(result.transaction).ok).toBe(true);
+    expect(editorStore.dispatch({ type: "graph/edit", commands: result.transaction }).ok).toBe(true);
     const created = store.getGraph();
     expect(Object.keys(created.nodes).filter((path) => path.startsWith("/subnet1/"))).toHaveLength(5);
     for (const input of [1, 2, 3, 4]) {
@@ -133,8 +133,8 @@ describe("tabCreate", () => {
     expect(inputs.map((point) => point?.x ?? 0)).toEqual([...inputs.map((point) => point?.x ?? 0)].sort((a, b) => a - b));
     expect(output?.y).toBeGreaterThan(inputs[0]?.y ?? Infinity);
 
-    expect(history.undo()).toBe(true);
+    expect(editorStore.undo()).toBe(true);
     expect(store.getGraph()).toEqual(graph);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.canUndo()).toBe(false);
   });
 });

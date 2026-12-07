@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { extractContents } from "./extract-contents.js";
-import { historyNote } from "./history-note.js";
 import type { Layout } from "./layout.js";
 import { selectNodes } from "./selection.js";
 import { editorHarness } from "./test/editor-harness.js";
@@ -57,34 +56,30 @@ describe("extractContents", () => {
   it("is one history entry; undo puts the children back inside where they were", () => {
     const editor = editorHarness(graph, subnetTypes, layout);
     const edit = extractContents({ graph, types: subnetTypes, path: "/net", layout });
-    editor.apply(edit);
     if (!edit.ok) throw new Error(edit.error.type);
+    editor.extract("/net");
     expect(editor.store.getGraph().nodes["/net"]).toBeUndefined();
     expect(editor.store.getGraph().wires).toContainEqual(wire("/src", "/a"));
     expect(editor.layout()["/a"]).toEqual(edit.layout.after["/a"]);
     expect(editor.layout()["/b"]).toEqual(edit.layout.after["/b"]);
 
-    expect(editor.history.undo()).toBe(true);
+    expect(editor.editorStore.undo()).toBe(true);
     expect(editor.store.getGraph()).toEqual(graph);
     expect(editor.layout()["/net/a"]).toEqual(layout["/net/a"]);
     expect(editor.layout()["/net/b"]).toEqual(layout["/net/b"]);
 
-    expect(editor.history.redo()).toBe(true);
+    expect(editor.editorStore.redo()).toBe(true);
     expect(editor.layout()["/a"]).toEqual(edit.layout.after["/a"]);
   });
 
   it("an undo and redo seen from another network are noted as the extract", () => {
     const withOther = graphOf({ ...graph.nodes, "/other": subnet(), "/other/x": node("source", { display: true }) }, [...graph.wires]);
     const editor = editorHarness(withOther, subnetTypes, layout);
-    editor.apply(extractContents({ graph: withOther, types: subnetTypes, path: "/net", layout }));
+    editor.extract("/net");
     editor.enter("/other");
-    expect(editor.history.undo()).toBe(true);
-    const undone = editor.changes.at(-1);
-    if (undone === undefined) throw new Error("no change");
-    expect(historyNote(undone, editor.network())).toBe("Undo: extract net in /");
-    expect(editor.history.redo()).toBe(true);
-    const redone = editor.changes.at(-1);
-    if (redone === undefined) throw new Error("no change");
-    expect(historyNote(redone, editor.network())).toBe("Redo: extract net in /");
+    expect(editor.editorStore.undo()).toBe(true);
+    expect(editor.message()).toBe("Undo: extract net in /");
+    expect(editor.editorStore.redo()).toBe(true);
+    expect(editor.message()).toBe("Redo: extract net in /");
   });
 });

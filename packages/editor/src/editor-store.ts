@@ -1,7 +1,6 @@
 import type { Command, Graph, NodeTypeRegistry, Store, StoreBatch, StoreEvent, TransactionResult } from "@lovely-nodes/core";
 import { layoutEveryNetwork } from "./auto-layout.js";
 import { diffEditorStates, type EditorEvent } from "./editor-diff.js";
-import type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
 import { editorScene } from "./editor-scene.js";
 import type { EditorData } from "./editor-section.js";
 import { editorDataOf, initialEditorState, type EditorState } from "./editor-state.js";
@@ -10,35 +9,32 @@ import {
   cancelledState,
   completionUndo,
   gestureEntry,
+  pointerDragOf,
   startGesture,
   steppedGesture,
   undoOfSent,
   type Gesture,
+  type GestureDrag,
 } from "./gesture-phases.js";
 import {
   EMPTY_HISTORY,
   canRedo,
   canUndo,
-  closeEntry,
-  discardOpenEntry,
   entryToRedo,
   entryToUndo,
-  openEntry,
-  openEntryMade,
   pushEntry,
   redone,
   undoRedoChanged,
   undone,
-  type BoxesChange,
   type History,
   type HistoryEntry,
-  type LayoutChange,
 } from "./history.js";
 import { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } from "./history-entry.js";
 import { historyNote } from "./history-note.js";
 import { intentStep, type StepResult } from "./intent-steps.js";
-import { isNavigationIntent, type Intent, type PointerIntent } from "./intents.js";
-import { pointerStep, type PointerStepResult } from "./pointer-steps.js";
+import { isNavigationIntent, type Intent, type ParmDragIntent, type PointerIntent } from "./intents.js";
+import { parmDragStep } from "./parm-drag-steps.js";
+import { pointerStep } from "./pointer-steps.js";
 import type { Scene } from "./scene.js";
 import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
 import { withStepChanges } from "./step-changes.js";
@@ -88,7 +84,7 @@ export type EditorStore = {
   /** The node types the editor store was made with. */
   readonly types: NodeTypeRegistry;
   readonly getState: () => EditorState;
-  /** The gesture under way (a pointer drag), or null. */
+  /** The gesture under way (a pointer drag in the network, a slider or ladder drag on a parm), or null. */
   readonly getGesture: () => Gesture | null;
   /** The part of the state saved in a scene file. */
   readonly getData: () => EditorData;
@@ -96,8 +92,9 @@ export type EditorStore = {
    * Runs an intent: its step, core's transaction, following core's events,
    * the step's state changes, the history entry, then one notification. A
    * one-shot intent is one entry (none for navigation and selection); a
-   * pointer intent starts, steps or completes the gesture, which makes one
-   * entry when it completes, and `gesture/cancel` drops it with none. While a
+   * pointer or parm drag intent starts, steps or completes the gesture, which
+   * makes one entry when it completes, and `gesture/cancel` drops it with
+   * none. While a
    * gesture runs, every other intent is refused except those changing only
    * the navigation. A refusal (by ownership, the step or core) notifies its
    * message and logs the reason; see `docs/editor/gestures.md` for what each
@@ -122,18 +119,6 @@ export type EditorStore = {
    * emptying the selection and clearing the history, in one notification.
    */
   readonly replace: (graph: Graph, data: EditorData) => void;
-  /**
-   * Transitional (tests; removed with the Parameter panel issue): replaces the
-   * state with `change(state)` (missing positions auto-laid out) and notifies,
-   * unless `change` returned the state itself. Not recorded in the history.
-   */
-  readonly update: (change: (state: EditorState) => EditorState) => void;
-  /**
-   * Transitional, until the Parameter panel's slider and ladder become
-   * intents: the history interface they use, over this editor store's own
-   * stacks.
-   */
-  readonly history: EditorHistory;
   /** Stops following core's store and drops every listener. */
   readonly destroy: () => void;
 };
@@ -162,9 +147,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let published: Gesture | null = null;
   let history: History = EMPTY_HISTORY;
   /** The scene the pointer steps hit-test, derived once per state, drag and graph. */
-  let sceneMemo: { state: EditorState; drag: Gesture["drag"] | null; graph: Graph; scene: Scene } | null = null;
+  let sceneMemo: { state: EditorState; drag: ReturnType<typeof pointerDragOf>; graph: Graph; scene: Scene } | null = null;
   const listeners = new Set<EditorListener>();
-  const historyListeners = new Set<HistoryListener>();
   const pending: EditorNotification[] = [];
   let delivering = false;
 
@@ -200,12 +184,6 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   function deliver(notification: EditorNotification): void {
     for (const listener of [...listeners]) {
       if (listeners.has(listener)) listener(notification);
-    }
-  }
-
-  function notifyHistory(change: HistoryChange): void {
-    for (const listener of [...historyListeners]) {
-      if (historyListeners.has(listener)) listener(change);
     }
   }
 
@@ -330,6 +308,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       case "pointer/double":
       case "pointer/context":
         return pointer(intent);
+      case "parm/drag-start":
+      case "parm/drag-step":
+      case "parm/drag-end":
+        return parmDrag(intent);
       default:
         if (gesture !== null && !isNavigationIntent(intent)) return refused(BUSY, intent);
         return runOneShot(state, intentStep({ state, graph: store.getGraph(), types }, intent), intent);
@@ -366,7 +348,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   /** The scene of the state and the running drag over the store's graph, derived once for each of them. */
   function currentScene(): Scene {
     const graph = store.getGraph();
-    const drag = gesture?.drag ?? null;
+    const drag = pointerDragOf(gesture);
     const memo = sceneMemo;
     if (memo !== null && memo.state === state && memo.drag === drag && memo.graph === graph) return memo.scene;
     // Problems only mark nodes and wires; hit regions are the same without them.
@@ -379,15 +361,16 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
    * A pointer intent. Without a gesture: a press starts one or is one-shot,
    * a double-click or right-click is one-shot, a move or release does
    * nothing. With one: a move is its step, a release completes it, anything
-   * else is refused.
+   * else is refused. A move or release while a parm drag runs does nothing.
    */
   function pointer(intent: PointerIntent): EditorDispatchResult {
     const running = gesture;
     const owned = intent.type === "pointer/move" || intent.type === "pointer/up";
-    if (running === null && owned) return { ok: true, message: null };
     if (running !== null && !owned) return refused(BUSY, intent);
+    const drag = pointerDragOf(running);
+    if (drag === null && owned) return { ok: true, message: null };
     const before = state;
-    const input = { state: before, drag: running?.drag ?? null, graph: store.getGraph(), types, scene: currentScene(), shake };
+    const input = { state: before, drag, graph: store.getGraph(), types, scene: currentScene(), shake };
     const step = pointerStep(input, intent);
     if (running === null) {
       return step.drag === null ? runOneShot(before, step, intent) : beginGesture(before, step, step.drag);
@@ -395,8 +378,28 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     return step.drag === null ? completeGesture(running, before, step) : stepGesture(running, before, step, step.drag);
   }
 
+  /**
+   * A slider or ladder intent. Without a gesture: a start begins a parm drag
+   * (or is refused), a step or end does nothing. With a parm drag: a step
+   * sets the parm (`parm/set`, live), the end completes the drag. While a
+   * pointer gesture runs every one of them is refused.
+   */
+  function parmDrag(intent: ParmDragIntent): EditorDispatchResult {
+    const running = gesture;
+    const starts = intent.type === "parm/drag-start";
+    if (running !== null && (starts || running.drag.kind !== "parm")) return refused(BUSY, intent);
+    if (running === null && !starts) return { ok: true, message: null };
+    const before = state;
+    const drag = running !== null && running.drag.kind === "parm" ? running.drag : null;
+    const step = parmDragStep({ state: before, graph: store.getGraph(), types, drag }, intent);
+    if (running === null) {
+      return step.drag === null ? runOneShot(before, step, intent) : beginGesture(before, step, step.drag);
+    }
+    return step.drag === null ? completeGesture(running, before, step) : stepGesture(running, before, step, step.drag);
+  }
+
   /** The start: the press's transaction (a duplicate's copies) is sent at once; no entry yet. */
-  function beginGesture(before: EditorState, step: PointerStepResult, drag: Gesture["drag"]): EditorDispatchResult {
+  function beginGesture(before: EditorState, step: StepResult, drag: GestureDrag): EditorDispatchResult {
     const graph = store.getGraph();
     if (step.transaction === null) {
       gesture = startGesture(before, drag, null);
@@ -418,7 +421,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   }
 
   /** A step in progress; a step whose transaction core refuses is skipped. */
-  function stepGesture(running: Gesture, before: EditorState, step: PointerStepResult, drag: Gesture["drag"]): EditorDispatchResult {
+  function stepGesture(running: Gesture, before: EditorState, step: StepResult, drag: GestureDrag): EditorDispatchResult {
     const graph = store.getGraph();
     if (step.transaction === null) {
       gesture = steppedGesture(running, drag, null);
@@ -445,14 +448,13 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
    * the gesture has done and the release's own state changes (a drop onto a
    * wire refused keeps the move); a gesture never hangs.
    */
-  function completeGesture(running: Gesture, before: EditorState, step: PointerStepResult): EditorDispatchResult {
+  function completeGesture(running: Gesture, before: EditorState, step: StepResult): EditorDispatchResult {
     const finish = (next: EditorState, graph: Graph, coreEvents: readonly StoreEvent[], undo: readonly Command[] | null, message: string | null): void => {
       const historyBefore = history;
       gesture = null;
       const entry = gestureEntry(running.before, next, undo);
       if (entry !== null) history = pushEntry(history, entry);
       publish(next, graph, coreEvents, message, historyBefore);
-      if (entry !== null) notifyHistory({ kind: "record", positions: {}, entry: null });
     };
     const graph = store.getGraph();
     if (step.transaction === null) {
@@ -519,7 +521,6 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     const entry = entryOfStep(before, next, diffEditorStates(before, next), inverse);
     if (entry !== null) history = pushEntry(history, entry);
     publish(next, graph, coreEvents, message, historyBefore);
-    if (entry !== null) notifyHistory({ kind: "record", positions: {}, entry: null });
   }
 
   function undo(): boolean {
@@ -548,9 +549,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       history = kind === "undo" ? undone(history, inverse) : redone(history, inverse);
       const next = putBack(followed, entry, side, graph);
       const forward: HistoryEntry = { graph: kind === "undo" ? inverse : entry.graph, layout: entry.layout };
-      const change = withBoxes({ kind, positions: entry.layout?.[side] ?? {}, entry: forward }, entry, side);
-      publish(next, graph, coreEvents, historyNote(change, next.navigation.network), historyBefore);
-      notifyHistory(change);
+      publish(next, graph, coreEvents, historyNote(kind, forward, next.navigation.network), historyBefore);
     };
     if (entry.graph === null) {
       finish(store.getGraph(), [], state, null);
@@ -580,100 +579,6 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     store.replace(graph);
   }
 
-  function update(edit: (state: EditorState) => EditorState): void {
-    const edited = edit(state);
-    if (edited === state) return;
-    const graph = store.getGraph();
-    const layout = layoutEveryNetwork(graph, edited.layout);
-    publish(layout === edited.layout ? edited : { ...edited, layout }, graph, [], null, history);
-  }
-
-  // ---- transitional history (gestures, slider, ladder) ----
-
-  function historyDispatch(
-    commands: readonly Command[],
-    layout: LayoutChange | null = null,
-    boxes?: () => BoxesChange | null,
-  ): TransactionResult {
-    return ownDispatch(commands, (result) => {
-      if (!result.ok) return;
-      const historyBefore = history;
-      const previous = state;
-      // The boxes part is asked for once the state has followed the events.
-      state = followEvents(previous, result.events, result.graph, types);
-      history = pushEntry(history, entryOf(result.inverse, layout, boxes?.() ?? null));
-      const followed = state;
-      state = previous;
-      publish(followed, result.graph, result.events, null, historyBefore);
-      notifyHistory({ kind: "record", positions: {}, entry: null });
-    });
-  }
-
-  function record(layout: LayoutChange | null, boxes: BoxesChange | null = null): void {
-    if (layout === null && boxes === null) return;
-    const historyBefore = history;
-    history = pushEntry(history, entryOf(null, layout, boxes));
-    publish(state, store.getGraph(), [], null, historyBefore);
-    notifyHistory({ kind: "record", positions: {}, entry: null });
-  }
-
-  function discard(): boolean {
-    const entry = openEntryMade(history);
-    const finish = (graph: Graph, coreEvents: readonly StoreEvent[], followed: EditorState): void => {
-      const historyBefore = history;
-      history = discardOpenEntry(history);
-      const next = entry === null ? followed : putBack(followed, entry, "before", graph);
-      publish(next, graph, coreEvents, null, historyBefore);
-      notifyHistory(withBoxes({ kind: "discard", positions: entry?.layout?.before ?? {}, entry: null }, entry, "before"));
-    };
-    if (entry === null || entry.graph === null) {
-      finish(store.getGraph(), [], state);
-      return true;
-    }
-    let ok = false;
-    ownDispatch(entry.graph, (result) => {
-      if (!result.ok) {
-        history = closeEntry(history);
-        return;
-      }
-      ok = true;
-      finish(result.graph, result.events, followEvents(state, result.events, result.graph, types));
-    });
-    return ok;
-  }
-
-  function clear(): void {
-    const historyBefore = history;
-    history = EMPTY_HISTORY;
-    publish(state, store.getGraph(), [], null, historyBefore);
-    notifyHistory({ kind: "clear", positions: {}, entry: null });
-  }
-
-  const transitionalHistory: EditorHistory = {
-    dispatch: historyDispatch,
-    record,
-    open: (key) => {
-      history = openEntry(history, key);
-    },
-    close: () => {
-      history = closeEntry(history);
-    },
-    discard,
-    undo,
-    redo,
-    canUndo: () => canUndo(history),
-    canRedo: () => canRedo(history),
-    clear,
-    getHistory: () => history,
-    subscribe(listener) {
-      const subscription: HistoryListener = (change) => listener(change);
-      historyListeners.add(subscription);
-      return () => {
-        historyListeners.delete(subscription);
-      };
-    },
-  };
-
   function subscribe(listener: EditorListener): () => void {
     // Wrap so the same function subscribed twice gets two independent subscriptions.
     const subscription: EditorListener = (notification) => listener(notification);
@@ -686,7 +591,6 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   function destroy(): void {
     unsubscribe();
     listeners.clear();
-    historyListeners.clear();
   }
 
   return {
@@ -702,17 +606,6 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     canRedo: () => canRedo(history),
     subscribe,
     replace,
-    update,
-    history: transitionalHistory,
     destroy,
   };
-}
-
-function entryOf(graph: readonly Command[] | null, layout: LayoutChange | null, boxes: BoxesChange | null): HistoryEntry {
-  return boxes === null ? { graph, layout } : { graph, layout, boxes };
-}
-
-function withBoxes(change: HistoryChange, entry: HistoryEntry | null, side: "before" | "after"): HistoryChange {
-  const boxes = entry?.boxes;
-  return boxes === undefined || boxes === null ? change : { ...change, boxes: boxes[side] };
 }

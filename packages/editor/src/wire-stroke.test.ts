@@ -1,7 +1,7 @@
 import { createStore, validate, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { cancelDrag } from "./cancel-drag.js";
-import { historyOver } from "./test/history-over.js";
+import { createEditorStore } from "./editor-store.js";
 import type { Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import type { Layout } from "./layout.js";
@@ -33,10 +33,10 @@ const layout: Layout = {
 };
 const HELD: GestureState = { ...IDLE, hold: "wireStroke" };
 
-/** The network view's loop over a store and the editor history, with the wire-stroke key held unless said otherwise. */
+/** The network view's loop over a store and an editor store, with the wire-stroke key held unless said otherwise. */
 function editor(start: GestureState = HELD) {
   const store = createStore({ graph, types });
-  const history = historyOver(store, types);
+  const editorStore = createEditorStore({ store, types });
   let state = start;
   let dispatched = 0;
 
@@ -62,7 +62,7 @@ function editor(start: GestureState = HELD) {
     state = result.state;
     if (result.transaction !== null) {
       dispatched++;
-      expect(history.dispatch(result.transaction).ok).toBe(true);
+      expect(editorStore.dispatch({ type: "graph/edit", commands: result.transaction }).ok).toBe(true);
     }
   }
 
@@ -82,7 +82,7 @@ function editor(start: GestureState = HELD) {
     releaseKey(): void {
       state = { ...state, hold: null };
     },
-    undo: () => history.undo(),
+    undo: () => editorStore.undo(),
     state: () => state,
     scene: drawn,
     wires: () => store.getGraph().wires,

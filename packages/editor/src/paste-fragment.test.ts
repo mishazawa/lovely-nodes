@@ -10,7 +10,7 @@ import {
   type NodeTypeRegistry,
 } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { historyOver } from "./test/history-over.js";
+import { createEditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment, type Fragment } from "./fragment.js";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import type { Layout } from "./layout.js";
@@ -266,12 +266,12 @@ describe("pasteFragment", () => {
 
   it("is one history entry: undo removes everything pasted", () => {
     const store = createStore({ graph: chain, types });
-    const history = historyOver(store, types);
+    const editorStore = createEditorStore({ store, types: types });
     const fragment = throughClipboard(chain, chainLayout, "/", ["/src", "/k1", "/k2"]);
-    expect(history.dispatch(paste(chain, fragment, "/").transaction).ok).toBe(true);
-    history.undo();
+    expect(editorStore.dispatch({ type: "graph/edit", commands: paste(chain, fragment, "/").transaction }).ok).toBe(true);
+    editorStore.undo();
     expect(store.getGraph()).toEqual(chain);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.canUndo()).toBe(false);
   });
 });
 
