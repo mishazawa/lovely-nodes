@@ -16,6 +16,9 @@ import {
   type Path,
   type Problem,
   type Wire,
+  wireInto,
+  wiresFrom,
+  wiresInto,
 } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
 import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
@@ -266,6 +269,7 @@ export function scene(input: SceneInput): Scene {
   const insertTarget = input.insertTarget ?? null;
   const knife = input.knife ?? null;
   const problemsByPath = groupProblems(problems);
+  const selected = new Set(selection.nodes);
   const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
 
   const nodes: SceneNode[] = [];
@@ -273,7 +277,8 @@ export function scene(input: SceneInput): Scene {
   for (const path of nodesIn(graph, view.network)) {
     const position = layout[path];
     if (position === undefined || items.hidden.has(path)) continue;
-    const built = sceneNode(graph, types, path, position, selection, problemsByPath.get(path) ?? []);
+    const marks = { selected: selected.has(path), current: selection.current === path };
+    const built = sceneNode(graph, types, path, position, marks, problemsByPath.get(path) ?? []);
     nodes.push(built);
     byPath.set(path, built);
   }
@@ -337,12 +342,12 @@ function sceneNode(
   types: NodeTypeRegistry,
   path: Path,
   position: Point,
-  selection: Selection,
+  marks: SelectionMarks,
   problems: readonly Problem[],
 ): SceneNode {
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
-  if (isDot(node)) return dotNode(graph, path, position, selection, problems);
+  if (isDot(node)) return dotNode(graph, path, position, marks, problems);
   const counts = portCounts(graph, types, path, node);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
@@ -355,7 +360,7 @@ function sceneNode(
     if (multi !== null && top !== null) {
       x = box.x + (index < multi.first ? top.fixedX(index) : top.barX + multiSlotOffset(index - multi.first, multi.count, top.barWidth));
     }
-    const connected = graph.wires.some((wire) => wire.to.node === path && wire.to.input === index);
+    const connected = wireInto(graph.wires, { node: path, input: index }) !== undefined;
     inputs.push({
       index,
       x,
@@ -377,13 +382,14 @@ function sceneNode(
       problem: problems.some((problem) => problem.type === "too-few-inputs"),
     };
   }
+  const wiredOutputs = wiredOutputsOf(graph, path);
   const outputs: ScenePort[] = [];
   for (let index = 0; index < counts.outputs; index++) {
     outputs.push({
       index,
       x: box.x + portOffsetX(index, counts.outputs),
       y: box.y + NODE_HEIGHT,
-      connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === index),
+      connected: wiredOutputs.has(index),
       required: false,
       problem: problems.some((problem) => problem.type === "port-out-of-range" && problem.port === "output" && problem.index === index),
       number: null,
@@ -404,8 +410,8 @@ function sceneNode(
     displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
     bypass: node.flags.bypass === true,
     display: node.flags.display === true,
-    selected: selection.nodes.includes(path),
-    current: selection.current === path,
+    selected: marks.selected,
+    current: marks.current,
     problems,
     inputs,
     outputs,
@@ -435,7 +441,7 @@ function captionOf(graph: Graph, path: Path, role: NodeRole): string | null {
   const number = parms["input"];
   const subnet = parentOf(path);
   const wire =
-    typeof number === "number" ? graph.wires.find((w) => w.to.node === subnet && w.to.input === number - 1) : undefined;
+    typeof number === "number" ? wireInto(graph.wires, { node: subnet, input: number - 1 }) : undefined;
   return `input ${String(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
 }
 
@@ -456,7 +462,7 @@ function outputName(ref: OutputRef): string {
  * `position`, so layout and the Tab menu place it like any node. Input 0 on top,
  * output 0 at the bottom; no flags, never bypassed or displayed.
  */
-function dotNode(graph: Graph, path: Path, position: Point, selection: Selection, problems: readonly Problem[]): SceneNode {
+function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMarks, problems: readonly Problem[]): SceneNode {
   const centre = { x: position.x + NODE_WIDTH / 2, y: position.y + NODE_HEIGHT / 2 };
   const box: Rect = { x: centre.x - DOT_RADIUS, y: centre.y - DOT_RADIUS, width: 2 * DOT_RADIUS, height: 2 * DOT_RADIUS };
   const noFlag: Rect = { x: box.x, y: box.y, width: 0, height: 0 };
@@ -474,15 +480,15 @@ function dotNode(graph: Graph, path: Path, position: Point, selection: Selection
     displayFlag: noFlag,
     bypass: false,
     display: false,
-    selected: selection.nodes.includes(path),
-    current: selection.current === path,
+    selected: marks.selected,
+    current: marks.current,
     problems,
     inputs: [
       {
         index: 0,
         x: centre.x,
         y: box.y,
-        connected: graph.wires.some((wire) => wire.to.node === path && wire.to.input === 0),
+        connected: wireInto(graph.wires, { node: path, input: 0 }) !== undefined,
         required: false,
         problem: problems.some((problem) => isInputProblem(problem, 0)),
         number: null,
@@ -494,7 +500,7 @@ function dotNode(graph: Graph, path: Path, position: Point, selection: Selection
         index: 0,
         x: centre.x,
         y: box.y + box.height,
-        connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === 0),
+        connected: wiredOutputsOf(graph, path).has(0),
         required: false,
         problem: false,
         number: null,
@@ -503,6 +509,16 @@ function dotNode(graph: Graph, path: Path, position: Point, selection: Selection
     ],
     multiInput: null,
   };
+}
+
+/** Whether a node is in the selection and is its current node. */
+type SelectionMarks = { readonly selected: boolean; readonly current: boolean };
+
+/** The output indices of `path` that have at least one wire. */
+function wiredOutputsOf(graph: Graph, path: Path): Set<number> {
+  const wired = new Set<number>();
+  for (const wire of wiresFrom(graph.wires, path)) wired.add(wire.from.output);
+  return wired;
 }
 
 type PortCounts = {
@@ -522,10 +538,8 @@ function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, node: Gra
   const ports = portsOf(node, types);
   let inputs = ports?.inputs.length ?? 0;
   let outputs = ports?.outputs.length ?? 0;
-  for (const wire of graph.wires) {
-    if (wire.to.node === path) inputs = Math.max(inputs, wire.to.input + 1);
-    if (wire.from.node === path) outputs = Math.max(outputs, wire.from.output + 1);
-  }
+  for (const wire of wiresInto(graph.wires, path)) inputs = Math.max(inputs, wire.to.input + 1);
+  for (const wire of wiresFrom(graph.wires, path)) outputs = Math.max(outputs, wire.from.output + 1);
   const minInputs = ports === undefined ? 0 : (ports.minInputs ?? ports.inputs.length);
   let multi: PortCounts["multi"] = null;
   if (ports?.multiInput !== undefined) {

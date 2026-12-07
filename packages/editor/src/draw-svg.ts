@@ -1,9 +1,11 @@
 import { DOT_RADIUS, FLAG_WIDTH, NODE_HEIGHT, NODE_WIDTH, PORT_RADIUS } from "./geometry.js";
 import { drawBoxesAndNotes } from "./draw-boxes-notes.js";
+import { nodeClassName, nodeContentKey, nodeTransform, wireClassName, wireKey } from "./draw-keys.js";
+import { visibleArea, visibleItems } from "./scene-cull.js";
+import type { ViewportSize } from "./view.js";
 import {
   wirePathData,
   type Scene,
-  type SceneCurve,
   type SceneMultiInput,
   type SceneNode,
   type ScenePort,
@@ -12,71 +14,162 @@ import {
 
 const SVG_NS = "http://www.w3.org/2000/svg";
 
+/** Draws scenes into one `<svg>`, keeping what it drew between calls. */
+export type SceneDrawer = {
+  /**
+   * Makes the svg show `scene`. With a `size` (the svg's, in pixels), only the
+   * nodes and wires near the viewport are drawn.
+   */
+  draw(scene: Scene, size: ViewportSize | null): void;
+};
+
+type DrawnNode = { readonly group: SVGElement; readonly content: string; className: string; transform: string };
+type DrawnWire = { readonly path: SVGElement; className: string; d: string };
+
 /**
- * Renders a scene into `svg`, replacing what was there. The thin, swappable half
- * of the network view (ADR 0007): all decisions are already in the scene.
+ * The thin, swappable half of the network view (ADR 0007): all decisions are
+ * already in the scene. Drawing is incremental: nodes are kept by path and
+ * wires by input end, and a draw only sets the attributes that changed (a
+ * moved node's transform, its wires' `d`), building or removing elements only
+ * for items that appear, change content or go. Boxes and notes are rebuilt only
+ * when they change; the drag marks (draft wire, selection box, strokes) on every draw.
  */
-export function drawScene(svg: SVGSVGElement, scene: Scene): void {
-  const { view } = scene;
-  const viewport = element(svg, "g", { class: "ln-viewport", transform: `translate(${view.x} ${view.y}) scale(${view.scale})` });
-  const wires = element(svg, "g", { class: "ln-wires" });
-  for (const wire of scene.wires) wires.append(drawWire(svg, wire));
-  if (scene.draft !== null) wires.append(drawDraft(svg, scene.draft));
-  const nodes = element(svg, "g", { class: "ln-nodes" });
-  const visited = new Set(scene.wireStroke?.visited ?? []);
-  for (const node of scene.nodes) nodes.append(drawNode(svg, node, visited.has(node.path)));
-  for (const planned of scene.wireStroke?.wires ?? []) {
-    wires.append(element(svg, "path", { class: "ln-wire ln-planned", d: wirePathData(planned) }));
+export function createSceneDrawer(svg: SVGSVGElement): SceneDrawer {
+  const viewport = element(svg, "g", { class: "ln-viewport" });
+  const wiresGroup = element(svg, "g", { class: "ln-wires" });
+  const nodesGroup = element(svg, "g", { class: "ln-nodes" });
+  let items = element(svg, "g", { class: "ln-items" });
+  let itemsKey = "";
+  let viewportTransform = "";
+  let drawnNodes = new Map<string, DrawnNode>();
+  let drawnWires = new Map<string, DrawnWire>();
+  svg.replaceChildren(viewport);
+
+  function drawNodes(nodes: readonly SceneNode[], visited: ReadonlySet<string>): SVGElement[] {
+    const next = new Map<string, DrawnNode>();
+    const groups: SVGElement[] = [];
+    for (const node of nodes) {
+      const className = nodeClassName(node, visited.has(node.path));
+      const transform = nodeTransform(node);
+      const content = nodeContentKey(node);
+      let drawn = drawnNodes.get(node.path);
+      if (drawn === undefined || drawn.content !== content) {
+        drawn = { group: drawNode(svg, node, className, transform), content, className, transform };
+      } else {
+        if (drawn.className !== className) {
+          drawn.group.setAttribute("class", className);
+          drawn.className = className;
+        }
+        if (drawn.transform !== transform) {
+          drawn.group.setAttribute("transform", transform);
+          drawn.transform = transform;
+        }
+      }
+      next.set(node.path, drawn);
+      groups.push(drawn.group);
+    }
+    drawnNodes = next;
+    return groups;
   }
-  viewport.append(drawBoxesAndNotes(svg, scene.boxes, scene.notes), wires, nodes);
+
+  function drawWires(wires: readonly SceneWire[]): SVGElement[] {
+    const next = new Map<string, DrawnWire>();
+    const paths: SVGElement[] = [];
+    for (const wire of wires) {
+      const key = wireKey(wire.to);
+      const className = wireClassName(wire);
+      const d = wirePathData(wire);
+      let drawn = drawnWires.get(key);
+      if (drawn === undefined) {
+        const path = element(svg, "path", { class: className, d, "data-to-node": wire.to.node, "data-to-input": String(wire.to.input) });
+        drawn = { path, className, d };
+      } else {
+        if (drawn.className !== className) {
+          drawn.path.setAttribute("class", className);
+          drawn.className = className;
+        }
+        if (drawn.d !== d) {
+          drawn.path.setAttribute("d", d);
+          drawn.d = d;
+        }
+      }
+      next.set(key, drawn);
+      paths.push(drawn.path);
+    }
+    drawnWires = next;
+    return paths;
+  }
+
+  return {
+    draw(scene, size) {
+      const { view } = scene;
+      const transform = `translate(${view.x} ${view.y}) scale(${view.scale})`;
+      if (transform !== viewportTransform) {
+        viewport.setAttribute("transform", transform);
+        viewportTransform = transform;
+      }
+      const shown = size === null ? scene : visibleItems(scene.nodes, scene.wires, visibleArea(view, size));
+
+      const nextItemsKey = JSON.stringify([scene.boxes, scene.notes]);
+      if (nextItemsKey !== itemsKey) {
+        items = drawBoxesAndNotes(svg, scene.boxes, scene.notes);
+        itemsKey = nextItemsKey;
+      }
+
+      const wireElements = drawWires(shown.wires);
+      if (scene.draft !== null) wireElements.push(element(svg, "path", { class: "ln-wire ln-draft", d: wirePathData(scene.draft) }));
+      for (const planned of scene.wireStroke?.wires ?? []) {
+        wireElements.push(element(svg, "path", { class: "ln-wire ln-planned", d: wirePathData(planned) }));
+      }
+      placeChildren(wiresGroup, wireElements);
+      placeChildren(nodesGroup, drawNodes(shown.nodes, new Set(scene.wireStroke?.visited ?? [])));
+      placeChildren(viewport, [items, wiresGroup, nodesGroup, ...dragMarks(svg, scene)]);
+    },
+  };
+}
+
+/** The selection box, the knife stroke and the wire stroke, over the nodes. */
+function dragMarks(svg: SVGSVGElement, scene: Scene): SVGElement[] {
+  const marks: SVGElement[] = [];
   if (scene.box !== null) {
     const { x, y, width, height } = scene.box;
-    viewport.append(element(svg, "rect", { class: "ln-select-box", x: String(x), y: String(y), width: String(width), height: String(height) }));
+    marks.push(element(svg, "rect", { class: "ln-select-box", x: String(x), y: String(y), width: String(width), height: String(height) }));
   }
   if (scene.knife !== null) {
     const points = scene.knife.map((point) => `${point.x},${point.y}`).join(" ");
-    viewport.append(element(svg, "polyline", { class: "ln-knife", points }));
+    marks.push(element(svg, "polyline", { class: "ln-knife", points }));
   }
   if (scene.wireStroke !== null) {
     const points = scene.wireStroke.stroke.map((point) => `${point.x},${point.y}`).join(" ");
-    viewport.append(element(svg, "polyline", { class: "ln-wire-stroke", points }));
+    marks.push(element(svg, "polyline", { class: "ln-wire-stroke", points }));
   }
-  svg.replaceChildren(viewport);
+  return marks;
 }
 
-function drawWire(svg: SVGSVGElement, wire: SceneWire): SVGElement {
-  const classes = ["ln-wire"];
-  if (wire.selected) classes.push("ln-selected");
-  if (wire.problem) classes.push("ln-problem");
-  if (wire.insert !== null) classes.push(wire.insert === "accepted" ? "ln-insert" : "ln-insert ln-insert-mismatch");
-  if (wire.cut) classes.push("ln-cut");
-  return element(svg, "path", {
-    class: classes.join(" "),
-    d: wirePathData(wire),
-    "data-to-node": wire.to.node,
-    "data-to-input": String(wire.to.input),
-  });
+/**
+ * Makes `children` the children of `parent`, in order, moving only elements
+ * out of place and removing the rest. Elements already in order cost no DOM write.
+ */
+function placeChildren(parent: SVGElement, children: readonly SVGElement[]): void {
+  let next = parent.firstChild;
+  for (const child of children) {
+    if (child === next) {
+      next = next.nextSibling;
+    } else {
+      parent.insertBefore(child, next);
+    }
+  }
+  // Everything wanted now sits before `next`: what follows is no longer drawn.
+  while (next !== null) {
+    const after: ChildNode | null = next.nextSibling;
+    next.remove();
+    next = after;
+  }
 }
 
-function drawDraft(svg: SVGSVGElement, draft: SceneCurve): SVGElement {
-  return element(svg, "path", { class: "ln-wire ln-draft", d: wirePathData(draft) });
-}
-
-function drawNode(svg: SVGSVGElement, node: SceneNode, visited: boolean): SVGElement {
-  const classes = ["ln-node"];
-  if (visited) classes.push("ln-visited");
-  if (node.role !== "node") classes.push(`ln-${node.role}`);
-  if (node.selected) classes.push("ln-selected");
-  if (node.current) classes.push("ln-current");
-  if (node.bypass) classes.push("ln-bypassed");
-  if (node.problems.length > 0) classes.push("ln-problem");
-  const group = element(svg, "g", {
-    class: classes.join(" "),
-    "data-path": node.path,
-    transform: `translate(${node.box.x} ${node.box.y})`,
-  });
+function drawNode(svg: SVGSVGElement, node: SceneNode, className: string, transform: string): SVGElement {
+  const group = element(svg, "g", { class: className, "data-path": node.path, transform });
   if (node.shape === "dot") {
-    group.classList.add("ln-dot");
     group.append(drawDotBody(svg, node));
     return group;
   }

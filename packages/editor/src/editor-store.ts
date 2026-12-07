@@ -72,8 +72,9 @@ export type EditorStoreOptions = {
   readonly data?: EditorData;
   /**
    * When dragging nodes counts as a shake that takes them out of their chain;
-   * given fields replace those of `DEFAULT_SHAKE` (3 reversals of at least 20
-   * screen px within 600 ms).
+   * given fields replace those of `DEFAULT_SHAKE` (3 sharp reversals, each
+   * after a stroke of at least 20 screen px and within 45° of straight back,
+   * within 600 ms).
    */
   readonly shake?: Partial<ShakeOptions>;
 };

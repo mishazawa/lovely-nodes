@@ -19,6 +19,17 @@ function zigzag(strokes: number, amplitude: number, strokeMs: number, axis: "x" 
   return samples;
 }
 
+/** `turns` times round an oval `width` by `height` px, one turn in `turnMs`, a sample every 5 ms. */
+function ellipse(turns: number, width: number, height: number, turnMs: number): ShakeSample[] {
+  const samples: ShakeSample[] = [];
+  const steps = turnMs / 5;
+  for (let step = 0; step <= turns * steps; step++) {
+    const angle = (step / steps) * 2 * Math.PI;
+    samples.push({ x: 300 + (width / 2) * Math.cos(angle), y: 300 + (height / 2) * Math.sin(angle), time: step * 5 });
+  }
+  return samples;
+}
+
 describe("detectShake", () => {
   it("triggers on a quick back-and-forth: 3 reversals of 40 px in well under 600 ms", () => {
     expect(detectShake(zigzag(4, 40, 80))).toBe(true);
@@ -52,13 +63,60 @@ describe("detectShake", () => {
     expect(detectShake(diagonal)).toBe(false);
   });
 
-  it("does not combine reversals of the two axes", () => {
-    // Two reversals along x, then two along y: neither axis has three.
-    const samples = [...zigzag(3, 40, 80, "x")];
-    const last = samples[samples.length - 1];
-    if (last === undefined) throw new Error("no samples");
-    for (const sample of zigzag(3, 40, 80, "y")) samples.push({ x: last.x, y: sample.y, time: last.time + sample.time + 10 });
+  it("triggers on a shake along any line, not only the two axes", () => {
+    const diagonal = zigzag(4, 40, 80).map((sample) => ({ x: sample.x, y: 50 + (sample.x - 100) * 0.8, time: sample.time }));
+    expect(detectShake(diagonal)).toBe(true);
+  });
+
+  it("ignores going round in circles, however fast or small", () => {
+    for (const diameter of [40, 60, 100, 200, 400]) {
+      for (const turnMs of [100, 200, 400]) {
+        expect(detectShake(ellipse(6, diameter, diameter, turnMs)), `${String(diameter)} px, ${String(turnMs)} ms a turn`).toBe(false);
+      }
+    }
+  });
+
+  it("ignores a round oval, and takes a flat one for the shake it is", () => {
+    expect(detectShake(ellipse(6, 120, 60, 200))).toBe(false);
+    expect(detectShake(ellipse(6, 120, 20, 200))).toBe(true);
+  });
+
+  it("ignores corners: a square path turns by a right angle each time", () => {
+    const corners = [
+      { x: 0, y: 0 },
+      { x: 60, y: 0 },
+      { x: 60, y: 60 },
+      { x: 0, y: 60 },
+    ];
+    const samples: ShakeSample[] = [];
+    let time = 0;
+    for (let lap = 0; lap < 4; lap++) {
+      for (let side = 0; side < 4; side++) {
+        const from = corners[side] as { x: number; y: number };
+        const to = corners[(side + 1) % 4] as { x: number; y: number };
+        for (let step = 0; step < 6; step++) {
+          samples.push({ x: from.x + ((to.x - from.x) * step) / 6, y: from.y + ((to.y - from.y) * step) / 6, time });
+          time += 5;
+        }
+      }
+    }
     expect(detectShake(samples)).toBe(false);
+  });
+
+  it("ignores a zigzag that opens wider than the angle allowed, until the option allows it", () => {
+    // Strokes of 60 px that turn back 60 degrees off the line they came along.
+    const samples: ShakeSample[] = [];
+    let x = 0;
+    for (let stroke = 0; stroke < 6; stroke++) {
+      for (let step = stroke === 0 ? 0 : 1; step <= 6; step++) {
+        const along = step * 10;
+        const y = stroke % 2 === 0 ? along * Math.cos(Math.PI / 6) : (60 - along) * Math.cos(Math.PI / 6);
+        samples.push({ x: x + along * Math.sin(Math.PI / 6), y, time: stroke * 60 + step * 10 });
+      }
+      x += 60 * Math.sin(Math.PI / 6);
+    }
+    expect(detectShake(samples)).toBe(false);
+    expect(detectShake(samples, { ...DEFAULT_SHAKE, turnBackDeg: 70 })).toBe(true);
   });
 
   it("takes its thresholds from the options", () => {

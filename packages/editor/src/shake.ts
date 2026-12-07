@@ -2,50 +2,52 @@ import type { Point } from "./geometry.js";
 
 /**
  * When a drag counts as a shake (docs/editor/gestures.md "Shake a node out of a chain"):
- * `reversals` direction reversals on one axis (horizontal or vertical), each
- * stroke at least `minPx` screen pixels long, all within `windowMs`.
+ * `reversals` sharp reversals, each after a stroke at least `minPx` screen
+ * pixels long, all within `windowMs`. A reversal is sharp when the pointer
+ * leaves the end of a stroke within `turnBackDeg` degrees of straight back, so
+ * going round in circles, however fast, is not a shake.
  */
 export type ShakeOptions = {
   readonly reversals: number;
   readonly minPx: number;
   readonly windowMs: number;
+  readonly turnBackDeg: number;
 };
 
-export const DEFAULT_SHAKE: ShakeOptions = { reversals: 3, minPx: 20, windowMs: 600 };
+export const DEFAULT_SHAKE: ShakeOptions = { reversals: 3, minPx: 20, windowMs: 600, turnBackDeg: 45 };
 
 /** A pointer position in screen pixels, at `time` milliseconds. */
 export type ShakeSample = { readonly x: number; readonly y: number; readonly time: number };
 
-/** What the detector remembers about one axis. */
-type AxisTrack = {
-  /** -1 or 1 while a stroke is under way; 0 before the first stroke reached `minPx`. */
-  readonly direction: -1 | 0 | 1;
-  /** The farthest point of the current stroke (the start point before the first stroke). */
-  readonly extreme: number;
-  readonly extremeTime: number;
-  /** When each recent reversal turned, oldest first; only those still inside the window. */
+/** What the detector remembers about the stroke under way; plain data, kept in the drag. */
+export type ShakeTracker = {
+  /** Where the stroke began: the drag's start, or the end of the stroke before. */
+  readonly from: Point;
+  /** The stroke's direction, a unit vector from `from` to `tip`; null until the pointer is `minPx` away from `from`. */
+  readonly heading: Point | null;
+  /** The farthest point of the stroke along its heading, and when the pointer was there. */
+  readonly tip: Point;
+  readonly tipTime: number;
+  /** When each recent sharp reversal turned, oldest first; only those still inside the window. */
   readonly turns: readonly number[];
 };
 
-/** The detector's state over both axes; plain data, kept in the drag. */
-export type ShakeTracker = { readonly x: AxisTrack; readonly y: AxisTrack };
-
 /** A tracker for a drag that starts at `point` (screen pixels). */
 export function startShake(point: Point): ShakeTracker {
-  return { x: startAxis(point.x), y: startAxis(point.y) };
+  return { from: point, heading: null, tip: point, tipTime: 0, turns: [] };
 }
 
 /**
- * Feeds one pointer sample. A reversal counts when the pointer has gone back
- * at least `minPx` from the farthest point of a stroke that was itself at
- * least `minPx` long; `shaken` is true when `reversals` of them on one axis
- * turned within `windowMs` of this sample. Pure.
+ * Feeds one pointer sample. A stroke ends at its tip once the pointer is
+ * `minPx` away from the tip without having gone further along the stroke. The
+ * turn is a reversal when that way out points within `turnBackDeg` of straight
+ * back along the stroke; a wider turn (a corner, an arc of a circle) only
+ * starts the next stroke. `shaken` is true when `reversals` reversals turned
+ * within `windowMs` of this sample. Pure.
  */
 export function trackShake(tracker: ShakeTracker, sample: ShakeSample, options: ShakeOptions): { tracker: ShakeTracker; shaken: boolean } {
-  const x = trackAxis(tracker.x, sample.x, sample.time, options);
-  const y = trackAxis(tracker.y, sample.y, sample.time, options);
-  const shaken = x.turns.length >= options.reversals || y.turns.length >= options.reversals;
-  return { tracker: { x, y }, shaken };
+  const next = trackStroke(tracker, sample, options);
+  return { tracker: next, shaken: next.turns.length >= options.reversals };
 }
 
 /** Whether the samples of one drag, first to last, contain a shake. */
@@ -61,23 +63,44 @@ export function detectShake(samples: readonly ShakeSample[], options: ShakeOptio
   return false;
 }
 
-function startAxis(value: number): AxisTrack {
-  return { direction: 0, extreme: value, extremeTime: 0, turns: [] };
+function trackStroke(tracker: ShakeTracker, sample: ShakeSample, options: ShakeOptions): ShakeTracker {
+  const point: Point = { x: sample.x, y: sample.y };
+  if (tracker.heading === null) {
+    const start = direction(tracker.from, point);
+    if (start.length < options.minPx) return tracker;
+    return { ...tracker, heading: start.unit, tip: point, tipTime: sample.time };
+  }
+
+  const fromTip = direction(tracker.tip, point);
+  const ahead = fromTip.length * dot(fromTip.unit, tracker.heading);
+  if (ahead > 0) {
+    // Further along the stroke: the tip moves, and the heading follows it.
+    return { ...tracker, heading: direction(tracker.from, point).unit, tip: point, tipTime: sample.time };
+  }
+  if (fromTip.length < options.minPx) return tracker;
+
+  // Left the tip for good: the stroke turned there. Straight back is -heading.
+  const sharp = -dot(fromTip.unit, tracker.heading) >= Math.cos((options.turnBackDeg * Math.PI) / 180);
+  let turns = tracker.turns;
+  if (sharp) {
+    const recent: number[] = [];
+    for (const turn of [...tracker.turns, tracker.tipTime]) {
+      if (sample.time - turn <= options.windowMs) recent.push(turn);
+    }
+    turns = recent;
+  }
+  return { from: tracker.tip, heading: fromTip.unit, tip: point, tipTime: sample.time, turns };
 }
 
-function trackAxis(axis: AxisTrack, value: number, time: number, options: ShakeOptions): AxisTrack {
-  if (axis.direction === 0) {
-    if (Math.abs(value - axis.extreme) < options.minPx) return axis;
-    return { ...axis, direction: value > axis.extreme ? 1 : -1, extreme: value, extremeTime: time };
-  }
-  const ahead = (value - axis.extreme) * axis.direction;
-  if (ahead > 0) return { ...axis, extreme: value, extremeTime: time };
-  if (-ahead < options.minPx) return axis;
+/** The distance from `a` to `b` and the unit vector that way (zero for the same point). */
+function direction(a: Point, b: Point): { length: number; unit: Point } {
+  const x = b.x - a.x;
+  const y = b.y - a.y;
+  const length = Math.hypot(x, y);
+  if (length === 0) return { length, unit: { x: 0, y: 0 } };
+  return { length, unit: { x: x / length, y: y / length } };
+}
 
-  // Gone back far enough: the stroke turned at its farthest point.
-  const turns: number[] = [];
-  for (const turn of [...axis.turns, axis.extremeTime]) {
-    if (time - turn <= options.windowMs) turns.push(turn);
-  }
-  return { direction: axis.direction === 1 ? -1 : 1, extreme: value, extremeTime: time, turns };
+function dot(a: Point, b: Point): number {
+  return a.x * b.x + a.y * b.y;
 }

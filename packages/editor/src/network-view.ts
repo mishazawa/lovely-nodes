@@ -3,7 +3,7 @@ import { createClipboardIO } from "./clipboard-io.js";
 import { BOX_TITLE_HEIGHT, itemsIn, type NetworkItemRef } from "./boxes-notes.js";
 import { contextMenuItems, type ContextMenuItem } from "./context-menu.js";
 import { openContextMenu } from "./context-menu-dom.js";
-import { drawScene } from "./draw-svg.js";
+import { createSceneDrawer } from "./draw-svg.js";
 import { editorScene } from "./editor-scene.js";
 import type { EditorState, Overlay } from "./editor-state.js";
 import type { EditorNotification, EditorStore } from "./editor-store.js";
@@ -32,7 +32,7 @@ import { installNetworkViewStyles } from "./styles.js";
 import { tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
 import { openTabMenu } from "./tab-menu.js";
 import { keepsOverlayWidget } from "./overlay-widget.js";
-import { toNetwork, toScreen } from "./view.js";
+import { toNetwork, toScreen, type ViewportSize } from "./view.js";
 
 export type NetworkViewOptions = {
   /** The element the view fills; it gets the `ln-network` class and an `<svg>` child. */
@@ -103,6 +103,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   note.setAttribute("role", "status");
   let noteTimer: ReturnType<typeof setTimeout> | null = null;
   element.append(pathBar.element, svg, note);
+  const drawer = createSceneDrawer(svg);
+  /** The svg's size in pixels, once known: the drawer draws only what is near it. */
+  let svgSize: ViewportSize | null = null;
 
   /** The knife or wire-stroke key held right now, if any: the `mode` of the next press. */
   let hold: HoldAction | null = null;
@@ -152,7 +155,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function drawCurrent(): void {
-    drawScene(svg, current);
+    drawer.draw(current, svgSize);
     pathBar.show(network());
   }
 
@@ -664,6 +667,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", releaseKeys);
+  // A resize shows more or less of the network: draw what came into view.
+  const resizeObserver = new window.ResizeObserver(() => {
+    svgSize = { width: svg.clientWidth, height: svg.clientHeight };
+    drawCurrent();
+  });
+  resizeObserver.observe(svg);
 
   if (!hasCurrentView(state())) frameAll();
   // An overlay already open in the editor store (an agent's, say) shows at once.
@@ -685,6 +694,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       window.removeEventListener("blur", releaseKeys);
       element.removeEventListener("pointerenter", onEnter);
       element.removeEventListener("pointerleave", onLeave);
+      resizeObserver.disconnect();
       svg.remove();
       pathBar.element.remove();
       element.classList.remove("ln-network", "ln-panning", "ln-pan-ready");

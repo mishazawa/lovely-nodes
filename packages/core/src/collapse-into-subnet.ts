@@ -15,6 +15,7 @@ import {
   SUBNET_TYPE,
   isSubnetBoundary,
 } from "./subnet.js";
+import { wiresFrom } from "./wires.js";
 
 export type CollapseOptions = {
   /**
@@ -202,8 +203,9 @@ function nodeClosingLoop(
   }
   while (pending.length > 0) {
     const current = pending.pop();
-    for (const wire of wires) {
-      if (wire.from.node !== current || selected.has(wire.to.node) || downstream.has(wire.to.node)) continue;
+    if (current === undefined) break;
+    for (const wire of wiresFrom(wires, current)) {
+      if (selected.has(wire.to.node) || downstream.has(wire.to.node)) continue;
       downstream.add(wire.to.node);
       pending.push(wire.to.node);
     }
