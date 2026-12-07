@@ -85,6 +85,8 @@ export {
 export type { Point, Rect } from "./geometry.js";
 export { IDLE, NO_MODIFIERS, selectMode } from "./gesture.js";
 export type { Drag, GestureContext, GestureResult, GestureState, Modifiers, SelectMode } from "./gesture.js";
+export { gestureStateOf, withGestureOutcome } from "./gesture-outcome.js";
+export type { GestureOutcome } from "./gesture-outcome.js";
 export {
   EDITOR_SECTION_MIGRATIONS,
   EDITOR_SECTION_VERSION,
@@ -170,6 +172,7 @@ export {
   typesOfferedIn,
 } from "./navigation.js";
 export type { Navigation, NetworkMove, PathBarItem, ViewMemory, ViewTransform } from "./navigation.js";
+export { currentView, frameStep, hasCurrentView, moveStep, panStep, withView, zoomStep } from "./navigation-steps.js";
 export { createPathBar } from "./path-bar.js";
 export type { PathBar } from "./path-bar.js";
 export { openItemTextEditor } from "./item-text-editor.js";
@@ -177,7 +180,7 @@ export type { ItemTextEditor, ItemTextEditorOptions } from "./item-text-editor.j
 export { panelEditCommands, parseParmInput } from "./parm-edit.js";
 export type { PanelEdit } from "./parm-edit.js";
 export { mountParmPanel } from "./parm-panel.js";
-export type { ParmPanel, ParmPanelOptions, SelectionSource } from "./parm-panel.js";
+export type { ParmPanel, ParmPanelOptions } from "./parm-panel.js";
 export { FLOAT_SLIDER_STEPS, parmPanelModel, sliderOf } from "./parm-panel-model.js";
 export type { PanelInput, PanelMenuOption, PanelParm, PanelSlider, ParmPanelModel } from "./parm-panel-model.js";
 export { DEFAULT_PARM_UPDATE, parmEntryKey, startParmSliderDrag } from "./parm-slider.js";

@@ -70,7 +70,8 @@ Network view, DOM Parameter panel generated from parm templates, Tab menu, keyma
 
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.
-- Editor data (positions, boxes, notes, views, selection) stays out of the graph and is keyed by path; it follows core's `node:renamed` and `node:deleted` events.
+- Editor data (positions, boxes, notes, views) stays out of the graph and is keyed by path; it follows core's `node:renamed` and `node:deleted` events. It lives in the editor store with the selection, which is editor state but not saved ([ADR 0019](adr/0019-editor-state-and-editor-store.md)).
+- Editor parts listen only to the editor store (`createEditorStore`): it follows every change of core's store and notifies once per change with core's events and the editor events. The network view and the Parameter panel draw from its state and redraw on its notifications.
 - One history for graph and editor data, owned by the editor ([ADR 0013](adr/0013-history-lives-in-the-editor.md)): one gesture is one entry.
 - Decisions live in pure functions (`scene`, the gesture steps, planners that return a transaction); the DOM modules only wire events to them and draw ([ADR 0007](adr/0007-svg-network-view-behind-a-scene.md)).
 - Nothing in `editor` knows about ffmpeg or any other adapter.

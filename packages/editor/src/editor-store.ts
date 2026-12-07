@@ -29,6 +29,10 @@ export type EditorStoreOptions = {
 };
 
 export type EditorStore = {
+  /** Core's store the editor store sits beside; the graph is read from it. */
+  readonly store: Store;
+  /** The node types the editor store was made with. */
+  readonly types: NodeTypeRegistry;
   readonly getState: () => EditorState;
   /** The part of the state saved in a scene file. */
   readonly getData: () => EditorData;
@@ -194,6 +198,8 @@ export function createEditorStoreWithCommit(options: EditorStoreOptions): Editor
   }
 
   return {
+    store,
+    types,
     getState: () => state,
     getData: () => editorDataOf(state),
     subscribe,
