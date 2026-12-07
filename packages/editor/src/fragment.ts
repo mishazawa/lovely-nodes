@@ -1,4 +1,4 @@
-import { loadGraph, parentOf, ROOT, saveGraph, type Graph, type GraphNode, type NodeTypeRegistry, type Path, type Wire } from "@lovely-nodes/core";
+import { isValidName, loadGraph, parentOf, ROOT, saveGraph, type Graph, type GraphNode, type NodeTypeRegistry, type Path, type Wire } from "@lovely-nodes/core";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 
@@ -9,10 +9,17 @@ import type { Layout } from "./layout.js";
  * copied subnet; plus their positions, keyed the same way. Top-level positions
  * are shifted so their bounding box starts at 0,0; positions inside subnets are
  * kept as they were.
+ *
+ * Expressions are kept as written in `network`, the absolute path of the network
+ * copied from, so their parm references still resolve there; `pasteFragment`
+ * rewrites them from it (ADR 0023). A fragment written by hand may leave
+ * `network` out: its expressions are then read as if written in the network
+ * pasted into.
  */
 export type Fragment = {
   readonly graph: Graph;
   readonly positions: Layout;
+  readonly network?: Path;
 };
 
 /**
@@ -48,13 +55,14 @@ export function copyFragment(graph: Graph, layout: Layout, network: Path, paths:
     const position = layout[path];
     if (position !== undefined) positions[relativePath(network, path)] = position;
   }
-  return { graph: { nodes, wires }, positions: rebaseTopLevel(positions) };
+  return { graph: { nodes, wires }, positions: rebaseTopLevel(positions), network };
 }
 
 /**
  * The clipboard text of a fragment: a format v1 document (`saveGraph` of the
- * fragment's graph, so it is deterministic) with one extra key, `positions`,
- * sorted by path. Any format v1 loader reads it as a graph.
+ * fragment's graph, so it is deterministic) with two extra keys, `positions`
+ * (sorted by path) and `network` when known. Any format v1 loader reads it as
+ * a graph.
  */
 export function fragmentText(fragment: Fragment): string {
   const positions: Record<Path, Point> = {};
@@ -62,14 +70,16 @@ export function fragmentText(fragment: Fragment): string {
     const position = fragment.positions[path];
     if (position !== undefined) positions[path] = { x: position.x, y: position.y };
   }
-  return JSON.stringify({ ...saveGraph(fragment.graph), positions }, null, 2);
+  const network = fragment.network === undefined ? {} : { network: fragment.network };
+  return JSON.stringify({ ...saveGraph(fragment.graph), positions, ...network }, null, 2);
 }
 
 /**
  * Reads clipboard text back into a fragment, or null when it is not one: not
  * JSON, not a format v1 document `loadGraph` accepts, or without nodes. A
  * document written by hand or by an agent needs no `positions`; malformed
- * position entries are left out (the editor lays those nodes out itself).
+ * position entries are left out (the editor lays those nodes out itself), and
+ * so is a `network` that is not an absolute node path.
  */
 export function parseFragment(text: string, types: NodeTypeRegistry): Fragment | null {
   let value: unknown;
@@ -80,8 +90,9 @@ export function parseFragment(text: string, types: NodeTypeRegistry): Fragment |
   }
   const loaded = loadGraph(value, types);
   if (!loaded.ok || Object.keys(loaded.graph.nodes).length === 0) return null;
-  const raw = isRecord(value) ? value["positions"] : undefined;
-  return { graph: loaded.graph, positions: readPositions(raw, loaded.graph) };
+  const positions = readPositions(isRecord(value) ? value["positions"] : undefined, loaded.graph);
+  const network = isRecord(value) ? value["network"] : undefined;
+  return isNetworkPath(network) ? { graph: loaded.graph, positions, network } : { graph: loaded.graph, positions };
 }
 
 /** `/net/blur1` copied from `/net` → `/blur1`. */
@@ -122,6 +133,13 @@ function readPositions(value: unknown, graph: Graph): Layout {
     if (typeof x === "number" && typeof y === "number" && Number.isFinite(x) && Number.isFinite(y)) positions[path] = { x, y };
   }
   return positions;
+}
+
+/** `/` or `/name/name…` with valid node names. */
+function isNetworkPath(value: unknown): value is Path {
+  if (value === ROOT) return true;
+  if (typeof value !== "string" || !value.startsWith("/")) return false;
+  return value.slice(1).split("/").every(isValidName);
 }
 
 function isRecord(value: unknown): value is Record<string, unknown> {
