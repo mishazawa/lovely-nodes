@@ -14,7 +14,12 @@ export type ItemTextEditorOptions = {
   readonly onClose: () => void;
 };
 
-export type ItemTextEditor = { readonly close: () => void };
+export type ItemTextEditor = {
+  /** Closes the editor, keeping the edit. */
+  readonly close: () => void;
+  /** Closes the editor and drops the edit (what it edits closed or went away). */
+  readonly dismiss: () => void;
+};
 
 /**
  * An in-place editor for a box title or a note's text. Enter (Cmd+Enter in a
@@ -56,5 +61,5 @@ export function openItemTextEditor(options: ItemTextEditorOptions): ItemTextEdit
   options.container.append(field);
   field.focus();
   field.select();
-  return { close: () => finish(true) };
+  return { close: () => finish(true), dismiss: () => finish(false) };
 }

@@ -6,7 +6,8 @@ import { collapseSelection, type SubnetEdit } from "./collapse-selection.js";
 import { deleteSelectionCommands } from "./delete-selection.js";
 import { describePlanError } from "./describe-plan-error.js";
 import { duplicateSelection } from "./duplicate-selection.js";
-import type { EditorState } from "./editor-state.js";
+import { contextMenuSelection } from "./context-menu.js";
+import type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 import { extractContents } from "./extract-contents.js";
 import type { Point } from "./geometry.js";
 import { restorePositions } from "./history.js";
@@ -138,6 +139,22 @@ export function intentStep(input: StepInput, intent: Intent): StepResult {
       return moved(state, goUp(graph, network));
     case "network/go":
       return moved(state, jumpTo(graph, network, intent.path));
+    case "overlay/tab-menu":
+      return opened(state, { type: "tab-menu", at: intent.at });
+    case "overlay/node-menu": {
+      if (graph.nodes[intent.path] === undefined || parentOf(intent.path) !== network) {
+        return refused(state, `${intent.path} is not a node of ${network}`);
+      }
+      const selection = contextMenuSelection(state.selection, intent.path);
+      return changed({ ...state, selection, selectedItem: null, overlay: { type: "node-menu", path: intent.path, at: intent.at } });
+    }
+    case "overlay/text-editor": {
+      const missing = missingTarget(input, intent.target);
+      if (missing !== null) return refused(state, missing);
+      return opened(state, { type: "text-editor", target: intent.target });
+    }
+    case "overlay/close":
+      return state.overlay === null ? unchanged(state) : changed({ ...state, overlay: null });
   }
 }
 
@@ -204,6 +221,22 @@ function layoutMove(state: EditorState, graph: Graph, positions: Layout): StepRe
   let boxes = state.boxes;
   for (const [network, paths] of byNetwork) boxes = dropNodes(boxes, network, paths, layout);
   return changed({ ...state, layout, boxes });
+}
+
+/** `overlay` open in place of whatever was open. */
+function opened(state: EditorState, overlay: Overlay): StepResult {
+  return changed({ ...state, overlay });
+}
+
+/** Why an in-place text editor cannot open on `target` (not in the current network), or null when it can. */
+function missingTarget(input: StepInput, target: TextEditorTarget): string | null {
+  const { state, graph } = input;
+  const network = state.navigation.network;
+  if (target.type === "node-name") {
+    if (graph.nodes[target.path] !== undefined && parentOf(target.path) === network) return null;
+    return `${target.path} is not a node of ${network}`;
+  }
+  return itemNamed(state.boxes, network, target.id)?.type === target.type ? null : `No ${target.type} ${target.id} in ${network}`;
 }
 
 function itemNamed(boxes: BoxesAndNotes, network: Path, id: string): NetworkItemRef | null {

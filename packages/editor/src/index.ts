@@ -112,6 +112,7 @@ export type { EditorDispatchResult, EditorListener, EditorNotification, EditorSt
 export type { Intent, IntentType } from "./intents.js";
 export { intentStep } from "./intent-steps.js";
 export type { StepInput, StepResult } from "./intent-steps.js";
+export { keepsOverlayWidget } from "./overlay-widget.js";
 export { withStepChanges } from "./step-changes.js";
 export { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } from "./history-entry.js";
 export { extractContents } from "./extract-contents.js";
