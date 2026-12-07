@@ -4,6 +4,7 @@
 // `vector(f())` chooses `f`'s vector overload; a C-style cast `(vector)x` is the
 // same call.
 import type { Call, Cast, Expression } from "./ast.js";
+import { checkChannel, isChannelFunction } from "./check-channel.js";
 import { convertTo } from "./check-convert.js";
 import { checkExpression } from "./check-expression.js";
 import { errorExpression, SILENT_ERROR, type CheckState } from "./check-state.js";
@@ -19,6 +20,7 @@ const CAST_NAMES: ReadonlySet<string> = new Set([
 ]);
 
 export function checkCall(state: CheckState, e: Call, expected?: Type): TExpr {
+  if (isChannelFunction(e.callee)) return checkChannel(state, e);
   const castType = CAST_NAMES.has(e.callee) ? typeFromName(e.callee) : undefined;
   return callFunction(state, e.callee, e.calleeRange, e.args, e.range, castType ?? expected, castType);
 }

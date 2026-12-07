@@ -1,22 +1,34 @@
 // Running a compiled snippet over the elements of the first input. Pure from the
-// outside: the input is never changed; the result shares every column the snippet
-// did not write. A problem (a missing input, an attribute of the wrong type, an
-// unsupported class) gives the input back unchanged with the problem.
+// outside: no input is ever changed; the result shares every column the snippet
+// did not write. An error (a missing input, an attribute of the wrong type, a
+// group on the detail, the loop limit) gives the first input back unchanged with
+// the problem. Warnings (a missing parm, a missing other input) do not stop it.
 //
 // `printf` output comes back as `log`: everything printed, split into lines.
-import { elementCount, emptyGeometry, withAttribute, type ElementClass, type Geometry } from "../geometry/index.js";
+import {
+  elementCount,
+  emptyGeometry,
+  withAttribute,
+  withGroup,
+  type ElementClass,
+  type Geometry,
+} from "../geometry/index.js";
 import type { SnippetProgram } from "./compile.js";
 import type { ProgramContext } from "./generate.js";
 import { snippetError, type SnippetProblem, type SourceRange } from "./problems.js";
 import { runClassFor } from "./run-class.js";
 import { prepareColumns } from "./run-columns.js";
-import { HELPERS } from "./runtime-helpers.js";
+import { parmValues, type ParmValue } from "./run-parms.js";
+import { HELPERS, LOOP_LIMIT_REACHED } from "./runtime-helpers.js";
 
 export type RunOptions = {
+  /** Up to four inputs; the first is the one run over. */
   readonly inputs: readonly Geometry[];
   readonly runOver: ElementClass;
-  /** The node's own parms, for `ch()` (wave 3). */
-  readonly parms?: Readonly<Record<string, number | string | boolean>>;
+  /** The node's own parms, read by `ch()` and its family. */
+  readonly parms?: Readonly<Record<string, ParmValue>>;
+  /** Loop iterations the whole run may take (all elements together). */
+  readonly loopLimit?: number;
 };
 
 export type RunResult = {
@@ -24,6 +36,8 @@ export type RunResult = {
   readonly problems: readonly SnippetProblem[];
   readonly log: readonly string[];
 };
+
+export const DEFAULT_LOOP_LIMIT = 100_000_000;
 
 const START: SourceRange = { start: { line: 1, column: 1, offset: 0 }, end: { line: 1, column: 1, offset: 0 } };
 
@@ -33,40 +47,40 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     return { geometry: emptyGeometry(), problems: [snippetError("the snippet needs an input geometry", START)], log: [] };
   }
   const runClass = runClassFor(options.runOver);
-  if (runClass === undefined) {
-    return unchanged(input, [snippetError(`running over ${options.runOver} is not supported yet`, START)], []);
-  }
-  const prepared = prepareColumns(program.bindings, input, runClass.elementClass);
-  if (prepared.type === "error") return unchanged(input, prepared.problems, []);
+  const prepared = prepareColumns(program.bindings, options.inputs, runClass);
+  if (prepared.type === "error") return { geometry: input, problems: prepared.problems, log: [] };
+  const parms = parmValues(program.parms, options.parms ?? {});
+  const warnings = [...prepared.warnings, ...parms.warnings];
 
   const log: string[] = [];
   const ctx: ProgramContext = {
     h: HELPERS,
     log,
     columns: prepared.columns,
+    parmValues: parms.values,
     numpt: input.points.count,
     numprim: input.primitives.count,
-    numvtx: input.vertices.count,
     numelem: elementCount(input, runClass.elementClass),
     time: 0,
     frame: 0,
     timeInc: 0,
+    loopLimit: options.loopLimit ?? DEFAULT_LOOP_LIMIT,
   };
   try {
     runClass.run(input, program.factory(ctx));
   } catch (error) {
-    const message = `the snippet failed while running: ${error instanceof Error ? error.message : String(error)}`;
-    return unchanged(input, [snippetError(message, START)], logLines(log));
+    const message =
+      error === LOOP_LIMIT_REACHED
+        ? `loop limit reached (${ctx.loopLimit} iterations): is a loop endless?`
+        : `the snippet failed while running: ${error instanceof Error ? error.message : String(error)}`;
+    return { geometry: input, problems: [...warnings, snippetError(message, START)], log: logLines(log) };
   }
   let geometry = input;
   for (const output of prepared.outputs) {
-    geometry = withAttribute(geometry, runClass.elementClass, output.name, output.finish());
+    if (output.type === "attribute") geometry = withAttribute(geometry, runClass.elementClass, output.name, output.finish());
+    else if (runClass.elementClass !== "detail") geometry = withGroup(geometry, runClass.elementClass, output.name, output.finish());
   }
-  return { geometry, problems: [], log: logLines(log) };
-}
-
-function unchanged(input: Geometry, problems: readonly SnippetProblem[], log: readonly string[]): RunResult {
-  return { geometry: input, problems, log };
+  return { geometry, problems: warnings, log: logLines(log) };
 }
 
 /** All printed text split into lines; a final newline does not make an empty line. */

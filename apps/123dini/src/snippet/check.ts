@@ -18,10 +18,14 @@ export function check(program: Program, functions: FunctionTable = CORE_FUNCTION
   const body = checkStatements(state, program.body);
   const bindings: BindingInfo[] = state.bindings.map((slot) => ({
     name: slot.name,
+    kind: slot.kind,
+    attribute: slot.attribute,
+    input: slot.input,
+    declared: slot.declared,
     valueType: slot.valueType,
     read: slot.read,
     written: slot.written,
     range: slot.range,
   }));
-  return { program: { body, bindings }, problems: state.problems };
+  return { program: { body, bindings, parms: [...state.parms] }, problems: state.problems };
 }

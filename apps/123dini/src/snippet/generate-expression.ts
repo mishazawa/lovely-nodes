@@ -32,6 +32,8 @@ export function generateExpression(g: GenerateState, e: TExpr, current?: string)
       return `b${e.index}`;
     case "builtin":
       return `e_${e.name}`;
+    case "parm":
+      return `p${e.index}`;
     case "convert":
       return conversion(sub(e.operand), e.operand.valueType, e.valueType);
     case "unary":

@@ -21,16 +21,33 @@ export type BuiltinName =
   | "Frame"
   | "TimeInc";
 
-/** An attribute the snippet binds with `@name`. */
+/** What a binding reads and writes: an attribute, a group's membership, or an attribute of another input. */
+export type BindingKind = "attribute" | "group" | "input";
+
+/** A constant value: a declared attribute default, as columns store it. */
+export type ConstantValue = number | string | readonly number[];
+
+/** A thing the snippet binds with `@name`. */
 export type BindingInfo = {
+  /** As written after `@`: `P`, `group_top`, `opinput1_P`. */
   readonly name: string;
+  readonly kind: BindingKind;
+  /** The attribute or group it names: `P`, `top`. */
+  readonly attribute: string;
+  /** The input it reads: N for `@opinputN_`, else 0. */
+  readonly input: number;
   readonly valueType: Type;
   /** Read somewhere (compound assignments and component writes read too). */
   readonly read: boolean;
   readonly written: boolean;
+  /** The default of an attribute declaration (`float @mass = 1;`), or null. */
+  readonly declared: ConstantValue | null;
   /** The first use, for problems found at run time. */
   readonly range: SourceRange;
 };
+
+/** A parm the snippet reads with `ch()` and its family; its value is fixed for a run. */
+export type ParmUse = { readonly name: string; readonly valueType: Type; readonly range: SourceRange };
 
 type Typed = { readonly valueType: Type };
 
@@ -43,6 +60,8 @@ export type TDefault = Typed & { readonly type: "default" };
 export type TLocal = Typed & { readonly type: "local"; readonly name: string };
 export type TBinding = Typed & { readonly type: "binding"; readonly index: number };
 export type TBuiltin = Typed & { readonly type: "builtin"; readonly name: BuiltinName };
+/** The value of parm `index` of the program's parm list (`ch("name")`). */
+export type TParm = Typed & { readonly type: "parm"; readonly index: number };
 /** `operand` converted from its own type to `valueType`. */
 export type TConvert = Typed & { readonly type: "convert"; readonly operand: TExpr };
 export type TUnary = Typed & { readonly type: "unary"; readonly operator: "-" | "!" | "~"; readonly operand: TExpr };
@@ -103,6 +122,7 @@ export type TExpr =
   | TLocal
   | TBinding
   | TBuiltin
+  | TParm
   | TConvert
   | TUnary
   | TBinary
@@ -158,4 +178,5 @@ export type TStatement =
 export type TypedProgram = {
   readonly body: readonly TStatement[];
   readonly bindings: readonly BindingInfo[];
+  readonly parms: readonly ParmUse[];
 };

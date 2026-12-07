@@ -4,7 +4,7 @@ import { atoi, diag, fmod, ftoi, idiv, imod, matmul, mresize, resize, setc, strl
 describe("runtime helpers", () => {
   it("int division and remainder", () => {
     expect([idiv(7, 2), idiv(-7, 2), idiv(1, 0), idiv(-2147483648, -1)]).toEqual([3, -3, 0, -2147483648]);
-    expect([imod(-7, 3), imod(7, -3), imod(7, 0)]).toEqual([-1, 1, 0]);
+    expect([imod(-7, 3), imod(7, -3), imod(-7, -3), imod(7, 0)]).toEqual([2, -2, -1, 0]);
   });
 
   it("float remainder has the sign of the right operand", () => {

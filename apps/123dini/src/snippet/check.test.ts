@@ -105,7 +105,6 @@ describe("problems carry the range of what is wrong", () => {
     expect(errorsOf("struct s { float a; }")).toEqual(["structs are not supported yet"]);
     expect(errorsOf("i[]@pts;")).toEqual(["array attributes are not supported yet"]);
     expect(errorsOf("d@d;")).toEqual(["dict attributes are not supported yet"]);
-    expect(errorsOf("float @mass = 1;")).toEqual(["attribute declarations (float @mass = 1;) are not supported yet"]);
   });
 
   it("errors do not cascade from an unknown name", () => {
@@ -204,8 +203,18 @@ describe("bindings", () => {
     expect(errorsOf("f@ptnum;")).toEqual(["@ptnum is int, not float"]);
   });
 
-  it("inputs other than the first and groups come later", () => {
-    expect(errorsOf("v@x = v@opinput1_P;")).toEqual(["reading other inputs (@opinputN_) is not supported yet"]);
-    expect(errorsOf("i@group_top = 1;")).toEqual(["group bindings (@group_) are not supported yet"]);
+  it("other inputs need a prefix, are read-only, and are numbered 0 to 3", () => {
+    expect(bindingsOf("v@x = v@opinput1_P;")[1]).toMatchObject({ name: "opinput1_P", type: "vector" });
+    expect(errorsOf("v@x = @opinput1_P;")).toEqual(["@opinput1_P needs a type prefix, e.g. f@opinput1_P or v@opinput1_P"]);
+    expect(errorsOf("v@opinput1_P = 1;")).toEqual(["@opinput1_P reads another input and is read-only"]);
+    expect(errorsOf("f@x = f@opinput4_a;")).toEqual(["@opinput4_a: inputs are numbered 0 to 3"]);
+  });
+
+  it("groups are int bindings", () => {
+    expect(bindingsOf("i@group_top = 1; @group_side = @group_top;").map((b) => [b.name, b.type])).toEqual([
+      ["group_top", "int"],
+      ["group_side", "int"],
+    ]);
+    expect(errorsOf("f@group_top = 1;")).toEqual(["@group_top is a group membership, an int: write i@group_top or @group_top"]);
   });
 });

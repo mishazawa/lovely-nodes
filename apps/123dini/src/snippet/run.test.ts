@@ -58,12 +58,12 @@ describe("runSnippet over points", () => {
 
   it("@numpt, @numprim, @numvtx, @elemnum, @numelem", () => {
     const cube = cubeFixture();
-    expect(pointColumn("i@a = @numpt * 10000 + @numprim * 100 + @numvtx;", "a", cube)[0]).toBe(8 * 10000 + 6 * 100 + 24);
+    expect(pointColumn("i@a = @numpt * 10000 + @numprim * 100 + @numvtx;", "a", cube)[0]).toBe(8 * 10000 + 6 * 100 + 4);
     expect(pointColumn("i@a = @elemnum * 100 + @numelem;", "a", cube).slice(0, 3)).toEqual([8, 108, 208]);
   });
 
-  // houdini-check: @primnum and @vtxnum read -1 when running over points
-  it("@primnum and @vtxnum are -1 over points; @Time and @Frame are 0", () => {
+  // houdini-check: @primnum and @vtxnum read -1 for a point no primitive uses
+  it("@primnum and @vtxnum are -1 for a lone point; @Time and @Frame are 0", () => {
     expect(pointColumn("i@a = @primnum; i@b = @vtxnum;", "a", linePointsFixture(1))).toEqual([-1]);
     expect(pointColumn("f@t = @Time + @Frame + @TimeInc;", "t", linePointsFixture(1))).toEqual([[0]]);
   });
@@ -155,12 +155,6 @@ describe("run-time problems", () => {
     expect(result.problems.map((p) => p.message)).toEqual(["the snippet needs an input geometry"]);
   });
 
-  it("classes other than points come later", () => {
-    const g = linePointsFixture(1);
-    const result = runSnippet(compileOk("@P.y = 1;"), { inputs: [g], runOver: "primitive" });
-    expect(result.geometry).toBe(g);
-    expect(result.problems.map((p) => p.message)).toEqual(["running over primitive is not supported yet"]);
-  });
 });
 
 describe("performance", () => {

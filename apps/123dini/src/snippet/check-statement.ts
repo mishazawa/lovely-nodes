@@ -4,12 +4,14 @@
 // declarations are scoped to the loop. A declaration's initializer is checked
 // before its name is declared, so `int a = a + 1;` in an inner block reads the
 // outer `a`.
-import type { Declaration, Expression, Statement } from "./ast.js";
+import type { AttributeDeclaration, Declaration, Expression, Statement } from "./ast.js";
+import { declareBinding } from "./check-binding.js";
+import { constantValue, zeroValue } from "./check-constant.js";
 import { checkCondition, convertForAssignment } from "./check-convert.js";
 import { checkExpression } from "./check-expression.js";
 import { declareLocal, inScope, reportError, type CheckState } from "./check-state.js";
 import type { TDeclarator, TExpr, TStatement } from "./typed.js";
-import { ERROR, typeFromName, type Type } from "./types.js";
+import { ERROR, isError, typeFromName, type Type } from "./types.js";
 
 const EMPTY: TStatement = { type: "empty" };
 
@@ -63,7 +65,7 @@ export function checkStatement(state: CheckState, s: Statement): TStatement {
       }
       return { type: "exit" };
     case "AttributeDeclaration":
-      reportError(state, "attribute declarations (float @mass = 1;) are not supported yet", s.range);
+      checkAttributeDeclaration(state, s);
       return EMPTY;
     case "Foreach":
       reportError(state, "foreach is not supported yet", s.range);
@@ -128,4 +130,32 @@ function checkDeclaration(state: CheckState, d: Declaration): TStatement {
     declarators.push({ name: local.jsName, init });
   }
   return { type: "declare", isConst: d.isConst, declarators };
+}
+
+/**
+ * `float @mass = 1, @size;`: the type of each binding, and the default the run
+ * creates the attribute with if it is missing. The value must be a constant;
+ * without one the default is the type's zero.
+ */
+function checkAttributeDeclaration(state: CheckState, d: AttributeDeclaration): void {
+  const spec = d.valueType;
+  const t = spec.isArray ? undefined : typeFromName(spec.name);
+  if (t === undefined || t.type === "void" || t.type === "dict") {
+    reportError(state, spec.isArray ? "array attributes are not supported yet" : `cannot declare an attribute of type '${spec.name}'`, spec.range);
+    return;
+  }
+  for (const declarator of d.declarators) {
+    let value = zeroValue(t);
+    if (declarator.init !== null) {
+      const init = convertForAssignment(state, checkExpression(state, declarator.init, t), t, declarator.init.range);
+      if (isError(init.valueType)) continue;
+      const constant = constantValue(init);
+      if (constant === undefined) {
+        reportError(state, "an attribute declaration's value must be a constant", declarator.init.range);
+        continue;
+      }
+      value = constant;
+    }
+    declareBinding(state, declarator.binding, t, value);
+  }
 }

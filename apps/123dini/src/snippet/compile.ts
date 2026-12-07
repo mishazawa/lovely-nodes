@@ -9,7 +9,7 @@ import { parse } from "./parse.js";
 import { preprocess, type Pragma, type PreprocessProblem } from "./preprocess.js";
 import type { SnippetProblem, SourcePosition, SourceRange } from "./problems.js";
 import { cachedFactory } from "./program-cache.js";
-import type { BindingInfo } from "./typed.js";
+import type { BindingInfo, ParmUse } from "./typed.js";
 import { typeName } from "./types.js";
 
 export type CompileOptions = {
@@ -21,6 +21,8 @@ export type CompileOptions = {
 export type SnippetProgram = {
   /** The attributes the snippet binds, in the order the program's columns follow. */
   readonly bindings: readonly BindingInfo[];
+  /** The parms the snippet reads with `ch()`, in the order the program's parm values follow. */
+  readonly parms: readonly ParmUse[];
   /** The generated JS body (for inspection and debugging). */
   readonly js: string;
   readonly factory: ProgramFactory;
@@ -48,11 +50,12 @@ export function compileSnippet(source: string, options: CompileOptions = {}): Co
   if (hasErrors(problems)) return { ok: false, problems };
 
   const bindings = checked.program.bindings.map((b) => ({ ...b, range: mapRange(b.range) }));
+  const parms = checked.program.parms.map((p) => ({ ...p, range: mapRange(p.range) }));
   try {
     const js = generateProgram(checked.program);
     const key = [String(cppRawStrings), pre.text, bindingSignature(bindings)].join("\u0000");
     const factory = cachedFactory(key, js);
-    return { ok: true, program: { bindings, js, factory }, problems };
+    return { ok: true, program: { bindings, parms, js, factory }, problems };
   } catch (error) {
     const message = `internal compiler error: ${error instanceof Error ? error.message : String(error)}`;
     const start: SourcePosition = { line: 1, column: 1, offset: 0 };
@@ -64,7 +67,7 @@ function hasErrors(problems: readonly SnippetProblem[]): boolean {
   return problems.some((p) => p.severity === "error");
 }
 
-/** `name:type:rw` per binding: with the source, determines the generated program. */
+/** `name:type:rw` per binding: with the source, determines the generated program (declared defaults only matter at run time). */
 function bindingSignature(bindings: readonly BindingInfo[]): string {
   return bindings.map((b) => `${b.name}:${typeName(b.valueType)}:${b.read ? "r" : ""}${b.written ? "w" : ""}`).join(",");
 }

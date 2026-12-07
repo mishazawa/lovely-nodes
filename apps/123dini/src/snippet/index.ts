@@ -14,11 +14,12 @@ export {
   type Pragma,
 } from "./preprocess.js";
 export { compileSnippet, type CompileOptions, type CompileResult, type SnippetProgram } from "./compile.js";
-export { runSnippet, type RunOptions, type RunResult } from "./run.js";
+export { DEFAULT_LOOP_LIMIT, runSnippet, type RunOptions, type RunResult } from "./run.js";
+export type { ParmValue } from "./run-parms.js";
 export { check, type CheckResult } from "./check.js";
 export { generateProgram } from "./generate.js";
-export type { ElementFunction, ProgramColumn, ProgramContext, ProgramFactory } from "./generate.js";
-export type { BindingInfo, BuiltinName, TExpr, TLValue, TStatement, TypedProgram } from "./typed.js";
+export type { ElementFunction, ProgramColumn, ProgramContext, ProgramFactory, RowSource } from "./generate.js";
+export type { BindingInfo, BindingKind, BuiltinName, ConstantValue, ParmUse, TExpr, TLValue, TStatement, TypedProgram } from "./typed.js";
 export {
   typeEquals,
   typeFromName,

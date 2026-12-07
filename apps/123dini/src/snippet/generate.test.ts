@@ -27,11 +27,12 @@ describe("int arithmetic", () => {
     expect(int("7 % 0")).toBe(0);
   });
 
-  // houdini-check: int % takes the sign of the left operand (C)
-  it("remainder takes the sign of the left operand", () => {
+  // houdini-check: int % takes the sign of the right operand, as vex/lang documents for %
+  it("remainder takes the sign of the right operand", () => {
     expect(int("7 % 3")).toBe(1);
-    expect(int("-7 % 3")).toBe(-1);
-    expect(int("7 % -3")).toBe(1);
+    expect(int("-7 % 3")).toBe(2);
+    expect(int("7 % -3")).toBe(-2);
+    expect(int("-6 % 3")).toBe(0);
   });
 
   it("wraps at 32 bits", () => {

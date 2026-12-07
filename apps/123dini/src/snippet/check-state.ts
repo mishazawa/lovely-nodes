@@ -3,7 +3,7 @@
 // as they walk the tree, and nothing outside `check` ever sees it.
 import type { FunctionTable } from "./functions.js";
 import { snippetError, snippetWarning, type SnippetProblem, type SourceRange } from "./problems.js";
-import type { TError } from "./typed.js";
+import type { BindingKind, ConstantValue, ParmUse, TError } from "./typed.js";
 import { ERROR, type Type } from "./types.js";
 
 /** A local variable in scope. `jsName` is unique in the program, so shadowing never clashes in JS. */
@@ -12,9 +12,13 @@ export type LocalVariable = { readonly jsName: string; readonly valueType: Type;
 /** A bound attribute as collected so far (becomes a `BindingInfo`). */
 export type BindingSlot = {
   readonly name: string;
+  readonly kind: BindingKind;
+  readonly attribute: string;
+  readonly input: number;
   readonly valueType: Type;
   read: boolean;
   written: boolean;
+  declared: ConstantValue | null;
   readonly range: SourceRange;
 };
 
@@ -27,6 +31,8 @@ export type CheckState = {
   readonly declaredNames: Map<string, number>;
   readonly bindings: BindingSlot[];
   readonly bindingIndex: Map<string, number>;
+  /** Parms read with `ch()`, in first-use order. */
+  readonly parms: ParmUse[];
   loopDepth: number;
 };
 
@@ -38,6 +44,7 @@ export function createCheckState(functions: FunctionTable): CheckState {
     declaredNames: new Map(),
     bindings: [],
     bindingIndex: new Map(),
+    parms: [],
     loopDepth: 0,
   };
 }

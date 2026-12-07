@@ -28,9 +28,19 @@ export function idiv(a: number, b: number): number {
   return b === 0 ? 0 : (a / b) | 0;
 }
 
-/** int remainder: sign of the left operand (C); by zero gives 0. */
+/** int remainder: sign of the right operand, as `vex/lang` documents for `%`; by zero gives 0. */
 export function imod(a: number, b: number): number {
-  return b === 0 ? 0 : (a % b) | 0;
+  if (b === 0) return 0;
+  const r = (a % b) | 0;
+  return r !== 0 && r < 0 !== b < 0 ? (r + b) | 0 : r;
+}
+
+/** What `loopLimit` throws; the runtime recognizes it by identity. */
+export const LOOP_LIMIT_REACHED: Error = new Error("loop limit reached");
+
+/** Called by generated loops when the run's loop budget is spent. */
+export function loopLimit(): never {
+  throw LOOP_LIMIT_REACHED;
 }
 
 /** float remainder: sign of the right operand (`a - b * floor(a / b)`); by zero gives 0. */
@@ -216,6 +226,7 @@ export const HELPERS = {
   strlen,
   match,
   printf,
+  loopLimit,
   clampi,
   add,
   sub,

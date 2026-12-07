@@ -1,11 +1,20 @@
 // Typed statements → JS source lines. Control flow maps one to one onto JS; a
 // snippet's `return;` becomes `break body;`, leaving the labelled block that holds
-// the element's code so the stores after it still run.
+// the element's code so the stores after it still run. Every loop iteration
+// first takes one from the run's loop budget (`loopBudget`, see generate.ts);
+// when it runs out, `h.loopLimit()` throws and the run stops with a problem.
 import { generateExpression, type GenerateState } from "./generate-expression.js";
 import type { TStatement } from "./typed.js";
 
 /** The label of the block around one element's code. */
 export const BODY_LABEL = "body";
+
+/** The run-wide count of loop iterations left. */
+export const LOOP_BUDGET = "loopBudget";
+
+function loopGuard(indent: string): string {
+  return `${indent}if (--${LOOP_BUDGET} < 0) h.loopLimit();`;
+}
 
 export function generateStatements(g: GenerateState, statements: readonly TStatement[], indent: string): string[] {
   return statements.flatMap((statement) => generateStatement(g, statement, indent));
@@ -29,12 +38,12 @@ function generateStatement(g: GenerateState, s: TStatement, indent: string): str
       const init = s.init === null ? "" : forInit(g, s.init);
       const test = s.test === null ? "" : generateExpression(g, s.test);
       const update = s.update === null ? "" : generateExpression(g, s.update);
-      return [`${indent}for (${init}; ${test}; ${update}) {`, ...nested(g, s.body, inner), `${indent}}`];
+      return [`${indent}for (${init}; ${test}; ${update}) {`, loopGuard(inner), ...nested(g, s.body, inner), `${indent}}`];
     }
     case "while":
-      return [`${indent}while (${generateExpression(g, s.test)}) {`, ...nested(g, s.body, inner), `${indent}}`];
+      return [`${indent}while (${generateExpression(g, s.test)}) {`, loopGuard(inner), ...nested(g, s.body, inner), `${indent}}`];
     case "doWhile":
-      return [`${indent}do {`, ...nested(g, s.body, inner), `${indent}} while (${generateExpression(g, s.test)});`];
+      return [`${indent}do {`, loopGuard(inner), ...nested(g, s.body, inner), `${indent}} while (${generateExpression(g, s.test)});`];
     case "break":
       return [`${indent}break;`];
     case "continue":
