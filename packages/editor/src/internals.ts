@@ -133,7 +133,7 @@ export type { ParmDragStepInput, ParmDragStepResult } from "./parm-drag-steps.js
 export { pointerStep } from "./pointer-steps.js";
 export type { PointerStepInput, PointerStepResult } from "./pointer-steps.js";
 export { reportRefusal } from "./refusal.js";
-export { editorScene } from "./editor-scene.js";
+export { editorScene, editorSceneInput } from "./editor-scene.js";
 export type { EditorSceneInput } from "./editor-scene.js";
 export { intentStep } from "./intent-steps.js";
 export type { StepInput, StepResult } from "./intent-steps.js";
@@ -230,6 +230,7 @@ export type {
   InsertTarget,
   KnifeStroke,
   NodeRole,
+  PreviousScene,
   Scene,
   SceneCurve,
   SceneInput,

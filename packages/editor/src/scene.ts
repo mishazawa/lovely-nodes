@@ -257,6 +257,17 @@ export type Scene = {
 const WIRE_SAMPLES = 16;
 
 /**
+ * The scene built just before and the input it was built from. `scene` takes
+ * from it the pieces whose inputs did not change (docs/editor/network-view.md,
+ * "Rendering"; ADR 0022), so a drag step costs what moved. The result is equal
+ * to a scene built from scratch.
+ */
+export type PreviousScene = {
+  readonly input: SceneInput;
+  readonly scene: Scene;
+};
+
+/**
  * Computes everything the drawer needs for the network `view.network`. Pure.
  * Nodes come in network order, then the selected ones, the current node last
  * (drawn on top and hit first).
@@ -264,8 +275,13 @@ const WIRE_SAMPLES = 16;
  * are wires touching them. Nodes in a collapsed box are hidden; a wire to or
  * from one runs to the box's bar instead, and a wire between two nodes of the
  * same collapsed box is not drawn.
+ *
+ * With `previous`, a node whose inputs are unchanged (its graph node, position,
+ * selection marks, problems and the wires into and out of it) is taken from the
+ * previous scene as is, and a wire between two such nodes keeps its curve and
+ * hit-region points; the result equals the scene built without `previous`.
  */
-export function scene(input: SceneInput): Scene {
+export function scene(input: SceneInput, previous: PreviousScene | null = null): Scene {
   const { graph, types, layout, view, selection, problems } = input;
   const wireDraft = input.wireDraft ?? null;
   const insertTarget = input.insertTarget ?? null;
@@ -273,6 +289,7 @@ export function scene(input: SceneInput): Scene {
   const problemsByPath = groupProblems(problems);
   const selected = new Set(selection.nodes);
   const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
+  const reuse = reuseFrom(input, previous);
 
   const nodes: SceneNode[] = [];
   const byPath = new Map<Path, SceneNode>();
@@ -280,13 +297,19 @@ export function scene(input: SceneInput): Scene {
     const position = layout[path];
     if (position === undefined || items.hidden.has(path)) continue;
     const marks = { selected: selected.has(path), current: selection.current === path };
-    const built = sceneNode(graph, types, path, position, marks, problemsByPath.get(path) ?? []);
+    const nodeProblems = problemsByPath.get(path) ?? [];
+    const built =
+      (reuse === null ? undefined : reusedNode(reuse, graph, path, position, marks, nodeProblems)) ??
+      sceneNode(graph, types, path, position, marks, nodeProblems);
     nodes.push(built);
     byPath.set(path, built);
   }
   raiseSelected(nodes);
 
+  const previousWires = reuse === null ? null : reusableWires(reuse, byPath);
   const wires: SceneWire[] = [];
+  /** The hit-region points of each wire in `wires`, sampled or reused. */
+  const wirePoints: (readonly Point[])[] = [];
   for (const wire of graph.wires) {
     const fromBox = items.hidden.get(wire.from.node);
     const toBox = items.hidden.get(wire.to.node);
@@ -295,14 +318,22 @@ export function scene(input: SceneInput): Scene {
     const start = fromBox !== undefined ? barOutlet(fromBox) : byPath.get(wire.from.node)?.outputs[wire.from.output];
     const end = toBox !== undefined ? barInlet(toBox) : byPath.get(wire.to.node)?.inputs[wire.to.input];
     if (start === undefined || end === undefined) continue;
-    wires.push(
-      sceneWire(wire.from, wire.to, start, end, {
-        selected: selection.wire !== null && sameInput(selection.wire, wire.to),
-        problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
-        insert: insertTarget !== null && sameInput(insertTarget.wire, wire.to) ? (insertTarget.accepted ? "accepted" : "mismatch") : null,
-        cut: knife !== null && knife.cut.some((to) => sameInput(to, wire.to)),
-      }),
-    );
+    const state: WireMarks = {
+      selected: selection.wire !== null && sameInput(selection.wire, wire.to),
+      problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
+      insert: insertTarget !== null && sameInput(insertTarget.wire, wire.to) ? (insertTarget.accepted ? "accepted" : "mismatch") : null,
+      cut: knife !== null && knife.cut.some((to) => sameInput(to, wire.to)),
+    };
+    // Both ends are ports of reused nodes: the same objects as before, so the same curve.
+    const kept = previousWires?.get(end);
+    if (kept !== undefined && kept.start === start) {
+      wires.push(sameWireMarks(kept.wire, state) ? kept.wire : { ...kept.wire, ...state });
+      wirePoints.push(kept.points);
+      continue;
+    }
+    const built = sceneWire(wire.from, wire.to, start, end, state);
+    wires.push(built);
+    wirePoints.push(sampleWire(built));
   }
 
   return {
@@ -311,13 +342,146 @@ export function scene(input: SceneInput): Scene {
     wires,
     boxes: items.boxes,
     notes: items.notes,
-    hits: [...itemHitRegions(items), ...hitRegions(nodes, wires)],
+    hits: [...itemHitRegions(items), ...hitRegions(nodes, wires, wirePoints, reuse)],
     bounds: boundsOf([...nodes.map((node) => node.box), ...items.boxes.map((box) => box.rect), ...items.notes.map((note) => note.rect)]),
     draft: draftCurve(byPath, wireDraft),
     box: input.box ?? null,
     knife: knife === null ? null : knife.stroke,
     wireStroke: sceneWireStroke(byPath, input.wireStroke ?? null),
   };
+}
+
+/** What `scene` reads from the previous scene, when it can reuse any of it. */
+type Reuse = {
+  readonly graph: Graph;
+  readonly layout: Layout;
+  readonly scene: Scene;
+  /** The previous scene's nodes by path. */
+  readonly nodes: ReadonlyMap<Path, SceneNode>;
+  /** The graph's wires are the previous array, so no node's wires changed. */
+  readonly sameWires: boolean;
+  /** Where the previous scene's wire hit regions start in its `hits` (one per wire, in order). */
+  readonly wireHitsAt: number;
+  /** Where each previous node's hit regions start in the previous `hits`. */
+  readonly nodeHitsAt: ReadonlyMap<SceneNode, number>;
+};
+
+/**
+ * The previous scene when its nodes can be compared one by one: the same
+ * network, node types and enclosing node (a node's role depends on it); null
+ * otherwise, and everything is built afresh.
+ */
+function reuseFrom(input: SceneInput, previous: PreviousScene | null): Reuse | null {
+  if (previous === null) return null;
+  const before = previous.input;
+  const network = input.view.network;
+  if (before.types !== input.types || before.view.network !== network) return null;
+  if (before.graph.nodes[network] !== input.graph.nodes[network]) return null;
+  const nodes = new Map<Path, SceneNode>();
+  // Hit regions are item hits, then one per wire, then each node's (`hitRegions`), so offsets follow from counts.
+  const { hits, wires } = previous.scene;
+  let nodeHits = 0;
+  for (const node of previous.scene.nodes) {
+    nodes.set(node.path, node);
+    nodeHits += nodeHitCount(node);
+  }
+  const wireHitsAt = hits.length - nodeHits - wires.length;
+  if (wireHitsAt < 0 || (wires.length > 0 && hits[wireHitsAt]?.kind !== "wire")) return null;
+  const nodeHitsAt = new Map<SceneNode, number>();
+  let at = wireHitsAt + wires.length;
+  for (const node of previous.scene.nodes) {
+    nodeHitsAt.set(node, at);
+    at += nodeHitCount(node);
+  }
+  return {
+    graph: before.graph,
+    layout: before.layout,
+    scene: previous.scene,
+    nodes,
+    sameWires: before.graph.wires === input.graph.wires,
+    wireHitsAt,
+    nodeHitsAt,
+  };
+}
+
+/**
+ * The previous scene's node at `path` when everything it was built from is the
+ * same: the graph node object, the position, the selection marks, the problems
+ * and the wires into and out of it. A `subnet_input` also names what feeds its
+ * subnet from outside, so it is kept only while no wire changed at all.
+ */
+function reusedNode(
+  reuse: Reuse,
+  graph: Graph,
+  path: Path,
+  position: Point,
+  marks: SelectionMarks,
+  problems: readonly Problem[],
+): SceneNode | undefined {
+  const old = reuse.nodes.get(path);
+  if (old === undefined || reuse.graph.nodes[path] !== graph.nodes[path]) return undefined;
+  const was = reuse.layout[path];
+  if (was === undefined || was.x !== position.x || was.y !== position.y) return undefined;
+  if (old.selected !== marks.selected || old.current !== marks.current) return undefined;
+  if (!samePlainData(old.problems, problems)) return undefined;
+  if (!reuse.sameWires) {
+    if (old.role === "subnet-input") return undefined;
+    if (!sameWireList(wiresInto(reuse.graph.wires, path), wiresInto(graph.wires, path))) return undefined;
+    if (!sameWireList(wiresFrom(reuse.graph.wires, path), wiresFrom(graph.wires, path))) return undefined;
+  }
+  return old;
+}
+
+/** A previous wire whose both ends were ports of nodes reused in this scene, with its hit-region points. */
+type KeptWire = { readonly wire: SceneWire; readonly start: ScenePort; readonly points: readonly Point[] };
+
+/**
+ * The previous scene's wires that ran between ports of nodes this scene
+ * reused, keyed by their input port object; a wire ending on a collapsed
+ * box's bar is not among them.
+ */
+function reusableWires(reuse: Reuse, byPath: ReadonlyMap<Path, SceneNode>): Map<Point, KeptWire> {
+  const kept = new Map<Point, KeptWire>();
+  const { hits } = reuse.scene;
+  reuse.scene.wires.forEach((wire, index) => {
+    const toNode = reuse.nodes.get(wire.to.node);
+    const fromNode = reuse.nodes.get(wire.from.node);
+    if (toNode === undefined || fromNode === undefined) return;
+    if (byPath.get(wire.to.node) !== toNode || byPath.get(wire.from.node) !== fromNode) return;
+    const end = toNode.inputs[wire.to.input];
+    const start = fromNode.outputs[wire.from.output];
+    const hit = hits[reuse.wireHitsAt + index];
+    if (end === undefined || start === undefined || hit?.kind !== "wire") return;
+    if (end.x !== wire.end.x || end.y !== wire.end.y || start.x !== wire.start.x || start.y !== wire.start.y) return;
+    kept.set(end, { wire, start, points: hit.points });
+  });
+  return kept;
+}
+
+function sameWireList(a: readonly Wire[], b: readonly Wire[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) {
+    const x = a[index];
+    const y = b[index];
+    if (x === y) continue;
+    if (x === undefined || y === undefined) return false;
+    if (x.from.node !== y.from.node || x.from.output !== y.from.output || x.to.node !== y.to.node || x.to.input !== y.to.input) return false;
+  }
+  return true;
+}
+
+/** Equality of plain data (problems): primitives, arrays and objects compared field by field. */
+function samePlainData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const aKeys = Object.keys(a);
+  if (aKeys.length !== Object.keys(b).length) return false;
+  for (const key of aKeys) {
+    if (!Object.hasOwn(b, key)) return false;
+    if (!samePlainData((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false;
+  }
+  return true;
 }
 
 /**
@@ -567,13 +731,14 @@ function wireBend(start: Point, end: Point): number {
   return Math.max(30, Math.abs(end.y - start.y) / 2);
 }
 
-function sceneWire(
-  from: OutputRef,
-  to: InputRef,
-  start: Point,
-  end: Point,
-  state: { selected: boolean; problem: boolean; insert: SceneWire["insert"]; cut: boolean },
-): SceneWire {
+/** How a wire is marked, apart from its curve. */
+type WireMarks = { readonly selected: boolean; readonly problem: boolean; readonly insert: SceneWire["insert"]; readonly cut: boolean };
+
+function sameWireMarks(wire: SceneWire, marks: WireMarks): boolean {
+  return wire.selected === marks.selected && wire.problem === marks.problem && wire.insert === marks.insert && wire.cut === marks.cut;
+}
+
+function sceneWire(from: OutputRef, to: InputRef, start: Point, end: Point, state: WireMarks): SceneWire {
   return { from, to, ...curve(start, end), ...state };
 }
 
@@ -605,11 +770,36 @@ function bezierPoint(wire: SceneCurve, t: number): Point {
   };
 }
 
-/** Wires underneath, then each node's body, flags (none on a dot), multi-input bar and ports on top. */
-function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): HitRegion[] {
+/** How many hit regions `hitRegions` gives a node. */
+function nodeHitCount(node: SceneNode): number {
+  return 1 + (node.shape === "box" ? 2 : 0) + (node.multiInput === null ? 0 : 1) + node.inputs.length + node.outputs.length;
+}
+
+/**
+ * Wires underneath, then each node's body, flags (none on a dot), multi-input
+ * bar and ports on top. `wirePoints` holds each wire's sampled curve; a node
+ * reused from the previous scene keeps its hit regions.
+ */
+function hitRegions(
+  nodes: readonly SceneNode[],
+  wires: readonly SceneWire[],
+  wirePoints: readonly (readonly Point[])[],
+  reuse: Reuse | null,
+): HitRegion[] {
   const hits: HitRegion[] = [];
-  for (const wire of wires) hits.push({ kind: "wire", to: wire.to, points: sampleWire(wire), width: WIRE_HIT_WIDTH });
+  wires.forEach((wire, index) => {
+    hits.push({ kind: "wire", to: wire.to, points: wirePoints[index] ?? sampleWire(wire), width: WIRE_HIT_WIDTH });
+  });
   for (const node of nodes) {
+    const at = reuse?.nodeHitsAt.get(node);
+    if (reuse !== null && at !== undefined) {
+      const count = nodeHitCount(node);
+      for (let index = at; index < at + count; index++) {
+        const hit = reuse.scene.hits[index];
+        if (hit !== undefined) hits.push(hit);
+      }
+      continue;
+    }
     hits.push({ kind: "node", path: node.path, rect: node.box });
     if (node.shape === "box") {
       hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
