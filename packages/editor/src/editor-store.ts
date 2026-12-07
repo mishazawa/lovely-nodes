@@ -2,9 +2,19 @@ import type { Command, Graph, NodeTypeRegistry, Store, StoreBatch, StoreEvent, T
 import { layoutEveryNetwork } from "./auto-layout.js";
 import { diffEditorStates, type EditorEvent } from "./editor-diff.js";
 import type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
+import { editorScene } from "./editor-scene.js";
 import type { EditorData } from "./editor-section.js";
 import { editorDataOf, initialEditorState, type EditorState } from "./editor-state.js";
 import { followEvents } from "./follow-events.js";
+import {
+  cancelledState,
+  completionUndo,
+  gestureEntry,
+  startGesture,
+  steppedGesture,
+  undoOfSent,
+  type Gesture,
+} from "./gesture-phases.js";
 import {
   EMPTY_HISTORY,
   canRedo,
@@ -26,15 +36,18 @@ import {
 } from "./history.js";
 import { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } from "./history-entry.js";
 import { historyNote } from "./history-note.js";
-import { intentStep } from "./intent-steps.js";
-import type { Intent } from "./intents.js";
+import { intentStep, type StepResult } from "./intent-steps.js";
+import { isNavigationIntent, type Intent, type PointerIntent } from "./intents.js";
+import { pointerStep, type PointerStepResult } from "./pointer-steps.js";
+import type { Scene } from "./scene.js";
+import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
 import { withStepChanges } from "./step-changes.js";
 
 /** One change of the editor store, delivered once to every listener (ADR 0019). */
 export type EditorNotification = {
   readonly state: EditorState;
-  /** The running gesture; always null until gestures move into the editor store, so every change is committed. */
-  readonly gesture: null;
+  /** The gesture running after the change; null means nothing is under way and the change is committed. */
+  readonly gesture: Gesture | null;
   /** The store's graph after the change. */
   readonly graph: Graph;
   /** Core's events of the change, then the editor's. */
@@ -61,6 +74,12 @@ export type EditorStoreOptions = {
   readonly types: NodeTypeRegistry;
   /** Editor data to start from (e.g. a loaded scene file); missing positions are auto-laid out. */
   readonly data?: EditorData;
+  /**
+   * When dragging nodes counts as a shake that takes them out of their chain;
+   * given fields replace those of `DEFAULT_SHAKE` (3 reversals of at least 20
+   * screen px within 600 ms).
+   */
+  readonly shake?: Partial<ShakeOptions>;
 };
 
 export type EditorStore = {
@@ -69,20 +88,27 @@ export type EditorStore = {
   /** The node types the editor store was made with. */
   readonly types: NodeTypeRegistry;
   readonly getState: () => EditorState;
+  /** The gesture under way (a pointer drag), or null. */
+  readonly getGesture: () => Gesture | null;
   /** The part of the state saved in a scene file. */
   readonly getData: () => EditorData;
   /**
-   * Runs a one-shot intent: its step, core's transaction, following core's
-   * events, the step's state changes, one history entry (none for navigation
-   * and selection), then one notification. A refusal (by the step or by core)
-   * leaves the state unchanged, notifies only its message and logs the reason.
+   * Runs an intent: its step, core's transaction, following core's events,
+   * the step's state changes, the history entry, then one notification. A
+   * one-shot intent is one entry (none for navigation and selection); a
+   * pointer intent starts, steps or completes the gesture, which makes one
+   * entry when it completes, and `gesture/cancel` drops it with none. While a
+   * gesture runs, every other intent is refused except those changing only
+   * the navigation. A refusal (by ownership, the step or core) notifies its
+   * message and logs the reason; see `docs/editor/gestures.md` for what each
+   * phase keeps.
    */
   readonly dispatch: (intent: Intent) => EditorDispatchResult;
   /**
    * Takes back the latest entry: dispatches its inverse, then puts back the
    * positions, boxes, notes and memberships it touched, for nodes that exist.
-   * Returns false when there is nothing to undo or core refused the inverse
-   * (refused with a message, the state unchanged).
+   * Returns false when there is nothing to undo, a gesture runs, or core
+   * refused the inverse (refused with a message, the state unchanged).
    */
   readonly undo: () => boolean;
   /** Applies the latest undone entry again; false as for `undo`. */
@@ -97,15 +123,15 @@ export type EditorStore = {
    */
   readonly replace: (graph: Graph, data: EditorData) => void;
   /**
-   * Transitional, until the gestures move into the editor store: replaces the
+   * Transitional (tests; removed with the Parameter panel issue): replaces the
    * state with `change(state)` (missing positions auto-laid out) and notifies,
    * unless `change` returned the state itself. Not recorded in the history.
    */
   readonly update: (change: (state: EditorState) => EditorState) => void;
   /**
-   * Transitional, until the gestures and the Parameter panel's slider and
-   * ladder become intents: the history interface they use, over this editor
-   * store's own stacks.
+   * Transitional, until the Parameter panel's slider and ladder become
+   * intents: the history interface they use, over this editor store's own
+   * stacks.
    */
   readonly history: EditorHistory;
   /** Stops following core's store and drops every listener. */
@@ -114,6 +140,7 @@ export type EditorStore = {
 
 const HISTORY_CHANGED: EditorEvent = { type: "history:changed" };
 const REFUSED = "That change was refused";
+const BUSY = "Finish the drag first (Esc cancels it)";
 
 /**
  * The editor's state and history beside core's store, one per core store (ADR
@@ -128,8 +155,14 @@ const REFUSED = "That change was refused";
  */
 export function createEditorStore(options: EditorStoreOptions): EditorStore {
   const { store, types } = options;
+  const shake: ShakeOptions = { ...DEFAULT_SHAKE, ...options.shake };
   let state = initialEditorState(store.getGraph(), options.data);
+  let gesture: Gesture | null = null;
+  /** The gesture of the last notification published, to tell a change of only the gesture. */
+  let published: Gesture | null = null;
   let history: History = EMPTY_HISTORY;
+  /** The scene the pointer steps hit-test, derived once per state, drag and graph. */
+  let sceneMemo: { state: EditorState; drag: Gesture["drag"] | null; graph: Graph; scene: Scene } | null = null;
   const listeners = new Set<EditorListener>();
   const historyListeners = new Set<HistoryListener>();
   const pending: EditorNotification[] = [];
@@ -180,7 +213,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
    * Makes `next` the state and notifies once: core's events, the editor
    * events between the state before and `next`, and `history:changed` when
    * the history moved from `historyBefore` in a way that changes what undo and
-   * redo can do. Nothing is notified when nothing changed and there is no message.
+   * redo can do. Nothing is notified when nothing changed (the state, the
+   * history and the gesture) and there is no message.
    */
   function publish(
     next: EditorState,
@@ -193,19 +227,46 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     state = next;
     const events: (StoreEvent | EditorEvent)[] = [...coreEvents, ...diff.events];
     if (undoRedoChanged(historyBefore, history)) events.push(HISTORY_CHANGED);
-    if (events.length === 0 && message === null) return;
-    notify({ state, gesture: null, graph, events, message });
+    const gestureChanged = gesture !== published;
+    published = gesture;
+    if (events.length === 0 && message === null && !gestureChanged) return;
+    notify({ state, gesture, graph, events, message });
   }
 
   /** A refusal: the state stays, the message is notified and the reason logged. */
   function refuse(message: string, reason: unknown): void {
     console.warn(`lovely-nodes: ${message}`, reason);
-    notify({ state, gesture: null, graph: store.getGraph(), events: [], message });
+    notify({ state, gesture, graph: store.getGraph(), events: [], message });
+  }
+
+  /** `refuse`, as what `dispatch` returns. */
+  function refused(message: string, reason: unknown): EditorDispatchResult {
+    refuse(message, reason);
+    return { ok: false, message };
+  }
+
+  /**
+   * Ends the running gesture because core's graph changed under it: a foreign
+   * dispatch completes it as it is (what it has done becomes an entry, in the
+   * paths of the graph before that change; what it only planned is dropped);
+   * a replace drops it, its changes taken back. The caller then follows the batch.
+   */
+  function endGestureForeign(batch: StoreBatch): void {
+    const running = gesture;
+    if (running === null) return;
+    gesture = null;
+    if (batch.source === "replace") {
+      state = cancelledState(state, running.before);
+      return;
+    }
+    const entry = gestureEntry(running.before, state, undoOfSent(running.sent));
+    if (entry !== null) history = pushEntry(history, entry);
   }
 
   function followBatch(batch: StoreBatch): void {
-    let base = state;
     const historyBefore = history;
+    endGestureForeign(batch);
+    let base = state;
     if (batch.source === "replace") {
       if (replacing !== null && replacing.graph === batch.graph) {
         base = initialEditorState(batch.graph, replacing.data);
@@ -260,13 +321,31 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   }
 
   function dispatch(intent: Intent): EditorDispatchResult {
-    const before = state;
-    const step = intentStep({ state: before, graph: store.getGraph(), types }, intent);
+    switch (intent.type) {
+      case "gesture/cancel":
+        return cancelGesture();
+      case "pointer/down":
+      case "pointer/move":
+      case "pointer/up":
+      case "pointer/double":
+      case "pointer/context":
+        return pointer(intent);
+      default:
+        if (gesture !== null && !isNavigationIntent(intent)) return refused(BUSY, intent);
+        return runOneShot(state, intentStep({ state, graph: store.getGraph(), types }, intent), intent);
+    }
+  }
+
+  /**
+   * A one-shot step from `before` (the current state): its transaction, the
+   * followed state with the step's changes laid over it, one entry when it
+   * changed the graph, positions, boxes or notes.
+   */
+  function runOneShot(before: EditorState, step: StepResult, intent: Intent): EditorDispatchResult {
     if (step.transaction === null) {
       if (step.state === before) {
         if (step.message === null) return { ok: true, message: null };
-        refuse(step.message, intent);
-        return { ok: false, message: step.message };
+        return refused(step.message, intent);
       }
       const graph = store.getGraph();
       settleStep(before, withStepChanges(before, step.state, before, graph), graph, [], null, step.message);
@@ -275,12 +354,154 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     let outcome: EditorDispatchResult = { ok: true, message: step.message };
     ownDispatch(step.transaction, (result) => {
       if (!result.ok) {
-        refuse(REFUSED, result.error);
-        outcome = { ok: false, message: REFUSED };
+        outcome = refused(REFUSED, result.error);
         return;
       }
       const followed = followEvents(before, result.events, result.graph, types);
       settleStep(before, withStepChanges(before, step.state, followed, result.graph), result.graph, result.events, result.inverse, step.message);
+    });
+    return outcome;
+  }
+
+  /** The scene of the state and the running drag over the store's graph, derived once for each of them. */
+  function currentScene(): Scene {
+    const graph = store.getGraph();
+    const drag = gesture?.drag ?? null;
+    const memo = sceneMemo;
+    if (memo !== null && memo.state === state && memo.drag === drag && memo.graph === graph) return memo.scene;
+    // Problems only mark nodes and wires; hit regions are the same without them.
+    const scene = editorScene({ state, drag, graph, types, problems: [] });
+    sceneMemo = { state, drag, graph, scene };
+    return scene;
+  }
+
+  /**
+   * A pointer intent. Without a gesture: a press starts one or is one-shot,
+   * a double-click or right-click is one-shot, a move or release does
+   * nothing. With one: a move is its step, a release completes it, anything
+   * else is refused.
+   */
+  function pointer(intent: PointerIntent): EditorDispatchResult {
+    const running = gesture;
+    const owned = intent.type === "pointer/move" || intent.type === "pointer/up";
+    if (running === null && owned) return { ok: true, message: null };
+    if (running !== null && !owned) return refused(BUSY, intent);
+    const before = state;
+    const input = { state: before, drag: running?.drag ?? null, graph: store.getGraph(), types, scene: currentScene(), shake };
+    const step = pointerStep(input, intent);
+    if (running === null) {
+      return step.drag === null ? runOneShot(before, step, intent) : beginGesture(before, step, step.drag);
+    }
+    return step.drag === null ? completeGesture(running, before, step) : stepGesture(running, before, step, step.drag);
+  }
+
+  /** The start: the press's transaction (a duplicate's copies) is sent at once; no entry yet. */
+  function beginGesture(before: EditorState, step: PointerStepResult, drag: Gesture["drag"]): EditorDispatchResult {
+    const graph = store.getGraph();
+    if (step.transaction === null) {
+      gesture = startGesture(before, drag, null);
+      publish(withStepChanges(before, step.state, before, graph), graph, [], step.message, history);
+      return { ok: true, message: step.message };
+    }
+    let outcome: EditorDispatchResult = { ok: true, message: step.message };
+    ownDispatch(step.transaction, (result) => {
+      if (!result.ok) {
+        // Nothing has started: the press is refused as a whole.
+        outcome = refused(REFUSED, result.error);
+        return;
+      }
+      gesture = startGesture(before, drag, result.inverse);
+      const followed = followEvents(before, result.events, result.graph, types);
+      publish(withStepChanges(before, step.state, followed, result.graph), result.graph, result.events, step.message, history);
+    });
+    return outcome;
+  }
+
+  /** A step in progress; a step whose transaction core refuses is skipped. */
+  function stepGesture(running: Gesture, before: EditorState, step: PointerStepResult, drag: Gesture["drag"]): EditorDispatchResult {
+    const graph = store.getGraph();
+    if (step.transaction === null) {
+      gesture = steppedGesture(running, drag, null);
+      publish(withStepChanges(before, step.state, before, graph), graph, [], step.message, history);
+      return { ok: true, message: step.message };
+    }
+    let outcome: EditorDispatchResult = { ok: true, message: step.message };
+    ownDispatch(step.transaction, (result) => {
+      if (!result.ok) {
+        outcome = refused(REFUSED, result.error);
+        return;
+      }
+      gesture = steppedGesture(running, drag, result.inverse);
+      const followed = followEvents(before, result.events, result.graph, types);
+      publish(withStepChanges(before, step.state, followed, result.graph), result.graph, result.events, step.message, history);
+    });
+    return outcome;
+  }
+
+  /**
+   * The release: one entry from the gesture's `before` to the state after
+   * the release, with the release's inverse and the undo of what the gesture
+   * sent. A release whose transaction core refuses still completes, with what
+   * the gesture has done and the release's own state changes (a drop onto a
+   * wire refused keeps the move); a gesture never hangs.
+   */
+  function completeGesture(running: Gesture, before: EditorState, step: PointerStepResult): EditorDispatchResult {
+    const finish = (next: EditorState, graph: Graph, coreEvents: readonly StoreEvent[], undo: readonly Command[] | null, message: string | null): void => {
+      const historyBefore = history;
+      gesture = null;
+      const entry = gestureEntry(running.before, next, undo);
+      if (entry !== null) history = pushEntry(history, entry);
+      publish(next, graph, coreEvents, message, historyBefore);
+      if (entry !== null) notifyHistory({ kind: "record", positions: {}, entry: null });
+    };
+    const graph = store.getGraph();
+    if (step.transaction === null) {
+      finish(withStepChanges(before, step.state, before, graph), graph, [], undoOfSent(running.sent), step.message);
+      return { ok: true, message: step.message };
+    }
+    let outcome: EditorDispatchResult = { ok: true, message: step.message };
+    ownDispatch(step.transaction, (result) => {
+      if (!result.ok) {
+        console.warn(`lovely-nodes: ${REFUSED}`, result.error);
+        finish(withStepChanges(before, step.state, before, graph), graph, [], undoOfSent(running.sent), REFUSED);
+        outcome = { ok: false, message: REFUSED };
+        return;
+      }
+      const followed = followEvents(before, result.events, result.graph, types);
+      const next = withStepChanges(before, step.state, followed, result.graph);
+      finish(next, result.graph, result.events, completionUndo(result.inverse, running.sent), step.message);
+    });
+    return outcome;
+  }
+
+  /**
+   * `gesture/cancel`: takes the graph back (the undo of what the gesture
+   * sent), then puts the gesture's `before` back; no entry. Nothing when no
+   * gesture runs. Should core refuse the undo, the gesture completes as it is.
+   */
+  function cancelGesture(): EditorDispatchResult {
+    const running = gesture;
+    if (running === null) return { ok: true, message: null };
+    const undo = undoOfSent(running.sent);
+    if (undo === null) {
+      gesture = null;
+      publish(cancelledState(state, running.before), store.getGraph(), [], null, history);
+      return { ok: true, message: null };
+    }
+    let outcome: EditorDispatchResult = { ok: true, message: null };
+    ownDispatch(undo, (result) => {
+      gesture = null;
+      if (!result.ok) {
+        console.warn(`lovely-nodes: ${REFUSED}`, result.error);
+        const historyBefore = history;
+        const entry = gestureEntry(running.before, state, undo);
+        if (entry !== null) history = pushEntry(history, entry);
+        publish(state, store.getGraph(), [], REFUSED, historyBefore);
+        outcome = { ok: false, message: REFUSED };
+        return;
+      }
+      const followed = followEvents(state, result.events, result.graph, types);
+      publish(cancelledState(followed, running.before), result.graph, result.events, null, history);
     });
     return outcome;
   }
@@ -315,6 +536,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
    * exist. The note naming another network is the notification's message.
    */
   function travel(kind: "undo" | "redo"): boolean {
+    if (gesture !== null) {
+      refuse(BUSY, kind);
+      return false;
+    }
     const entry = kind === "undo" ? entryToUndo(history) : entryToRedo(history);
     if (entry === null) return false;
     const side = kind === "undo" ? "before" : "after";
@@ -468,6 +693,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     store,
     types,
     getState: () => state,
+    getGesture: () => gesture,
     getData: () => editorDataOf(state),
     dispatch,
     undo,

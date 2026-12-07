@@ -109,7 +109,22 @@ export { editorDataOf, initialEditorState } from "./editor-state.js";
 export type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 export { createEditorStore } from "./editor-store.js";
 export type { EditorDispatchResult, EditorListener, EditorNotification, EditorStore, EditorStoreOptions } from "./editor-store.js";
-export type { Intent, IntentType } from "./intents.js";
+export { isNavigationIntent } from "./intents.js";
+export type { Intent, IntentType, OneShotIntent, PointerIntent, PointerMode, PointerModifiers } from "./intents.js";
+export {
+  cancelledState,
+  completionUndo,
+  gestureBefore,
+  gestureEntry,
+  startGesture,
+  steppedGesture,
+  undoOfSent,
+} from "./gesture-phases.js";
+export type { Gesture, GestureBefore } from "./gesture-phases.js";
+export { pointerStep } from "./pointer-steps.js";
+export type { PointerStepInput, PointerStepResult } from "./pointer-steps.js";
+export { editorScene } from "./editor-scene.js";
+export type { EditorSceneInput } from "./editor-scene.js";
 export { intentStep } from "./intent-steps.js";
 export type { StepInput, StepResult } from "./intent-steps.js";
 export { keepsOverlayWidget } from "./overlay-widget.js";
