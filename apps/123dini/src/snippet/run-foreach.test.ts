@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linePointsFixture } from "../geometry/index.js";
 import { runSnippet } from "./run.js";
-import { compileOk, errorsOf, printed } from "./snippet-test-helpers.js";
+import { compileOk, errorsOf, printed } from "./snippet.test-helpers.js";
 
 describe("foreach over arrays", () => {
   it.each([

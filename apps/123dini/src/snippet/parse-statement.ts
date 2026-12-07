@@ -27,6 +27,7 @@ import {
   expectPunct,
   fail,
   isParseFailure,
+  nested,
   parseTypeSpec,
   peek,
   rangeFrom,
@@ -38,6 +39,10 @@ import { parseExpression } from "./parse-expression.js";
 import { parseFunctionAfterName, parseFunctionWithKeyword, parseStruct } from "./parse-definition.js";
 
 export function parseStatement(c: Cursor): Statement {
+  return nested(c, () => parseStatementHere(c));
+}
+
+function parseStatementHere(c: Cursor): Statement {
   const token = peek(c);
   if (token.type === "punct" && token.value === "{") return parseBlock(c);
   if (token.type === "punct" && token.value === ";") {

@@ -20,8 +20,9 @@
 //
 // Names: snippet identifiers are `v_name` (a shadowing one `v_name$1`), so they
 // never clash with JS keywords or the generator's own names: `h` (helpers),
-// `ctx`, `f_*` (user functions, `f_*_out` their written parameters), `z_*`
-// (struct defaults), `b*` (bindings), `c*`/`r*`/`s*`/`q*`/`n*`/`w*`/`st*`/`in*`/`k*`/`x*`/`o*`
+// `ctx`, `f$name` and `f$Struct$method` (user functions and methods, `…$n`
+// overloads; `$` is never in a snippet name), `o$f$…` (a function's written
+// parameters), `z_*` (struct defaults), `b*` (bindings), `c*`/`r*`/`s*`/`q*`/`n*`/`w*`/`st*`/`in*`/`k*`/`x*`/`o*`
 // (columns), `p*` (parms), `t*` (temporaries), `e_*` (element and run values),
 // `loopBudget`.
 import { functionReturn, generateStatements, BODY_LABEL, LOOP_BUDGET } from "./generate-statement.js";

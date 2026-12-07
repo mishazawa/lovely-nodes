@@ -19,6 +19,7 @@
 // the same element numbers; a row past its end, a missing input or attribute
 // reads the default (with one warning per binding).
 import {
+  attributeRowCount,
   attributeSize,
   createAttribute,
   createStringInterner,
@@ -143,7 +144,7 @@ function sourceColumn(found: Found): ReadPart {
     ...valuesOf(attribute),
     stride: detail ? 0 : attributeSize(attribute.type),
     row: detail ? 0 : rowCode(step.row as Exclude<typeof step.row, "detail">),
-    count: detail ? 1 : rowCountOf(attribute),
+    count: detail ? 1 : attributeRowCount(attribute),
   };
 }
 
@@ -151,10 +152,6 @@ function valuesOf(attribute: Attribute): Pick<ProgramColumn, "read" | "strings">
   return attribute.type === "string"
     ? { read: attribute.indices, strings: attribute.strings }
     : { read: attribute.values, strings: null };
-}
-
-function rowCountOf(attribute: Attribute): number {
-  return attribute.type === "string" ? attribute.indices.length : attribute.values.length / attribute.size;
 }
 
 function groupColumn(binding: BindingInfo, input: Geometry, runOver: ElementClass, collect: Collect): ProgramColumn | undefined {

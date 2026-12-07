@@ -1,6 +1,6 @@
 // Constant values of typed expressions: literals, brace lists of literals and
 // conversions of them. Attribute declarations take only these. Pure.
-import { diag, mresize, resize, splat } from "./runtime-helpers.js";
+import { diag, mresize, resize, splat } from "./runtime-vector.js";
 import type { ConstantValue, TExpr } from "./typed.js";
 import { componentCount, isScalar, matrixSize, vectorSize, type Type } from "./types.js";
 

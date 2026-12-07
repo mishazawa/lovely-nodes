@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linePointsFixture } from "../geometry/index.js";
 import type { SnippetProblem } from "./problems.js";
-import { errorsOf, pointColumn, pointValue, printed, problemsOf, typeOfLast } from "./snippet-test-helpers.js";
+import { errorsOf, pointColumn, pointValue, printed, problemsOf, typeOfLast } from "./snippet.test-helpers.js";
 
 function shown(source: string): string {
   return printed(source).join("|");

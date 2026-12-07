@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Declaration, Statement } from "./ast.js";
-import { sexpr, statement, statements, typeText } from "./parse-test-helpers.js";
+import { sexpr, statement, statements, typeText } from "./parse.test-helpers.js";
 
 /** A declaration as `const? type name[]=init, …` for compact assertions. */
 function declText(d: Statement): string {

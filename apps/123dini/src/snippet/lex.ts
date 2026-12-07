@@ -1,6 +1,7 @@
 // The lexer: snippet text (after the preprocessor) → tokens with source ranges.
 // Problems are collected, never thrown; the token stream always ends with an `eof` token.
 import { snippetError, type SnippetProblem, type SourcePosition, type SourceRange } from "./problems.js";
+import { isDigit, isHexDigit, isIdentifierPart, isIdentifierStart, isLineSpace, lineStartsOf } from "./text.js";
 import {
   PUNCTUATORS,
   isBindingPrefix,
@@ -378,31 +379,7 @@ function findPunctuator(text: string): Punctuator | undefined {
 // ── Characters and positions ────────────────────────────────────────────────
 
 function isWhitespace(ch: string): boolean {
-  return ch === " " || ch === "\t" || ch === "\n" || ch === "\r" || ch === "\f" || ch === "\v";
-}
-
-function isDigit(ch: string): boolean {
-  return ch >= "0" && ch <= "9";
-}
-
-function isHexDigit(ch: string): boolean {
-  return isDigit(ch) || (ch >= "a" && ch <= "f") || (ch >= "A" && ch <= "F");
-}
-
-function isIdentifierStart(ch: string): boolean {
-  return (ch >= "a" && ch <= "z") || (ch >= "A" && ch <= "Z") || ch === "_";
-}
-
-function isIdentifierPart(ch: string): boolean {
-  return isIdentifierStart(ch) || isDigit(ch);
-}
-
-function lineStartsOf(source: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < source.length; i++) {
-    if (source[i] === "\n") starts.push(i + 1);
-  }
-  return starts;
+  return ch === "\n" || isLineSpace(ch);
 }
 
 function positionAt(s: Scanner, offset: number): SourcePosition {

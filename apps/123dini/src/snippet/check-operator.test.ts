@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorsOf, typeOfLast } from "./snippet-test-helpers.js";
+import { errorsOf, typeOfLast } from "./snippet.test-helpers.js";
 
 const DECLS = [
   "int i; float f; string s;",

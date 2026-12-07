@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { FunctionDefinition, Parameter } from "./ast.js";
-import { statement, statements, typeText } from "./parse-test-helpers.js";
+import { statement, statements, typeText } from "./parse.test-helpers.js";
 
 function paramText(p: Parameter): string {
   return `${p.isConst ? "const " : ""}${p.isExport ? "export " : ""}${typeText(p.valueType)} ${p.name}`;

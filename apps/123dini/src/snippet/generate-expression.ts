@@ -4,7 +4,7 @@
 // arrays handled by the helpers `h.*` (runtime-helpers.ts), strings are JS strings,
 // comparisons give 1 or 0. Everything is parenthesized; readability of the output
 // is secondary.
-import type { TAssign, TBinary, TExpr, TStep } from "./typed.js";
+import type { TAssign, TBinary, TExpr, TStep, TUserCall } from "./typed.js";
 import { isAggregate, isScalar, matrixSize, typeName, vectorSize, type Type } from "./types.js";
 
 /**
@@ -86,12 +86,9 @@ export function generateExpression(g: GenerateState, e: TExpr, current?: string)
       return `h.dget(${sub(e.object)}, ${sub(e.key)}, ${tag(e.valueType)})`;
     case "copy":
       return `h.copy(${sub(e.operand)})`;
-    case "userCall": {
-      const call = `${e.fn}(${e.args.map(sub).join(", ")})`;
-      if (e.writeBacks.length === 0) return call;
-      const result = newTemp(g);
-      return `(${result} = ${call}, ${e.writeBacks.map((w) => assignment(g, w)).join(", ")}, ${result})`;
-    }
+    case "userCall":
+      if (e.writeBacks.length === 0) return `${e.fn}(${e.args.map(sub).join(", ")})`;
+      return callWithWriteBacks(g, e, current);
     case "out":
       return `${outName(e.fn)}[${e.index}]`;
     case "structBuild":
@@ -130,7 +127,7 @@ export function memberName(field: string): string {
 
 /** The JS array where user function `fn` leaves its written parameters. */
 export function outName(fn: string): string {
-  return `${fn}_out`;
+  return `o$${fn}`;
 }
 
 /** `{ m_a: …, m_b: … }` for a struct type from one JS value per member. */
@@ -216,7 +213,7 @@ function arithmetic(operator: "+" | "-" | "*" | "/" | "%", a: string, b: string,
         return `h.imod(${a}, ${b})`;
     }
   }
-  if (l.type === "string") return `((${a}) + (${b}))`;
+  if (l.type === "string") return `h.cat(${a}, ${b})`;
   if (isScalar(l) && isScalar(r)) return operator === "%" ? `h.fmod(${a}, ${b})` : `((${a}) ${operator} (${b}))`;
   const name = COMPONENT_HELPERS[operator] as string;
   if (isScalar(r)) return `h.${name}s(${a}, ${b})`;
@@ -318,4 +315,38 @@ export function assignment(g: GenerateState, e: TAssign): string {
     steps.push(`${old} = ${read}`, `${value} = ${generateExpression(g, e.value, old)}`, write(value), old);
   }
   return `(${steps.join(", ")})`;
+}
+
+/**
+ * A user call whose written parameters go back to the argument places. Each
+ * place's indexes are evaluated once, before the call (`f(a[i++])` steps `i`
+ * once): the argument reads the place through them and the write-back after the
+ * call stores through them. The whole value is read again for the store, so a
+ * component write-back keeps what the call wrote to the rest of the vector.
+ */
+function callWithWriteBacks(g: GenerateState, e: TUserCall, current: string | undefined): string {
+  const steps: string[] = [];
+  const args = e.args.map((arg) => generateExpression(g, arg, current));
+  const stores: string[] = [];
+  for (const w of e.writeBacks) {
+    if (w.value.type !== "out") throw new Error("generate: a write-back stores a parameter");
+    if (w.target.steps[w.target.steps.length - 1]?.type === "dictStep") {
+      stores.push(assignment(g, w)); // a dict entry has no read through the place: the argument reads it
+      continue;
+    }
+    const place = placeOf(g, w, steps);
+    const part = w.target.part;
+    const value = generateExpression(g, w.value);
+    if (part === null) {
+      args[w.value.index] = place.read;
+      stores.push(place.write(value));
+      continue;
+    }
+    const offset = part.offset.type === "number" ? String(part.offset.value) : once(g, steps, generateExpression(g, part.offset));
+    args[w.value.index] = part.width === 1 ? `(${place.read})[${offset}]` : `h.part(${place.read}, ${offset}, ${part.width})`;
+    const setter = part.width === 1 ? "setc" : "setpart";
+    stores.push(place.write(`h.${setter}(${place.read}, ${offset}, ${value})`));
+  }
+  const result = newTemp(g);
+  return `(${[...steps, `${result} = ${e.fn}(${args.join(", ")})`, ...stores, result].join(", ")})`;
 }

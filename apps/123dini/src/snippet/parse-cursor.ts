@@ -11,7 +11,16 @@ export type Cursor = {
   problems: SnippetProblem[];
   /** Range of the last consumed token, for node ranges. */
   previous: SourceRange;
+  /** Nesting of the tree built so far around the current position (see `nested`). */
+  depth: number;
 };
+
+/**
+ * How deeply expressions and statements may nest. The checker and the generator
+ * recurse over the tree, so a deeper one would overflow the stack; real snippets
+ * stay far below.
+ */
+export const MAX_NESTING = 256;
 
 /** Thrown inside the parser only; caught by statement-level recovery. */
 export const PARSE_FAILURE: unique symbol = Symbol("parse failure");
@@ -19,7 +28,7 @@ export const PARSE_FAILURE: unique symbol = Symbol("parse failure");
 export function createCursor(tokens: Token[], problems: SnippetProblem[]): Cursor {
   const first = tokens[0];
   if (first === undefined) throw new Error("token stream must end with eof");
-  return { tokens, index: 0, problems, previous: { start: first.range.start, end: first.range.start } };
+  return { tokens, index: 0, problems, previous: { start: first.range.start, end: first.range.start }, depth: 0 };
 }
 
 export function peek(c: Cursor, ahead = 0): Token {
@@ -82,6 +91,22 @@ export function fail(c: Cursor, message: string, range: SourceRange = peek(c).ra
 /** Records an error without unwinding. */
 export function report(c: Cursor, message: string, range: SourceRange): void {
   c.problems.push(snippetError(message, range));
+}
+
+/** Parses one level deeper; past MAX_NESTING levels a problem. */
+export function nested<T>(c: Cursor, parseInner: () => T): T {
+  deepen(c, 1);
+  c.depth++;
+  try {
+    return parseInner();
+  } finally {
+    c.depth--;
+  }
+}
+
+/** Fails when `levels` more (a chain a loop builds: `a + b + c`, `a.b.c`) would nest too deeply. */
+export function deepen(c: Cursor, levels: number): void {
+  if (c.depth + levels > MAX_NESTING) fail(c, `nested too deeply (more than ${MAX_NESTING} levels)`);
 }
 
 export function isParseFailure(error: unknown): boolean {

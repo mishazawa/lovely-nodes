@@ -19,7 +19,8 @@ import { snippetError, type SnippetProblem, type SourceRange } from "./problems.
 import { runClassFor } from "./run-class.js";
 import { prepareColumns } from "./run-columns.js";
 import { parmValues, type ParmValue } from "./run-parms.js";
-import { HELPERS, LOOP_LIMIT_REACHED } from "./runtime-helpers.js";
+import { HELPERS } from "./runtime-helpers.js";
+import { LOG_TRUNCATED, LOOP_LIMIT_REACHED, MAX_LOG_LINES, limitMessage } from "./runtime-limits.js";
 
 export type RunOptions = {
   /**
@@ -75,7 +76,7 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     const message =
       error === LOOP_LIMIT_REACHED
         ? `loop limit reached (${ctx.loopLimit} iterations): is a loop endless?`
-        : `the snippet failed while running: ${error instanceof Error ? error.message : String(error)}`;
+        : limitMessage(error) ?? `the snippet failed while running: ${error instanceof Error ? error.message : String(error)}`;
     return { geometry: input, problems: [...warnings, snippetError(message, START)], log: logLines(log) };
   }
   let geometry = input;
@@ -86,11 +87,12 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
   return { geometry, problems: warnings, log: logLines(log) };
 }
 
-/** All printed text split into lines; a final newline does not make an empty line. */
+/** All printed text split into lines (at most MAX_LOG_LINES and a note); a final newline does not make an empty line. */
 function logLines(chunks: readonly string[]): string[] {
-  const text = chunks.join("");
-  if (text === "") return [];
-  const lines = text.split("\n");
+  const truncated = chunks[chunks.length - 1] === LOG_TRUNCATED;
+  const text = (truncated ? chunks.slice(0, -1) : chunks).join("");
+  const lines = text === "" ? [] : text.split("\n");
   if (lines[lines.length - 1] === "") lines.pop();
-  return lines;
+  if (lines.length > MAX_LOG_LINES) return [...lines.slice(0, MAX_LOG_LINES), `(log truncated after ${MAX_LOG_LINES} lines)`];
+  return truncated ? [...lines, `(log truncated after ${MAX_LOG_LINES} printf calls)`] : lines;
 }

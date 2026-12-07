@@ -2,6 +2,7 @@
 // lexer's tokens: enough to find identifiers outside strings and comments, collect
 // macro arguments and rebuild the text exactly (joining every token's `text` gives
 // back the input line).
+import { isDigit, isIdentifierPart, isIdentifierStart, isLineSpace } from "./text.js";
 
 export type PpTokenType =
   | "ident"
@@ -36,22 +37,6 @@ export const CODE: LexState = { type: "code" };
 
 /** Attribute type prefixes that are identifiers: `v@P`, `f@mass`, `i[]@list`. */
 const ATTRIBUTE_PREFIXES: ReadonlySet<string> = new Set(["f", "u", "v", "p", "i", "s", "d"]);
-
-function isSpace(c: string): boolean {
-  return c === " " || c === "\t" || c === "\f" || c === "\v" || c === "\r";
-}
-
-function isDigit(c: string): boolean {
-  return c >= "0" && c <= "9";
-}
-
-function isIdentStart(c: string): boolean {
-  return (c >= "a" && c <= "z") || (c >= "A" && c <= "Z") || c === "_";
-}
-
-function isIdentPart(c: string): boolean {
-  return isIdentStart(c) || isDigit(c);
-}
 
 /** End index (exclusive) of a quoted string starting at `start`, or the line end if unterminated. */
 function quotedStringEnd(text: string, start: number): number {
@@ -96,7 +81,7 @@ function numberEnd(text: string, start: number): number {
     const previous = text.charAt(j - 1);
     if ((c === "+" || c === "-") && "eEpP".includes(previous)) {
       j += 1;
-    } else if (isIdentPart(c) || c === ".") {
+    } else if (isIdentifierPart(c) || c === ".") {
       j += 1;
     } else {
       break;
@@ -144,9 +129,9 @@ export function tokenizeLine(
   while (i < text.length) {
     const c = text.charAt(i);
     const next = text.charAt(i + 1);
-    if (isSpace(c)) {
+    if (isLineSpace(c)) {
       let j = i + 1;
-      while (j < text.length && isSpace(text.charAt(j))) j += 1;
+      while (j < text.length && isLineSpace(text.charAt(j))) j += 1;
       push("space", i, j);
       i = j;
     } else if (c === "/" && next === "*") {
@@ -164,9 +149,9 @@ export function tokenizeLine(
       const end = quotedStringEnd(text, i);
       push("string", i, end);
       i = end;
-    } else if (isIdentStart(c)) {
+    } else if (isIdentifierStart(c)) {
       let j = i + 1;
-      while (j < text.length && isIdentPart(text.charAt(j))) j += 1;
+      while (j < text.length && isIdentifierPart(text.charAt(j))) j += 1;
       if (j === i + 1 && (c === "r" || c === "R") && text.charAt(j) === '"') {
         const raw = rawString(text, j);
         push("string", i, raw.end);

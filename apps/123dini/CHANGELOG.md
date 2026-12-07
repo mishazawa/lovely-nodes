@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- A snippet can no longer freeze or crash the page: nesting deeper than 256 levels is a compile problem, and a run that grows an array or dict past 10 million entries or a string past 64M characters stops with a problem; `printf` output is cut after 10,000 calls or lines.
+- Fixed: `f(a[i++])` with a by-reference parameter stepped `i` twice and wrote to the wrong element; a function named like another function's helper (`bump_out`) or a struct method (`S__get`) no longer breaks the snippet.
 - Snippets run over points, vertices, primitives or detail (the Run Over menu); `@ptnum`, `@vtxnum`, `@primnum`, `@numpt` and friends give the current element's numbers.
 - Snippets can use `#define` (with arguments too), `#ifdef`/`#if`, and math constants such as `M_PI` and `M_E` without an include.
 - `ch("name")` and its typed forms (`chf`, `chi`, `chv`, `chu`, `chp`, `chs`) read the wrangle's own parms.

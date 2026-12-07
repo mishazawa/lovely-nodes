@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linePointsFixture } from "../geometry/index.js";
 import { runSnippet } from "./run.js";
-import { compileOk } from "./snippet-test-helpers.js";
+import { compileOk } from "./snippet.test-helpers.js";
 
 describe("the loop guard", () => {
   it.each(["while (1) {}", "for (;;) { }", "do { i@x += 1; } while (1);", "int i = 0; while (1) { i++; if (i < 0) break; }"])(

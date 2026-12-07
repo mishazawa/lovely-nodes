@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { errorsOf, printed } from "./snippet-test-helpers.js";
+import { errorsOf, printed } from "./snippet.test-helpers.js";
 
 /** `printf("[%s]", expression)` after `setup`. */
 function str(setup: string, expression: string): string {

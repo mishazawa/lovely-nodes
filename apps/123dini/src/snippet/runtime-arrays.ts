@@ -8,6 +8,8 @@
 // `dict`, `float[]`), or a struct's default factory: helpers make that type's zero from it when an index is out
 // of range or an array grows.
 
+import { MAX_ARRAY_LENGTH, runLimit } from "./runtime-limits.js";
+
 /** A type tag, or for structs the function making the default value. */
 export type Tag = string | (() => unknown);
 
@@ -86,6 +88,7 @@ export function aget(a: readonly unknown[], i: number, tag: Tag): unknown {
 function writableIndex(a: unknown[], i: number, tag: Tag): number {
   const k = i < 0 ? i + a.length : i;
   if (k < 0) return -1;
+  if (k >= MAX_ARRAY_LENGTH) runLimit(`an array would grow past ${MAX_ARRAY_LENGTH} elements (a write to index ${k})`);
   for (let j = a.length; j < k; j++) a.push(zeroOfTag(tag));
   return k;
 }

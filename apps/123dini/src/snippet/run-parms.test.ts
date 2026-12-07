@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { linePointsFixture, readAttributeRow } from "../geometry/index.js";
 import { runSnippet, type RunResult } from "./run.js";
-import { compileOk, errorsOf } from "./snippet-test-helpers.js";
+import { compileOk, errorsOf } from "./snippet.test-helpers.js";
 
 const PARMS = { scale: 2, count: 3.7, flag: true, label: "hi", t: [1, 2, 3], uv: [4, 5, 6] };
 

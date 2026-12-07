@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { geometryFromArrays, quadFixture } from "../geometry/index.js";
 import { runSnippet } from "./run.js";
-import { compileOk, errorsOf, pointColumn, run } from "./snippet-test-helpers.js";
+import { compileOk, errorsOf, pointColumn, run } from "./snippet.test-helpers.js";
 
 describe("attribute declarations", () => {
   it("create a missing attribute on the run-over class with the declared value", () => {

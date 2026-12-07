@@ -2,7 +2,7 @@
 // reading the attributes they write. Float results go through float32 columns, so
 // the expected values are exactly representable or compared rounded.
 import { describe, expect, it } from "vitest";
-import { pointValue, printed, rounded } from "./snippet-test-helpers.js";
+import { pointValue, printed, rounded } from "./snippet.test-helpers.js";
 
 const int = (expression: string, setup = ""): unknown => pointValue(`${setup} i@out = ${expression};`, "out");
 /** A float column row reads back as `[x]`. */

@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { geometryFromArrays, linePointsFixture, quadFixture, readAttributeRow, type Geometry } from "../geometry/index.js";
 import { runSnippet, type RunResult } from "./run.js";
-import { compileOk } from "./snippet-test-helpers.js";
+import { compileOk } from "./snippet.test-helpers.js";
 
 function runWith(source: string, inputs: readonly (Geometry | undefined)[]): RunResult {
   return runSnippet(compileOk(source), { inputs, runOver: "point" });

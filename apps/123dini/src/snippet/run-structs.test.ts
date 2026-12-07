@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SnippetProblem } from "./problems.js";
-import { errorsOf, pointValue, printed, problemsOf, typeOfLast } from "./snippet-test-helpers.js";
+import { errorsOf, pointValue, printed, problemsOf, typeOfLast } from "./snippet.test-helpers.js";
 
 function shown(source: string): string {
   return printed(source).join("|");

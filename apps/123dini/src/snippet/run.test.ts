@@ -11,7 +11,7 @@ import {
 } from "../geometry/index.js";
 import { compileSnippet } from "./compile.js";
 import { runSnippet } from "./run.js";
-import { compileOk, pointColumn, run } from "./snippet-test-helpers.js";
+import { compileOk, pointColumn, run } from "./snippet.test-helpers.js";
 
 /** A deep copy of every column, to prove a run leaves its input alone. */
 function snapshot(geometry: Geometry): unknown {

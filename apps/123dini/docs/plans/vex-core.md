@@ -63,10 +63,13 @@ Each step is test-first and ends with `npm test` and `npm run typecheck` green a
 ## Known limits
 
 - Problem columns are inexact after macro expansion or a line continuation: the preprocessor maps lines back to the source, not columns.
-- A by-reference argument's place is evaluated twice (once to read, once to write back), so `f(a[i++])` increments `i` twice.
 - Two scalar arguments naming one variable do not alias: each parameter writes back on its own.
 - A brace list given directly as a function argument (`f({1, 2, 3})`) gets no expected type from the parameter.
 
 ## Later
 
 The function library in batches; parm expressions in the cook (`evaluateExpression`, `(ch path)` substitution); half-edge indexes in `geometry`; array and dict attributes; per-node parms from the snippet (a request to lovely-nodes); scalarized vectors if measurements ask.
+
+## To check in Houdini
+
+Rules marked `// houdini-check` in the tests, plus: `-7 % 3`; `int(1e20)` wrap; `f@x == 0.1` with float32 storage; `i@a` then `@a = 2.5`; `@P` read in a primitive wrangle (points are not in the primitive lookup here); reading `@group_g` after writing 5; multi-component swizzle writes; the comma operator in `for`; octal escapes; `\xE9` as one raw byte; a dict read of a stored vector2 as `int[]`.

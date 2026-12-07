@@ -87,7 +87,8 @@ export function checkFunctionDefinition(
   const params = [...(thisStruct === null ? [] : [thisStruct.type]), ...(paramTypes as Type[])];
   const count = state.functionNames.get(def.name) ?? 0;
   state.functionNames.set(def.name, count + 1);
-  const prefix = thisStruct === null ? "f_" : `f_${thisStruct.type.type === "struct" ? thisStruct.type.name : ""}__`;
+  // `$` never appears in a snippet name, so `f$name`, `f$Struct$method` and their `$n` overloads cannot meet.
+  const prefix = thisStruct === null ? "f$" : `f$${thisStruct.type.type === "struct" ? thisStruct.type.name : ""}$`;
   const user: UserFunction = {
     name: def.name,
     jsName: `${prefix}${def.name}${count === 0 ? "" : `$${count}`}`,

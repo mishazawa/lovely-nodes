@@ -113,7 +113,7 @@ export function preprocess(source: string, options: PreprocessOptions = {}): Pre
     const lexed = tokenizeLine(entry.text, entry.line, lexState);
     lexState = lexed.state;
     if (isActive(state.conditionals)) {
-      pending.push(...lexed.tokens);
+      for (const token of lexed.tokens) pending.push(token); // a spread overflows the stack on a very long line
       for (let n = 0; n < entry.span; n++) {
         pending.push({ type: "newline", text: "\n", line: entry.line + n, column: entry.text.length + 1 });
       }

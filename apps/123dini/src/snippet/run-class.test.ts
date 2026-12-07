@@ -9,7 +9,7 @@ import {
   type ElementClass,
   type Geometry,
 } from "../geometry/index.js";
-import { compileOk } from "./snippet-test-helpers.js";
+import { compileOk } from "./snippet.test-helpers.js";
 import { runSnippet } from "./run.js";
 
 /** Runs `source` over `runOver` and gives every row of attribute `name` on that class. */

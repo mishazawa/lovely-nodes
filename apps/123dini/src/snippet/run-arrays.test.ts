@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { linePointsFixture } from "../geometry/index.js";
-import { pointColumn, pointValue, printed, typeOfLast } from "./snippet-test-helpers.js";
+import { pointColumn, pointValue, printed, typeOfLast } from "./snippet.test-helpers.js";
 
 /** What `printf("%g", <expression>)` prints after `setup`. */
 function shown(setup: string, expression: string, conversion = "%g"): string {

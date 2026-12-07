@@ -3,14 +3,15 @@
 // generate → build (cached, program-cache.ts). Problems of every stage come back
 // as `SnippetProblem`s with ranges in the source the user wrote (mapped through
 // the preprocessor's line map). Warnings never stop a compile; any error does.
+// Nothing is thrown: a stage that fails anyway gives an internal-error problem.
 import { check } from "./check.js";
 import { generateProgram, type ProgramFactory } from "./generate.js";
 import { parse } from "./parse.js";
 import { preprocess, type Pragma, type PreprocessProblem } from "./preprocess.js";
 import type { SnippetProblem, SourcePosition, SourceRange } from "./problems.js";
 import { cachedFactory } from "./program-cache.js";
+import { lineStartsOf } from "./text.js";
 import type { BindingInfo, ParmUse } from "./typed.js";
-import { typeName } from "./types.js";
 
 export type CompileOptions = {
   /** Object-like macros defined before the first line. */
@@ -33,6 +34,17 @@ export type CompileResult =
   | { readonly ok: false; readonly problems: readonly SnippetProblem[] };
 
 export function compileSnippet(source: string, options: CompileOptions = {}): CompileResult {
+  try {
+    return compileStages(source, options);
+  } catch (error) {
+    // A bug, or a limit no stage reports itself (a macro expanding past the stack).
+    const message = `internal compiler error: ${error instanceof Error ? error.message : String(error)}`;
+    const start: SourcePosition = { line: 1, column: 1, offset: 0 };
+    return { ok: false, problems: [{ severity: "error", message, range: { start, end: start } }] };
+  }
+}
+
+function compileStages(source: string, options: CompileOptions): CompileResult {
   const lineStarts = lineStartsOf(source);
   const pre = preprocess(source, options.defines === undefined ? {} : { defines: options.defines });
   const problems: SnippetProblem[] = pre.problems.map((p) => preprocessProblem(p, lineStarts, source.length));
@@ -51,25 +63,13 @@ export function compileSnippet(source: string, options: CompileOptions = {}): Co
 
   const bindings = checked.program.bindings.map((b) => ({ ...b, range: mapRange(b.range) }));
   const parms = checked.program.parms.map((p) => ({ ...p, range: mapRange(p.range) }));
-  try {
-    const js = generateProgram(checked.program);
-    const key = [String(cppRawStrings), pre.text, bindingSignature(bindings)].join("\u0000");
-    const factory = cachedFactory(key, js);
-    return { ok: true, program: { bindings, parms, js, factory }, problems };
-  } catch (error) {
-    const message = `internal compiler error: ${error instanceof Error ? error.message : String(error)}`;
-    const start: SourcePosition = { line: 1, column: 1, offset: 0 };
-    return { ok: false, problems: [...problems, { severity: "error", message, range: { start, end: start } }] };
-  }
+  const js = generateProgram(checked.program);
+  const factory = cachedFactory(js);
+  return { ok: true, program: { bindings, parms, js, factory }, problems };
 }
 
 function hasErrors(problems: readonly SnippetProblem[]): boolean {
   return problems.some((p) => p.severity === "error");
-}
-
-/** `name:type:rw` per binding: with the source, determines the generated program (declared defaults only matter at run time). */
-function bindingSignature(bindings: readonly BindingInfo[]): string {
-  return bindings.map((b) => `${b.name}:${typeName(b.valueType)}:${b.read ? "r" : ""}${b.written ? "w" : ""}`).join(",");
 }
 
 /** The last `#pragma c++rawstring(s)` setting: no argument or nonzero turns raw strings on, 0 off. */
@@ -81,17 +81,6 @@ function rawStringsPragma(pragmas: readonly Pragma[]): boolean | undefined {
     setting = arg === "" || Number(arg) !== 0;
   }
   return setting;
-}
-
-/** Offsets where each source line starts (`\n`, `\r\n` and `\r` all end a line, as the preprocessor reads them). */
-function lineStartsOf(source: string): number[] {
-  const starts = [0];
-  for (let i = 0; i < source.length; i++) {
-    const c = source.charAt(i);
-    if (c === "\r" && source.charAt(i + 1) === "\n") continue;
-    if (c === "\n" || c === "\r") starts.push(i + 1);
-  }
-  return starts;
 }
 
 function sourcePosition(line: number, column: number, lineStarts: readonly number[], length: number): SourcePosition {

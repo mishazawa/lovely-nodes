@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { check } from "./check.js";
 import { parse } from "./parse.js";
 import type { SnippetProblem } from "./problems.js";
-import { errorsOf, problemsOf, typeOfLast } from "./snippet-test-helpers.js";
+import { errorsOf, problemsOf, typeOfLast } from "./snippet.test-helpers.js";
 import { typeName } from "./types.js";
 
 /** The source text a problem's range covers. */

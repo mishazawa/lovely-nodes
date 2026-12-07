@@ -1,7 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { compileSnippet } from "./compile.js";
-import { programCacheSize } from "./program-cache.js";
-import { pointValue } from "./snippet-test-helpers.js";
+import { pointValue } from "./snippet.test-helpers.js";
 
 describe("compileSnippet", () => {
   it("runs the whole pipeline and lists the bindings", () => {
@@ -53,17 +52,20 @@ describe("compileSnippet", () => {
 
   it("a recompile of the same snippet reuses the built function", () => {
     const first = compileSnippet("f@cache_test_a = 1;");
-    const size = programCacheSize();
     const second = compileSnippet("f@cache_test_a = 1;");
     expect(first.ok && second.ok && first.program.factory === second.program.factory).toBe(true);
-    expect(programCacheSize()).toBe(size);
-    const other = compileSnippet("f@cache_test_b = 1;");
+    const other = compileSnippet("f@cache_test_a = 2;");
     expect(other.ok && first.ok && other.program.factory !== first.program.factory).toBe(true);
+    // Attribute names are not in the generated code: the same code shares one function.
+    const renamed = compileSnippet("f@cache_test_b = 1;");
+    expect(renamed.ok && first.ok && renamed.program.factory === first.program.factory).toBe(true);
   });
 
-  it("the cache is bounded", () => {
+  it("the cache is bounded: an entry not used for a while is rebuilt", () => {
+    const first = compileSnippet("f@bounded = -1;");
     for (let i = 0; i < 100; i++) compileSnippet(`f@bounded_${i} = ${i};`);
-    expect(programCacheSize()).toBeLessThanOrEqual(64);
+    const again = compileSnippet("f@bounded = -1;");
+    expect(first.ok && again.ok && first.program.factory !== again.program.factory).toBe(true);
   });
 
   it("identifiers that are JS keywords are safe", () => {

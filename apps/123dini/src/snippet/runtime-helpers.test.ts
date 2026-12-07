@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest";
-import { atoi, diag, fmod, ftoi, idiv, imod, matmul, mresize, resize, setc, strlen, vec3mat4, vecmat } from "./runtime-helpers.js";
+import { atoi, fmod, ftoi, idiv, imod, strlen } from "./runtime-scalar.js";
+import { diag, matmul, mresize, resize, setc, vec3mat4, vecmat } from "./runtime-vector.js";
 
 describe("runtime helpers", () => {
   it("int division and remainder", () => {

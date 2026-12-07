@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { geometryFromArrays, type Geometry } from "../geometry/index.js";
 import { runSnippet } from "./run.js";
-import { compileOk, pointColumn } from "./snippet-test-helpers.js";
+import { compileOk, pointColumn } from "./snippet.test-helpers.js";
 
 function grouped(): Geometry {
   return geometryFromArrays({

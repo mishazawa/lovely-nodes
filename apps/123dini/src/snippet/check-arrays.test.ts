@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { SnippetProblem } from "./problems.js";
-import { errorsOf, problemsOf, typeOfLast } from "./snippet-test-helpers.js";
+import { errorsOf, problemsOf, typeOfLast } from "./snippet.test-helpers.js";
 
 function onlyError(source: string): { message: string; text: string } {
   const errors = problemsOf(source).filter((p) => p.severity === "error");

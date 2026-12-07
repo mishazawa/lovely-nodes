@@ -11,6 +11,7 @@
 // Values are stored as given; the generated code copies arrays and dicts before
 // storing them (see runtime-arrays.ts).
 import { zeroOfTag } from "./runtime-arrays.js";
+import { MAX_ARRAY_LENGTH, runLimit } from "./runtime-limits.js";
 
 export type DictEntry = { readonly type: string; readonly value: unknown };
 export type Dict = Map<string, DictEntry>;
@@ -20,6 +21,7 @@ const MATRIX_SIZES: Readonly<Record<string, number>> = { matrix2: 2, matrix3: 3,
 
 /** `d[key] = value`, stored with its type `tag`. */
 export function dset(d: Dict, key: string, tag: string, value: unknown): void {
+  if (d.size >= MAX_ARRAY_LENGTH && !d.has(key)) runLimit(`a dict would grow past ${MAX_ARRAY_LENGTH} entries`);
   d.set(key, { type: tag, value });
 }
 

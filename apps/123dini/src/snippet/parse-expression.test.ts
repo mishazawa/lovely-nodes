@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { parse } from "./parse.js";
-import { expr } from "./parse-test-helpers.js";
+import { expr } from "./parse.test-helpers.js";
 
 describe("parse: literals and primaries", () => {
   it("reads literals, identifiers and bindings", () => {

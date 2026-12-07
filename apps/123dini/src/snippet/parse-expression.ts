@@ -13,12 +13,14 @@ import { isTypeKeyword } from "./tokens.js";
 import {
   advance,
   atPunct,
+  deepen,
   describe,
   eatPunct,
   expectIdentifier,
   expectPunct,
   fail,
   isPunct,
+  nested,
   parseTypeSpec,
   peek,
   rangeFrom,
@@ -51,7 +53,7 @@ function parseAssignment(c: Cursor): Expression {
   const token = peek(c);
   if (token.type !== "punct" || !ASSIGNMENT_OPERATORS.includes(token.value)) return target;
   advance(c);
-  const value = parseAssignment(c);
+  const value = nested(c, () => parseAssignment(c));
   return {
     type: "Assignment",
     operator: token.value as AssignmentOperator,
@@ -64,18 +66,19 @@ function parseAssignment(c: Cursor): Expression {
 function parseConditional(c: Cursor): Expression {
   const test = parseBinary(c, 1);
   if (!eatPunct(c, "?")) return test;
-  const consequent = parseAssignment(c);
+  const consequent = nested(c, () => parseAssignment(c));
   expectPunct(c, ":", "in a conditional expression");
-  const alternate = parseConditional(c);
+  const alternate = nested(c, () => parseConditional(c));
   return { type: "Conditional", test, consequent, alternate, range: spanRanges(test.range, alternate.range) };
 }
 
 function parseBinary(c: Cursor, minPrecedence: number): Expression {
   let left = parseUnary(c);
-  for (;;) {
+  for (let length = 1; ; length++) {
     const token = peek(c);
     const precedence = token.type === "punct" ? BINARY_PRECEDENCE[token.value] : undefined;
     if (precedence === undefined || precedence < minPrecedence || token.type !== "punct") return left;
+    deepen(c, length);
     advance(c);
     const right = parseBinary(c, precedence + 1);
     const range = spanRanges(left.range, right.range);
@@ -88,6 +91,10 @@ function parseBinary(c: Cursor, minPrecedence: number): Expression {
 }
 
 function parseUnary(c: Cursor): Expression {
+  return nested(c, () => parseUnaryHere(c));
+}
+
+function parseUnaryHere(c: Cursor): Expression {
   const token = peek(c);
   if (token.type === "punct" && UNARY_OPERATORS.includes(token.value)) {
     advance(c);
@@ -120,8 +127,11 @@ function castAhead(c: Cursor): boolean {
 
 function parsePostfix(c: Cursor): Expression {
   let expression = parsePrimary(c);
-  for (;;) {
+  for (let length = 1; ; length++) {
     const token = peek(c);
+    const postfix = token.type === "punct" && ["[", ".", "->", "++", "--"].includes(token.value);
+    if (!postfix) return expression;
+    deepen(c, length);
     if (isPunct(token, "[")) {
       expression = parseIndexOrSlice(c, expression);
     } else if (isPunct(token, ".")) {

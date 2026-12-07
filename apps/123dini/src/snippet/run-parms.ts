@@ -7,7 +7,8 @@
 // - chs takes a string, or a number as `%g` prints it;
 // - a missing parm reads 0, "" or zeros, with one warning per parm.
 import { snippetWarning, type SnippetProblem } from "./problems.js";
-import { atof, ftoa, ftoi, resize, splat, vtoa } from "./runtime-helpers.js";
+import { atof, ftoa, ftoi } from "./runtime-scalar.js";
+import { resize, splat, vtoa } from "./runtime-vector.js";
 import type { ParmUse } from "./typed.js";
 import { componentCount, isScalar, type Type } from "./types.js";
 
