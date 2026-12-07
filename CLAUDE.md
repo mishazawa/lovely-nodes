@@ -14,6 +14,7 @@ npx tsc --noEmit                           # type-check every workspace from sou
 npx vitest run packages/core/src/foo.test.ts   # one test file
 npx vitest run -t "name of test"           # tests matching a name
 npm run dev -w playground                  # Vite playground (also: npm run dev)
+npm run bench                              # timings on synthetic graphs of 500–5 000 nodes (packages/*/src/*.bench.ts); not part of npm test
 npx vitest run -u packages/adapter-ffmpeg/src/node-reference.test.ts   # regenerate docs/nodes/ffmpeg.md after editing node types
 npm run build                              # tsc-build the libraries into dist/, then Vite-build the playground
 node scripts/set-version.mjs 0.2.0 && npm install   # bump the lockstep version of the published packages (docs/releasing.md)
