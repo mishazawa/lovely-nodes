@@ -1,5 +1,5 @@
 import { compile, formatCommand, type CompileResult } from "@lovely-nodes/adapter-ffmpeg";
-import { createStore, emptyGraph, nameOf, saveGraph, validate, type Graph } from "@lovely-nodes/core";
+import { createStore, emptyGraph, nameOf, saveGraph, validate, type Graph, type Path } from "@lovely-nodes/core";
 import {
   EMPTY_EDITOR_DATA,
   createEditorHistory,
@@ -17,6 +17,7 @@ import { commandSegments } from "./fused-filters.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { asksForSave, persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
 import { playgroundTypes } from "./types.js";
+import { displayNodeOf, shownNodeCaption } from "./viewer.js";
 
 const types = playgroundTypes;
 /** Quiet time after the last change before the session is written to storage. */
@@ -132,8 +133,22 @@ function renderCommand(result: CompileResult): void {
   }
 }
 
-function renderPanels(graph: Graph): void {
-  const result = compile(graph, types, { passes: !checkbox("no-passes").checked });
+/**
+ * Compiles the display node of the current network (ADR 0019, "What the
+ * viewer shows"). A network without a display node has nothing to compile;
+ * compile's own default would fall back to the root's.
+ */
+function compileShown(graph: Graph, network: Path): CompileResult {
+  const target = displayNodeOf(graph, network);
+  const caption = shownNodeCaption(target);
+  const captionView = element("command-node");
+  captionView.textContent = caption === null ? "" : `: ${caption}`;
+  if (target === undefined) return { ok: false, problems: [{ type: "no-target" }] };
+  return compile(graph, types, { target, passes: !checkbox("no-passes").checked });
+}
+
+function renderPanels(graph: Graph, network: Path): void {
+  const result = compileShown(graph, network);
   renderCommand(result);
 
   const problems = validate(graph, types);
@@ -215,13 +230,18 @@ onFilePicked(
 
 // ---- wiring ----
 
-checkbox("no-passes").addEventListener("change", () => renderPanels(store.getGraph()));
+const currentNetwork = (): Path => editorStore.getState().navigation.network;
+checkbox("no-passes").addEventListener("change", () => renderPanels(store.getGraph(), currentNetwork()));
 
+// Any graph event (a flag:changed included) brings a new graph; network:changed a new current network.
 let shownGraph = store.getGraph();
+let shownNetwork = currentNetwork();
 editorStore.subscribe((notification) => {
-  if (notification.graph !== shownGraph) {
+  const network = notification.state.navigation.network;
+  if (notification.graph !== shownGraph || network !== shownNetwork) {
     shownGraph = notification.graph;
-    renderPanels(notification.graph);
+    shownNetwork = network;
+    renderPanels(notification.graph, network);
   }
   if (asksForSave(notification.events)) schedulePersist();
 });
@@ -229,7 +249,7 @@ editorStore.subscribe((notification) => {
 history.subscribe(renderHistoryButtons);
 window.addEventListener("pagehide", persistNow);
 
-renderPanels(store.getGraph());
+renderPanels(store.getGraph(), currentNetwork());
 renderHistoryButtons();
 if (restored.notice !== null) showStatus(restored.notice, true);
 persistNow();

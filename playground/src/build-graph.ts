@@ -37,6 +37,8 @@ const commands: readonly Command[] = [
   connect("/grade/subnet_input1", "/grade/vflip1"),
   connect("/grade/vflip1", "/grade/flips"),
   connect("/grade/flips", "/grade/subnet_output1"),
+  // Display on the end of the chain, so entering `/grade` shows a command at once.
+  { type: "flag/set", path: "/grade/flips", flag: "display", value: true },
   // `/grade/flips` has no subnet_output: its display node is what it outputs.
   create("core::subnet_input::v1", "subnet_input1", "/grade/flips"),
   create("ffmpeg::hflip::v1", "hflip1", "/grade/flips"),
