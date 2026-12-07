@@ -62,6 +62,10 @@ _Avoid_: layout (that is the positions alone), UI data, metadata
 Everything the editor remembers while it is open: the editor data plus what lives only for the session, such as the selection.
 _Avoid_: session, UI state
 
+**Intent**:
+Something the user or an agent asks the editor to do, such as select a node, paste, enter a subnet or press the pointer at a point. The editor turns it into a change of the editor state and at most one change of the graph.
+_Avoid_: action (a keymap binding), command (a change of the graph), event
+
 **Atomic node**:
 A node implemented directly by its adapter, with no network inside to dive into, like Houdini's built-in operators.
 _Avoid_: primitive, compiled node
