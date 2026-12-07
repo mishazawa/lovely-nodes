@@ -54,6 +54,8 @@ const { store, editorStore } = mountEditor({
   graph: restored.graph,
   types,
   data: restored.editor,
+  // A change core refused: the view shows its note; the status line names what was tried and why.
+  onRefused: (refusal) => showStatus(`${refusal.message}: ${refusal.action} (${refusal.error.type}).`, true),
 });
 /**
  * The toolbar's "Sliders update" choice: when the command is recomputed while

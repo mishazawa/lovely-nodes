@@ -4,6 +4,7 @@ import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
 import { mountNetworkView } from "./network-view.js";
 import { mountParmPanel } from "./parm-panel.js";
+import type { RefusalListener } from "./refusal.js";
 import type { ShakeOptions } from "./shake.js";
 
 /** The graph the editor starts from: a graph (a new core store is made for it) or core's store itself. */
@@ -23,6 +24,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly keymap?: Keymap;
   /** When dragging nodes counts as a shake; see `createEditorStore`. */
   readonly shake?: Partial<ShakeOptions>;
+  /** Called for every transaction core refused; see `createEditorStore`. Without it refusals go to the console. */
+  readonly onRefused?: RefusalListener;
 };
 
 export type MountedEditor = {
@@ -43,7 +46,13 @@ export type MountedEditor = {
 export function mountEditor(options: MountEditorOptions): MountedEditor {
   const { types } = options;
   const store = options.store ?? createStore({ graph: options.graph, types });
-  const editorStore = createEditorStore({ store, types, data: options.data, shake: options.shake });
+  const editorStore = createEditorStore({
+    store,
+    types,
+    data: options.data,
+    shake: options.shake,
+    onRefused: options.onRefused,
+  });
   const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap });
   const panel = mountParmPanel({ element: options.parms, editorStore });
   return {

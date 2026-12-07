@@ -1,8 +1,9 @@
-import { createStore, type StoreEvent } from "@lovely-nodes/core";
+import { createStore, type CommandError, type Store, type StoreEvent } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { createEditorStore, type EditorNotification } from "./editor-store.js";
 import type { Point } from "./geometry.js";
 import type { Intent } from "./intents.js";
+import type { Refusal } from "./refusal.js";
 import { LADDER_RUNG_HEIGHT, moveLadder, openLadder, type Ladder } from "./parm-ladder.js";
 import { knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
@@ -248,5 +249,53 @@ describe("ladder drags in the editor store", () => {
     t.end();
     expect(t.sent).toHaveLength(0);
     expect(t.editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("refusals of a slider drag reach onRefused", () => {
+  const blocked: CommandError = { type: "path-not-found", path: "/knobs" };
+
+  /** Core's store whose dispatches core refuses while `refusing.on` is true. */
+  function refusingSetup() {
+    const core = createStore({ graph: knobsGraph(), types: parmTypes });
+    const refusing = { on: false };
+    const store: Store = {
+      ...core,
+      dispatch: (commands) => (refusing.on ? { ok: false, error: blocked } : core.dispatch(commands)),
+    };
+    const refusals: Refusal[] = [];
+    const editorStore = createEditorStore({ store, types: parmTypes, onRefused: (refusal) => refusals.push(refusal) });
+    const run = (intent: Intent) => editorStore.dispatch(intent);
+    return { editorStore, refusing, refusals, run, gain: () => core.getGraph().nodes["/knobs"]?.parms["gain"] };
+  }
+
+  it("a refused parm/set is reported as the step's, once, and the drag goes on", () => {
+    const t = refusingSetup();
+    t.run({ type: "parm/drag-start", path: "/knobs", parm: "gain" });
+    t.refusing.on = true;
+    const result = t.run({ type: "parm/drag-step", input: "0.9" });
+    expect(result.ok).toBe(false);
+    expect(t.refusals).toEqual([{ action: "parm/drag-step", message: result.message, error: blocked }]);
+    expect(t.editorStore.getGesture()).not.toBeNull();
+    t.refusing.on = false;
+    t.run({ type: "parm/drag-step", input: "0.7" });
+    expect(t.gain()).toBe(0.7);
+  });
+
+  it("a cancel whose undo core refuses is reported as gesture/cancel", () => {
+    const t = refusingSetup();
+    t.run({ type: "parm/drag-start", path: "/knobs", parm: "gain" });
+    t.run({ type: "parm/drag-step", input: "0.9" });
+    t.refusing.on = true;
+    const result = t.run({ type: "gesture/cancel" });
+    expect(result.ok).toBe(false);
+    expect(t.refusals).toEqual([{ action: "gesture/cancel", message: result.message, error: blocked }]);
+    expect(t.editorStore.getGesture()).toBeNull();
+  });
+
+  it("an intent refused before core (a parm the node lacks) is not reported", () => {
+    const t = refusingSetup();
+    expect(t.run({ type: "parm/drag-start", path: "/knobs", parm: "nope" }).ok).toBe(false);
+    expect(t.refusals).toEqual([]);
   });
 });

@@ -2,6 +2,7 @@ import { createStore, type Graph, type Store, type StoreEvent } from "@lovely-no
 import { describe, expect, it } from "vitest";
 import { EMPTY_EDITOR_DATA } from "./editor-section.js";
 import { createEditorStore, type EditorNotification } from "./editor-store.js";
+import type { Refusal } from "./refusal.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { graphOf, node } from "./test/fixtures.js";
 import { subnet, subnetTypes as types } from "./test/subnet-fixtures.js";
@@ -159,6 +160,14 @@ describe("createEditorStore", () => {
       expect(seen[0]?.message).toBe(result.message);
       expect(editorStore.getState()).toBe(before);
       expect(editorStore.canUndo()).toBe(false);
+    });
+
+    it("reports what core refused to onRefused, with the intent's type and core's error", () => {
+      const store = createStore({ graph: graphOf({ "/src": node("source") }), types });
+      const refusals: Refusal[] = [];
+      const editorStore = createEditorStore({ store, types, onRefused: (refusal) => refusals.push(refusal) });
+      const result = editorStore.dispatch({ type: "graph/edit", commands: [{ type: "node/delete", path: "/missing" }] });
+      expect(refusals).toEqual([{ action: "graph/edit", message: result.message, error: { type: "path-not-found", path: "/missing" } }]);
     });
   });
 
