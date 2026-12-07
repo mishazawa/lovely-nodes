@@ -27,7 +27,7 @@ npm workspaces (see [ADR 0001](adr/0001-stack-and-package-layout.md)):
 
 No runtime dependencies. Layering is enforced by package dependencies.
 
-`core`, `editor` and `adapter-ffmpeg` are published to npm as `@lovely-nodes/*`, in lockstep at one version, by a `v<version>` tag on `main` ([ADR 0018](adr/0018-publishing-to-npm.md), [docs/releasing.md](releasing.md)). Each package's public API is what its `src/index.ts` exports.
+`core`, `editor` and `adapter-ffmpeg` are published to npm as `@lovely-nodes/*`, in lockstep at one version, by a `v<version>` tag on `main` ([ADR 0018](adr/0018-publishing-to-npm.md), [docs/releasing.md](releasing.md)). Each package's public API is what its `src/index.ts` exports; the editor's `src/internals.ts` (`@lovely-nodes/editor/internals`) is published too, with no stability promise.
 
 ## core
 
@@ -66,7 +66,46 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 
 Network view, DOM Parameter panel generated from parm templates, Tab menu, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag of the **current network** ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "What the viewer shows"): inside a subnet the viewer shows that subnet's display node, whether or not it has a `subnet_output`; the application reads the current network from the editor state (`state.navigation.network`), takes its display node as the compile target, and recomputes on `network:changed` and on graph events (`flag:changed` among them). The playground does this with `displayNodeOf(graph, network)` (`playground/src/viewer.ts`) and names the shown node in the command panel when it is not in the root network. Talks to core **only through commands and events**.
 
-**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, partly built) moves the editor's state into an editor store driven by intents. The state, the history, the one-shot intents, the overlays, the pointer gestures and the Parameter panel's slider and ladder are built. Until the remaining issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
+### Public API
+
+Settled in [ADR 0019](adr/0019-editor-state-and-editor-store.md), "Public API":
+
+```ts
+mountEditor({ network, parms, graph | store, types, data?, keymap?, shake? })  // → { store, editorStore, destroy }
+createEditorStore({ store, types, data?, shake? })   // one per core store
+mountNetworkView({ element, editorStore, keymap? })  // → { frameAll, destroy }
+mountParmPanel({ element, editorStore })             // → { destroy }
+
+editorStore.getState()      // EditorState
+editorStore.getGesture()    // the running gesture, or null
+editorStore.getData()       // the slice saved in a scene file (EditorData)
+editorStore.dispatch(intent)               // → { ok, message }
+editorStore.undo() / redo() / canUndo() / canRedo()
+editorStore.replace(graph, data)           // a loaded scene: selection emptied, history cleared
+editorStore.subscribe(listener)            // → unsubscribe; { state, gesture, graph, events, message }
+editorStore.destroy()
+```
+
+- `mountEditor` is an assembly with no logic of its own: core's store (made from `graph` unless `store` is given), the editor store, the network view and the Parameter panel. The three building blocks can be used alone.
+- The editor store also carries the `store` and `types` it was made with, read-only: the network view and the panel take only `editorStore` and read the graph and the node types through it.
+- **Two entry points.** `@lovely-nodes/editor` exports the assembly, the building blocks, the types (editor state, editor data, intents, events, the notification, the gesture, keymap and options), scene file load and save, the clipboard fragment that `fragment/paste` takes, and the texts shown to the user (`describeProblem`, `describePlanError`). `@lovely-nodes/editor/internals` (`packages/editor/src/internals.ts`) exports the rest: the pure planners, gesture steps, follow functions, the scene, drawing and geometry, the history model, keymap matching and the DOM widgets. **It has no stability promise**: it may change in any release with no changelog line. `entry-points.test.ts` lists what the main entry exports.
+- The editor runs with no DOM: `createEditorStore` with no screens, intents in, notifications out, plain JSON both ways (`headless-json.test.ts`).
+
+### Editor state
+
+| Field of `EditorState` | What | Saved in the scene file | In the history |
+|---|---|---|---|
+| `layout` | node positions | yes | yes |
+| `boxes` | network boxes, sticky notes, membership | yes | yes |
+| `navigation` | current network and the view of each network | yes | no |
+| `selection` | selected nodes or wire, current node | no | no |
+| `selectedItem` | the selected box or note | no | no |
+| `overlay` | what is open over the network (Tab menu, node menu, in-place text editor), at most one | no | no |
+
+- The saved part is `getData()` (`editorDataOf(state)`). The current view is `navigation.views[navigation.network]`; a network with no view is framed on first show. Every node has a position: a pure auto-layout fills in missing ones after any change, and auto-placed positions are not history entries.
+- Not state: the toast (a step's `message`, handed to listeners once); raw input (hover, the last pointer, double-click memory, held keys, a pan in progress), which stays in the DOM module and reaches steps as fields of an intent; the scene and the problems, which are derived (the scene once per state).
+- A foreign `store.dispatch` is followed with the same pure function and notified, never recorded; existing entries stay and follow its renames. The editor store knows its own batch by the dispatch it made; a `replace` is never its own. On a foreign `store.replace` it keeps the data of paths that still exist, empties the selection, goes to the root if the current network is gone, closes what is open and clears the history; a running gesture is dropped. A foreign graph change during a gesture completes it as it is.
+- Refusals (by ownership, a step, or core): a one-shot step leaves the state unchanged; a step inside a gesture is skipped; a refused release completes the gesture with what it has done. A gesture never hangs. Every refusal returns a message and logs the reason.
 
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.

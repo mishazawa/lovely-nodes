@@ -27,6 +27,15 @@ npm install @lovely-nodes/core @lovely-nodes/editor @lovely-nodes/adapter-ffmpeg
 
 The packages are ES modules with TypeScript types and no dependencies of their own. Take only what you need: `core` alone runs headless in Node or the browser.
 
+```ts
+import { mountEditor } from "@lovely-nodes/editor";
+
+const { editorStore } = mountEditor({ network: networkElement, parms: parmsElement, graph, types });
+editorStore.subscribe(({ graph }) => recompute(graph));
+```
+
+`mountEditor` puts the network view and the Parameter panel over one editor store, which holds the editor's state and undo history beside core's store. A script or an agent drives the same editor store with plain-data intents and no DOM. `@lovely-nodes/editor/internals` exposes the editor's pure building pieces, with no stability promise.
+
 ## Try it
 
 ```bash
