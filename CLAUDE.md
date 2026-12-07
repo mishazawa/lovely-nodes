@@ -16,6 +16,7 @@ npx vitest run -t "name of test"           # tests matching a name
 npm run dev -w playground                  # Vite playground (also: npm run dev)
 npx vitest run -u packages/adapter-ffmpeg/src/node-reference.test.ts   # regenerate docs/nodes/ffmpeg.md after editing node types
 npm run build                              # tsc-build the libraries into dist/, then Vite-build the playground
+node scripts/set-version.mjs 0.2.0 && npm install   # bump the lockstep version of the published packages (docs/releasing.md)
 ```
 
 Node comes from nvm and is not on PATH in non-interactive shells; prefix `PATH=~/.nvm/versions/node/<version>/bin:$PATH` if `node` is missing.
@@ -52,14 +53,16 @@ Goal: a human opens any file and edits it without learning a framework.
 
 ## Branches and CI/CD
 
-- `develop` is the default working branch; feature branches merge into `develop`. `main` is the release branch: merging `develop` into `main` publishes the playground.
-- GitHub Actions run **only on push to `main`**. PRs and other branches run nothing in CI, so local `npm test` and `tsc --noEmit` are the gate.
+- `develop` is the default working branch; feature branches merge into `develop`. `main` is the release branch: merging `develop` into `main` publishes the playground; a `v<version>` tag on `main` publishes the libraries to npm (ADR 0018, [docs/releasing.md](docs/releasing.md)).
+- GitHub Actions run **only on push to `main` and on `v*` tags**. PRs and other branches run nothing in CI, so local `npm test` and `tsc --noEmit` are the gate.
 
 Deploy workflow, `.github/workflows/deploy.yml` (on push to `main`):
 1. `npm ci`, then `tsc --noEmit` and `npm test`. Any failure stops the workflow before deploy.
 2. Build the playground with Vite.
 3. Deploy `playground/dist` to Cloudflare Workers static assets via `cloudflare/wrangler-action`. `wrangler.jsonc` lives in `playground/`; wrangler stays out of `package.json`.
 - Secrets: `CLOUDFLARE_API_TOKEN` (Workers edit permission only), `CLOUDFLARE_ACCOUNT_ID`.
+
+Release workflow, `.github/workflows/release.yml` (on push of a `v*` tag): checks the tag equals every package version, `npm ci`, `tsc --noEmit`, `npm test`, then `npm publish --workspaces`. Auth is npm trusted publishing (`id-token: write`, no npm token secret), which adds provenance. No caching; `concurrency` per tag without cancelling.
 - No caching: no `actions/cache`, no `cache:` option on `actions/setup-node`.
 - `concurrency` group per branch with `cancel-in-progress: true`, so only the newest push deploys.
 - `permissions: contents: read`.
