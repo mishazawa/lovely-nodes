@@ -1,6 +1,6 @@
 import { findReferences } from "./parm-reference.js";
 import { ROOT, parentOf, type Path } from "./path.js";
-import { resolveReferencePath, type ReferenceTarget } from "./resolve-reference-path.js";
+import { referenceTargetPath, resolveReferencePath, type ReferenceTarget } from "./resolve-reference-path.js";
 
 /**
  * What moved, for `rewriteReferences`. `holderFrom` and `holderTo` are where the node
@@ -47,7 +47,7 @@ function rewrittenPath(path: string, { holderFrom, holderTo, moved }: ReferenceM
   const newTarget: ReferenceTarget = { node: mappedPath(target.node, moved), parm: target.parm };
   const asWritten = resolveReferencePath(holderTo, path);
   if (asWritten !== null && asWritten.node === newTarget.node && asWritten.parm === newTarget.parm) return path;
-  return path.startsWith("/") ? absoluteReferencePath(newTarget) : relativeReferencePath(holderTo, newTarget);
+  return path.startsWith("/") ? referenceTargetPath(newTarget) : relativeReferencePath(holderTo, newTarget);
 }
 
 /** Where `path` is after the moves: under its deepest mapped ancestor-or-self, else unchanged. */
@@ -59,10 +59,6 @@ function mappedPath(path: Path, moved: ReadonlyMap<Path, Path>): Path {
     ancestor = parentOf(ancestor);
   }
   return path;
-}
-
-function absoluteReferencePath(target: ReferenceTarget): string {
-  return target.node === ROOT ? `/${target.parm}` : `${target.node}/${target.parm}`;
 }
 
 function segmentsOf(path: Path): string[] {

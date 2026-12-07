@@ -98,13 +98,13 @@ describe("parmPanelModel", () => {
     const base = knobsGraph();
     const knobs = base.nodes["/knobs"];
     if (knobs === undefined) throw new Error("fixture");
-    const parms = { count: { expr: "(ch ../src/n)" }, gain: { expr: "" }, title: { expr: "(ch t)" }, loop: { expr: "1" }, dir: { expr: "x" } };
+    const parms = { count: { expr: "(ch ../knobs/gain)" }, gain: { expr: "" }, title: { expr: "(ch loop)" }, loop: { expr: "1" }, dir: { expr: "x" } };
     const graph = { ...base, nodes: { ...base.nodes, "/knobs": { ...knobs, parms } } };
     const model = parmPanelModel(graph, parmTypes, "/knobs", validate(graph, parmTypes));
     expect(model?.parms.map((parm) => [parm.name, parm.expression, parm.slider, parm.readOnly])).toEqual([
-      ["count", "(ch ../src/n)", null, false],
+      ["count", "(ch ../knobs/gain)", null, false],
       ["gain", "", null, false],
-      ["title", "(ch t)", null, false],
+      ["title", "(ch loop)", null, false],
       ["loop", "1", null, false],
       ["dir", "x", null, false],
     ]);

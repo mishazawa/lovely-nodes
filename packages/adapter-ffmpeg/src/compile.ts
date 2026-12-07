@@ -117,7 +117,9 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     const upstream = upstreamSubgraph(graph, target);
     if (!upstream.ok) return { ok: false, problems: [{ type: "loop", path: upstream.loop }] };
 
-    const problems = [...validate(upstream.graph, types), ...unsupportedExpressions(upstream.graph)];
+    // References out of the subgraph resolve against the whole graph (ADR 0023).
+    const validated = validate(upstream.graph, types, { references: graph.nodes });
+    const problems = [...validated, ...unsupportedExpressions(upstream.graph)];
     if (problems.length > 0) return { ok: false, problems };
 
     const compiledOutput = compiledOutputOf(upstream.graph, target);

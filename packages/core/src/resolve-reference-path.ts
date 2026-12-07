@@ -27,3 +27,8 @@ export function resolveReferencePath(holder: Path, path: string): ReferenceTarge
   }
   return { node, parm };
 }
+
+/** A target written as an absolute parm path: `/net/box1/sizey`; a parm of the root itself is `/q`. */
+export function referenceTargetPath(target: ReferenceTarget): string {
+  return target.node === ROOT ? `/${target.parm}` : `${target.node}/${target.parm}`;
+}

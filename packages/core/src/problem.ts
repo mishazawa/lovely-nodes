@@ -1,6 +1,7 @@
 import type { OutputRef, ParmValue } from "./graph.js";
 import type { NodeTypeRef, PortType } from "./node-type.js";
 import type { Path } from "./path.js";
+import type { ParmAddress } from "./reference-cycles.js";
 
 /**
  * Something wrong with a graph, reported against the node at `path`. A graph with
@@ -41,4 +42,19 @@ export type Problem =
       readonly count: number;
     }
   /** Something consumes subnet output `output` (0-based) but no `subnet_output` stands for it. */
-  | { readonly type: "missing-subnet-output"; readonly path: Path; readonly output: number };
+  | { readonly type: "missing-subnet-output"; readonly path: Path; readonly output: number }
+  /**
+   * A parm reference in the expression of `parm` that leads nowhere (ADR 0023), one per
+   * reference: `reference` is its path as written, `target` the absolute parm path it
+   * resolves to (`/net/box1/sizey`), null when it climbs above the root.
+   */
+  | {
+      readonly type: "broken-reference";
+      readonly path: Path;
+      readonly parm: string;
+      readonly reference: string;
+      readonly target: string | null;
+      readonly reason: "no-node" | "no-parm" | "above-root";
+    }
+  /** `parm` is in a parm-to-parm reference cycle, a self-reference included (`referenceCycles`). */
+  | { readonly type: "reference-cycle"; readonly path: Path; readonly parm: string; readonly cycle: readonly ParmAddress[] };
