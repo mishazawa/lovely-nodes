@@ -19,6 +19,14 @@ The library edits graphs; it **ships no evaluation engine**. What a graph means 
 | [`packages/adapter-ffmpeg`](packages/adapter-ffmpeg) | 17 ffmpeg nodes and a compiler from graph to command line, with diagnostics that name nodes. See the [node reference](docs/nodes/ffmpeg.md). |
 | [`playground`](playground) | A Vite page that puts the editor and the ffmpeg adapter together and shows the compiled command. It never runs ffmpeg. |
 
+## Install
+
+```bash
+npm install @lovely-nodes/core @lovely-nodes/editor @lovely-nodes/adapter-ffmpeg
+```
+
+The packages are ES modules with TypeScript types and no dependencies of their own. Take only what you need: `core` alone runs headless in Node or the browser.
+
 ## Try it
 
 ```bash
@@ -47,4 +55,8 @@ npm test
 npx tsc --noEmit
 ```
 
-`npm run build` compiles the libraries into `dist/` and builds the playground. Some tests run real ffmpeg and are skipped when it is not installed; install ffmpeg to run them before you finish a change. Contributor rules (code style, tests, branches) are in [CLAUDE.md](CLAUDE.md).
+`npm run build` compiles the libraries into `dist/` and builds the playground. Some tests run real ffmpeg and are skipped when it is not installed; install ffmpeg to run them before you finish a change. Contributor rules (code style, tests, branches) are in [CLAUDE.md](CLAUDE.md); releases are described in [docs/releasing.md](docs/releasing.md).
+
+## License
+
+MIT

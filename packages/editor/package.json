@@ -1,8 +1,24 @@
 {
   "name": "@lovely-nodes/editor",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "DOM editor for Houdini-style node graphs: network view, Parameter panel, Tab menu, keymap and undo history, built on @lovely-nodes/core.",
+  "keywords": [
+    "node-graph",
+    "node-editor",
+    "houdini",
+    "editor",
+    "svg"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mishazawa/lovely-nodes.git",
+    "directory": "packages/editor"
+  },
+  "homepage": "https://github.com/mishazawa/lovely-nodes#readme",
+  "bugs": "https://github.com/mishazawa/lovely-nodes/issues",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "source": "./src/index.ts",
@@ -11,12 +27,19 @@
     }
   },
   "files": [
-    "dist"
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/test"
   ],
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
   },
   "dependencies": {
-    "@lovely-nodes/core": "0.0.0"
+    "@lovely-nodes/core": "0.1.0"
   }
 }

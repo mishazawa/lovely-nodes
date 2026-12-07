@@ -27,6 +27,8 @@ npm workspaces (see [ADR 0001](adr/0001-stack-and-package-layout.md)):
 
 No runtime dependencies. Layering is enforced by package dependencies.
 
+`core`, `editor` and `adapter-ffmpeg` are published to npm as `@lovely-nodes/*`, in lockstep at one version, by a `v<version>` tag on `main` ([ADR 0018](adr/0018-publishing-to-npm.md), [docs/releasing.md](releasing.md)). Each package's public API is what its `src/index.ts` exports.
+
 ## core
 
 - **Graph model**: nodes, wires, subnets, paths, flags, parms. Leave room for expressions in the parm data model (later: `ch("../box1/sizey")`-style references).
