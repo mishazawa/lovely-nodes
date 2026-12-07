@@ -2,7 +2,6 @@ import { compile, formatCommand, type CompileResult } from "@lovely-nodes/adapte
 import { createStore, emptyGraph, nameOf, saveGraph, validate, type Graph, type Path } from "@lovely-nodes/core";
 import {
   EMPTY_EDITOR_DATA,
-  createEditorHistory,
   createEditorStore,
   describeProblem,
   loadSceneFile,
@@ -53,22 +52,15 @@ function browserStorage(): KeyValueStorage | null {
 const storage = browserStorage();
 const restored = restoreSession(storage, types, buildSampleGraph);
 const store = createStore({ graph: restored.graph, types });
-/** Positions, boxes and notes, navigation and selection beside the graph (ADR 0019); both screens draw it. */
+/**
+ * Positions, boxes and notes, navigation, selection and the one undo history
+ * beside the graph (ADR 0019); both screens draw it and send it intents.
+ */
 const editorStore = createEditorStore({ store, types, data: restored.editor });
-/** The one undo history for graph and layout (ADR 0013); the network view and the panel dispatch through it. */
-const history = createEditorHistory(store);
 /** The toolbar's "Sliders update" choice. */
 let parmUpdate: ParmUpdate = "live";
-const network = mountNetworkView({ element: element("network"), editorStore, history });
-const panel = mountParmPanel({
-  element: element("parms"),
-  editorStore,
-  store,
-  history,
-  types,
-  parmUpdate,
-  onExtractSubnet: (path) => network.extractSubnet(path),
-});
+mountNetworkView({ element: element("network"), editorStore });
+const panel = mountParmPanel({ element: element("parms"), editorStore, parmUpdate });
 
 /**
  * Swaps in a whole graph (a loaded scene, or New) with its editor data and
@@ -77,7 +69,6 @@ const panel = mountParmPanel({
  */
 function replaceScene(graph: Graph, data: EditorData): void {
   editorStore.replace(graph, data);
-  history.clear();
   persistNow();
 }
 
@@ -172,8 +163,8 @@ function renderPanels(graph: Graph, network: Path): void {
 }
 
 function renderHistoryButtons(): void {
-  button("undo").disabled = !history.canUndo();
-  button("redo").disabled = !history.canRedo();
+  button("undo").disabled = !editorStore.canUndo();
+  button("redo").disabled = !editorStore.canRedo();
 }
 
 function showStatus(message: string, isError = false): void {
@@ -184,8 +175,8 @@ function showStatus(message: string, isError = false): void {
 
 // ---- toolbar ----
 
-button("undo").addEventListener("click", () => history.undo());
-button("redo").addEventListener("click", () => history.redo());
+button("undo").addEventListener("click", () => editorStore.undo());
+button("redo").addEventListener("click", () => editorStore.redo());
 
 button("new").addEventListener("click", () => {
   replaceScene(emptyGraph(), EMPTY_EDITOR_DATA);
@@ -244,9 +235,8 @@ editorStore.subscribe((notification) => {
     renderPanels(notification.graph, network);
   }
   if (asksForSave(notification.events)) schedulePersist();
+  if (notification.events.some((event) => event.type === "history:changed")) renderHistoryButtons();
 });
-// The history changes after the store batch it records, and a node move changes it without one.
-history.subscribe(renderHistoryButtons);
 window.addEventListener("pagehide", persistNow);
 
 renderPanels(store.getGraph(), currentNetwork());
