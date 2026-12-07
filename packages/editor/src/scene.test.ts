@@ -251,6 +251,22 @@ describe("scene at subnet boundaries", () => {
     ]);
   });
 
+  it("adds the type in brackets after a name that does not say it", () => {
+    const graph = graphOf({ "/filter6": node("filter"), "/asd": node("filter"), "/MyFilter": node("filter") });
+    const layout = { "/filter6": { x: 0, y: 0 }, "/asd": { x: 0, y: 100 }, "/MyFilter": { x: 0, y: 200 } };
+    const result = scene(input({ graph, layout }));
+    expect(result.nodes.map((n) => [n.name, n.sideNote])).toEqual([
+      ["MyFilter", null],
+      ["asd", "(filter)"],
+      ["filter6", null],
+    ]);
+  });
+
+  it("shows a boundary node's caption as its side note", () => {
+    const inside = drawn("/grade").nodes;
+    expect(inside[0]?.sideNote).toBe("input 1 ← file1");
+  });
+
   it("does not number or dim the dots of ordinary nodes", () => {
     const [overlay] = scene(input({ graph: graphOf({ "/o": node("overlay") }), layout: { "/o": { x: 0, y: 0 } } })).nodes;
     expect(overlay?.role).toBe("node");

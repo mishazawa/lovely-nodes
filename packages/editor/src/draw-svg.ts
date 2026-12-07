@@ -178,8 +178,7 @@ function drawNode(svg: SVGSVGElement, node: SceneNode, className: string, transf
     element(svg, "rect", { class: "ln-body", width: String(NODE_WIDTH), height: String(NODE_HEIGHT), rx: "4" }),
     flagRect(svg, "bypass", node.bypass, 0),
     flagRect(svg, "display", node.display, NODE_WIDTH - FLAG_WIDTH),
-    text(svg, "ln-name", FLAG_WIDTH + 8, 19, node.name),
-    text(svg, node.caption === null ? "ln-type" : "ln-type ln-caption", NODE_WIDTH + 10, 19, node.caption ?? node.typeLabel),
+    nameBeside(svg, node),
   );
   if (node.problems.length > 0) {
     const warn = text(svg, "ln-warn", NODE_WIDTH - FLAG_WIDTH - 14, 19, "!");
@@ -254,6 +253,17 @@ function drawPort(svg: SVGSVGElement, node: SceneNode, port: ScenePort, title: s
 function portNumber(svg: SVGSVGElement, node: SceneNode, port: ScenePort, number: number): SVGElement {
   const label = text(svg, port.dimmed ? "ln-port-number ln-dimmed" : "ln-port-number", port.x - node.box.x, port.y - node.box.y - 8, String(number));
   label.setAttribute("text-anchor", "middle");
+  return label;
+}
+
+/** The name to the right of the box, followed by the dim side note (`asd (vflip)`, `subnet_input1 input 1 ← file1`). */
+function nameBeside(svg: SVGSVGElement, node: SceneNode): SVGElement {
+  const label = text(svg, "ln-name", NODE_WIDTH + 10, 19, node.name);
+  if (node.sideNote !== null) {
+    const note = element(svg, "tspan", { class: node.caption === null ? "ln-type" : "ln-type ln-caption", dx: "6" });
+    note.textContent = node.sideNote;
+    label.append(note);
+  }
   return label;
 }
 

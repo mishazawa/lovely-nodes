@@ -173,6 +173,12 @@ export type SceneNode = {
    * `subnet_output` its output (`output 1`).
    */
   readonly caption: string | null;
+  /**
+   * The dim text after the name beside the node, or null: the caption when there
+   * is one, else the type label in brackets when the name does not already say
+   * the type (`asd (vflip)`; `vflip6` needs none).
+   */
+  readonly sideNote: string | null;
   readonly box: Rect;
   readonly bypassFlag: Rect;
   readonly displayFlag: Rect;
@@ -398,6 +404,7 @@ function sceneNode(
     typeLabel: shortTypeName(node.type),
     role,
     caption: captionOf(graph, path, role),
+    sideNote: sideNoteOf(nameOf(path), shortTypeName(node.type), captionOf(graph, path, role)),
     box,
     bypassFlag: { x: box.x, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
     displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
@@ -438,6 +445,13 @@ function captionOf(graph: Graph, path: Path, role: NodeRole): string | null {
   return `input ${String(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
 }
 
+/** What follows the name beside a node: the caption, else `(type)` unless the name contains the type's short name. */
+export function sideNoteOf(name: string, typeLabel: string, caption: string | null): string | null {
+  if (caption !== null) return caption;
+  if (typeLabel === "" || name.toLowerCase().includes(typeLabel.toLowerCase())) return null;
+  return `(${typeLabel})`;
+}
+
 /** `file1`, or `file1 (output 1)` for any output but the first, as the Parameter panel names sources. */
 function outputName(ref: OutputRef): string {
   return ref.output === 0 ? nameOf(ref.node) : `${nameOf(ref.node)} (output ${ref.output})`;
@@ -460,6 +474,7 @@ function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMark
     typeLabel: node === undefined ? "" : shortTypeName(node.type),
     role: "node",
     caption: null,
+    sideNote: null,
     box,
     bypassFlag: noFlag,
     displayFlag: noFlag,

@@ -8,7 +8,7 @@ import { editorScene } from "./editor-scene.js";
 import type { EditorState, Overlay } from "./editor-state.js";
 import type { EditorNotification, EditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
-import { FLAG_WIDTH, NODE_HEIGHT, type Point } from "./geometry.js";
+import { NODE_HEIGHT, type Point } from "./geometry.js";
 import { openItemTextEditor } from "./item-text-editor.js";
 import type { Drag } from "./gesture.js";
 import { pointerDragOf } from "./gesture-phases.js";
@@ -579,20 +579,19 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   /**
-   * Rename…: the in-place text editor over the node's name; keeping it renames
+   * Rename…: the in-place text editor over the node's name, beside the box; keeping it renames
    * the node in one entry. It follows a rename of the node while open.
    */
   function openNameEditor(opened: ShownOverlay, path: Path): (() => void) | null {
     const node = current.nodes.find((candidate) => candidate.path === path);
     if (node === undefined) return null;
     const dot = node.shape === "dot";
-    const left = dot ? node.box.x : node.box.x + FLAG_WIDTH;
-    const width = dot ? 0 : node.box.width - 2 * FLAG_WIDTH;
+    const left = dot ? node.box.x : node.box.x + node.box.width + 6;
     const view = currentView(state());
     const corner = inElement(toScreen(view, { x: left, y: node.box.y }));
     const editor = openItemTextEditor({
       container: element,
-      rect: { x: corner.x, y: corner.y, width: Math.max(120, width * view.scale), height: Math.max(NODE_HEIGHT * view.scale, 22) },
+      rect: { x: corner.x, y: corner.y, width: 120, height: Math.max(NODE_HEIGHT * view.scale, 22) },
       multiline: false,
       value: nameOf(path),
       onCommit: (text) => {
