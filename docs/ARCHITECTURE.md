@@ -66,13 +66,13 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 
 Network view, DOM Parameter panel generated from parm templates, Tab menu, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag of the **current network** ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "What the viewer shows"): inside a subnet the viewer shows that subnet's display node, whether or not it has a `subnet_output`; the application reads the current network from the editor state (`state.navigation.network`), takes its display node as the compile target, and recomputes on `network:changed` and on graph events (`flag:changed` among them). The playground does this with `displayNodeOf(graph, network)` (`playground/src/viewer.ts`) and names the shown node in the command panel when it is not in the root network. Talks to core **only through commands and events**.
 
-**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, partly built) moves the editor's state into an editor store driven by intents. The state, the history, the one-shot intents and the overlays are built; pointer gestures and the Parameter panel's slider and ladder are not yet. Until the remaining issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
+**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, partly built) moves the editor's state into an editor store driven by intents. The state, the history, the one-shot intents, the overlays and the pointer gestures are built; the Parameter panel's slider and ladder are not yet. Until the remaining issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
 
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.
 - Editor data (positions, boxes, notes, views) stays out of the graph and is keyed by path; it follows core's `node:renamed` and `node:deleted` events. It lives in the editor store with the selection, which is editor state but not saved ([ADR 0019](adr/0019-editor-state-and-editor-store.md)).
 - Editor parts listen only to the editor store (`createEditorStore`): it follows every change of core's store and notifies once per change with core's events and the editor events. The network view and the Parameter panel draw from its state and redraw on its notifications.
-- The editor changes the graph only through the editor store. What the user or an agent asks for is an **intent**, plain data sent with `editorStore.dispatch(intent)` (see "Intent catalog" below): a pure step turns it into a transaction and a new state, the editor store dispatches the transaction, follows core's events, lays the step's changes over the followed state, records one history entry and notifies once. A foreign `store.dispatch` (a script, a test) is followed but not recorded. Pointer gestures and the Parameter panel's slider and ladder still record through the editor store's transitional `history` object until they become intents.
+- The editor changes the graph only through the editor store. What the user or an agent asks for is an **intent**, plain data sent with `editorStore.dispatch(intent)` (see "Intent catalog" below): a pure step turns it into a transaction and a new state, the editor store dispatches the transaction, follows core's events, lays the step's changes over the followed state, records one history entry and notifies once. A foreign `store.dispatch` (a script, a test) is followed but not recorded. Pointer input is `pointer/*` intents driving the one gesture the editor store runs beside its state (`getGesture()`), in three phases (start, steps, one entry on completion; cancel leaves none); while it runs the editor store refuses every other intent but navigation, and undo and redo ([editor/gestures.md](editor/gestures.md)). The Parameter panel's slider and ladder still record through the editor store's transitional `history` object until they become intents.
 - One history for graph and editor data, owned by the editor and part of the editor store ([ADR 0013](adr/0013-history-lives-in-the-editor.md), amended by [ADR 0019](adr/0019-editor-state-and-editor-store.md)): one gesture or one-shot intent is one entry, holding the graph inverse and the editor change by what it touched. `undo`, `redo`, `canUndo`, `canRedo` are the editor store's ([editor/history.md](editor/history.md)).
 - Decisions live in pure functions (`scene`, the gesture steps, planners that return a transaction); the DOM modules only wire events to them and draw ([ADR 0007](adr/0007-svg-network-view-behind-a-scene.md)).
 - Nothing in `editor` knows about ffmpeg or any other adapter.
@@ -86,7 +86,7 @@ Each part has its own spec in `docs/editor/`. Read the one the task touches, and
 | [history.md](editor/history.md) | history entries, undo and redo, refusals, merged entries, sliders |
 | [subnets.md](editor/subnets.md) | subnet navigation, collapse, extract, undo inside a subnet |
 | [boxes-notes-dots.md](editor/boxes-notes-dots.md) | network boxes, sticky notes, how dots are drawn, the scene file and editor section versions |
-| [gestures.md](editor/gestures.md) | drop onto a wire, knife, shake, wire stroke, context menu, ladder on number parms |
+| [gestures.md](editor/gestures.md) | the gesture in the editor store (phases, ownership, refusals), drop onto a wire, knife, shake, wire stroke, context menu, ladder on number parms |
 | [keymap.md](editor/keymap.md) | configurable keys, the default keymap, fixed pointer gestures |
 
 ## adapters
@@ -206,7 +206,7 @@ store.replace(graph)            // e.g. after loading a file: emits graph:replac
 
 What the user or an agent asks the editor to do ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "Intents"): plain data with a `type` named `noun/verb`, sent with `editorStore.dispatch(intent)`. Where an intent means exactly one core command it has that command's name and fields. `point` fields are in network coordinates; screen pixels say so. Each runs as a pure step `intentStep({ state, graph, types }, intent) → { state, transaction, message }`; a refusal (by the step or by core) leaves the state unchanged, notifies only its message and logs the reason. Every one-shot intent below is one history entry when it changes the graph, positions, boxes or notes, and none when it changes only the selection, the navigation or the overlay. Undo and redo are the editor store's methods, not intents; copy is not an intent (the edge writes the clipboard), cut is that write followed by `selection/delete`.
 
-Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O overlay. These are the one-shot intents; the pointer and Parameter panel drag intents of the ADR come with the gesture in the editor store.
+Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O overlay. The pointer intents and `gesture/cancel` start, step, complete or cancel the gesture the editor store runs (see "Pointer" below); the Parameter panel drag intents of the ADR come with the panel issue.
 
 | Intent | Fields | Changes |
 |---|---|---|
@@ -237,6 +237,19 @@ Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O o
 | `overlay/node-menu` | `path` (a node of the current network), `at: point` | O, S: the node's context menu; an unselected node becomes the only selected node, a selected one becomes current |
 | `overlay/text-editor` | `target`: `{ type: "node-name", path }`, or a box or note `{ type: "box" \| "note", id }` of the current network | O: the in-place text editor; refused when the target is not in the current network |
 | `overlay/close` | none | O: nothing open |
+
+**Pointer.** `point` is in network coordinates; `modifiers` is `{ shift, alt, cmd }` (Cmd on macOS, Ctrl elsewhere). What is under the point is decided by the step from the scene. While a gesture runs only its step, its cancel and `view/pan`, `view/zoom`, `view/frame` are accepted; every other intent, and undo and redo, is refused.
+
+| Intent | Fields | Phase | Changes |
+|---|---|---|---|
+| `pointer/down` | `point`, `modifiers`, `mode?: "knife" \| "wire-stroke"` (the held key) | start; one-shot on a click target (a flag, a box's toggle or swatch, a wire, Cmd on a node) | S; G at once for Alt on a node (the duplicate's copies); G for a flag; B for a toggle or swatch |
+| `pointer/move` | `point`, `modifiers`, `time?` (ms, for the shake detector) | step; nothing without a gesture | L, B, S live, by drag kind (move, box select, box or note move or resize, wire, knife, stroke) |
+| `pointer/up` | `point`, `modifiers` | complete: one entry from `before`; nothing without a gesture | G for a shake, a drop onto a wire, a wire drop, the knife, the wire stroke, an Alt+click dot; B for box membership |
+| `pointer/double` | `point` | one-shot | N, S (enter the subnet) or O (text editor of a box title or note); nothing elsewhere |
+| `pointer/context` | `point` | one-shot | O, S (node menu on a node; Tab menu on empty space, dropping a selected wire) |
+| `gesture/cancel` | none | cancel: no entry; nothing without a gesture | the graph back, then positions, boxes, notes and selection from before the press |
+
+Middle drag and Space+drag never reach `pointer/*`: the view turns them into `view/pan`.
 
 At most one overlay is open (`state.overlay`); opening one closes another. Overlay intents make no history entry and give `overlay:changed`. Following core's events closes an overlay whose node, box or note is gone and re-points a node menu or a name editor on a rename; navigating to another network closes it. The view draws the overlay and keeps only what its input holds (search, highlighted row, uncommitted text) and its screen rectangle, computed from the scene.
 
