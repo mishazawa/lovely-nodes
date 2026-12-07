@@ -1,5 +1,6 @@
 import { createStore, type Graph, type Store, type StoreEvent } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
+import { createEditorHistory } from "./editor-history.js";
 import { EMPTY_EDITOR_DATA } from "./editor-section.js";
 import { createEditorStore, createEditorStoreWithCommit, type EditorNotification } from "./editor-store.js";
 import { EMPTY_SELECTION } from "./scene.js";
@@ -206,5 +207,40 @@ describe("createEditorStore", () => {
     create(store, "/", "b");
     expect(seen).toHaveLength(0);
     expect(editorStore.getState()).toBe(before);
+  });
+});
+
+describe("createEditorStore with the editor history (as the network view uses them)", () => {
+  it("keeps positions written before a dispatch through the history: no auto-layout, one entry, undo and redo keep them", () => {
+    const store = createStore({ graph, types });
+    const editorStore = createEditorStore({ store, types });
+    const history = createEditorHistory(store);
+    const at = { x: 500, y: 600 };
+    editorStore.update((state) => ({ ...state, layout: { ...state.layout, "/b": at } }));
+    const seen: EditorNotification[] = [];
+    editorStore.subscribe((notification) => seen.push(notification));
+    const result = history.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "b" }]);
+    expect(result.ok).toBe(true);
+    // Followed as a foreign dispatch, with the position already in place.
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.events.some((event) => event.type === "layout:changed")).toBe(false);
+    expect(editorStore.getState().layout["/b"]).toEqual(at);
+    expect(history.getHistory().undo).toHaveLength(1);
+    history.undo();
+    expect(store.getGraph().nodes["/b"]).toBeUndefined();
+    history.redo();
+    expect(editorStore.getState().layout["/b"]).toEqual(at);
+  });
+
+  it("a position set right after a dispatch through the history wins over the auto-placed one", () => {
+    const store = createStore({ graph, types });
+    const editorStore = createEditorStore({ store, types });
+    const history = createEditorHistory(store);
+    history.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "b" }]);
+    expect(editorStore.getState().layout["/b"]).toBeDefined();
+    const at = { x: 7, y: 8 };
+    editorStore.update((state) => ({ ...state, layout: { ...state.layout, "/b": at } }));
+    expect(editorStore.getState().layout["/b"]).toEqual(at);
+    expect(history.getHistory().undo).toHaveLength(1);
   });
 });

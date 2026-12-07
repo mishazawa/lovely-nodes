@@ -3,20 +3,19 @@ import { createStore, emptyGraph, nameOf, saveGraph, validate, type Graph } from
 import {
   EMPTY_EDITOR_DATA,
   createEditorHistory,
+  createEditorStore,
   describeProblem,
   loadSceneFile,
   mountNetworkView,
   mountParmPanel,
   type EditorData,
-  type NetworkView,
-  type ParmPanel,
   type ParmUpdate,
 } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeSceneLoadFailure } from "./describe.js";
 import { commandSegments } from "./fused-filters.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
-import { persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
+import { asksForSave, persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
 import { playgroundTypes } from "./types.js";
 
 const types = playgroundTypes;
@@ -53,62 +52,32 @@ function browserStorage(): KeyValueStorage | null {
 const storage = browserStorage();
 const restored = restoreSession(storage, types, buildSampleGraph);
 const store = createStore({ graph: restored.graph, types });
+/** Positions, boxes and notes, navigation and selection beside the graph (ADR 0019); both screens draw it. */
+const editorStore = createEditorStore({ store, types, data: restored.editor });
 /** The one undo history for graph and layout (ADR 0013); the network view and the panel dispatch through it. */
 const history = createEditorHistory(store);
-const networkElement = element("network");
-
-type Editor = { readonly network: NetworkView; readonly panel: ParmPanel };
-/** The toolbar's "Sliders update" choice; kept across a remount. */
+/** The toolbar's "Sliders update" choice. */
 let parmUpdate: ParmUpdate = "live";
-let editor: Editor = mountEditor(restored.editor);
+const network = mountNetworkView({ element: element("network"), editorStore, history });
+const panel = mountParmPanel({
+  element: element("parms"),
+  editorStore,
+  store,
+  history,
+  types,
+  parmUpdate,
+  onExtractSubnet: (path) => network.extractSubnet(path),
+});
 
 /**
- * Mounts the network view and the Parameter panel in the stored network; positions
- * not in `state` are auto-laid out, and a network without a stored view is framed.
+ * Swaps in a whole graph (a loaded scene, or New) with its editor data and
+ * clears the editor history; the screens stay mounted. Nodes without a
+ * position are auto-laid out and a network without a view is framed.
  */
-function mountEditor(state: EditorData): Editor {
-  const network = mountNetworkView({
-    element: networkElement,
-    store,
-    history,
-    types,
-    layout: state.layout,
-    navigation: state.navigation,
-    boxes: state.boxes,
-  });
-  const panel = mountParmPanel({
-    element: element("parms"),
-    store,
-    history,
-    types,
-    selection: network,
-    parmUpdate,
-    onExtractSubnet: (path) => network.extractSubnet(path),
-  });
-  return { network, panel };
-}
-
-/**
- * Swaps in a whole graph (a loaded scene, or New): clears the editor history and
- * remounts the editor with `state`; nodes without a position are auto-laid out
- * and a network without a view is framed.
- */
-function replaceScene(graph: Graph, state: EditorData): void {
-  editor.panel.destroy();
-  editor.network.destroy();
-  store.replace(graph);
+function replaceScene(graph: Graph, data: EditorData): void {
+  editorStore.replace(graph, data);
   history.clear();
-  editor = mountEditor(state);
   persistNow();
-}
-
-/** The editor's data as it is now: what Save and storage write next to the graph. */
-function currentEditorData(): EditorData {
-  return {
-    layout: editor.network.getLayout(),
-    boxes: editor.network.getBoxes(),
-    navigation: editor.network.getNavigation(),
-  };
 }
 
 // ---- persistence ----
@@ -118,14 +87,11 @@ let persistTimer: ReturnType<typeof setTimeout> | null = null;
 function persistNow(): void {
   if (persistTimer !== null) clearTimeout(persistTimer);
   persistTimer = null;
-  const saved = persistSession(storage, store.getGraph(), currentEditorData());
+  const saved = persistSession(storage, store.getGraph(), editorStore.getData());
   element("storage").hidden = saved;
 }
 
-/**
- * Layout, view and current network change without store events (drag, pan, zoom,
- * H, entering or leaving a subnet), so storage is written after any input settles.
- */
+/** Storage is written once the changes settle: a drag or a pan changes the editor data on every move. */
 function schedulePersist(): void {
   if (persistTimer !== null) clearTimeout(persistTimer);
   persistTimer = setTimeout(persistNow, PERSIST_DELAY_MS);
@@ -212,7 +178,7 @@ button("new").addEventListener("click", () => {
 });
 
 button("save").addEventListener("click", () => {
-  downloadText(document, "scene.json", sceneFileText(store.getGraph(), currentEditorData()));
+  downloadText(document, "scene.json", sceneFileText(store.getGraph(), editorStore.getData()));
   showStatus("Saved scene.json.");
 });
 
@@ -221,7 +187,7 @@ if (!(parmUpdateSelect instanceof HTMLSelectElement)) throw new Error("#parm-upd
 parmUpdateSelect.value = parmUpdate;
 parmUpdateSelect.addEventListener("change", () => {
   parmUpdate = parmUpdateSelect.value === "release" ? "release" : "live";
-  editor.panel.setParmUpdate(parmUpdate);
+  panel.setParmUpdate(parmUpdate);
 });
 
 const fileInput = element("file");
@@ -251,18 +217,16 @@ onFilePicked(
 
 checkbox("no-passes").addEventListener("change", () => renderPanels(store.getGraph()));
 
-store.subscribe((batch) => {
-  renderPanels(batch.graph);
-  schedulePersist();
+let shownGraph = store.getGraph();
+editorStore.subscribe((notification) => {
+  if (notification.graph !== shownGraph) {
+    shownGraph = notification.graph;
+    renderPanels(notification.graph);
+  }
+  if (asksForSave(notification.events)) schedulePersist();
 });
 // The history changes after the store batch it records, and a node move changes it without one.
-history.subscribe(() => {
-  renderHistoryButtons();
-  schedulePersist();
-});
-for (const type of ["pointerup", "wheel", "keyup", "click"] as const) {
-  networkElement.addEventListener(type, schedulePersist, { passive: true });
-}
+history.subscribe(renderHistoryButtons);
 window.addEventListener("pagehide", persistNow);
 
 renderPanels(store.getGraph());

@@ -6,6 +6,7 @@ import {
   LEGACY_EDITOR_KEY,
   LEGACY_GRAPH_KEY,
   SCENE_KEY,
+  asksForSave,
   persistSession,
   readStored,
   restoreSession,
@@ -166,5 +167,23 @@ describe("persistSession / restoreSession", () => {
 
   it("reports a failed write", () => {
     expect(persistSession(throwingStorage, chain(), EMPTY_EDITOR_DATA)).toBe(false);
+  });
+});
+
+describe("asksForSave", () => {
+  it("saves on a graph change and on a change of the editor data", () => {
+    expect(asksForSave([{ type: "flag:changed", path: "/a", flag: "display", value: true }])).toBe(true);
+    expect(asksForSave([{ type: "graph:replaced" }])).toBe(true);
+    expect(asksForSave([{ type: "layout:changed", paths: ["/a"] }])).toBe(true);
+    expect(asksForSave([{ type: "boxes:changed", networks: ["/"] }])).toBe(true);
+    expect(asksForSave([{ type: "network:changed", network: "/sub1" }, { type: "selection:changed" }])).toBe(true);
+    expect(asksForSave([{ type: "view:changed" }])).toBe(true);
+  });
+
+  it("does not save a change of only the selection or of what is open", () => {
+    expect(asksForSave([{ type: "selection:changed" }])).toBe(false);
+    expect(asksForSave([{ type: "overlay:changed" }])).toBe(false);
+    expect(asksForSave([{ type: "selection:changed" }, { type: "overlay:changed" }])).toBe(false);
+    expect(asksForSave([])).toBe(false);
   });
 });

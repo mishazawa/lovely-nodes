@@ -1,6 +1,7 @@
 import { nameOf, validate, type FlagName, type NodeTypeRegistry, type Path, type Store } from "@lovely-nodes/core";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorHistory } from "./editor-history.js";
+import type { EditorStore } from "./editor-store.js";
 import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
 import {
   parmPanelModel,
@@ -13,27 +14,21 @@ import { startParmLadderDrag, type ParmLadderDrag } from "./parm-ladder-drag.js"
 import { showLadder, type LadderOverlay } from "./parm-ladder-dom.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
 import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
-import type { Selection } from "./scene.js";
-
-/** Where the panel reads the selection from (it shows the current node), e.g. the network view. */
-export type SelectionSource = {
-  readonly getSelection: () => Selection;
-  readonly onSelectionChange: (listener: (selection: Selection) => void) => () => void;
-};
 
 export type ParmPanelOptions = {
   /** The element the panel fills; it gets the `ln-parm-panel` class. */
   readonly element: HTMLElement;
+  /** The editor store whose current node the panel shows; the panel redraws on its notifications. */
+  readonly editorStore: EditorStore;
   readonly store: Store;
   /** The editor's one undo history; every edit is dispatched through it. */
   readonly history: EditorHistory;
   readonly types: NodeTypeRegistry;
-  readonly selection: SelectionSource;
   /** Whether a slider or ladder drag dispatches every step (`"live"`, the default) or only on release. */
   readonly parmUpdate?: ParmUpdate;
   /**
    * Runs "Extract contents" on the subnet at `path`, e.g. the network view's
-   * `extractSubnet`, which owns layout and selection. Without it the button is not shown.
+   * `extractSubnet`, which places the nodes and selects them. Without it the button is not shown.
    */
   readonly onExtractSubnet?: (path: Path) => void;
 };
@@ -49,7 +44,7 @@ export type ParmPanel = {
 /**
  * The Parameter panel for the current node (with a note when more are selected): name, flags, input sources, one
  * field per parm template and the node's problems. Redrawn from
- * `parmPanelModel` after every store batch and selection change; each edit is
+ * `parmPanelModel` after every editor store notification that changes the graph or the selection; each edit is
  * turned into a transaction by `panelEditCommands` and dispatched through the editor history.
  * Int and float parms get a slider beside the field; a drag is one keyed
  * history entry (`startParmSliderDrag`), and the panel is not redrawn until it
@@ -59,7 +54,7 @@ export type ParmPanel = {
  * comes up, cancelled by Esc.
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
-  const { element, store, history, types, selection } = options;
+  const { element, editorStore, store, history, types } = options;
   const document = element.ownerDocument;
   installParmPanelStyles(document);
   element.classList.add("ln-parm-panel");
@@ -76,7 +71,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function render(): void {
     const focused = focusedField();
     const graph = store.getGraph();
-    const selected = selection.getSelection();
+    const selected = editorStore.getState().selection;
     const model = parmPanelModel(graph, types, selected.current, validate(graph, types));
     const content = model === null ? emptyContent() : nodeContent(model);
     const more = selected.nodes.length - 1;
@@ -419,10 +414,14 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   // During a drag the slider's own field already shows the value; redraw when it ends.
-  const unsubscribeStore = store.subscribe(() => {
-    if (drag === null && ladder === null) render();
+  // A selection change ends a drag; a graph change alone waits for the drag to end.
+  let shownGraph = store.getGraph();
+  const unsubscribe = editorStore.subscribe((notification) => {
+    const graphChanged = notification.graph !== shownGraph;
+    shownGraph = notification.graph;
+    if (notification.events.some((event) => event.type === "selection:changed")) endDragOrRender();
+    else if (graphChanged && drag === null && ladder === null) render();
   });
-  const unsubscribeSelection = selection.onSelectionChange(() => endDragOrRender());
   // A drag released back on its start value fires no `change`.
   document.addEventListener("pointerup", endDrag);
   document.addEventListener("pointercancel", endDrag);
@@ -447,8 +446,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       endLadder("release");
       document.removeEventListener("pointerup", endDrag);
       document.removeEventListener("pointercancel", endDrag);
-      unsubscribeStore();
-      unsubscribeSelection();
+      unsubscribe();
       element.replaceChildren();
       element.classList.remove("ln-parm-panel");
     },

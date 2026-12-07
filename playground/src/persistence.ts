@@ -1,5 +1,5 @@
-import type { Graph, NodeTypeRegistry } from "@lovely-nodes/core";
-import { EMPTY_EDITOR_DATA, loadSceneFile, saveSceneFile, type EditorData } from "@lovely-nodes/editor";
+import type { Graph, NodeTypeRegistry, StoreEvent } from "@lovely-nodes/core";
+import { EMPTY_EDITOR_DATA, loadSceneFile, saveSceneFile, type EditorData, type EditorEvent } from "@lovely-nodes/editor";
 import { describeSceneLoadFailure } from "./describe.js";
 
 /** The `localStorage` key holding the session as one scene file `{ graph, editor }` (ADR 0015). */
@@ -40,6 +40,16 @@ export function writeStored(storage: KeyValueStorage | null, key: string, value:
   } catch {
     return false;
   }
+}
+
+/**
+ * Whether an editor store notification with these events changes what the
+ * session stores: any graph change, and the editor data (`layout:changed`,
+ * `boxes:changed`, `network:changed`, `view:changed`). A change of only the
+ * selection or of what is open over the network is not saved.
+ */
+export function asksForSave(events: readonly (StoreEvent | EditorEvent)[]): boolean {
+  return events.some((event) => event.type !== "selection:changed" && event.type !== "overlay:changed");
 }
 
 /** The scene file text the Save button downloads and storage keeps. */
