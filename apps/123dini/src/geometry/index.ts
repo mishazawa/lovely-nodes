@@ -1,4 +1,49 @@
 // Public API of the geometry layer: the tables (points, vertices, primitives,
 // detail), attributes, groups and pure helpers to build and read them.
 // Standard JS only: no DOM, no WebGL, no other layer. See docs/ARCHITECTURE.md.
-export {};
+export { ATTRIBUTE_TYPES, attributeSize, isFloatAttributeType } from "./attributeType.js";
+export type { AttributeType, FloatAttributeType } from "./attributeType.js";
+export { ELEMENT_CLASSES } from "./elementClass.js";
+export type { ElementClass, GroupClass } from "./elementClass.js";
+export {
+  attributeFromRows,
+  attributeRowCount,
+  createAttribute,
+  readAttributeRow,
+  typeDefault,
+  writeAttributeRow,
+} from "./attribute.js";
+export type { Attribute, AttributeValue, FloatAttribute, IntAttribute, StringAttribute } from "./attribute.js";
+export { createStringInterner, internStrings } from "./stringTable.js";
+export type { StringInterner } from "./stringTable.js";
+export {
+  elementCount,
+  emptyGeometry,
+  getAttribute,
+  getGroup,
+  groupTableOf,
+  positions,
+  tableOf,
+} from "./geometry.js";
+export type { AttributeMap, DetailTable, ElementTable, Geometry, GroupMap } from "./geometry.js";
+export { geometryFromArrays } from "./geometryFromArrays.js";
+export type { AttributeInput, GeometryArrays, GroupsInput } from "./geometryFromArrays.js";
+export { withAttribute, withGroup, withoutAttribute } from "./withAttribute.js";
+export { checkGeometry } from "./checkGeometry.js";
+export {
+  pointFirstVertexIndex,
+  pointPrimitiveIndex,
+  primFirstVertex,
+  primVertexCount,
+  primVertexPoint,
+  vertexPrimitiveIndex,
+} from "./topology.js";
+export {
+  cubeFixture,
+  FIXTURE_NAMES,
+  fixtureByName,
+  gridFixture,
+  linePointsFixture,
+  quadFixture,
+} from "./fixtures.js";
+export type { FixtureName } from "./fixtures.js";

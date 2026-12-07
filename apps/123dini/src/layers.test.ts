@@ -75,6 +75,7 @@ describe("layer dependency rules", () => {
       for (const specifier of importsOf(source)) {
         const target = targetOf(file, specifier);
         if (target === undefined || target === layer) continue;
+        if (target === "vitest" && file.endsWith(".test.ts")) continue; // tests may import their runner
         if (!ALLOWED[layer].includes(target)) violations.push(`${file} imports ${specifier} (${layer} → ${target})`);
       }
     }
