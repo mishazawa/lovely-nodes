@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import type { Wire } from "./graph.js";
-import { compareWires, reaches, wireInto, wiresTouching, withWire, withoutWireInto } from "./wires.js";
+import { compareWires, reaches, wireInto, wiresFrom, wiresInto, wiresTouching, withWire, withoutWireInto } from "./wires.js";
 
 const a0: Wire = { from: { node: "/src1", output: 0 }, to: { node: "/a1", input: 0 } };
 const a1: Wire = { from: { node: "/src1", output: 0 }, to: { node: "/a1", input: 1 } };
@@ -46,5 +46,20 @@ describe("reaches", () => {
   it("terminates on a graph that already has a cycle", () => {
     const back: Wire = { from: { node: "/b1", output: 0 }, to: { node: "/a1", input: 1 } };
     expect(reaches([a0, b0, back], "/a1", "/src1")).toBe(false);
+  });
+});
+
+describe("wires at a node", () => {
+  it("lists the wires into and out of a node", () => {
+    expect(wiresInto([a0, a1, b0], "/a1")).toEqual([a0, a1]);
+    expect(wiresInto([a0, a1, b0], "/src1")).toEqual([]);
+    expect(wiresFrom([a0, a1, b0], "/src1")).toEqual([a0, a1]);
+    expect(wiresFrom([a0, a1, b0], "/b1")).toEqual([]);
+  });
+
+  it("follows wires downstream", () => {
+    expect(reaches([a0, b0], "/src1", "/b1")).toBe(true);
+    expect(reaches([a0, b0], "/b1", "/src1")).toBe(false);
+    expect(reaches([a0, b0], "/a1", "/a1")).toBe(true);
   });
 });

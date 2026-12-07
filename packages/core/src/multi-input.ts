@@ -3,6 +3,7 @@ import type { Wire } from "./graph.js";
 import type { InputPort } from "./node-type.js";
 import type { Path } from "./path.js";
 import type { NodePorts } from "./ports.js";
+import { wiresInto } from "./wires.js";
 
 /**
  * The port declaring input `index`: a fixed input, or the multi-input for every index
@@ -22,8 +23,8 @@ export function isMultiIndex(ports: NodePorts | undefined, index: number): boole
 /** How many wires enter `node`'s multi-input, which starts at input `first`. */
 export function multiWireCount(wires: readonly Wire[], node: Path, first: number): number {
   let count = 0;
-  for (const wire of wires) {
-    if (wire.to.node === node && wire.to.input >= first) count++;
+  for (const wire of wiresInto(wires, node)) {
+    if (wire.to.input >= first) count++;
   }
   return count;
 }
