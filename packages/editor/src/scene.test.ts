@@ -2,7 +2,7 @@ import { validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
-import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, wirePathData, type SceneInput } from "./scene.js";
+import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, type SceneInput } from "./scene.js";
 import { selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, subnet, subnetInput, subnetOutput, subnetTypes, types, wire } from "./test/fixtures.js";
 import { initialView } from "./view.js";
@@ -50,7 +50,7 @@ describe("scene", () => {
     expect(w?.end).toEqual({ x: NODE_WIDTH / 2, y: 100 });
     expect(w?.control1.y).toBeGreaterThan(w?.start.y ?? 0);
     expect(w?.control2.y).toBeLessThan(w?.end.y ?? 0);
-    expect(w && wirePathData(w)).toMatch(/^M75,30 C75,\d+ 75,\d+ 75,100$/);
+    expect([w?.control1.x, w?.control2.x]).toEqual([NODE_WIDTH / 2, NODE_WIDTH / 2]);
   });
 
   it("marks problem nodes, empty required inputs and mismatched wires", () => {

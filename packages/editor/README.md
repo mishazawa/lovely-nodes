@@ -1,6 +1,6 @@
 # @lovely-nodes/editor
 
-The DOM editor of [lovely-nodes](https://github.com/mishazawa/lovely-nodes), a library for Houdini-style node-graph editors on the web: an SVG network view with a Tab menu, fast wiring, flags, subnets, dots, network boxes and sticky notes; a Parameter panel generated from node types; a configurable keymap and one undo history for graph and layout.
+The DOM editor of [lovely-nodes](https://github.com/mishazawa/lovely-nodes), a library for Houdini-style node-graph editors on the web: a canvas network view with a Tab menu, fast wiring, flags, subnets, dots, network boxes and sticky notes; a Parameter panel generated from node types; a configurable keymap and one undo history for graph and layout.
 
 ```bash
 npm install @lovely-nodes/core @lovely-nodes/editor

@@ -574,12 +574,6 @@ function curve(start: Point, end: Point): SceneCurve {
   };
 }
 
-/** SVG path data for a scene wire or the draft. */
-export function wirePathData(wire: SceneCurve): string {
-  const { start, control1, control2, end } = wire;
-  return `M${start.x},${start.y} C${control1.x},${control1.y} ${control2.x},${control2.y} ${end.x},${end.y}`;
-}
-
 export function sampleWire(wire: SceneCurve, samples: number = WIRE_SAMPLES): Point[] {
   const points: Point[] = [];
   for (let step = 0; step <= samples; step++) points.push(bezierPoint(wire, step / samples));

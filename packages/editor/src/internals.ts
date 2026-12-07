@@ -67,8 +67,28 @@ export type { ContextMenu, ContextMenuOptions } from "./context-menu-dom.js";
 export { chainBridge } from "./chain-bridge.js";
 export { deleteSelectionCommands } from "./delete-selection.js";
 export { dotOnWire } from "./dot-on-wire.js";
-export { createSceneDrawer, type SceneDrawer } from "./draw-svg.js";
-export { nodeClassName, nodeContentKey, nodeTransform, wireClassName, wireKey } from "./draw-keys.js";
+export { createSceneDrawer, type DrawFrame, type SceneDrawer } from "./draw-canvas.js";
+export {
+  DRAFT_LOOK,
+  MIN_TEXT_SCALE,
+  PLANNED_LOOK,
+  bodyLook,
+  boxLabel,
+  collapseMark,
+  lookKey,
+  nameAt,
+  noteText,
+  portNumberAt,
+  problemMark,
+  resizeMark,
+  showsText,
+  wireLook,
+} from "./draw-look.js";
+export type { BodyLook, WireLook } from "./draw-look.js";
+export { DEFAULT_PALETTE, PALETTE_VARIABLES, readPalette } from "./draw-palette.js";
+export type { NetworkPalette, PaletteColour } from "./draw-palette.js";
+export { backingSize, canvasTransform } from "./canvas-size.js";
+export { hoverAt, hoverKey, hoveredNode, tooltipAt, type Hover } from "./view-hover.js";
 export { CULL_MARGIN, curveBounds, rectsMeet, visibleArea, visibleItems } from "./scene-cull.js";
 export { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./drop-onto-wire.js";
 export { duplicateDrag } from "./duplicate-drag.js";
@@ -203,7 +223,7 @@ export type { PasteInput, PasteResult } from "./paste-fragment.js";
 export { pointerDown, pointerMove, pointerUp, wireDrop } from "./pointer-gestures.js";
 export { chooseFreeInput, chooseInput, chooseOutput, wireSourceType } from "./port-choice.js";
 export type { InputChoice, InputOccupancy } from "./port-choice.js";
-export { EMPTY_SELECTION, sampleWire, scene, shortTypeName, wirePathData } from "./scene.js";
+export { EMPTY_SELECTION, sampleWire, scene, shortTypeName } from "./scene.js";
 export type {
   HitRegion,
   InsertTarget,
