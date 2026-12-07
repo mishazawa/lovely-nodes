@@ -8,13 +8,13 @@ import {
   mountNetworkView,
   mountParmPanel,
   type EditorData,
-  type ParmUpdate,
 } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeSceneLoadFailure } from "./describe.js";
 import { commandSegments } from "./fused-filters.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { asksForSave, persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
+import { recomputeNow, type SliderUpdate } from "./recompute.js";
 import { playgroundTypes } from "./types.js";
 import { displayNodeOf, shownNodeCaption } from "./viewer.js";
 
@@ -57,10 +57,13 @@ const store = createStore({ graph: restored.graph, types });
  * beside the graph (ADR 0019); both screens draw it and send it intents.
  */
 const editorStore = createEditorStore({ store, types, data: restored.editor });
-/** The toolbar's "Sliders update" choice. */
-let parmUpdate: ParmUpdate = "live";
+/**
+ * The toolbar's "Sliders update" choice: when the command is recomputed while
+ * a slider or ladder is dragged. The editor changes the parm live either way.
+ */
+let sliderUpdate: SliderUpdate = "live";
 mountNetworkView({ element: element("network"), editorStore });
-const panel = mountParmPanel({ element: element("parms"), editorStore, parmUpdate });
+mountParmPanel({ element: element("parms"), editorStore });
 
 /**
  * Swaps in a whole graph (a loaded scene, or New) with its editor data and
@@ -190,10 +193,9 @@ button("save").addEventListener("click", () => {
 
 const parmUpdateSelect = element("parm-update");
 if (!(parmUpdateSelect instanceof HTMLSelectElement)) throw new Error("#parm-update is not a select");
-parmUpdateSelect.value = parmUpdate;
+parmUpdateSelect.value = sliderUpdate;
 parmUpdateSelect.addEventListener("change", () => {
-  parmUpdate = parmUpdateSelect.value === "release" ? "release" : "live";
-  panel.setParmUpdate(parmUpdate);
+  sliderUpdate = parmUpdateSelect.value === "release" ? "release" : "live";
 });
 
 const fileInput = element("file");
@@ -225,14 +227,13 @@ const currentNetwork = (): Path => editorStore.getState().navigation.network;
 checkbox("no-passes").addEventListener("change", () => renderPanels(store.getGraph(), currentNetwork()));
 
 // Any graph event (a flag:changed included) brings a new graph; network:changed a new current network.
-let shownGraph = store.getGraph();
-let shownNetwork = currentNetwork();
+// In "on release" mode nothing is recomputed while a gesture runs (`recomputeNow`).
+let computed = { graph: store.getGraph(), network: currentNetwork() };
 editorStore.subscribe((notification) => {
-  const network = notification.state.navigation.network;
-  if (notification.graph !== shownGraph || network !== shownNetwork) {
-    shownGraph = notification.graph;
-    shownNetwork = network;
-    renderPanels(notification.graph, network);
+  const shown = { graph: notification.graph, network: notification.state.navigation.network, gestureRuns: notification.gesture !== null };
+  if (recomputeNow(sliderUpdate, shown, computed)) {
+    computed = { graph: shown.graph, network: shown.network };
+    renderPanels(shown.graph, shown.network);
   }
   if (asksForSave(notification.events)) schedulePersist();
   if (notification.events.some((event) => event.type === "history:changed")) renderHistoryButtons();
