@@ -68,6 +68,7 @@ export { chainBridge } from "./chain-bridge.js";
 export { deleteSelectionCommands } from "./delete-selection.js";
 export { dotOnWire } from "./dot-on-wire.js";
 export { createSceneDrawer, type DrawFrame, type SceneDrawer } from "./draw-canvas.js";
+export { drawRuns } from "./draw-runs.js";
 export {
   DRAFT_LOOK,
   MIN_TEXT_SCALE,

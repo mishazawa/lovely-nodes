@@ -21,6 +21,7 @@ import {
   type WireLook,
 } from "./draw-look.js";
 import type { NetworkPalette, PaletteColour } from "./draw-palette.js";
+import { drawRuns } from "./draw-runs.js";
 import { DOT_RADIUS, PORT_RADIUS, type Point, type Rect } from "./geometry.js";
 import { rectsMeet, visibleArea, visibleItems } from "./scene-cull.js";
 import type { Scene, SceneCurve, SceneNode, ScenePort } from "./scene.js";
@@ -49,6 +50,8 @@ export type SceneDrawer = {
  * A draw repaints the whole canvas, layer by layer (boxes and notes, wires,
  * node bodies, flags, bars, ports, text, drag marks), batching items that
  * share a look into one path, so a large network costs few canvas calls.
+ * Overlapping nodes split the node layers into runs (`drawRuns`), so a node
+ * lies whole over the ones before it.
  */
 export function createSceneDrawer(canvas: HTMLCanvasElement): SceneDrawer {
   const context = canvas.getContext("2d");
@@ -172,14 +175,17 @@ function createPainter(context: CanvasRenderingContext2D, frame: DrawFrame, scal
       context.setLineDash([]);
     },
 
+    /** Each run of nodes that do not overlap is drawn layer by layer; runs in scene order, so later nodes lie on top. */
     nodes(nodes: readonly SceneNode[], visited: ReadonlySet<Path>): void {
       const lit = hoveredNode(hover);
-      bodies(context, palette, nodes, (node) => bodyLook(node, visited.has(node.path), node.path === lit));
-      const boxes = nodes.filter((node) => node.shape === "box");
-      flags(context, palette, boxes, hover);
-      multiInputs(context, palette, boxes, hover);
-      ports(context, palette, boxes, hover);
-      if (text) nodeText(context, palette, boxes);
+      for (const run of drawRuns(nodes)) {
+        bodies(context, palette, run, (node) => bodyLook(node, visited.has(node.path), node.path === lit));
+        const boxes = run.filter((node) => node.shape === "box");
+        flags(context, palette, boxes, hover);
+        multiInputs(context, palette, boxes, hover);
+        ports(context, palette, boxes, hover);
+        if (text) nodeText(context, palette, boxes);
+      }
     },
 
     /** The selection box, the knife stroke and the wire stroke, over the nodes, as thin on screen at any zoom. */
