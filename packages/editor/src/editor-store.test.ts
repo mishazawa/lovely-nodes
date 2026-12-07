@@ -3,7 +3,6 @@ import { describe, expect, it } from "vitest";
 import { EMPTY_EDITOR_DATA } from "./editor-section.js";
 import { createEditorStore, type EditorNotification } from "./editor-store.js";
 import { EMPTY_SELECTION } from "./scene.js";
-import { selectNode } from "./selection.js";
 import { graphOf, node } from "./test/fixtures.js";
 import { subnet, subnetTypes as types } from "./test/subnet-fixtures.js";
 
@@ -60,7 +59,8 @@ describe("createEditorStore", () => {
 
   it("follows a foreign rename of the current subnet", () => {
     const { store, editorStore } = setup();
-    editorStore.update((state) => ({ ...state, navigation: { ...state.navigation, network: "/net" }, selection: selectNode("/net/a") }));
+    editorStore.dispatch({ type: "network/go", path: "/net" });
+    editorStore.dispatch({ type: "selection/set", nodes: ["/net/a"] });
     store.dispatch([{ type: "node/rename", path: "/net", name: "grp" }]);
     expect(editorStore.getState().navigation.network).toBe("/grp");
     expect(editorStore.getState().selection.nodes).toEqual(["/grp/a"]);
@@ -70,7 +70,7 @@ describe("createEditorStore", () => {
     it("keeps the data of paths that still exist, empties the selection and places new nodes", () => {
       const { store, editorStore, seen } = setup();
       const before = editorStore.getState();
-      editorStore.update((state) => ({ ...state, selection: selectNode("/src") }));
+      editorStore.dispatch({ type: "selection/set", nodes: ["/src"] });
       store.replace(graphOf({ "/src": node("source"), "/other": node("source") }));
       const state = editorStore.getState();
       expect(state.layout["/src"]).toEqual(before.layout["/src"]);
@@ -82,7 +82,7 @@ describe("createEditorStore", () => {
 
     it("goes to the root when the current subnet is gone", () => {
       const { store, editorStore } = setup();
-      editorStore.update((state) => ({ ...state, navigation: { ...state.navigation, network: "/net" } }));
+      editorStore.dispatch({ type: "network/go", path: "/net" });
       store.replace(graphOf({ "/src": node("source") }));
       expect(editorStore.getState().navigation.network).toBe("/");
     });
@@ -91,7 +91,7 @@ describe("createEditorStore", () => {
       const { store, editorStore, seen } = setup();
       expect(editorStore.dispatch({ type: "graph/edit", commands: [createOwn] }).ok).toBe(true);
       const own = store.getGraph();
-      editorStore.update((state) => ({ ...state, selection: selectNode("/own") }));
+      editorStore.dispatch({ type: "selection/set", nodes: ["/own"] });
       seen.length = 0;
       store.replace(own);
       expect(seen).toHaveLength(1);
@@ -156,7 +156,7 @@ describe("createEditorStore", () => {
   describe("replace", () => {
     it("swaps in the graph and its data in one notification, emptying the selection", () => {
       const { store, editorStore, seen } = setup();
-      editorStore.update((state) => ({ ...state, selection: selectNode("/src") }));
+      editorStore.dispatch({ type: "selection/set", nodes: ["/src"] });
       seen.length = 0;
       const next = graphOf({ "/x": node("source"), "/y": node("source") });
       editorStore.replace(next, { ...EMPTY_EDITOR_DATA, layout: { "/x": { x: 9, y: 9 } } });
@@ -171,22 +171,6 @@ describe("createEditorStore", () => {
     });
   });
 
-  describe("update", () => {
-    it("notifies the editor events of the change, and nothing when the state is returned as it is", () => {
-      const { editorStore, seen } = setup();
-      editorStore.update((state) => state);
-      expect(seen).toHaveLength(0);
-      editorStore.update((state) => ({ ...state, selection: selectNode("/src") }));
-      expect(seen.map((notification) => notification.events)).toEqual([[{ type: "selection:changed" }]]);
-    });
-
-    it("places a node whose position the change dropped", () => {
-      const { editorStore } = setup();
-      editorStore.update((state) => ({ ...state, layout: {} }));
-      expect(Object.keys(editorStore.getState().layout).sort()).toEqual(["/net", "/net/a", "/src"]);
-    });
-  });
-
   it("queues a change made from inside a notification: every listener sees the same order", () => {
     const store = createStore({ graph, types });
     const editorStore = createEditorStore({ store, types });
@@ -195,7 +179,7 @@ describe("createEditorStore", () => {
     editorStore.subscribe((notification) => {
       first.push(notification.events.map((event) => event.type).join());
       if (notification.events.some((event) => event.type === "node:created")) {
-        editorStore.update((state) => ({ ...state, selection: selectNode("/b") }));
+        editorStore.dispatch({ type: "selection/set", nodes: ["/b"] });
         // Applied at once, notified later.
         expect(editorStore.getState().selection.nodes).toEqual(["/b"]);
       }
@@ -213,40 +197,5 @@ describe("createEditorStore", () => {
     create(store, "/", "b");
     expect(seen).toHaveLength(0);
     expect(editorStore.getState()).toBe(before);
-  });
-});
-
-describe("the transitional history (as the network view's gestures use it)", () => {
-  it("keeps positions written before a dispatch through the history: no auto-layout, one entry, undo and redo keep them", () => {
-    const store = createStore({ graph, types });
-    const editorStore = createEditorStore({ store, types });
-    const history = editorStore.history;
-    const at = { x: 500, y: 600 };
-    editorStore.update((state) => ({ ...state, layout: { ...state.layout, "/b": at } }));
-    const seen: EditorNotification[] = [];
-    editorStore.subscribe((notification) => seen.push(notification));
-    const result = history.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "b" }]);
-    expect(result.ok).toBe(true);
-    // Followed as the editor store's own dispatch, with the position already in place.
-    expect(seen).toHaveLength(1);
-    expect(seen[0]?.events.some((event) => event.type === "layout:changed")).toBe(false);
-    expect(editorStore.getState().layout["/b"]).toEqual(at);
-    expect(history.getHistory().undo).toHaveLength(1);
-    history.undo();
-    expect(store.getGraph().nodes["/b"]).toBeUndefined();
-    history.redo();
-    expect(editorStore.getState().layout["/b"]).toEqual(at);
-  });
-
-  it("a position set right after a dispatch through the history wins over the auto-placed one", () => {
-    const store = createStore({ graph, types });
-    const editorStore = createEditorStore({ store, types });
-    const history = editorStore.history;
-    history.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "b" }]);
-    expect(editorStore.getState().layout["/b"]).toBeDefined();
-    const at = { x: 7, y: 8 };
-    editorStore.update((state) => ({ ...state, layout: { ...state.layout, "/b": at } }));
-    expect(editorStore.getState().layout["/b"]).toEqual(at);
-    expect(history.getHistory().undo).toHaveLength(1);
   });
 });

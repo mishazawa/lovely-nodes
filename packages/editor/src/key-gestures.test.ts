@@ -1,7 +1,6 @@
-import { historyOver } from "./test/history-over.js";
-import { deletedPositions } from "./history.js";
 import { createStore, type Graph, type Path } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
+import { createEditorStore } from "./editor-store.js";
 import { keyAction as actionFor } from "./key-gestures.js";
 import { matchKey, resolveKeymap, type KeyPress, type ResolvedKeymap } from "./keymap.js";
 import { EMPTY_SELECTION, type Selection } from "./scene.js";
@@ -34,14 +33,14 @@ describe("keyAction", () => {
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "node/delete", path: "/src" }] });
 
     const store = createStore({ graph, types });
-    const history = historyOver(store, types);
+    const editorStore = createEditorStore({ store, types });
     if (action?.kind !== "transaction") throw new Error("expected a transaction");
-    expect(history.dispatch(action.commands).ok).toBe(true);
+    expect(editorStore.dispatch({ type: "graph/edit", commands: action.commands }).ok).toBe(true);
     expect(store.getGraph().nodes["/src"]).toBeUndefined();
     expect(store.getGraph().wires).toEqual([]);
-    history.undo();
+    editorStore.undo();
     expect(store.getGraph()).toEqual(graph);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.canUndo()).toBe(false);
   });
 
   it("deletes every selected node in one transaction", () => {
@@ -63,11 +62,11 @@ describe("keyAction", () => {
     const action = keyAction(press("Delete"), selectWire({ node: "/m", input: 0 }), merged, "/");
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/m", input: 0 } }] });
     const store = createStore({ graph: merged, types });
-    const history = historyOver(store, types);
+    const editorStore = createEditorStore({ store, types });
     if (action?.kind !== "transaction") throw new Error("expected a transaction");
-    expect(history.dispatch(action.commands).ok).toBe(true);
+    expect(editorStore.dispatch({ type: "graph/edit", commands: action.commands }).ok).toBe(true);
     expect(store.getGraph().wires).toEqual([wire("/b", "/m", 0)]);
-    history.undo();
+    editorStore.undo();
     expect(store.getGraph()).toEqual(merged);
   });
 
@@ -145,17 +144,13 @@ describe("keyAction", () => {
     const action = keyAction(press("x", { meta: true }), selectNode("/b"), chain, "/");
     if (action?.kind !== "cut") throw new Error("expected a cut");
     const store = createStore({ graph: chain, types });
-    const history = historyOver(store, types);
-    let restored = {};
-    history.subscribe((change) => {
-      restored = change.positions;
-    });
-    expect(history.dispatch(action.commands, deletedPositions(layout, action.commands)).ok).toBe(true);
+    const editorStore = createEditorStore({ store, types, data: { layout, boxes: {}, navigation: { network: "/", views: {} } } });
+    expect(editorStore.dispatch({ type: "graph/edit", commands: action.commands }).ok).toBe(true);
     expect(store.getGraph().nodes["/b"]).toBeUndefined();
     expect(store.getGraph().wires).toEqual([wire("/a", "/c")]);
-    history.undo();
+    editorStore.undo();
     expect(store.getGraph()).toEqual(chain);
-    expect(restored).toEqual({ "/b": { x: 0, y: 80 } });
+    expect(editorStore.getState().layout["/b"]).toEqual({ x: 0, y: 80 });
   });
 
   it("collapses the selection with Shift+C", () => {

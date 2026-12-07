@@ -99,7 +99,7 @@ export function followHistoryRenames(history: History, events: readonly StoreEve
   if (moved === null) return history;
   const renames = moved;
   const follow = (entry: HistoryEntry): HistoryEntry => followEntry(entry, renames);
-  return { undo: history.undo.map(follow), redo: history.redo.map(follow), open: history.open };
+  return { undo: history.undo.map(follow), redo: history.redo.map(follow) };
 }
 
 function followEntry(entry: HistoryEntry, moved: ReadonlyMap<Path, Path>): HistoryEntry {

@@ -2,7 +2,6 @@ import { describe, expect, it } from "vitest";
 import { LAYOUT_LAYER_HEIGHT } from "./auto-layout.js";
 import { collapseSelection } from "./collapse-selection.js";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
-import { historyNote } from "./history-note.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { selectNode, selectNodes } from "./selection.js";
@@ -63,17 +62,17 @@ describe("collapseSelection", () => {
 
   it("keeps the moved nodes' layout inside, and Cmd+Z restores graph and layout as one step", () => {
     const editor = editorHarness(graph, subnetTypes, layout);
-    editor.apply(collapseSelection({ graph, types: subnetTypes, selection: selectNodes(["/a", "/b"]), layout }));
+    editor.collapse(["/a", "/b"]);
     expect(editor.store.getGraph().nodes["/subnet1/a"]).toBeDefined();
     expect(editor.layout()["/subnet1/a"]).toEqual(layout["/a"]);
     expect(editor.layout()["/subnet1/b"]).toEqual(layout["/b"]);
 
-    expect(editor.history.undo()).toBe(true);
+    expect(editor.editorStore.undo()).toBe(true);
     expect(editor.store.getGraph()).toEqual(graph);
     for (const path of Object.keys(layout)) expect(editor.layout()[path]).toEqual(layout[path]);
-    expect(editor.history.canUndo()).toBe(false);
+    expect(editor.editorStore.canUndo()).toBe(false);
 
-    expect(editor.history.redo()).toBe(true);
+    expect(editor.editorStore.redo()).toBe(true);
     expect(editor.store.getGraph().nodes["/subnet1"]).toBeDefined();
     expect(editor.layout()["/subnet1"]).toEqual({ x: 175 - NODE_WIDTH / 2, y: 165 - NODE_HEIGHT / 2 });
     expect(editor.layout()["/subnet1/a"]).toEqual(layout["/a"]);
@@ -81,43 +80,41 @@ describe("collapseSelection", () => {
 
   it("an undo of the collapse while inside the subnet goes up to the network it was made in", () => {
     const editor = editorHarness(graph, subnetTypes, layout);
-    editor.apply(collapseSelection({ graph, types: subnetTypes, selection: selectNodes(["/a", "/b"]), layout }));
+    editor.collapse(["/a", "/b"]);
     editor.enter("/subnet1");
-    expect(editor.history.undo()).toBe(true);
+    expect(editor.editorStore.undo()).toBe(true);
     expect(editor.network()).toBe("/");
   });
 
   it("an undo of the collapse seen from another network is noted by name", () => {
     const withOther = graphOf({ ...graph.nodes, "/other": subnet(), "/other/x": node("source", { display: true }) }, [...graph.wires]);
     const editor = editorHarness(withOther, subnetTypes, layout);
-    editor.apply(collapseSelection({ graph: withOther, types: subnetTypes, selection: selectNodes(["/a", "/b"]), layout }));
+    editor.collapse(["/a", "/b"]);
     editor.enter("/other");
-    expect(editor.history.undo()).toBe(true);
+    expect(editor.editorStore.undo()).toBe(true);
     expect(editor.network()).toBe("/other");
-    const undone = editor.changes.at(-1);
-    if (undone === undefined) throw new Error("no change");
-    expect(historyNote(undone, editor.network())).toBe("Undo: collapse into subnet1 in /");
+    expect(editor.message()).toBe("Undo: collapse into subnet1 in /");
   });
 
   it("collapsing nodes out of a network box takes them out of it; undo puts them back", () => {
     const box = { rect: { x: -20, y: 80, width: 400, height: 200 }, title: "grade", colour: "#5b6573", collapsed: false };
     const boxes = { "/": { boxes: { box1: box }, notes: {}, members: { "/a": "box1", "/b": "box1", "/out": "box1" } } };
     const editor = editorHarness(graph, subnetTypes, layout, "/", boxes);
-    editor.apply(collapseSelection({ graph, types: subnetTypes, selection: selectNodes(["/a", "/b"]), layout }));
+    editor.collapse(["/a", "/b"]);
     expect(editor.boxes()["/"]?.members).toEqual({ "/out": "box1" });
     expect(editor.boxes()["/"]?.boxes["box1"]).toEqual(box);
-    expect(editor.history.undo()).toBe(true);
+    expect(editor.editorStore.undo()).toBe(true);
     expect(editor.boxes()).toEqual(boxes);
-    expect(editor.history.redo()).toBe(true);
+    expect(editor.editorStore.redo()).toBe(true);
     expect(editor.boxes()["/"]?.members).toEqual({ "/out": "box1" });
   });
 
   it("an undo of something else while inside the subnet stays there", () => {
     const editor = editorHarness(graph, subnetTypes, layout);
-    editor.apply(collapseSelection({ graph, types: subnetTypes, selection: selectNodes(["/a", "/b"]), layout }));
+    editor.collapse(["/a", "/b"]);
     editor.enter("/subnet1");
-    editor.history.dispatch([{ type: "node/delete", path: "/out" }]);
-    expect(editor.history.undo()).toBe(true);
+    editor.editorStore.dispatch({ type: "graph/edit", commands: [{ type: "node/delete", path: "/out" }] });
+    expect(editor.editorStore.undo()).toBe(true);
     expect(editor.network()).toBe("/subnet1");
   });
 });

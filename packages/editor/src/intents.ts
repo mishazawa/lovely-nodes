@@ -9,14 +9,15 @@ import type { ViewportSize } from "./view.js";
  * What the user or an agent asks the editor to do in one step, as plain data
  * (ADR 0019, "Intents"): `editorStore.dispatch(intent)`. The one-shot
  * intents, and the pointer intents that start, step, complete or cancel the
- * gesture the editor store runs (`PointerIntent`, `gesture/cancel`); the
- * Parameter panel's slider and ladder come with the panel issue.
+ * gesture the editor store runs (`PointerIntent`, the Parameter panel's
+ * `ParmDragIntent`, `gesture/cancel`).
  *
  * `point` fields are in network coordinates (the same as node positions);
  * sizes and pan distances in screen pixels say so.
  */
 export type Intent =
   | PointerIntent
+  | ParmDragIntent
   /** Drops the running gesture: the graph goes back, then what it changed; no history entry. Nothing without a gesture. */
   | { readonly type: "gesture/cancel" }
   // Selection, clipboard, creation
@@ -131,10 +132,25 @@ export type PointerIntent =
   /** A right-click: the node menu on a node, the Tab menu on empty space (dropping a selected wire), nothing elsewhere. */
   | { readonly type: "pointer/context"; readonly point: Point };
 
+/**
+ * The Parameter panel's slider and ladder (ADR 0019, "Parameter panel"): the
+ * three phases of a gesture on one parm; Esc, a pointer cancel or the window
+ * losing focus is `gesture/cancel`. Every step sets the parm at once (always
+ * live); the release makes one history entry back to the value before the
+ * start, and a cancel puts that value back with none.
+ */
+export type ParmDragIntent =
+  /** Starts a drag on `parm` of the node at `path`; refused while a gesture runs or when there is no such parm. */
+  | { readonly type: "parm/drag-start"; readonly path: Path; readonly parm: string }
+  /** Sets the dragged parm from `input`, the text of the value (an int is rounded as in its field); nothing without a parm drag. */
+  | { readonly type: "parm/drag-step"; readonly input: string }
+  /** Completes the parm drag as one history entry (none when the value never changed); nothing without one. */
+  | { readonly type: "parm/drag-end" };
+
 /** The intents that only change the navigation; they are accepted while a gesture runs. */
 export function isNavigationIntent(intent: Intent): boolean {
   return intent.type === "view/pan" || intent.type === "view/zoom" || intent.type === "view/frame";
 }
 
-/** The one-shot intents `intentStep` runs: every intent but the pointer intents and `gesture/cancel`. */
-export type OneShotIntent = Exclude<Intent, PointerIntent | { readonly type: "gesture/cancel" }>;
+/** The one-shot intents `intentStep` runs: every intent but the pointer and parm drag intents and `gesture/cancel`. */
+export type OneShotIntent = Exclude<Intent, PointerIntent | ParmDragIntent | { readonly type: "gesture/cancel" }>;

@@ -31,8 +31,8 @@ function setup() {
   const seen: EditorNotification[] = [];
   editorStore.subscribe((notification) => seen.push(notification));
   const run = (intent: Intent) => editorStore.dispatch(intent);
-  const entries = (): number => editorStore.history.getHistory().undo.length;
-  return { store, editorStore, seen, run, entries, state: () => editorStore.getState() };
+  const canUndo = (): boolean => editorStore.canUndo();
+  return { store, editorStore, seen, run, canUndo, state: () => editorStore.getState() };
 }
 
 const at = { x: 10, y: 20 };
@@ -87,8 +87,7 @@ describe("overlays through the editor store", () => {
     expect(t.seen.at(-1)?.events).toEqual([{ type: "selection:changed" }, { type: "overlay:changed" }]);
     t.run({ type: "overlay/close" });
     expect(t.state().overlay).toBeNull();
-    expect(t.entries()).toBe(0);
-    expect(t.editorStore.canUndo()).toBe(false);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("the same overlay again, or close with nothing open, notifies nothing", () => {
@@ -122,9 +121,10 @@ describe("overlays through the editor store", () => {
     const result = t.run({ type: "node/add", nodeType: "test::source::v1", at });
     expect(result.ok).toBe(true);
     expect(t.state().overlay).toBeNull();
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.seen.at(-1)?.events).toContainEqual({ type: "overlay:changed" });
     t.editorStore.undo();
+    expect(t.canUndo()).toBe(false);
     expect(Object.keys(t.store.getGraph().nodes)).toHaveLength(4);
     expect(t.state().overlay).toBeNull();
   });
@@ -135,7 +135,8 @@ describe("overlays through the editor store", () => {
     t.run({ type: "item/set-text", id: "note1", text: "bye" });
     expect(t.state().overlay).toBeNull();
     expect(t.state().boxes["/"]?.notes["note1"]?.text).toBe("bye");
-    expect(t.entries()).toBe(1);
+    expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("navigating closes what is open", () => {

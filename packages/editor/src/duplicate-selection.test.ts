@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { DUPLICATE_OFFSET, duplicateSelection } from "./duplicate-selection.js";
-import { layoutChange } from "./history.js";
 import type { Layout } from "./layout.js";
 import { selectNodes } from "./selection.js";
 import { editorHarness } from "./test/editor-harness.js";
@@ -24,12 +23,14 @@ describe("duplicateSelection", () => {
     const harness = editorHarness(graph, types, layout);
     const result = duplicateSelection({ graph, types, network: "/", layout, paths: ["/f"] });
     if (result === null) throw new Error("nothing duplicated");
-    const outcome = harness.history.dispatch(result.transaction, layoutChange(layout, result.layout, result.paths));
+    expect(harness.editorStore.dispatch({ type: "selection/set", nodes: ["/f"] }).ok).toBe(true);
+    const outcome = harness.editorStore.dispatch({ type: "selection/duplicate" });
     expect(outcome.ok).toBe(true);
+    expect(harness.layout()["/f1"]).toEqual(result.layout["/f1"]);
     expect(Object.keys(harness.store.getGraph().nodes).sort()).toEqual(["/f", "/f1", "/src"]);
     // The copy never takes display from the original.
     expect(harness.store.getGraph().nodes["/f1"]?.flags.display).not.toBe(true);
-    harness.history.undo();
+    expect(harness.editorStore.undo()).toBe(true);
     expect(harness.store.getGraph()).toEqual(graph);
   });
 

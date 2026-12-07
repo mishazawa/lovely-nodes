@@ -89,7 +89,7 @@ function setup(options: { boxes?: BoxesAndNotes; coreTypes?: NodeTypeRegistry } 
     editorStore,
     seen,
     run,
-    entries: (): number => editorStore.history.getHistory().undo.length,
+    canUndo: (): boolean => editorStore.canUndo(),
     state: () => editorStore.getState(),
     gesture: () => editorStore.getGesture(),
     graph: () => store.getGraph(),
@@ -117,12 +117,13 @@ describe("pointer gestures in the editor store", () => {
     t.move({ x: 960, y: 65 });
     expect(t.state().layout["/n"]).toEqual({ x: 900, y: 50 });
     expect(t.seen.at(-1)?.gesture).not.toBeNull();
-    expect(t.entries()).toBe(0);
+    expect(t.canUndo()).toBe(false);
     t.up({ x: 960, y: 65 });
     expect(t.gesture()).toBeNull();
     expect(t.seen.at(-1)?.gesture).toBeNull();
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(t.state().layout["/n"]).toEqual({ x: 800, y: 0 });
     expect(t.editorStore.redo()).toBe(true);
     expect(t.state().layout["/n"]).toEqual({ x: 900, y: 50 });
@@ -134,7 +135,7 @@ describe("pointer gestures in the editor store", () => {
     t.up(at.body("/n"));
     expect(t.state().selection).toEqual(selectNodes(["/n"]));
     expect(t.gesture()).toBeNull();
-    expect(t.entries()).toBe(0);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("a drop onto a wire after a shake: the shake's disconnects and heal, the connects and the move are one entry", () => {
@@ -148,8 +149,9 @@ describe("pointer gestures in the editor store", () => {
     t.up(at.onPQ);
     expect(wiresOf(t.graph())).toEqual(["/a.0 → /c.0", "/b.0 → /q.0", "/p.0 → /b.0"]);
     expect(t.state().layout["/b"]).toEqual({ x: 416, y: 100 });
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(t.graph()).toEqual(graph);
     expect(t.state().layout["/b"]).toEqual(layout["/b"]);
     expect(t.editorStore.canUndo()).toBe(false);
@@ -171,10 +173,10 @@ describe("pointer gestures in the editor store", () => {
     expect(t.graph()).toEqual(graph);
     expect(t.state().layout).toEqual(before.layout);
     expect(t.state().selection).toEqual(before.selection);
-    expect(t.entries()).toBe(0);
+    expect(t.canUndo()).toBe(false);
     // The release that follows is not the gesture's.
     t.up({ x: 200, y: 300 });
-    expect(t.entries()).toBe(0);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("an Alt+drag duplicate released: the copies and their move are one entry", () => {
@@ -187,8 +189,9 @@ describe("pointer gestures in the editor store", () => {
     expect(copy).toBeDefined();
     expect(t.state().layout[copy ?? ""]).toEqual({ x: 900, y: 100 });
     expect(t.state().layout["/n"]).toEqual(layout["/n"]);
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(t.graph()).toEqual(graph);
     expect(t.editorStore.redo()).toBe(true);
     expect(t.state().layout[copy ?? ""]).toEqual({ x: 900, y: 100 });
@@ -201,8 +204,9 @@ describe("pointer gestures in the editor store", () => {
     t.move({ x: 700, y: 10 });
     t.up(at.body("/n"));
     expect(wiresOf(t.graph())).toContain("/p.0 → /n.0");
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(wiresOf(t.graph())).not.toContain("/p.0 → /n.0");
   });
 
@@ -215,7 +219,7 @@ describe("pointer gestures in the editor store", () => {
     t.up({ x: 100, y: 250 }, SHIFT);
     expect([...t.state().selection.nodes].sort()).toEqual(["/a", "/b", "/n"]);
     expect(t.gesture()).toBeNull();
-    expect(t.entries()).toBe(0);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("the knife cuts the wires its stroke crosses, as one entry", () => {
@@ -225,8 +229,9 @@ describe("pointer gestures in the editor store", () => {
     t.move({ x: 520, y: 115 });
     t.up({ x: 520, y: 115 });
     expect(wiresOf(t.graph())).toEqual(["/a.0 → /b.0", "/b.0 → /c.0"]);
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(wiresOf(t.graph())).toContain("/p.0 → /q.0");
   });
 
@@ -237,8 +242,9 @@ describe("pointer gestures in the editor store", () => {
     t.move({ x: 850, y: 15 });
     t.up({ x: 850, y: 15 });
     expect(wiresOf(t.graph())).toContain("/p.0 → /n.0");
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(wiresOf(t.graph())).not.toContain("/p.0 → /n.0");
   });
 
@@ -251,8 +257,9 @@ describe("pointer gestures in the editor store", () => {
     expect(itemsIn(t.state().boxes, "/").boxes["box1"]?.rect).toEqual({ ...rect, x: rect.x + 50, y: rect.y + 30 });
     expect(t.state().layout["/p"]).toEqual({ x: 450, y: 30 });
     expect(t.state().layout["/q"]).toEqual({ x: 450, y: 230 });
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(itemsIn(t.state().boxes, "/").boxes["box1"]?.rect).toEqual(rect);
     expect(t.state().layout["/p"]).toEqual(layout["/p"]);
   });
@@ -263,8 +270,9 @@ describe("pointer gestures in the editor store", () => {
     t.move({ x: at.resize.x + 40, y: at.resize.y + 20 });
     t.up({ x: at.resize.x + 40, y: at.resize.y + 20 });
     expect(itemsIn(t.state().boxes, "/").boxes["box1"]?.rect).toEqual({ ...rect, width: rect.width + 40, height: rect.height + 20 });
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(itemsIn(t.state().boxes, "/").boxes["box1"]?.rect).toEqual(rect);
   });
 
@@ -273,9 +281,11 @@ describe("pointer gestures in the editor store", () => {
     t.down(at.colour);
     expect(t.gesture()).toBeNull();
     expect(itemsIn(t.state().boxes, "/").boxes["box1"]?.colour).not.toBe(box1.colour);
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     t.up(at.colour);
-    expect(t.entries()).toBe(1);
+    expect(t.editorStore.undo()).toBe(true);
+    expect(itemsIn(t.state().boxes, "/").boxes["box1"]?.colour).toBe(box1.colour);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("an Alt+click on a wire inserts a dot on release, selected, as one entry", () => {
@@ -289,8 +299,9 @@ describe("pointer gestures in the editor store", () => {
     expect(dot).toBeDefined();
     expect(wiresOf(t.graph())).toEqual(expect.arrayContaining([`/p.0 → ${dot}.0`, `${dot}.0 → /q.0`]));
     expect(t.state().selection.nodes).toEqual([dot]);
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(t.graph()).toEqual(graph);
   });
 
@@ -312,7 +323,7 @@ describe("pointer gestures in the editor store", () => {
     t.run({ type: "pointer/context", point: at.empty });
     expect(t.state().overlay).toEqual({ type: "tab-menu", at: at.empty });
     expect(t.state().selection.wire).toBeNull();
-    expect(t.entries()).toBe(0);
+    expect(t.canUndo()).toBe(false);
   });
 });
 
@@ -335,7 +346,8 @@ describe("the gesture owns the editor", () => {
     expect(t.gesture()).toBe(gesture);
     expect(t.graph().nodes["/a"]).toBeDefined();
     t.up({ x: 900, y: 50 });
-    expect(t.entries()).toBe(1);
+    expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
   });
 
   it("accepts view/zoom (and pan) during a drag", () => {
@@ -349,7 +361,9 @@ describe("the gesture owns the editor", () => {
     t.up({ x: 960, y: 65 });
     expect(t.state().layout["/n"]).toEqual({ x: 900, y: 50 });
     // Navigation is not in the history: the entry holds the move only.
-    expect(t.entries()).toBe(1);
+    expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
+    expect(t.state().navigation.views["/"]?.scale).toBe(2);
   });
 
   it("a refused release leaves no gesture and an entry for the move", () => {
@@ -366,8 +380,9 @@ describe("the gesture owns the editor", () => {
     expect(t.gesture()).toBeNull();
     expect(wiresOf(t.graph())).toContain("/p.0 → /q.0");
     expect(t.state().layout["/n"]).toEqual({ x: 416, y: 100 });
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(t.state().layout["/n"]).toEqual(layout["/n"]);
   });
 
@@ -378,16 +393,17 @@ describe("the gesture owns the editor", () => {
     expect(t.store.dispatch([{ type: "flag/set", path: "/a", flag: "bypass", value: true }]).ok).toBe(true);
     expect(t.gesture()).toBeNull();
     expect(t.seen.at(-1)?.gesture).toBeNull();
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     const state = t.state();
     expect(state.layout["/n"]).toEqual({ x: 900, y: 50 });
     expect(t.cancel()).toEqual({ ok: true, message: null });
     expect(t.move({ x: 1000, y: 65 })).toEqual({ ok: true, message: null });
     expect(t.up({ x: 1000, y: 65 })).toEqual({ ok: true, message: null });
     expect(t.state()).toBe(state);
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     // The entry is the move: undo puts /n back and leaves the foreign change.
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(t.state().layout["/n"]).toEqual(layout["/n"]);
     expect(t.graph().nodes["/a"]?.flags.bypass).toBe(true);
   });
@@ -398,8 +414,9 @@ describe("the gesture owns the editor", () => {
     t.down(at.body("/n"), ALT);
     t.store.dispatch([{ type: "flag/set", path: "/a", flag: "bypass", value: true }]);
     expect(t.gesture()).toBeNull();
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     expect(t.editorStore.undo()).toBe(true);
+    expect(t.canUndo()).toBe(false);
     expect(Object.keys(t.graph().nodes).sort()).toEqual(Object.keys(graph.nodes).sort());
   });
 

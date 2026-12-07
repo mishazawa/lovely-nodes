@@ -43,10 +43,10 @@ function setup(data: Partial<EditorData> = {}, graph: Graph = sample()) {
   });
   const seen: EditorNotification[] = [];
   editorStore.subscribe((notification) => seen.push(notification));
-  const entries = (): number => editorStore.history.getHistory().undo.length;
+  const canUndo = (): boolean => editorStore.canUndo();
   const run = (intent: Intent) => editorStore.dispatch(intent);
-  const select = (...paths: string[]) => editorStore.update((state) => ({ ...state, selection: selectNodes(paths) }));
-  return { store, editorStore, seen, entries, run, select, state: () => editorStore.getState(), graph: () => store.getGraph() };
+  const select = (...paths: string[]) => editorStore.dispatch({ type: "selection/set", nodes: paths });
+  return { store, editorStore, seen, canUndo, run, select, state: () => editorStore.getState(), graph: () => store.getGraph() };
 }
 
 describe("one-shot intents through the editor store", () => {
@@ -55,7 +55,7 @@ describe("one-shot intents through the editor store", () => {
       const t = setup();
       expect(t.run({ type: "selection/all" })).toEqual({ ok: true, message: null });
       expect(t.state().selection.nodes).toEqual(["/f", "/net", "/src"]);
-      expect(t.entries()).toBe(0);
+      expect(t.canUndo()).toBe(false);
       expect(t.seen.at(-1)?.events).toEqual([{ type: "selection:changed" }]);
     });
 
@@ -70,7 +70,7 @@ describe("one-shot intents through the editor store", () => {
       expect(t.state()).toBe(before);
       expect(t.seen.at(-1)).toMatchObject({ events: [], message: result.message });
       expect(t.run({ type: "selection/set", nodes: ["/missing"] }).ok).toBe(false);
-      expect(t.entries()).toBe(0);
+      expect(t.canUndo()).toBe(false);
     });
   });
 
@@ -83,8 +83,9 @@ describe("one-shot intents through the editor store", () => {
       expect(t.graph().nodes["/f"]).toBeUndefined();
       expect(t.state().boxes["/"]?.members).toEqual({});
       expect(t.state().selection.nodes).toEqual([]);
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       expect(t.editorStore.undo()).toBe(true);
+      expect(t.canUndo()).toBe(false);
       expect(t.graph()).toEqual(graphBefore);
       expect(t.state().layout["/f"]).toEqual({ x: 0, y: 100 });
       expect(t.state().boxes).toEqual(boxed);
@@ -94,13 +95,19 @@ describe("one-shot intents through the editor store", () => {
 
     it("deletes the selected box (its nodes stay) as one entry; undo brings it back", () => {
       const t = setup();
-      t.editorStore.update((state) => ({ ...state, selectedItem: { type: "box", id: "box1" } }));
+      // A click on the box's title bar selects it.
+      const title = { x: box.rect.x + 200, y: box.rect.y + 11 };
+      const none = { shift: false, alt: false, cmd: false };
+      t.run({ type: "pointer/down", point: title, modifiers: none });
+      t.run({ type: "pointer/up", point: title, modifiers: none });
+      expect(t.state().selectedItem).toEqual({ type: "box", id: "box1" });
       t.run({ type: "selection/delete" });
       expect(t.state().boxes).toEqual({});
       expect(t.state().selectedItem).toBeNull();
       expect(t.graph().nodes["/f"]).toBeDefined();
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.state().boxes).toEqual(boxed);
     });
 
@@ -117,8 +124,9 @@ describe("one-shot intents through the editor store", () => {
     t.run({ type: "selection/duplicate" });
     expect(t.state().selection.nodes).toEqual(["/src1"]);
     expect(t.state().layout["/src1"]).toEqual({ x: 30, y: 30 });
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     t.editorStore.undo();
+    expect(t.canUndo()).toBe(false);
     expect(t.graph().nodes["/src1"]).toBeUndefined();
   });
 
@@ -136,8 +144,9 @@ describe("one-shot intents through the editor store", () => {
       expect(t.state().layout[`${subnetPath}/f`]).toEqual({ x: 0, y: 100 });
       expect(t.state().layout["/f"]).toBeUndefined();
       expect(t.state().boxes["/"]?.members).toEqual({});
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.graph()).toEqual(graphBefore);
       expect(t.state().layout["/src"]).toEqual({ x: 0, y: 0 });
       expect(t.state().layout["/f"]).toEqual({ x: 0, y: 100 });
@@ -155,7 +164,7 @@ describe("one-shot intents through the editor store", () => {
       expect(result.message).not.toBeNull();
       expect(t.state()).toBe(before);
       expect(t.seen.at(-1)).toMatchObject({ events: [], message: result.message });
-      expect(t.entries()).toBe(0);
+      expect(t.canUndo()).toBe(false);
     });
   });
 
@@ -166,8 +175,9 @@ describe("one-shot intents through the editor store", () => {
     t.run({ type: "fragment/paste", fragment, at: { x: 500, y: 500 } });
     expect(t.state().selection.nodes).toEqual(["/src1"]);
     expect(t.state().layout["/src1"]).toBeDefined();
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     t.editorStore.undo();
+    expect(t.canUndo()).toBe(false);
     expect(t.graph().nodes["/src1"]).toBeUndefined();
   });
 
@@ -179,8 +189,9 @@ describe("one-shot intents through the editor store", () => {
     if (created === null) throw new Error("nothing selected");
     expect(t.graph().wires).toContainEqual(wire("/f", created));
     const at = t.state().layout[created];
-    expect(t.entries()).toBe(1);
+    expect(t.canUndo()).toBe(true);
     t.editorStore.undo();
+    expect(t.canUndo()).toBe(false);
     expect(t.graph().nodes[created]).toBeUndefined();
     t.editorStore.redo();
     expect(t.state().layout[created]).toEqual(at);
@@ -198,12 +209,13 @@ describe("one-shot intents through the editor store", () => {
       if (note === null) return;
       t.run({ type: "item/set-text", id: note.id, text: "hello" });
       expect(t.state().boxes["/"]?.notes[note.id]?.text).toBe("hello");
-      expect(t.entries()).toBe(3);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
       expect(t.state().boxes["/"]?.notes[note.id]?.text).toBe("");
       t.editorStore.undo();
       expect(t.state().boxes["/"]?.notes[note.id]).toBeUndefined();
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.state().boxes).toEqual({});
       expect(t.run({ type: "item/set-text", id: "nope", text: "x" }).ok).toBe(false);
     });
@@ -217,10 +229,10 @@ describe("one-shot intents through the editor store", () => {
       expect(t.graph().nodes["/source"]).toBeDefined();
       expect(t.state().layout["/source"]).toEqual({ x: 0, y: 0 });
       expect(t.state().selection.nodes).toEqual(["/source"]);
-      expect(t.entries()).toBe(1);
       expect(t.run({ type: "node/rename", path: "/source", name: "a b" }).ok).toBe(false);
       expect(t.run({ type: "node/rename", path: "/source", name: "source" })).toEqual({ ok: true, message: null });
-      expect(t.entries()).toBe(1);
+      expect(t.editorStore.undo()).toBe(true);
+      expect(t.canUndo()).toBe(false);
     });
 
     it("flag/set sets a flag, one entry; setting it to what it is does nothing", () => {
@@ -228,8 +240,9 @@ describe("one-shot intents through the editor store", () => {
       t.run({ type: "flag/set", path: "/src", flag: "bypass", value: true });
       expect(t.graph().nodes["/src"]?.flags.bypass).toBe(true);
       t.run({ type: "flag/set", path: "/src", flag: "bypass", value: true });
-      expect(t.entries()).toBe(1);
       expect(t.run({ type: "flag/set", path: "/missing", flag: "bypass", value: true }).ok).toBe(false);
+      expect(t.editorStore.undo()).toBe(true);
+      expect(t.canUndo()).toBe(false);
     });
 
     it("parm/edit and wire/reorder dispatch the panel's commands, one entry each", async () => {
@@ -239,14 +252,16 @@ describe("one-shot intents through the editor store", () => {
       knobs.dispatch({ type: "parm/edit", path: "/knobs", parm: "count", input: "7" });
       expect(store.getGraph().nodes["/knobs"]?.parms["count"]).toBe(7);
       knobs.dispatch({ type: "parm/edit", path: "/knobs", parm: "count", input: "not a number" });
-      expect(knobs.history.getHistory().undo).toHaveLength(1);
+      expect(knobs.undo()).toBe(true);
+      expect(knobs.canUndo()).toBe(false);
 
       const blendStore = createStore({ graph: blendGraph(), types: parmTypes });
       const blend = createEditorStore({ store: blendStore, types: parmTypes });
       blend.dispatch({ type: "wire/reorder", path: "/blend", input: 3, direction: "up" });
       const layers = blendStore.getGraph().wires.filter((w) => w.to.node === "/blend" && w.to.input > 0);
       expect(layers.find((w) => w.to.input === 2)?.from.node).toBe("/c");
-      expect(blend.history.getHistory().undo).toHaveLength(1);
+      expect(blend.undo()).toBe(true);
+      expect(blend.canUndo()).toBe(false);
     });
 
     it("subnet/extract puts the children where the subnet was, selected, one entry; undo puts the subnet and inner positions back", () => {
@@ -258,8 +273,9 @@ describe("one-shot intents through the editor store", () => {
       // Planned near the subnet, not the inner positions the reparent carried along.
       expect(t.state().layout["/a"]?.x).not.toBe(0);
       expect(t.state().layout["/net/a"]).toBeUndefined();
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.graph()).toEqual(graphBefore);
       expect(t.state().layout["/net/a"]).toEqual({ x: 0, y: 0 });
       expect(t.state().layout["/a"]).toBeUndefined();
@@ -277,8 +293,9 @@ describe("one-shot intents through the editor store", () => {
           { type: "flag/set", path: "/src", flag: "bypass", value: true },
         ],
       });
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.graph()).toEqual(graphBefore);
     });
 
@@ -287,8 +304,9 @@ describe("one-shot intents through the editor store", () => {
       t.run({ type: "layout/move", positions: { "/src": { x: 10, y: 10 }, "/f": { x: 900, y: 900 } } });
       expect(t.state().layout["/src"]).toEqual({ x: 10, y: 10 });
       expect(t.state().boxes["/"]?.members).toEqual({ "/src": "box1" });
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.state().layout["/src"]).toEqual({ x: 0, y: 0 });
       expect(t.state().boxes).toEqual(boxed);
       expect(t.run({ type: "layout/move", positions: { "/missing": { x: 0, y: 0 } } }).ok).toBe(false);
@@ -298,8 +316,9 @@ describe("one-shot intents through the editor store", () => {
       const t = setup();
       t.run({ type: "layout/move", positions: { "/src": { x: 50, y: 0 } } });
       t.store.dispatch([{ type: "node/rename", path: "/src", name: "s2" }]);
-      expect(t.entries()).toBe(1);
+      expect(t.canUndo()).toBe(true);
       t.editorStore.undo();
+      expect(t.canUndo()).toBe(false);
       expect(t.state().layout["/s2"]).toEqual({ x: 0, y: 0 });
       expect(t.state().layout["/src"]).toBeUndefined();
     });
@@ -321,8 +340,7 @@ describe("one-shot intents through the editor store", () => {
       expect(t.state().selection).toEqual(selectNode("/net"));
       t.run({ type: "network/go", path: "/net" });
       expect(t.state().navigation.network).toBe("/net");
-      expect(t.entries()).toBe(0);
-      expect(t.editorStore.canUndo()).toBe(false);
+      expect(t.canUndo()).toBe(false);
     });
   });
 });
@@ -378,7 +396,10 @@ describe("the editor store's history", () => {
     const t = setup();
     t.run({ type: "flag/set", path: "/src", flag: "bypass", value: true });
     t.store.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "other" }]);
-    expect(t.entries()).toBe(1);
     expect(t.state().layout["/other"]).toBeDefined();
+    expect(t.editorStore.undo()).toBe(true);
+    expect(t.graph().nodes["/src"]?.flags.bypass).not.toBe(true);
+    expect(t.graph().nodes["/other"]).toBeDefined();
+    expect(t.canUndo()).toBe(false);
   });
 });

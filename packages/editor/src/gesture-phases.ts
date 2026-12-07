@@ -1,4 +1,4 @@
-import type { Command } from "@lovely-nodes/core";
+import type { Command, Path } from "@lovely-nodes/core";
 import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import { diffEditorStates } from "./editor-diff.js";
 import type { EditorState } from "./editor-state.js";
@@ -22,21 +22,42 @@ export type GestureBefore = {
 };
 
 /**
+ * A Parameter panel slider or ladder drag on one parm (ADR 0019, "Parameter
+ * panel"): every step sets the parm, live; the release makes one entry.
+ */
+export type ParmDrag = {
+  readonly kind: "parm";
+  /** The node whose parm is dragged. */
+  readonly path: Path;
+  readonly parm: string;
+};
+
+/** What a gesture drags: the pointer in the network view (`Drag`), or a parm in the Parameter panel. */
+export type GestureDrag = Drag | ParmDrag;
+
+/**
  * The gesture the editor store runs, beside its state; at most one per
- * editor. `null` in its place means nothing is under way and every change is
- * committed.
+ * editor, the Parameter panel's slider and ladder included. `null` in its
+ * place means nothing is under way and every change is committed.
  */
 export type Gesture = {
   readonly before: GestureBefore;
   /**
    * The inverses of the transactions the gesture has sent to the graph so far,
-   * in the order sent (the copies of an Alt+drag duplicate). Undoing them,
-   * last first, takes the graph back to where the gesture began.
+   * in the order sent (the copies of an Alt+drag duplicate, a slider's
+   * `parm/set`s). Undoing them, last first, takes the graph back to where the
+   * gesture began.
    */
   readonly sent: readonly (readonly Command[])[];
-  /** What the pointer is dragging; the pure gesture steps read and replace it. */
-  readonly drag: Drag;
+  /** What is dragged: the pointer in the network (the pure gesture steps read and replace it) or a parm. */
+  readonly drag: GestureDrag;
 };
+
+/** The network view's drag of `gesture`; null for none and for a parm drag, which the network does not draw. */
+export function pointerDragOf(gesture: Gesture | null): Drag | null {
+  if (gesture === null || gesture.drag.kind === "parm") return null;
+  return gesture.drag;
+}
 
 /** The snapshot a gesture starting from `state` goes back to. */
 export function gestureBefore(state: EditorState): GestureBefore {
@@ -44,12 +65,12 @@ export function gestureBefore(state: EditorState): GestureBefore {
 }
 
 /** A gesture starting from `state` with `drag`; `inverse` is that of a transaction the press sent (a duplicate's copies). */
-export function startGesture(state: EditorState, drag: Drag, inverse: readonly Command[] | null): Gesture {
+export function startGesture(state: EditorState, drag: GestureDrag, inverse: readonly Command[] | null): Gesture {
   return { before: gestureBefore(state), sent: inverse === null ? [] : [inverse], drag };
 }
 
 /** `gesture` with the drag of its next step and, when the step sent a transaction, its inverse. */
-export function steppedGesture(gesture: Gesture, drag: Drag, inverse: readonly Command[] | null): Gesture {
+export function steppedGesture(gesture: Gesture, drag: GestureDrag, inverse: readonly Command[] | null): Gesture {
   return { ...gesture, drag, sent: inverse === null ? gesture.sent : [...gesture.sent, inverse] };
 }
 

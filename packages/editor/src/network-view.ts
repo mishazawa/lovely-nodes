@@ -11,6 +11,7 @@ import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { FLAG_WIDTH, NODE_HEIGHT, type Point } from "./geometry.js";
 import { openItemTextEditor } from "./item-text-editor.js";
 import type { Drag } from "./gesture.js";
+import { pointerDragOf } from "./gesture-phases.js";
 import type { Intent, PointerMode, PointerModifiers } from "./intents.js";
 import {
   isHoldAction,
@@ -147,7 +148,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       problems = validate(storeGraph, types);
       validated = storeGraph;
     }
-    const drag = editorStore.getGesture()?.drag ?? null;
+    const drag = pointerDragOf(editorStore.getGesture());
     return editorScene({ state: state(), drag, graph: storeGraph, types, problems });
   }
 
@@ -625,14 +626,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     if (event.code === "Space") releaseSpace();
     if (hold === null || !releasesHold(keyPress(event), keymap, hold)) return;
     // Letting go of the knife or wire-stroke key before the button cancels the stroke.
-    if (isStrokeDrag(editorStore.getGesture()?.drag ?? null)) cancelGesture();
+    if (isStrokeDrag(pointerDragOf(editorStore.getGesture()))) cancelGesture();
     hold = null;
   }
 
   /** Keys held when the window loses focus never come up here: let go of them. */
   function releaseKeys(): void {
     releaseSpace();
-    if (isStrokeDrag(editorStore.getGesture()?.drag ?? null)) cancelGesture();
+    if (isStrokeDrag(pointerDragOf(editorStore.getGesture()))) cancelGesture();
     hold = null;
   }
 

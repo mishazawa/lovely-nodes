@@ -10,10 +10,9 @@ import {
   type PanelSlider,
   type ParmPanelModel,
 } from "./parm-panel-model.js";
-import { startParmLadderDrag, type ParmLadderDrag } from "./parm-ladder-drag.js";
+import { moveLadder, openLadder, type Ladder } from "./parm-ladder.js";
 import { showLadder, type LadderOverlay } from "./parm-ladder-dom.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
-import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
 
 export type ParmPanelOptions = {
   /** The element the panel fills; it gets the `ln-parm-panel` class. */
@@ -24,47 +23,51 @@ export type ParmPanelOptions = {
    * the node types come from it too.
    */
   readonly editorStore: EditorStore;
-  /** Whether a slider or ladder drag dispatches every step (`"live"`, the default) or only on release. */
-  readonly parmUpdate?: ParmUpdate;
 };
 
 export type ParmPanel = {
-  /** Changes when slider and ladder drags dispatch; takes effect from the next drag. */
-  readonly setParmUpdate: (mode: ParmUpdate) => void;
-  readonly getParmUpdate: () => ParmUpdate;
-  /** Removes listeners and the panel's content. */
+  /** Removes listeners and the panel's content; a slider or ladder drag under way is completed first. */
   readonly destroy: () => void;
 };
 
 /**
- * The Parameter panel for the current node (with a note when more are selected): name, flags, input sources, one
- * field per parm template and the node's problems. Redrawn from
- * `parmPanelModel` after every editor store notification that changes the graph or the selection; each edit is
- * an intent (`parm/edit`, `node/rename`, `flag/set`, `wire/reorder`, `subnet/extract`) dispatched to the editor store.
- * Int and float parms get a slider beside the field; a drag is one keyed
- * entry of the editor store's transitional history (`startParmSliderDrag`), and the panel is not redrawn until it
- * ends, so the slider under the pointer stays in place.
- * A middle-button press on such a field or its slider opens a ladder
- * (`startParmLadderDrag`): one keyed entry too, committed when the button
- * comes up, cancelled by Esc.
+ * The panel's own slider or ladder drag while the editor store runs its parm
+ * gesture: what the DOM keeps (the ladder's model and overlay, the controls
+ * showing its value), never the value or the history.
+ */
+type LocalDrag =
+  | { readonly kind: "slider" }
+  | {
+      readonly kind: "ladder";
+      ladder: Ladder;
+      readonly overlay: LadderOverlay;
+      readonly controls: readonly HTMLInputElement[];
+    };
+
+/**
+ * The Parameter panel for the current node (with a note when more are
+ * selected): name, flags, input sources, one field per parm template and the
+ * node's problems. A screen over the editor store (ADR 0019, "Parameter
+ * panel"): redrawn from `parmPanelModel` after every notification that changes
+ * the graph or the selection; each edit is an intent (`parm/edit`,
+ * `node/rename`, `flag/set`, `wire/reorder`, `subnet/extract`).
+ * Int and float parms get a slider beside the field, and a middle-button
+ * press on such a field or its slider opens a ladder. Both are the editor
+ * store's gesture: `parm/drag-start`, a `parm/drag-step` per changed value
+ * (the parm changes at once), `parm/drag-end` on release; Esc, a pointer
+ * cancel or the window losing focus is `gesture/cancel`. While its own drag
+ * runs the panel is not redrawn, so the slider under the pointer stays in
+ * place.
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   const { element, editorStore } = options;
   const { store, types } = editorStore;
-  /** Transitional: what the slider and the ladder record through until they become intents. */
-  const history = editorStore.history;
   const document = element.ownerDocument;
+  const ownerWindow = document.defaultView;
   installParmPanelStyles(document);
   element.classList.add("ln-parm-panel");
-  let parmUpdate: ParmUpdate = options.parmUpdate ?? DEFAULT_PARM_UPDATE;
-  /** The slider drag in progress, if any. */
-  let drag: ParmSliderDrag | null = null;
-  /** The ladder drag in progress, if any, with its overlay and the controls that show its value. */
-  let ladder: {
-    readonly drag: ParmLadderDrag;
-    readonly overlay: LadderOverlay;
-    readonly controls: readonly HTMLInputElement[];
-  } | null = null;
+  /** The panel's slider or ladder drag, while the editor store's parm gesture runs. */
+  let local: LocalDrag | null = null;
 
   function render(): void {
     const focused = focusedField();
@@ -285,64 +288,90 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function onLadderPress(event: PointerEvent, path: Path, parm: PanelParm, controls: readonly HTMLInputElement[]): void {
     if (event.button !== 1) return;
     event.preventDefault();
-    if (drag !== null || ladder !== null || parm.readOnly) return;
+    if (local !== null || parm.readOnly) return;
     if ((parm.kind !== "float" && parm.kind !== "int") || typeof parm.value !== "number") return;
-    const ladderDrag = startParmLadderDrag({
-      store,
-      history,
-      types,
-      path,
-      parm: parm.name,
-      mode: parmUpdate,
-      kind: parm.kind,
-      value: parm.value,
-      point: { x: event.clientX, y: event.clientY },
-    });
-    ladder = { drag: ladderDrag, overlay: showLadder(document, ladderDrag.getLadder()), controls };
+    const ladder = openLadder(parm.kind, parm.value, { x: event.clientX, y: event.clientY });
+    const opened: LocalDrag = { kind: "ladder", ladder, overlay: showLadder(document, ladder), controls };
     for (const control of controls) control.classList.add("ln-ladder-active");
+    if (!startDrag(opened, path, parm.name)) return;
     document.addEventListener("pointermove", onLadderMove);
     document.addEventListener("pointerup", onLadderUp);
-    document.addEventListener("pointercancel", cancelLadder);
-    window.addEventListener("keydown", onLadderKey, true);
-    window.addEventListener("blur", cancelLadder);
   }
 
   function onLadderMove(event: PointerEvent): void {
-    if (ladder === null) return;
-    const next = ladder.drag.move({ x: event.clientX, y: event.clientY });
+    if (local === null || local.kind !== "ladder") return;
+    const ladder = local;
+    const next = moveLadder(ladder.ladder, { x: event.clientX, y: event.clientY });
+    const changed = next.value !== ladder.ladder.value;
+    ladder.ladder = next;
     ladder.overlay.update(next);
+    if (!changed) return;
     for (const control of ladder.controls) control.value = String(next.value);
+    editorStore.dispatch({ type: "parm/drag-step", input: String(next.value) });
   }
 
   function onLadderUp(event: PointerEvent): void {
-    if (event.button === 1) endLadder("release");
+    if (event.button === 1) endDrag();
   }
 
-  /** Esc closes the ladder before the network view's keymap sees it. */
-  function onLadderKey(event: KeyboardEvent): void {
+  /**
+   * Makes `drag` the panel's own and starts the editor store's parm gesture;
+   * false (the drag dropped, the panel redrawn) when the store refused it.
+   * While it runs, Esc, a pointer cancel and the window losing focus cancel it.
+   */
+  function startDrag(drag: LocalDrag, path: Path, parm: string): boolean {
+    local = drag;
+    editorStore.dispatch({ type: "parm/drag-start", path, parm });
+    if (!parmGestureRuns()) {
+      settle();
+      return false;
+    }
+    ownerWindow?.addEventListener("keydown", onDragKey, true);
+    ownerWindow?.addEventListener("blur", cancelDrag);
+    document.addEventListener("pointercancel", cancelDrag);
+    return true;
+  }
+
+  function parmGestureRuns(): boolean {
+    return editorStore.getGesture()?.drag.kind === "parm";
+  }
+
+  /** The release: completes the parm gesture as one history entry. */
+  function endDrag(): void {
+    if (local === null) return;
+    editorStore.dispatch({ type: "parm/drag-end" });
+    settle();
+  }
+
+  /** Esc, a pointer cancel or the window losing focus: the value from before the drag comes back, no entry. */
+  function cancelDrag(): void {
+    if (local === null) return;
+    editorStore.dispatch({ type: "gesture/cancel" });
+    settle();
+  }
+
+  /** Esc cancels the drag before the network view's keymap sees it. */
+  function onDragKey(event: KeyboardEvent): void {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    cancelLadder();
+    cancelDrag();
   }
 
-  function cancelLadder(): void {
-    endLadder("cancel");
-  }
-
-  /** Closes the ladder: `release` commits its value, `cancel` puts back the one from before the press. */
-  function endLadder(how: "release" | "cancel"): void {
-    if (ladder === null) return;
-    const ended = ladder;
-    ladder = null;
+  /**
+   * Once the editor store's parm gesture is over (completed, cancelled, or
+   * completed by a foreign change), drops the panel's own drag and redraws.
+   */
+  function settle(): void {
+    if (local === null || parmGestureRuns()) return;
+    const ended = local;
+    local = null;
+    ownerWindow?.removeEventListener("keydown", onDragKey, true);
+    ownerWindow?.removeEventListener("blur", cancelDrag);
+    document.removeEventListener("pointercancel", cancelDrag);
     document.removeEventListener("pointermove", onLadderMove);
     document.removeEventListener("pointerup", onLadderUp);
-    document.removeEventListener("pointercancel", cancelLadder);
-    window.removeEventListener("keydown", onLadderKey, true);
-    window.removeEventListener("blur", cancelLadder);
-    ended.overlay.remove();
-    if (how === "release") ended.drag.release();
-    else ended.drag.cancel();
+    if (ended.kind === "ladder") ended.overlay.remove();
     render();
   }
 
@@ -362,9 +391,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   /**
-   * The slider beside a number field. The first `input` event starts a drag;
-   * each one is a step and shows the value in the field; `change`, pointer up
-   * anywhere or losing focus ends it and redraws the panel.
+   * The slider beside a number field. The first `input` event starts a drag
+   * (`parm/drag-start`); each one is a step and shows the value in the field;
+   * `change` or pointer up anywhere ends it; losing focus to another element
+   * ends it, losing it with the window cancels it.
    */
   function sliderControl(path: Path, parm: PanelParm, slider: PanelSlider, field: HTMLInputElement): HTMLInputElement {
     const input = document.createElement("input");
@@ -376,20 +406,20 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     input.value = String(parm.value);
     input.dataset["field"] = `slider-${parm.name}`;
     input.addEventListener("input", () => {
-      if (drag === null) drag = startParmSliderDrag({ store, history, types, path, parm: parm.name, mode: parmUpdate });
+      if (local === null && !startDrag({ kind: "slider" }, path, parm.name)) return;
+      if (local?.kind !== "slider") return;
       field.value = input.value;
-      drag.step(input.value);
+      editorStore.dispatch({ type: "parm/drag-step", input: input.value });
     });
-    for (const type of ["change", "blur"] as const) input.addEventListener(type, endDrag);
+    input.addEventListener("change", endSlider);
+    input.addEventListener("blur", () => {
+      if (document.hasFocus()) endSlider();
+    });
     return input;
   }
 
-  function endDrag(): void {
-    if (drag === null) return;
-    const ended = drag;
-    drag = null;
-    ended.release();
-    render();
+  function endSlider(): void {
+    if (local?.kind === "slider") endDrag();
   }
 
   function parmControl(parm: PanelParm): HTMLInputElement | HTMLSelectElement {
@@ -421,39 +451,26 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return input;
   }
 
-  // During a drag the slider's own field already shows the value; redraw when it ends.
-  // A selection change ends a drag; a graph change alone waits for the drag to end.
+  // During its own drag the panel already shows the value; it redraws when the
+  // parm gesture is over, whoever ended it.
   let shownGraph = store.getGraph();
   const unsubscribe = editorStore.subscribe((notification) => {
     const graphChanged = notification.graph !== shownGraph;
     shownGraph = notification.graph;
-    if (notification.events.some((event) => event.type === "selection:changed")) endDragOrRender();
-    else if (graphChanged && drag === null && ladder === null) render();
+    if (local !== null) {
+      settle();
+      return;
+    }
+    if (graphChanged || notification.events.some((event) => event.type === "selection:changed")) render();
   });
   // A drag released back on its start value fires no `change`.
-  document.addEventListener("pointerup", endDrag);
-  document.addEventListener("pointercancel", endDrag);
+  document.addEventListener("pointerup", endSlider);
   render();
 
-  function endDragOrRender(): void {
-    if (ladder !== null) endLadder("release");
-    else if (drag === null) render();
-    else endDrag();
-  }
-
   return {
-    setParmUpdate(mode) {
-      parmUpdate = mode;
-    },
-    getParmUpdate: () => parmUpdate,
     destroy() {
-      if (drag !== null) {
-        drag.release();
-        drag = null;
-      }
-      endLadder("release");
-      document.removeEventListener("pointerup", endDrag);
-      document.removeEventListener("pointercancel", endDrag);
+      endDrag();
+      document.removeEventListener("pointerup", endSlider);
       unsubscribe();
       element.replaceChildren();
       element.classList.remove("ln-parm-panel");

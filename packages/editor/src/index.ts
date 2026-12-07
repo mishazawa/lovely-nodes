@@ -110,17 +110,20 @@ export type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 export { createEditorStore } from "./editor-store.js";
 export type { EditorDispatchResult, EditorListener, EditorNotification, EditorStore, EditorStoreOptions } from "./editor-store.js";
 export { isNavigationIntent } from "./intents.js";
-export type { Intent, IntentType, OneShotIntent, PointerIntent, PointerMode, PointerModifiers } from "./intents.js";
+export type { Intent, IntentType, OneShotIntent, ParmDragIntent, PointerIntent, PointerMode, PointerModifiers } from "./intents.js";
 export {
   cancelledState,
   completionUndo,
   gestureBefore,
   gestureEntry,
+  pointerDragOf,
   startGesture,
   steppedGesture,
   undoOfSent,
 } from "./gesture-phases.js";
-export type { Gesture, GestureBefore } from "./gesture-phases.js";
+export type { Gesture, GestureBefore, GestureDrag, ParmDrag } from "./gesture-phases.js";
+export { parmDragStep } from "./parm-drag-steps.js";
+export type { ParmDragStepInput, ParmDragStepResult } from "./parm-drag-steps.js";
 export { pointerStep } from "./pointer-steps.js";
 export type { PointerStepInput, PointerStepResult } from "./pointer-steps.js";
 export { editorScene } from "./editor-scene.js";
@@ -132,28 +135,22 @@ export { withStepChanges } from "./step-changes.js";
 export { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } from "./history-entry.js";
 export { extractContents } from "./extract-contents.js";
 export type { ExtractContentsInput } from "./extract-contents.js";
-export type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
 export {
   EMPTY_HISTORY,
   boxesChange,
   canRedo,
   canUndo,
-  closeEntry,
   deletedPositions,
-  discardOpenEntry,
   entryToRedo,
   entryToUndo,
   layoutChange,
-  mergeEntries,
-  openEntry,
-  openEntryMade,
   pushEntry,
   redone,
   restorePositions,
   undoRedoChanged,
   undone,
 } from "./history.js";
-export type { BoxesChange, BoxesPatch, History, HistoryEntry, LayoutChange, NetworkItemsPatch, OpenEntry } from "./history.js";
+export type { BoxesChange, BoxesPatch, History, HistoryEntry, LayoutChange, NetworkItemsPatch } from "./history.js";
 export { historyNote, touchedNetworks } from "./history-note.js";
 export { hitTest, wireUnder } from "./hit-test.js";
 export { insertIntoWire } from "./insert-into-wire.js";
@@ -204,8 +201,6 @@ export { mountParmPanel } from "./parm-panel.js";
 export type { ParmPanel, ParmPanelOptions } from "./parm-panel.js";
 export { FLOAT_SLIDER_STEPS, parmPanelModel, sliderOf } from "./parm-panel-model.js";
 export type { PanelInput, PanelMenuOption, PanelParm, PanelSlider, ParmPanelModel } from "./parm-panel-model.js";
-export { DEFAULT_PARM_UPDATE, parmEntryKey, startParmSliderDrag } from "./parm-slider.js";
-export type { ParmSliderDrag, ParmSliderDragOptions, ParmUpdate } from "./parm-slider.js";
 export {
   FLOAT_LADDER_RUNGS,
   INT_LADDER_RUNGS,
@@ -221,8 +216,6 @@ export {
   valueDecimals,
 } from "./parm-ladder.js";
 export type { Ladder, LadderKind } from "./parm-ladder.js";
-export { startParmLadderDrag } from "./parm-ladder-drag.js";
-export type { ParmLadderDrag, ParmLadderDragOptions } from "./parm-ladder-drag.js";
 export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
