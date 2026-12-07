@@ -1,7 +1,7 @@
 import { createStore, validate, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { cancelDrag } from "./cancel-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import type { Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { layoutChange, restorePositions } from "./history.js";
@@ -74,7 +74,7 @@ function disconnect(to: string, input = 0): Command {
  */
 function editor(start: GestureState = IDLE) {
   const store = createStore({ graph, types: insertTypes });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, insertTypes);
   let positions: Layout = layout;
   let state = start;
   let time = 0;

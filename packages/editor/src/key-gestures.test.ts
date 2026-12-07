@@ -1,4 +1,4 @@
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { deletedPositions } from "./history.js";
 import { createStore, type Graph, type Path } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
@@ -34,7 +34,7 @@ describe("keyAction", () => {
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "node/delete", path: "/src" }] });
 
     const store = createStore({ graph, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     if (action?.kind !== "transaction") throw new Error("expected a transaction");
     expect(history.dispatch(action.commands).ok).toBe(true);
     expect(store.getGraph().nodes["/src"]).toBeUndefined();
@@ -63,7 +63,7 @@ describe("keyAction", () => {
     const action = keyAction(press("Delete"), selectWire({ node: "/m", input: 0 }), merged, "/");
     expect(action).toEqual({ kind: "transaction", commands: [{ type: "wire/disconnect", to: { node: "/m", input: 0 } }] });
     const store = createStore({ graph: merged, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     if (action?.kind !== "transaction") throw new Error("expected a transaction");
     expect(history.dispatch(action.commands).ok).toBe(true);
     expect(store.getGraph().wires).toEqual([wire("/b", "/m", 0)]);
@@ -145,7 +145,7 @@ describe("keyAction", () => {
     const action = keyAction(press("x", { meta: true }), selectNode("/b"), chain, "/");
     if (action?.kind !== "cut") throw new Error("expected a cut");
     const store = createStore({ graph: chain, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     let restored = {};
     history.subscribe((change) => {
       restored = change.positions;

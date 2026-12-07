@@ -4,7 +4,8 @@ import { boxAroundNodes, setItemText } from "./box-note-edits.js";
 import { boxNoteKeyAction } from "./box-note-gestures.js";
 import { BOX_COLOURS, EMPTY_BOXES_AND_NOTES, itemsIn, type BoxesAndNotes } from "./boxes-notes.js";
 import { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
-import { createEditorHistory } from "./editor-history.js";
+import { putBackBoxes } from "./history-entry.js";
+import { historyOver } from "./test/history-over.js";
 import type { Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { boxesChange, deletedPositions, layoutChange, restorePositions } from "./history.js";
@@ -44,7 +45,7 @@ const keymap = resolveKeymap({}, "mac");
  */
 function editor(startBoxes: BoxesAndNotes = boxed, start: Graph = graph) {
   const store = createStore({ graph: start, types });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, types);
   let positions: Layout = layout;
   let boxes = startBoxes;
   let state: GestureState = IDLE;
@@ -55,7 +56,7 @@ function editor(startBoxes: BoxesAndNotes = boxed, start: Graph = graph) {
   history.subscribe((change) => {
     if (change.kind !== "undo" && change.kind !== "redo") return;
     positions = restorePositions(positions, change.positions);
-    if (change.boxes !== undefined) boxes = change.boxes;
+    if (change.boxes !== undefined) boxes = putBackBoxes(boxes, change.boxes, store.getGraph());
   });
 
   function context(): GestureContext {
@@ -151,7 +152,7 @@ describe("box and note gestures, each one undo step", () => {
     expect(view.items().boxes["box1"]?.rect.width).toBeGreaterThan(itemsIn(before, "/").boxes["box1"]?.rect.width ?? 0);
     expect(view.entries()).toBe(1);
     view.history.undo();
-    expect(view.boxes()).toBe(before);
+    expect(view.boxes()).toEqual(before);
     expect(view.layout()["/g"]).toEqual({ x: 400, y: 0 });
   });
 

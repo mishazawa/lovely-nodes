@@ -108,10 +108,14 @@ export type { EditorDiff, EditorEvent } from "./editor-diff.js";
 export { editorDataOf, initialEditorState } from "./editor-state.js";
 export type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 export { createEditorStore } from "./editor-store.js";
-export type { EditorListener, EditorNotification, EditorStore, EditorStoreOptions } from "./editor-store.js";
+export type { EditorDispatchResult, EditorListener, EditorNotification, EditorStore, EditorStoreOptions } from "./editor-store.js";
+export type { Intent, IntentType } from "./intents.js";
+export { intentStep } from "./intent-steps.js";
+export type { StepInput, StepResult } from "./intent-steps.js";
+export { withStepChanges } from "./step-changes.js";
+export { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } from "./history-entry.js";
 export { extractContents } from "./extract-contents.js";
 export type { ExtractContentsInput } from "./extract-contents.js";
-export { createEditorHistory } from "./editor-history.js";
 export type { EditorHistory, HistoryChange, HistoryListener } from "./editor-history.js";
 export {
   EMPTY_HISTORY,
@@ -130,9 +134,10 @@ export {
   pushEntry,
   redone,
   restorePositions,
+  undoRedoChanged,
   undone,
 } from "./history.js";
-export type { BoxesChange, History, HistoryEntry, LayoutChange, OpenEntry } from "./history.js";
+export type { BoxesChange, BoxesPatch, History, HistoryEntry, LayoutChange, NetworkItemsPatch, OpenEntry } from "./history.js";
 export { historyNote, touchedNetworks } from "./history-note.js";
 export { hitTest, wireUnder } from "./hit-test.js";
 export { insertIntoWire } from "./insert-into-wire.js";

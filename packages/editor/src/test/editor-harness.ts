@@ -1,6 +1,8 @@
 import { createStore, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import type { SubnetEdit } from "../collapse-selection.js";
-import { createEditorHistory, type HistoryChange } from "../editor-history.js";
+import { type HistoryChange } from "../editor-history.js";
+import { putBackBoxes } from "../history-entry.js";
+import { historyOver } from "./history-over.js";
 import type { BoxesAndNotes } from "../boxes-notes.js";
 import { followBoxesAndNotesEvents } from "../boxes-notes-follow.js";
 import { boxesChange, restorePositions } from "../history.js";
@@ -21,7 +23,7 @@ export function editorHarness(
   boxes: BoxesAndNotes = {},
 ) {
   const store = createStore({ graph, types });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, types);
   let currentLayout = layout;
   let currentBoxes = boxes;
   let navigation: Navigation = { network, views: {} };
@@ -34,7 +36,7 @@ export function editorHarness(
   history.subscribe((change) => {
     changes.push(change);
     currentLayout = restorePositions(currentLayout, change.positions);
-    if (change.boxes !== undefined) currentBoxes = change.boxes;
+    if (change.boxes !== undefined) currentBoxes = putBackBoxes(currentBoxes, change.boxes, store.getGraph());
   });
 
   function apply(edit: SubnetEdit): void {

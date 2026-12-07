@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { cancelDrag } from "./cancel-drag.js";
 import { dotOnWire } from "./dot-on-wire.js";
 import { duplicateDrag } from "./duplicate-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureState, type Modifiers } from "./gesture.js";
 import { layoutChange, restorePositions } from "./history.js";
@@ -138,7 +138,7 @@ describe("drop a node onto a wire", () => {
 
   it("inserts nothing and records no history entry when Esc cancels mid-drag over a wire", () => {
     const store = createStore({ graph, types: insertTypes });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, insertTypes);
     let state: GestureState = pointerDown(IDLE, context(layout, IDLE), body("/n"), NO_MODIFIERS).state;
     const moved = pointerMove(state, context(layout, state), onAB);
     state = moved.state;
@@ -163,7 +163,7 @@ describe("drop a node onto a wire", () => {
   it("is one undo step with the move", () => {
     const result = dragTo("/n", onAB);
     const store = createStore({ graph, types: insertTypes });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, insertTypes);
     let positions: Layout = result.layout;
     history.subscribe((change) => {
       positions = restorePositions(positions, change.positions);
@@ -225,7 +225,7 @@ describe("Alt+click on a wire", () => {
 /** Dispatches one transaction as one entry; undo gives the graph back. */
 function applied(transaction: readonly Command[]): Graph {
   const store = createStore({ graph, types: insertTypes });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, insertTypes);
   expect(history.dispatch(transaction).ok).toBe(true);
   const after = store.getGraph();
   expect(history.undo()).toBe(true);

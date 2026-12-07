@@ -1,8 +1,7 @@
 import { createStore, type Graph, type Store, type StoreEvent } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { createEditorHistory } from "./editor-history.js";
 import { EMPTY_EDITOR_DATA } from "./editor-section.js";
-import { createEditorStore, createEditorStoreWithCommit, type EditorNotification } from "./editor-store.js";
+import { createEditorStore, type EditorNotification } from "./editor-store.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { selectNode } from "./selection.js";
 import { graphOf, node } from "./test/fixtures.js";
@@ -12,11 +11,13 @@ const graph = graphOf({ "/src": node("source"), "/net": subnet(), "/net/a": node
 
 function setup(start: Graph = graph) {
   const store = createStore({ graph: start, types });
-  const editorStore = createEditorStoreWithCommit({ store, types });
+  const editorStore = createEditorStore({ store, types });
   const seen: EditorNotification[] = [];
   editorStore.subscribe((notification) => seen.push(notification));
   return { store, editorStore, seen };
 }
+
+const createOwn = { type: "node/create", nodeType: "test::source::v1", parent: "/", name: "own" } as const;
 
 /** Creates a node as a foreign dispatch; returns core's events. */
 function create(store: Store, parent: string, name: string): readonly StoreEvent[] {
@@ -88,13 +89,13 @@ describe("createEditorStore", () => {
 
     it("is foreign even with a graph object the editor store dispatched before", () => {
       const { store, editorStore, seen } = setup();
-      const result = editorStore.commit([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "own" }]);
-      if (!result.ok) throw new Error("refused");
+      expect(editorStore.dispatch({ type: "graph/edit", commands: [createOwn] }).ok).toBe(true);
+      const own = store.getGraph();
       editorStore.update((state) => ({ ...state, selection: selectNode("/own") }));
       seen.length = 0;
-      store.replace(result.graph);
+      store.replace(own);
       expect(seen).toHaveLength(1);
-      expect(seen[0]?.events).toEqual([{ type: "graph:replaced" }, { type: "selection:changed" }]);
+      expect(seen[0]?.events).toEqual([{ type: "graph:replaced" }, { type: "selection:changed" }, { type: "history:changed" }]);
       expect(editorStore.getState().selection).toEqual(EMPTY_SELECTION);
     });
 
@@ -104,10 +105,9 @@ describe("createEditorStore", () => {
       const stop = store.subscribe(() => {
         stop();
         // Core is delivering: the own batch and the replace are both queued.
-        const result = editorStore.commit([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "own" }]);
-        if (!result.ok) throw new Error("refused");
-        own = result.graph;
-        store.replace(result.graph);
+        expect(editorStore.dispatch({ type: "graph/edit", commands: [createOwn] }).ok).toBe(true);
+        own = store.getGraph();
+        store.replace(store.getGraph());
       });
       create(store, "/", "first");
       expect(own).not.toBeNull();
@@ -117,13 +117,14 @@ describe("createEditorStore", () => {
     });
   });
 
-  describe("commit", () => {
+  describe("an own dispatch (graph/edit)", () => {
     it("notifies its own dispatch once, with a position for the new node", () => {
-      const { editorStore, seen } = setup();
-      const result = editorStore.commit([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "own" }]);
-      if (!result.ok) throw new Error("refused");
+      const { store, editorStore, seen } = setup();
+      const coreEvents: StoreEvent[] = [];
+      store.subscribe((batch) => coreEvents.push(...batch.events));
+      editorStore.dispatch({ type: "graph/edit", commands: [createOwn] });
       expect(seen).toHaveLength(1);
-      expect(seen[0]?.events).toEqual([...result.events, { type: "layout:changed", paths: ["/own"] }]);
+      expect(seen[0]?.events).toEqual([...coreEvents, { type: "layout:changed", paths: ["/own"] }, { type: "history:changed" }]);
     });
 
     it("follows a foreign dispatch made in reaction to its own after it, in core's order", () => {
@@ -133,17 +134,22 @@ describe("createEditorStore", () => {
         stop();
         store.dispatch([{ type: "node/rename", path: "/own", name: "renamed" }]);
       });
-      editorStore.commit([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "own" }]);
+      editorStore.dispatch({ type: "graph/edit", commands: [createOwn] });
       expect(seen.map((notification) => notification.events[0]?.type)).toEqual(["node:created", "node:renamed"]);
       expect(editorStore.getState().layout["/renamed"]).toBeDefined();
       expect(editorStore.getState().layout["/own"]).toBeUndefined();
     });
 
-    it("notifies nothing when core refuses", () => {
+    it("notifies only a message when core refuses", () => {
       const { editorStore, seen } = setup();
-      const result = editorStore.commit([{ type: "node/delete", path: "/missing" }]);
+      const before = editorStore.getState();
+      const result = editorStore.dispatch({ type: "graph/edit", commands: [{ type: "node/delete", path: "/missing" }] });
       expect(result.ok).toBe(false);
-      expect(seen).toHaveLength(0);
+      expect(seen).toHaveLength(1);
+      expect(seen[0]?.events).toEqual([]);
+      expect(seen[0]?.message).toBe(result.message);
+      expect(editorStore.getState()).toBe(before);
+      expect(editorStore.canUndo()).toBe(false);
     });
   });
 
@@ -210,18 +216,18 @@ describe("createEditorStore", () => {
   });
 });
 
-describe("createEditorStore with the editor history (as the network view uses them)", () => {
+describe("the transitional history (as the network view's gestures use it)", () => {
   it("keeps positions written before a dispatch through the history: no auto-layout, one entry, undo and redo keep them", () => {
     const store = createStore({ graph, types });
     const editorStore = createEditorStore({ store, types });
-    const history = createEditorHistory(store);
+    const history = editorStore.history;
     const at = { x: 500, y: 600 };
     editorStore.update((state) => ({ ...state, layout: { ...state.layout, "/b": at } }));
     const seen: EditorNotification[] = [];
     editorStore.subscribe((notification) => seen.push(notification));
     const result = history.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "b" }]);
     expect(result.ok).toBe(true);
-    // Followed as a foreign dispatch, with the position already in place.
+    // Followed as the editor store's own dispatch, with the position already in place.
     expect(seen).toHaveLength(1);
     expect(seen[0]?.events.some((event) => event.type === "layout:changed")).toBe(false);
     expect(editorStore.getState().layout["/b"]).toEqual(at);
@@ -235,7 +241,7 @@ describe("createEditorStore with the editor history (as the network view uses th
   it("a position set right after a dispatch through the history wins over the auto-placed one", () => {
     const store = createStore({ graph, types });
     const editorStore = createEditorStore({ store, types });
-    const history = createEditorHistory(store);
+    const history = editorStore.history;
     history.dispatch([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "b" }]);
     expect(editorStore.getState().layout["/b"]).toBeDefined();
     const at = { x: 7, y: 8 };

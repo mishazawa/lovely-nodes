@@ -1,6 +1,7 @@
 import { createStore, type Command } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { createEditorHistory, type EditorHistory } from "./editor-history.js";
+import { type EditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { LADDER_RUNG_HEIGHT } from "./parm-ladder.js";
 import { startParmLadderDrag } from "./parm-ladder-drag.js";
 import type { ParmUpdate } from "./parm-slider.js";
@@ -10,7 +11,7 @@ const press = { x: 100, y: 100 };
 
 function setup(mode: ParmUpdate) {
   const store = createStore({ graph: knobsGraph(), types: parmTypes });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, parmTypes);
   // Every transaction the ladder dispatches through the history.
   const dispatched: (readonly Command[])[] = [];
   const counting: EditorHistory = {

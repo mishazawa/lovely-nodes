@@ -1,8 +1,8 @@
-import { nameOf, validate, type FlagName, type NodeTypeRegistry, type Path, type Store } from "@lovely-nodes/core";
+import { nameOf, validate, type FlagName, type Path } from "@lovely-nodes/core";
 import { describeProblem } from "./describe-problem.js";
-import type { EditorHistory } from "./editor-history.js";
 import type { EditorStore } from "./editor-store.js";
-import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
+import type { Intent } from "./intents.js";
+import type { PanelEdit } from "./parm-edit.js";
 import {
   parmPanelModel,
   type PanelInput,
@@ -18,19 +18,14 @@ import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type Par
 export type ParmPanelOptions = {
   /** The element the panel fills; it gets the `ln-parm-panel` class. */
   readonly element: HTMLElement;
-  /** The editor store whose current node the panel shows; the panel redraws on its notifications. */
+  /**
+   * The editor store whose current node the panel shows; the panel redraws on
+   * its notifications and sends each edit to it as an intent. The graph and
+   * the node types come from it too.
+   */
   readonly editorStore: EditorStore;
-  readonly store: Store;
-  /** The editor's one undo history; every edit is dispatched through it. */
-  readonly history: EditorHistory;
-  readonly types: NodeTypeRegistry;
   /** Whether a slider or ladder drag dispatches every step (`"live"`, the default) or only on release. */
   readonly parmUpdate?: ParmUpdate;
-  /**
-   * Runs "Extract contents" on the subnet at `path`, e.g. the network view's
-   * `extractSubnet`, which places the nodes and selects them. Without it the button is not shown.
-   */
-  readonly onExtractSubnet?: (path: Path) => void;
 };
 
 export type ParmPanel = {
@@ -45,16 +40,19 @@ export type ParmPanel = {
  * The Parameter panel for the current node (with a note when more are selected): name, flags, input sources, one
  * field per parm template and the node's problems. Redrawn from
  * `parmPanelModel` after every editor store notification that changes the graph or the selection; each edit is
- * turned into a transaction by `panelEditCommands` and dispatched through the editor history.
+ * an intent (`parm/edit`, `node/rename`, `flag/set`, `wire/reorder`, `subnet/extract`) dispatched to the editor store.
  * Int and float parms get a slider beside the field; a drag is one keyed
- * history entry (`startParmSliderDrag`), and the panel is not redrawn until it
+ * entry of the editor store's transitional history (`startParmSliderDrag`), and the panel is not redrawn until it
  * ends, so the slider under the pointer stays in place.
  * A middle-button press on such a field or its slider opens a ladder
  * (`startParmLadderDrag`): one keyed entry too, committed when the button
  * comes up, cancelled by Esc.
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
-  const { element, editorStore, store, history, types } = options;
+  const { element, editorStore } = options;
+  const { store, types } = editorStore;
+  /** Transitional: what the slider and the ladder record through until they become intents. */
+  const history = editorStore.history;
   const document = element.ownerDocument;
   installParmPanelStyles(document);
   element.classList.add("ln-parm-panel");
@@ -88,16 +86,25 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   function apply(path: Path, edit: PanelEdit): void {
-    const commands = panelEditCommands(store.getGraph(), types, path, edit);
-    if (commands === null) {
-      // Nothing to change, or text that is not a value: show the stored value again.
-      render();
-      return;
-    }
-    const result = history.dispatch(commands);
-    if (!result.ok) {
-      console.warn("lovely-nodes: panel edit refused", result.error);
-      render();
+    const before = store.getGraph();
+    editorStore.dispatch(intentOf(path, edit));
+    // Nothing changed (the same value, text that is not a value, a refusal): show the stored value again.
+    if (store.getGraph() === before) render();
+  }
+
+  function intentOf(path: Path, edit: PanelEdit): Intent {
+    switch (edit.kind) {
+      case "parm":
+        return { type: "parm/edit", path, parm: edit.parm, input: edit.input };
+      case "rename":
+        return { type: "node/rename", path, name: edit.name };
+      case "flag": {
+        // Display moves by setting it elsewhere; clicking it on its holder does nothing.
+        const on = store.getGraph().nodes[path]?.flags[edit.flag] === true;
+        return { type: "flag/set", path, flag: edit.flag, value: edit.flag === "display" ? true : !on };
+      }
+      case "reorder":
+        return { type: "wire/reorder", path, input: edit.input, direction: edit.direction };
     }
   }
 
@@ -158,8 +165,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     });
 
     const content: HTMLElement[] = [...header, table];
-    const onExtract = options.onExtractSubnet;
-    if (model.extractable && onExtract !== undefined) content.push(extractButton(model.path, onExtract));
+    if (model.extractable) content.push(extractButton(model.path));
     if (model.problems.length > 0) {
       const problems = document.createElement("div");
       problems.className = "ln-panel-problems";
@@ -174,15 +180,17 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return content;
   }
 
-  /** A subnet's "Extract contents": replaces it with its children (one undo entry). */
-  function extractButton(path: Path, onExtract: (path: Path) => void): HTMLElement {
+  /** A subnet's "Extract contents" (`subnet/extract`): replaces it with its children (one undo entry). */
+  function extractButton(path: Path): HTMLElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "ln-extract";
     button.textContent = "Extract contents";
     button.title = "Replace this subnet with the nodes inside it";
     button.dataset["field"] = "extract";
-    button.addEventListener("click", () => onExtract(path));
+    button.addEventListener("click", () => {
+      editorStore.dispatch({ type: "subnet/extract", path });
+    });
     return button;
   }
 

@@ -1,31 +1,23 @@
-import { isValidName, nameOf, validate, type Command, type Graph, type NodeTypeRef, type Path, type Problem } from "@lovely-nodes/core";
+import { nameOf, validate, type Command, type Graph, type NodeTypeRef, type Path, type Problem } from "@lovely-nodes/core";
 import { boxRect } from "./box-select.js";
 import { cancelDrag } from "./cancel-drag.js";
 import { createClipboardIO } from "./clipboard-io.js";
-import { setItemText } from "./box-note-edits.js";
-import { boxNoteKeyAction } from "./box-note-gestures.js";
 import { BOX_TITLE_HEIGHT, itemsIn, sameItem, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
-import { collapseSelection, type SubnetEdit } from "./collapse-selection.js";
 import { contextMenuItems, contextMenuPress, type ContextMenuItem } from "./context-menu.js";
 import { openContextMenu, type ContextMenu } from "./context-menu-dom.js";
-import { describePlanError } from "./describe-plan-error.js";
 import { dotOnWire } from "./dot-on-wire.js";
 import { drawScene } from "./draw-svg.js";
 import { duplicateDrag } from "./duplicate-drag.js";
-import { duplicateSelection } from "./duplicate-selection.js";
-import type { EditorHistory } from "./editor-history.js";
 import type { EditorState } from "./editor-state.js";
-import type { EditorStore } from "./editor-store.js";
+import type { EditorNotification, EditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { FLAG_WIDTH, NODE_HEIGHT, type Point } from "./geometry.js";
 import type { Drag, GestureContext, GestureResult, GestureState } from "./gesture.js";
 import { gestureStateOf, withGestureOutcome } from "./gesture-outcome.js";
-import { extractContents } from "./extract-contents.js";
-import { boxesChange, deletedPositions, layoutChange, restorePositions } from "./history.js";
+import { boxesChange, deletedPositions, layoutChange } from "./history.js";
 import { hitTest } from "./hit-test.js";
 import { openItemTextEditor, type ItemTextEditor } from "./item-text-editor.js";
-import { historyNote } from "./history-note.js";
-import { keyAction } from "./key-gestures.js";
+import type { Intent } from "./intents.js";
 import {
   isHoldAction,
   matchKey,
@@ -38,17 +30,15 @@ import {
   type KeymapAction,
 } from "./keymap.js";
 import type { Layout } from "./layout.js";
-import { enterSubnet, goUp, jumpTo, subnetUnder, typesOfferedIn, type NetworkMove } from "./navigation.js";
-import { currentView, frameStep, hasCurrentView, moveStep, panStep, zoomStep } from "./navigation-steps.js";
+import { subnetUnder, typesOfferedIn } from "./navigation.js";
+import { currentView, hasCurrentView } from "./navigation-steps.js";
 import { createPathBar } from "./path-bar.js";
-import { panelEditCommands } from "./parm-edit.js";
-import { cornerUnderCursor, pasteFragment, type PasteResult } from "./paste-fragment.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { graphWhileDragging } from "./shake-loose.js";
 import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
 import { scene, type Scene, type Selection } from "./scene.js";
 import { installNetworkViewStyles } from "./styles.js";
-import { tabCreate, type TabCreateResult } from "./tab-create.js";
+import type { TabCreateResult } from "./tab-create.js";
 import { tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
 import { openTabMenu, type TabMenu } from "./tab-menu.js";
 import { toNetwork, toScreen } from "./view.js";
@@ -62,8 +52,6 @@ export type NetworkViewOptions = {
    * types come from it too.
    */
   readonly editorStore: EditorStore;
-  /** The editor's one undo history; every graph change and node move of the view goes through it. */
-  readonly history: EditorHistory;
   /**
    * Key bindings that replace the defaults of the actions they name (see
    * `DEFAULT_KEYMAP`); `Mod` is Cmd on macOS and Ctrl elsewhere. A combo that
@@ -79,15 +67,9 @@ export type NetworkViewOptions = {
 };
 
 export type NetworkView = {
-  /** Makes `network` (the root or a subnet) current, as the path bar does; selects as `jumpTo` says. */
-  readonly goToNetwork: (network: Path) => void;
   readonly getScene: () => Scene;
-  /** Frames every node of the current network, as the H key does. */
+  /** Frames every node of the current network, as the H key does (`view/frame` with the element's size). */
   readonly frameAll: () => void;
-  /** Collapses the selection into a new subnet, as Shift+C does; a refusal shows a note. */
-  readonly collapseSelection: () => void;
-  /** Replaces the subnet at `path` with its children, which become the selection; a refusal shows a note. */
-  readonly extractSubnet: (path: Path) => void;
   /** Removes listeners and the svg. */
   readonly destroy: () => void;
 };
@@ -96,19 +78,22 @@ export type NetworkView = {
 const WHEEL_ZOOM_RATE = 0.002;
 /** Two presses on one subnet within this many milliseconds are a double-click. */
 const DOUBLE_CLICK_MS = 400;
-/** How long a transient note (an undo elsewhere, a refused collapse) stays up. */
+/** How long a transient note (an undo elsewhere, a refusal) stays up. */
 const NOTE_MS = 3000;
 
 /**
  * The stateful edge of the network view over an editor store: draws the
- * store's state after every notification of it, and feeds pointer and key
- * events to the pure gesture and navigation steps, writing what they change
- * back to the editor store. The drag in progress, the held key and raw input
- * stay here. Each gesture that changes the graph is dispatched through the
- * editor history as one entry, and so is each node move.
+ * store's state after every notification of it and shows its messages as a
+ * toast. Keys, menus, double-clicks, pan and zoom become intents
+ * (`editorStore.dispatch`); pointer gestures still run the pure gesture steps
+ * here, writing what they change back to the editor store and recording
+ * through its transitional history, one entry per gesture. The drag in
+ * progress, the held key and raw input stay here.
  */
 export function mountNetworkView(options: NetworkViewOptions): NetworkView {
-  const { element, editorStore, history } = options;
+  const { element, editorStore } = options;
+  /** Transitional: what the pointer gestures record through until they become intents. */
+  const history = editorStore.history;
   const { store, types } = editorStore;
   const document = element.ownerDocument;
   const window = document.defaultView;
@@ -120,8 +105,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
   const pathBar = createPathBar(
     document,
-    (network) => goToNetwork(network),
-    () => navigate(goUp(store.getGraph(), network())),
+    (path) => act({ type: "network/go", path }),
+    () => act({ type: "network/up" }),
   );
   element.classList.add("ln-network");
   element.tabIndex = 0;
@@ -195,6 +180,16 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     change((now) => (now.layout === layout ? now : { ...now, layout }));
   }
 
+  /**
+   * Dispatches a one-shot intent to the editor store; its notification
+   * redraws and shows its message. Ignored while a pointer drag is under way
+   * (the gesture owns the editor), except pan, zoom and frame.
+   */
+  function act(intent: Intent): void {
+    if (drag !== null && intent.type !== "view/pan" && intent.type !== "view/zoom" && intent.type !== "view/frame") return;
+    editorStore.dispatch(intent);
+  }
+
   /** Computes the scene from the editor state, the graph and the drag in progress. */
   function buildScene(): Scene {
     const now = state();
@@ -237,18 +232,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function frameAll(): void {
-    current = buildScene();
-    const bounds = current.bounds;
     const rect = svg.getBoundingClientRect();
-    change((now) => frameStep(now, bounds, { width: rect.width, height: rect.height }));
-  }
-
-  /** Makes `move.network` current and selects what the move says; a network seen for the first time is framed on its notification. */
-  function navigate(move: NetworkMove | null): void {
-    if (move === null || drag !== null) return;
-    tabMenu?.close();
-    contextMenu?.close();
-    change((now) => moveStep(now, move));
+    act({ type: "view/frame", size: { width: rect.width, height: rect.height } });
   }
 
   function showNote(text: string, isProblem = false): void {
@@ -260,43 +245,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       note.hidden = true;
       noteTimer = null;
     }, NOTE_MS);
-  }
-
-  /**
-   * Dispatches a collapse or extract as one history entry with its positions, then
-   * places the nodes and selects what the edit says. The positions are put in again
-   * after the dispatch, since following its renames carries the old ones along.
-   */
-  function applySubnetEdit(edit: SubnetEdit): void {
-    if (drag !== null) return;
-    if (!edit.ok) {
-      showNote(describePlanError(edit.error), true);
-      return;
-    }
-    const previous = state().layout;
-    setLayout(restorePositions(previous, edit.layout.after));
-    const before = state().boxes;
-    // Reparenting drops box memberships, extract drops the subnet's own boxes and notes: undo puts them back.
-    const result = history.dispatch(edit.commands, edit.layout, () => boxesChange(before, state().boxes));
-    if (!result.ok) {
-      setLayout(previous);
-      console.warn("lovely-nodes: subnet edit refused", result.error);
-      showNote("That change was refused", true);
-      return;
-    }
-    setGesture({ selection: edit.selection, drag: null }, restorePositions(state().layout, edit.layout.after));
-  }
-
-  function collapseCurrentSelection(): void {
-    applySubnetEdit(collapseSelection({ graph: store.getGraph(), types, selection: state().selection, layout: state().layout }));
-  }
-
-  function extractSubnet(path: Path): void {
-    applySubnetEdit(extractContents({ graph: store.getGraph(), types, path, layout: state().layout }));
-  }
-
-  function goToNetwork(target: Path): void {
-    navigate(jumpTo(store.getGraph(), network(), target));
   }
 
   function localPoint(event: { clientX: number; clientY: number }): Point {
@@ -343,6 +291,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   const unsubscribe = editorStore.subscribe((notification) => {
     if (notification.events.some((event) => event.type === "graph:replaced")) dropLocalState();
+    // Another network became current: what was open over the old one closes.
+    if (notification.events.some((event) => event.type === "network:changed")) {
+      tabMenu?.close();
+      contextMenu?.close();
+    }
+    showMessage(notification);
     // A network shown for the first time (entered, gone up to, loaded) is framed; its notification redraws.
     if (!hasCurrentView(state())) {
       frameAll();
@@ -350,6 +304,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     }
     render();
   });
+
+  /** A notification's message as a toast: a refusal (nothing changed) as a problem, an undo note plainly. */
+  function showMessage(notification: EditorNotification): void {
+    if (notification.message === null) return;
+    showNote(notification.message, notification.events.length === 0);
+  }
 
   /** A whole graph swapped in: the drag, the menus and the in-place editor of the old one go. */
   function dropLocalState(): void {
@@ -366,19 +326,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     contextMenu?.close();
     itemEditor?.close();
   }
-
-  const unsubscribeHistory = history.subscribe((step) => {
-    if (step.kind !== "undo" && step.kind !== "redo" && step.kind !== "discard") return;
-    // The editor store has followed the step's graph change already; put back what the entry kept.
-    editorStore.update((now) => {
-      const layout = restorePositions(now.layout, step.positions);
-      const boxes = step.boxes ?? now.boxes;
-      return layout === now.layout && boxes === now.boxes ? now : { ...now, layout, boxes };
-    });
-    // The editor store has already moved the view up if the current network is gone.
-    const text = historyNote(step, network());
-    if (text !== null) showNote(text);
-  });
 
   function onPointerDown(event: PointerEvent): void {
     const middle = event.button === 1;
@@ -438,7 +385,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const point = localPoint(event);
     const last = pan.last;
     pan = { pointerId: pan.pointerId, last: point };
-    change((now) => panStep(now, point.x - last.x, point.y - last.y));
+    act({ type: "view/pan", by: { x: point.x - last.x, y: point.y - last.y } });
   }
 
   function onPointerUp(event: PointerEvent): void {
@@ -526,8 +473,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onWheel(event: WheelEvent): void {
     event.preventDefault();
     const pixels = event.deltaMode === 1 ? event.deltaY * 16 : event.deltaY;
-    const at = localPoint(event);
-    change((now) => zoomStep(now, at, Math.exp(-pixels * WHEEL_ZOOM_RATE)));
+    act({ type: "view/zoom", at: networkPoint(event), factor: Math.exp(-pixels * WHEEL_ZOOM_RATE) });
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -565,28 +511,59 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     }
     // Undo or a delete in the middle of a drag would pull the graph from under it.
     if (drag !== null) return;
-    if (boxNoteKey(action)) return;
-    const result = keyAction(action, state().selection, store.getGraph(), network());
-    if (result === null) return;
-    if (result.kind === "undo") history.undo();
-    else if (result.kind === "redo") history.redo();
-    else if (result.kind === "tab-menu") openMenu();
-    else if (result.kind === "enter") navigate(enterSubnet(store.getGraph(), result.path));
-    else if (result.kind === "up") navigate(goUp(store.getGraph(), network()));
-    else if (result.kind === "copy") copySelection();
-    else if (result.kind === "cut") {
-      copySelection();
-      dispatch(result.commands);
-    } else if (result.kind === "paste") void paste();
-    else if (result.kind === "collapse") collapseCurrentSelection();
-    else if (result.kind === "select") setGesture({ selection: result.selection, drag: null });
-    else dispatch(result.commands);
+    switch (action) {
+      case "undo":
+        editorStore.undo();
+        return;
+      case "redo":
+        editorStore.redo();
+        return;
+      case "selectAll":
+        act({ type: "selection/all" });
+        return;
+      case "delete":
+        act({ type: "selection/delete" });
+        return;
+      case "copy":
+        copySelection();
+        return;
+      case "cut":
+        // Copy at the edge, then the delete; nothing when no node is selected.
+        if (copySelection()) act({ type: "selection/delete" });
+        return;
+      case "paste":
+        void paste();
+        return;
+      case "tabMenu":
+        openMenu();
+        return;
+      case "enter": {
+        const current = state().selection.current;
+        if (current !== null) act({ type: "network/enter", path: current });
+        return;
+      }
+      case "up":
+        act({ type: "network/up" });
+        return;
+      case "collapse":
+        act({ type: "selection/collapse" });
+        return;
+      case "networkBox":
+        act({ type: "box/create", at: cursorPoint() });
+        return;
+      case "stickyNote":
+        act({ type: "note/create", at: cursorPoint() });
+        return;
+    }
   }
 
-  function copySelection(): void {
+  /** Puts the selected nodes on the clipboard; false when none is there to copy. */
+  function copySelection(): boolean {
     const now = state();
     const fragment = copyFragment(store.getGraph(), now.layout, now.navigation.network, now.selection.nodes);
-    if (fragment !== null) clipboard.write(fragmentText(fragment));
+    if (fragment === null) return false;
+    clipboard.write(fragmentText(fragment));
+    return true;
   }
 
   /** The pointer in network space, or the middle of the view when the pointer is elsewhere. */
@@ -596,69 +573,11 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     return toNetwork(currentView(state()), at);
   }
 
-  /** Pastes the clipboard under the cursor as one entry and selects it; text that is not a fragment is ignored. */
+  /** Pastes the clipboard under the cursor (`fragment/paste`); text that is not a fragment is ignored. */
   async function paste(): Promise<void> {
     const text = await clipboard.read();
     const fragment = parseFragment(text, types);
-    if (fragment === null || drag !== null) return;
-    const result = pasteFragment({
-      graph: store.getGraph(),
-      types,
-      fragment,
-      network: network(),
-      layout: state().layout,
-      corner: cornerUnderCursor(fragment, cursorPoint()),
-    });
-    if (result !== null) dispatchPaste(result, "paste");
-  }
-
-  /**
-   * Dispatches a planned paste or duplicate as one entry with the pasted nodes'
-   * positions, and selects them. The positions go to the editor store before
-   * the dispatch, so the new nodes are never auto-laid out.
-   */
-  function dispatchPaste(result: PasteResult, what: string): void {
-    const previousLayout = state().layout;
-    setLayout(result.layout);
-    const placed = Object.keys(result.layout).filter((path) => result.layout[path] !== previousLayout[path]);
-    const outcome = history.dispatch(result.transaction, layoutChange(previousLayout, result.layout, placed));
-    if (!outcome.ok) {
-      setLayout(previousLayout);
-      console.warn(`lovely-nodes: ${what} refused`, outcome.error);
-      return;
-    }
-    setGesture({ selection: result.selection, drag: null });
-  }
-
-  /** The context menu's Duplicate: the selection copied beside itself, one entry. */
-  function duplicateCurrentSelection(): void {
-    if (drag !== null) return;
-    const now = state();
-    const result = duplicateSelection({
-      graph: store.getGraph(),
-      types,
-      network: now.navigation.network,
-      layout: now.layout,
-      paths: now.selection.nodes,
-    });
-    if (result !== null) dispatchPaste(result, "duplicate");
-  }
-
-  /** Network box, sticky note, and delete on a selected box or note: one history entry each. Returns true when handled. */
-  function boxNoteKey(action: KeymapAction): boolean {
-    const now = state();
-    const result = boxNoteKeyAction(action, {
-      selection: now.selection,
-      item: now.selectedItem,
-      boxes: now.boxes,
-      layout: now.layout,
-      network: now.navigation.network,
-      at: cursorPoint(),
-    });
-    if (result === null) return false;
-    history.record(null, boxesChange(now.boxes, result.boxes));
-    change((latest) => ({ ...latest, boxes: result.boxes, selectedItem: result.item }));
-    return true;
+    if (fragment !== null) act({ type: "fragment/paste", fragment, at: cursorPoint() });
   }
 
   /**
@@ -695,10 +614,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       multiline: item.type === "note",
       value: box?.title ?? note?.text ?? "",
       onCommit: (text) => {
-        const boxes = state().boxes;
-        const next = setItemText(boxes, itemNetwork, item, text);
-        history.record(null, boxesChange(boxes, next));
-        change((latest) => (latest.boxes === next ? latest : { ...latest, boxes: next }));
+        if (network() === itemNetwork) act({ type: "item/set-text", id: item.id, text });
       },
       onClose: () => {
         itemEditor = null;
@@ -802,16 +718,16 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         runKeyAction(action.action);
         return;
       case "transaction":
-        dispatch(action.commands);
+        act({ type: "graph/edit", commands: action.commands });
         return;
       case "rename":
         renameInPlace(action.path);
         return;
       case "duplicate":
-        duplicateCurrentSelection();
+        act({ type: "selection/duplicate" });
         return;
       case "extract":
-        extractSubnet(action.path);
+        act({ type: "subnet/extract", path: action.path });
         return;
     }
   }
@@ -830,15 +746,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       rect: { x: corner.x, y: corner.y, width: Math.max(120, width * view.scale), height: Math.max(NODE_HEIGHT * view.scale, 22) },
       multiline: false,
       value: nameOf(path),
-      onCommit: (text) => {
-        const name = text.trim();
-        if (name !== nameOf(path) && !isValidName(name)) {
-          showNote(`"${name}" is not a valid node name`, true);
-          return;
-        }
-        const commands = panelEditCommands(store.getGraph(), types, path, { kind: "rename", name });
-        if (commands !== null) dispatch(commands);
-      },
+      onCommit: (text) => act({ type: "node/rename", path, name: text }),
       onClose: () => {
         itemEditor = null;
         element.focus({ preventScroll: true });
@@ -846,24 +754,13 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     });
   }
 
-  /** The Tab menu's pick: one transaction; the new node lands under the cursor, selected. */
+  /** The Tab menu's pick (`node/add`): the new node lands under the cursor, selected. */
   function createFromMenu(nodeType: NodeTypeRef, at: Point): void {
-    if (drag !== null) return;
-    const now = state();
-    const result = tabCreate({
-      graph: store.getGraph(),
-      types,
-      nodeType,
-      network: now.navigation.network,
-      at,
-      selection: now.selection,
-      layout: now.layout,
-    });
-    dispatchCreate(result, "lovely-nodes: Tab menu create refused");
+    act({ type: "node/add", nodeType, at });
   }
 
   /**
-   * Dispatches a create (Tab menu, Alt+click dot) with its positions as one
+   * Dispatches an Alt+click dot with its positions as one
    * entry and selects what it made. The positions go to the editor store
    * before the dispatch, so the new nodes are never auto-laid out.
    */
@@ -913,7 +810,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       return false;
     }
     lastPress = null;
-    navigate(enterSubnet(graph, subnet));
+    act({ type: "network/enter", path: subnet });
     return true;
   }
 
@@ -945,11 +842,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   if (!hasCurrentView(state())) frameAll();
 
   return {
-    goToNetwork,
     getScene: () => current,
     frameAll,
-    collapseSelection: collapseCurrentSelection,
-    extractSubnet,
     destroy() {
       tabMenu?.close();
       contextMenu?.close();
@@ -957,7 +851,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       if (noteTimer !== null) clearTimeout(noteTimer);
       note.remove();
       unsubscribe();
-      unsubscribeHistory();
       window.removeEventListener("keydown", onKeyDown);
       window.removeEventListener("keyup", onKeyUp);
       window.removeEventListener("blur", releaseKeys);
