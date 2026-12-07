@@ -1,5 +1,7 @@
 import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE, applyTransaction, emptyGraph, type Command, type Graph } from "@lovely-nodes/core";
+import { compile } from "@lovely-nodes/adapter-ffmpeg";
 import { describe, expect, it } from "vitest";
+import { buildSampleGraph } from "./build-graph.js";
 import { displayNodeOf, shownNodeCaption } from "./viewer.js";
 import { playgroundTypes } from "./types.js";
 
@@ -62,5 +64,16 @@ describe("shownNodeCaption", () => {
   it("names nothing for a root node or no node", () => {
     expect(shownNodeCaption("/transpose1")).toBeNull();
     expect(shownNodeCaption(undefined)).toBeNull();
+  });
+});
+
+describe("the sample graph", () => {
+  it("compiles the display node of each of its networks", () => {
+    const sample = buildSampleGraph();
+    for (const network of ["/", "/grade", "/grade/flips"]) {
+      const target = displayNodeOf(sample, network);
+      expect(target).toBeDefined();
+      expect(compile(sample, playgroundTypes, { target }).ok).toBe(true);
+    }
   });
 });
