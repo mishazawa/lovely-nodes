@@ -11,12 +11,13 @@
    ```bash
    npm install
    ```
-2. Run `npm test` and `npx tsc --noEmit` locally with ffmpeg installed, then merge `develop` into `main`.
+2. Run `npm test` and `npx tsc --noEmit` locally with ffmpeg installed, then merge `develop` into `main` through a pull request with a merge commit (`main` accepts nothing else).
 3. Tag the merge on `main` and push the tag:
    ```bash
    git tag v0.2.0 && git push origin v0.2.0
    ```
    The `Release to npm` workflow checks that the tag matches the package versions, runs the checks and publishes all three packages with provenance.
+4. Merge `main` back into `develop` with a pull request and a merge commit, so the branches don't diverge.
 
 To see what a package will contain: `npm pack --dry-run -w packages/core`.
 
