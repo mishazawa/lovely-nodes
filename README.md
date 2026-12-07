@@ -42,6 +42,7 @@ Open the printed URL. Press Tab over the network to add a node, drag from an out
 - [ffmpeg node reference](docs/nodes/ffmpeg.md): what every ffmpeg node does, its inputs and outputs, and its parms. It is generated from the code.
 - [Architecture](docs/ARCHITECTURE.md): layers, data model, commands and events, the ffmpeg compile pipeline.
 - [Editor specs](docs/editor/): one file per part of the editor (network view, selection, history, subnets, boxes and notes, gestures, keymap).
+- [Changelog](CHANGELOG.md): what each version changed.
 - [Decisions](docs/adr): one ADR per decision, with its context and consequences.
 - [Vocabulary](CONTEXT.md): what we mean by graph, network, subnet, parm and the other terms.
 
