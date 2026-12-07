@@ -41,7 +41,7 @@ describe("entry points (ADR 0019, Public API)", () => {
       "diffEditorStates",
       "scene",
       "editorScene",
-      "drawScene",
+      "createSceneDrawer",
       "hitTest",
     ];
     for (const name of pure) {
