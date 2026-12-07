@@ -34,6 +34,10 @@ export type {
 } from "./node-type.js";
 export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";
 export type { Path } from "./path.js";
+export { findReferences, substituteReferences } from "./parm-reference.js";
+export type { ParmReference } from "./parm-reference.js";
+export { resolveReferencePath } from "./resolve-reference-path.js";
+export type { ReferenceTarget } from "./resolve-reference-path.js";
 export { inputPortAt } from "./multi-input.js";
 export { portsOf } from "./ports.js";
 export type { NodePorts } from "./ports.js";

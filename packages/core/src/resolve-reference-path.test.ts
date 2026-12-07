@@ -1,0 +1,44 @@
+import { describe, expect, it } from "vitest";
+import { resolveReferencePath } from "./resolve-reference-path.js";
+
+describe("resolveReferencePath", () => {
+  it("reads a bare name as the holder's own parm", () => {
+    expect(resolveReferencePath("/video/rotate1", "tz")).toEqual({ node: "/video/rotate1", parm: "tz" });
+  });
+
+  it("resolves a relative path from the holder node", () => {
+    expect(resolveReferencePath("/video/rotate1", "../box1/sizey")).toEqual({ node: "/video/box1", parm: "sizey" });
+    expect(resolveReferencePath("/net", "inner/a")).toEqual({ node: "/net/inner", parm: "a" });
+    expect(resolveReferencePath("/net/sub/n", "../../amount")).toEqual({ node: "/net", parm: "amount" });
+    expect(resolveReferencePath("/a", "./x")).toEqual({ node: "/a", parm: "x" });
+  });
+
+  it("resolves an absolute path whatever the holder", () => {
+    expect(resolveReferencePath("/video/rotate1", "/audio/gain1/volume")).toEqual({
+      node: "/audio/gain1",
+      parm: "volume",
+    });
+    expect(resolveReferencePath("/a/b", "/x")).toEqual({ node: "/", parm: "x" });
+  });
+
+  it("resolves a non-normalised path", () => {
+    expect(resolveReferencePath("/net/n1", "../a/../b/x")).toEqual({ node: "/net/b", parm: "x" });
+    expect(resolveReferencePath("/n1", "/a/../b/./x")).toEqual({ node: "/b", parm: "x" });
+    expect(resolveReferencePath("/n1", "a//x")).toEqual({ node: "/n1/a", parm: "x" });
+  });
+
+  it("reaches the root but not above it", () => {
+    expect(resolveReferencePath("/a", "../x")).toEqual({ node: "/", parm: "x" });
+    expect(resolveReferencePath("/a", "../../x")).toBeNull();
+    expect(resolveReferencePath("/a/b", "../../../x")).toBeNull();
+    expect(resolveReferencePath("/a", "/../x")).toBeNull();
+  });
+
+  it("returns null when the path climbs above the root, even if it comes back", () => {
+    expect(resolveReferencePath("/a", "../../a/x")).toBeNull();
+  });
+
+  it("takes the last segment as the parm name as written", () => {
+    expect(resolveReferencePath("/a", "b/..")).toEqual({ node: "/a/b", parm: ".." });
+  });
+});
