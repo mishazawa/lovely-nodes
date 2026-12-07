@@ -1,6 +1,9 @@
 import { createRegistry, createStore, emptyGraph, type Command, type NodeTypeRegistry } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { createEditorHistory, type HistoryChange } from "./editor-history.js";
+import type { HistoryChange } from "./editor-history.js";
+import { putBackBoxes } from "./history-entry.js";
+import { graphOf, node } from "./test/fixtures.js";
+import { historyOver } from "./test/history-over.js";
 import {
   EMPTY_HISTORY,
   boxesChange,
@@ -46,7 +49,7 @@ function move(path: string, from: { x: number; y: number }, to: { x: number; y: 
 function setup() {
   const store = createStore({ graph: emptyGraph(), types });
   store.dispatch([createSource]);
-  const history = createEditorHistory(store);
+  const history = historyOver(store, types);
   let layout: Layout = { "/source1": { x: 0, y: 0 } };
   const changes: HistoryChange[] = [];
   history.subscribe((change) => {
@@ -121,7 +124,7 @@ describe("editor history: graph entries", () => {
 
   it("redoes a create with the inverse undo returned, so the node comes back as it was", () => {
     const store = createStore({ graph: emptyGraph(), types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     history.dispatch([createSource]);
     history.dispatch([setRate("/source1", 30)]);
     const after = store.getGraph();
@@ -354,13 +357,23 @@ describe("history (pure)", () => {
     const a = { "/": { boxes: {}, notes: {}, members: { "/a": "box1" } } };
     const b = { "/": { boxes: {}, notes: {}, members: { "/b": "box1" } } };
     const c = {};
-    const merged = mergeEntries({ graph: null, layout: null, boxes: { before: a, after: b } }, { graph: null, layout: null, boxes: { before: b, after: c } });
-    expect(merged.boxes).toEqual({ before: a, after: c });
+    const older = boxesChange(a, b);
+    const newer = boxesChange(b, c);
+    if (older === null || newer === null) throw new Error("no change");
+    const merged = mergeEntries({ graph: null, layout: null, boxes: older }, { graph: null, layout: null, boxes: newer });
+    const graphWithBoth = graphOf({ "/a": node("source"), "/b": node("source") });
+    const mergedBoxes = merged.boxes;
+    if (mergedBoxes === undefined || mergedBoxes === null) throw new Error("no boxes part");
+    expect(putBackBoxes(c, mergedBoxes.before, graphWithBoth)).toEqual(a);
+    expect(putBackBoxes(a, mergedBoxes.after, graphWithBoth)).toEqual(c);
     expect(mergeEntries(entry(null), entry(null)).boxes).toBeUndefined();
     const pushed = pushEntry(EMPTY_HISTORY, merged);
-    expect(undone(pushed, null).redo[0]?.boxes).toEqual({ before: a, after: c });
+    expect(undone(pushed, null).redo[0]?.boxes).toEqual(mergedBoxes);
     expect(boxesChange(a, a)).toBeNull();
-    expect(boxesChange(a, b)).toEqual({ before: a, after: b });
+    expect(boxesChange(a, b)).toEqual({
+      before: { "/": { boxes: {}, notes: {}, members: { "/a": "box1", "/b": null } } },
+      after: { "/": { boxes: {}, notes: {}, members: { "/a": null, "/b": "box1" } } },
+    });
   });
 
   it("layoutChange lists the paths that moved, or null when none did", () => {

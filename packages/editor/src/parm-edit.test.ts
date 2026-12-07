@@ -1,4 +1,4 @@
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { createStore, type ParmValue } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { panelEditCommands, parseParmInput, type PanelEdit } from "./parm-edit.js";
@@ -24,7 +24,7 @@ describe("panelEditCommands: parms", () => {
 
   it("produces values the store accepts, as one undo entry each", () => {
     const store = createStore({ graph: knobsGraph(), types: parmTypes });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, parmTypes);
     const edits: PanelEdit[] = [
       { kind: "parm", parm: "count", input: "7" },
       { kind: "parm", parm: "gain", input: "2" },
@@ -112,7 +112,7 @@ describe("panelEditCommands: multi-input reorder", () => {
 
   it("dispatches as one undo entry that the store applies", () => {
     const store = createStore({ graph: blendGraph(), types: parmTypes });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, parmTypes);
     const commands = reorder(3, "up");
     if (commands === null) throw new Error("expected a reorder");
     expect(history.dispatch(commands).ok).toBe(true);

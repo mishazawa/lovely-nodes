@@ -1,12 +1,12 @@
 import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { parmEntryKey, startParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
 import { knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 function setup(mode: ParmUpdate) {
   const store = createStore({ graph: knobsGraph(), types: parmTypes });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, parmTypes);
   let batches = 0;
   store.subscribe(() => {
     batches += 1;
@@ -87,7 +87,7 @@ describe("startParmSliderDrag", () => {
 
   it("rounds an int parm's steps like its field", () => {
     const store = createStore({ graph: knobsGraph(), types: parmTypes });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, parmTypes);
     const slider = startParmSliderDrag({ store, history, types: parmTypes, path: "/knobs", parm: "count", mode: "live" });
     slider.step("5.4");
     slider.release();

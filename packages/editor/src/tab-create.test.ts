@@ -1,4 +1,4 @@
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
@@ -46,7 +46,7 @@ describe("tabCreate", () => {
 
   it("is one undo entry", () => {
     const store = createStore({ graph, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     const result = tabCreate(input({}));
     expect(history.dispatch(result.transaction).ok).toBe(true);
     expect(store.getGraph().nodes["/filter2"]?.type).toBe("test::filter::v1");
@@ -83,7 +83,7 @@ describe("tabCreate", () => {
     expect(mixedVideo.transaction[1]).toMatchObject({ to: { node: "/mix1", input: 0 } });
 
     const store = createStore({ graph, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     expect(history.dispatch(mixedAudio.transaction).ok).toBe(true);
     expect(store.getGraph().wires).toContainEqual(wire("/a1", "/mix1", 1));
     expect(history.undo()).toBe(true);
@@ -106,7 +106,7 @@ describe("tabCreate", () => {
 
   it("creates a new subnet with 4 subnet inputs in a row at the top and one subnet output below, in one entry", () => {
     const store = createStore({ graph, types: subnetTypes });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     const result = tabCreate(input({ types: subnetTypes, nodeType: "core::subnet::v1" }));
     expect(result.path).toBe("/subnet1");
     expect(result.created).toEqual([

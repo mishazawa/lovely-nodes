@@ -66,13 +66,14 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 
 Network view, DOM Parameter panel generated from parm templates, Tab menu, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag of the **current network** ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "What the viewer shows"): inside a subnet the viewer shows that subnet's display node, whether or not it has a `subnet_output`; the application reads the current network from the editor state (`state.navigation.network`), takes its display node as the compile target, and recomputes on `network:changed` and on graph events (`flag:changed` among them). The playground does this with `displayNodeOf(graph, network)` (`playground/src/viewer.ts`) and names the shown node in the command panel when it is not in the root network. Talks to core **only through commands and events**.
 
-**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, not built yet) moves the editor's state into an editor store driven by intents. Until its issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
+**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, partly built) moves the editor's state into an editor store driven by intents. The state, the history and the one-shot intents are built; pointer gestures, the Parameter panel's slider and ladder and the overlays are not yet. Until the remaining issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
 
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.
 - Editor data (positions, boxes, notes, views) stays out of the graph and is keyed by path; it follows core's `node:renamed` and `node:deleted` events. It lives in the editor store with the selection, which is editor state but not saved ([ADR 0019](adr/0019-editor-state-and-editor-store.md)).
 - Editor parts listen only to the editor store (`createEditorStore`): it follows every change of core's store and notifies once per change with core's events and the editor events. The network view and the Parameter panel draw from its state and redraw on its notifications.
-- One history for graph and editor data, owned by the editor ([ADR 0013](adr/0013-history-lives-in-the-editor.md)): one gesture is one entry.
+- The editor changes the graph only through the editor store. What the user or an agent asks for is an **intent**, plain data sent with `editorStore.dispatch(intent)` (see "Intent catalog" below): a pure step turns it into a transaction and a new state, the editor store dispatches the transaction, follows core's events, lays the step's changes over the followed state, records one history entry and notifies once. A foreign `store.dispatch` (a script, a test) is followed but not recorded. Pointer gestures and the Parameter panel's slider and ladder still record through the editor store's transitional `history` object until they become intents.
+- One history for graph and editor data, owned by the editor and part of the editor store ([ADR 0013](adr/0013-history-lives-in-the-editor.md), amended by [ADR 0019](adr/0019-editor-state-and-editor-store.md)): one gesture or one-shot intent is one entry, holding the graph inverse and the editor change by what it touched. `undo`, `redo`, `canUndo`, `canRedo` are the editor store's ([editor/history.md](editor/history.md)).
 - Decisions live in pure functions (`scene`, the gesture steps, planners that return a transaction); the DOM modules only wire events to them and draw ([ADR 0007](adr/0007-svg-network-view-behind-a-scene.md)).
 - Nothing in `editor` knows about ffmpeg or any other adapter.
 
@@ -82,7 +83,7 @@ Each part has its own spec in `docs/editor/`. Read the one the task touches, and
 |---|---|
 | [network-view.md](editor/network-view.md) | network view, multi-input drawing, Tab menu, layout data, rendering, pan and zoom, auto-layout, playground persistence |
 | [selection.md](editor/selection.md) | selection model, copy and paste, the clipboard fragment, Alt+drag duplicate |
-| [history.md](editor/history.md) | history entries, merged entries, sliders |
+| [history.md](editor/history.md) | history entries, undo and redo, refusals, merged entries, sliders |
 | [subnets.md](editor/subnets.md) | subnet navigation, collapse, extract, undo inside a subnet |
 | [boxes-notes-dots.md](editor/boxes-notes-dots.md) | network boxes, sticky notes, how dots are drawn, the scene file and editor section versions |
 | [gestures.md](editor/gestures.md) | drop onto a wire, knife, shake, wire stroke, context menu, ladder on number parms |
@@ -201,6 +202,38 @@ store.subscribe(listener)       // → unsubscribe
 store.replace(graph)            // e.g. after loading a file: emits graph:replaced
 ```
 
+## Intent catalog (editor)
+
+What the user or an agent asks the editor to do ([ADR 0019](adr/0019-editor-state-and-editor-store.md), "Intents"): plain data with a `type` named `noun/verb`, sent with `editorStore.dispatch(intent)`. Where an intent means exactly one core command it has that command's name and fields. `point` fields are in network coordinates; screen pixels say so. Each runs as a pure step `intentStep({ state, graph, types }, intent) → { state, transaction, message }`; a refusal (by the step or by core) leaves the state unchanged, notifies only its message and logs the reason. Every one-shot intent below is one history entry when it changes the graph, positions, boxes or notes, and none when it changes only the selection or the navigation. Undo and redo are the editor store's methods, not intents; copy is not an intent (the edge writes the clipboard), cut is that write followed by `selection/delete`.
+
+Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O overlay. These are the one-shot intents; the pointer, Parameter panel drag and overlay intents of the ADR come with the gesture in the editor store.
+
+| Intent | Fields | Changes |
+|---|---|---|
+| `selection/all` | none | S: every node of the current network |
+| `selection/delete` | none | the selected box or note (B), else the selected nodes (an unbroken chain is bridged) or wire: G, L, B, S by follow |
+| `selection/duplicate` | none | G, L, S: the copy beside the originals, selected |
+| `selection/collapse` | none | G, L, B, S: a new subnet at the selection's centre, selected; a planner refusal says why |
+| `selection/set` | `nodes` (paths in the current network) | S; refused when a path is missing or in another network |
+| `fragment/paste` | `fragment` (parsed), `at: point` | G, L, S: pasted centred on `at`, selected |
+| `node/add` | `nodeType`, `at: point` | G, L, S, O closed: wired to the current node, or inserted into the selected wire |
+| `box/create` | `at?: point` | B: a box around the selected nodes; with none, an empty box at `at` (the network's origin without it) |
+| `note/create` | `at: point` | B, S: a note at `at`, selected |
+| `item/set-text` | `id`, `text` | B, O closed: the title of a box or the text of a note of the current network |
+| `parm/edit` | `path`, `parm`, `input: string \| boolean` | G: what the panel field holds, parsed for the parm's kind |
+| `node/rename` | `path`, `name` | G, and L, B, S, N re-keyed by follow; an invalid name is refused |
+| `flag/set` | `path`, `flag`, `value` | G |
+| `wire/reorder` | `path`, `input`, `direction: "up" \| "down"` | G |
+| `subnet/extract` | `path` | G, L, B, S: the children where the subnet was, selected |
+| `graph/edit` | `commands` (core commands) | G as one transaction and one entry; L, B, S, N by follow |
+| `layout/move` | `positions` (path → point) | L, and B as on the release of a node drag (nodes join or leave boxes) |
+| `view/pan` | `by` (screen pixels) | N |
+| `view/zoom` | `at: point`, `factor` | N |
+| `view/frame` | `size` (element size, screen pixels) | N |
+| `network/enter` | `path` | N, S, O closed |
+| `network/up` | none | N, S (the subnet left), O closed |
+| `network/go` | `path` | N, S, O closed |
+
 ## Event catalog
 
 Events are past-tense facts, discriminated on `type` with a colon (`node:created`); commands use a slash (`node/create`). One command can emit several events. Each event carries enough to update a view without reading the graph.
@@ -221,6 +254,22 @@ Events are past-tense facts, discriminated on `type` with a colon (`node:created
 
 - Batched per transaction: each listener is called once per successful dispatch or replace, after the new graph is in place, with `{ events, graph, source: "dispatch" | "replace" }` (undo and redo are dispatches made by the editor, ADR 0013). A failed dispatch notifies nobody.
 - Synchronous. A dispatch (or replace) from inside a listener applies at once and returns its result, but its batch is queued and delivered after every listener has seen the current batch, so all listeners see batches in the same order. A listener that throws aborts the rest of that delivery, including queued batches; the error reaches the outer caller and the graph change stays.
+
+### Editor events
+
+The editor store's notification `{ state, gesture, graph, events, message }` carries core's events of the change and then the editor's, computed by comparing the state before and after (`diffEditorStates`), the same comparison that builds the history entry:
+
+| Event | When | Carries |
+|---|---|---|
+| `layout:changed` | nodes moved, got or lost a position | `paths` |
+| `boxes:changed` | boxes, notes or memberships changed | `networks` |
+| `network:changed` | another network became current | `network` |
+| `view:changed` | pan or zoom in the current network | — |
+| `selection:changed` | the selected nodes, wire, box or note changed | — |
+| `overlay:changed` | a menu or in-place editor opened or closed | — |
+| `history:changed` | whether undo or redo is possible changed (added by the editor store, not by the comparison) | — |
+
+`message` is a text for the user, shown once: a refusal (no events, the state unchanged) or the note of an undo or redo that changed another network.
 
 ## MVP scope
 

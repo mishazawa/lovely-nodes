@@ -2,7 +2,7 @@ import { createStore, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { chainBridge } from "./chain-bridge.js";
 import { deleteSelectionCommands } from "./delete-selection.js";
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { deletedPositions, restorePositions } from "./history.js";
 import type { Layout } from "./layout.js";
 import { selectNode, selectNodes } from "./selection.js";
@@ -82,7 +82,7 @@ describe("deleteSelectionCommands", () => {
   it("is one history entry: one undo restores every node, wire and position", () => {
     const layout: Layout = { "/a": { x: 0, y: 0 }, "/b": { x: 0, y: 60 }, "/c": { x: 0, y: 120 }, "/d": { x: 0, y: 180 } };
     const store = createStore({ graph: chain, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     let restored: Layout = {};
     history.subscribe((change) => {
       if (change.kind === "undo") restored = restorePositions(restored, change.positions);

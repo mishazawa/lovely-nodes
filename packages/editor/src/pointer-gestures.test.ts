@@ -1,4 +1,4 @@
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { createStore, validate, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH, portOffsetX, type Point } from "./geometry.js";
@@ -83,7 +83,7 @@ function sceneFor(from: Graph, current: Layout, state: GestureState): Scene {
 /** Dispatches each transaction to a store; checks one undo entry each and that undo restores the graph. */
 function applied(transactions: readonly (readonly Command[])[], start: Graph = graph): Graph {
   const store = createStore({ graph: start, types });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, types);
   for (const transaction of transactions) {
     const result = history.dispatch(transaction);
     expect(result.ok).toBe(true);
@@ -187,7 +187,7 @@ describe("moving a set", () => {
     // What the network view does on release.
     const change = layoutChange(drag.start, pressed.layout, drag.paths);
     if (change === null) throw new Error("expected a move");
-    const history = createEditorHistory(createStore({ graph, types }));
+    const history = historyOver(createStore({ graph, types }), types);
     let restored: Layout = pressed.layout;
     history.subscribe((c) => {
       if (c.kind === "undo") restored = restorePositions(restored, c.positions);

@@ -98,14 +98,13 @@ Register your types next to `coreNodeTypes` (subnets and dots), then mount the n
 
 ```ts
 import { coreNodeTypes, createRegistry, createStore, emptyGraph } from "@lovely-nodes/core";
-import { createEditorHistory, createEditorStore, mountNetworkView, mountParmPanel } from "@lovely-nodes/editor";
+import { createEditorStore, mountNetworkView, mountParmPanel } from "@lovely-nodes/editor";
 
 const types = createRegistry([...magickNodeTypes, ...coreNodeTypes]);
 const store = createStore({ graph: emptyGraph(), types });
 const editorStore = createEditorStore({ store, types });
-const history = createEditorHistory(store);
-mountNetworkView({ element: document.getElementById("network")!, editorStore, history });
-mountParmPanel({ element: document.getElementById("parms")!, editorStore, store, history, types });
+mountNetworkView({ element: document.getElementById("network")!, editorStore });
+mountParmPanel({ element: document.getElementById("parms")!, editorStore });
 
 store.subscribe(() => {
   const result = compileMagick(store.getGraph(), types);

@@ -3,23 +3,23 @@
 Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](../ARCHITECTURE.md), the other parts are listed there under "editor".
 
 - **Configurable keys:** the editor option `keymap` maps action names to key combos and partly overrides the defaults below. `Mod` is Cmd on macOS and Ctrl elsewhere. Pointer gestures and their modifiers are fixed and cannot be configured. Keys are ignored while the Tab menu or an in-place text editor has focus. Auto-repeat is ignored for the hold keys.
-- **Built (#129):** `keymap.ts` is pure: `parseCombo` reads `"Mod+Shift+Z"` (case-insensitive; modifiers `Mod`, `Cmd`/`Meta`, `Ctrl`, `Alt`/`Option`, `Shift`; key aliases such as `Esc`, `Space`), `resolveKeymap(keymap, platform)` fills in `DEFAULT_KEYMAP` and throws on an unknown action or an unreadable combo, `matchKey(press, keymap, textFocused)` returns the action of the first binding whose key and exact modifiers match. A given action replaces all its defaults (an empty list unbinds it). A letter or digit combo also matches by physical key (`KeyboardEvent.code`) when the typed key is not a Latin letter or digit (another layout, an Alt symbol). Mod is strict: on macOS Ctrl+Z is not undo. `keyAction` and `boxNoteKeyAction` take the matched action, not the raw key. The gesture state's `hold` names the hold key that is down (set on keydown, cleared on its keyup or window blur); the knife and the wire stroke read it. `cancel` during a pointer gesture runs `cancelDrag`, as a pointer cancel does: moved nodes, boxes and notes go back, a box select restores the selection before it, a wire drag is dropped; nothing is recorded. An Alt+drag duplicate is undone too.
+- **Built (#129):** `keymap.ts` is pure: `parseCombo` reads `"Mod+Shift+Z"` (case-insensitive; modifiers `Mod`, `Cmd`/`Meta`, `Ctrl`, `Alt`/`Option`, `Shift`; key aliases such as `Esc`, `Space`), `resolveKeymap(keymap, platform)` fills in `DEFAULT_KEYMAP` and throws on an unknown action or an unreadable combo, `matchKey(press, keymap, textFocused)` returns the action of the first binding whose key and exact modifiers match. A given action replaces all its defaults (an empty list unbinds it). A letter or digit combo also matches by physical key (`KeyboardEvent.code`) when the typed key is not a Latin letter or digit (another layout, an Alt symbol). Mod is strict: on macOS Ctrl+Z is not undo. The network view turns the matched action into an intent or a method of the editor store (below); `keyAction` and `boxNoteKeyAction` (pure, still exported) take the matched action, not the raw key. The gesture state's `hold` names the hold key that is down (set on keydown, cleared on its keyup or window blur); the knife and the wire stroke read it. `cancel` during a pointer gesture runs `cancelDrag`, as a pointer cancel does: moved nodes, boxes and notes go back, a box select restores the selection before it, a wire drag is dropped; nothing is recorded. An Alt+drag duplicate is undone too.
 
-| Action (`keymap`) | Default | Does |
-|---|---|---|
-| `undo` / `redo` | Mod+Z / Mod+Shift+Z | undo / redo |
-| `selectAll` | Mod+A | select every node of the current network |
-| `copy` / `cut` / `paste` | Mod+C / Mod+X / Mod+V | clipboard |
-| `delete` | Delete, Backspace | delete the selection (heals a chain), or the selected wire, box or note |
-| `tabMenu` | Tab | node creation menu |
-| `enter` / `up` | I / U | enter the current subnet / go up |
-| `frame` | H | frame the network |
-| `collapse` | Shift+C | collapse the selection into a subnet |
-| `networkBox` | Shift+O | network box around the selection |
-| `stickyNote` | Shift+P | sticky note at the pointer |
-| `knife` (hold) | Y | cut wires with a stroke |
-| `wireStroke` (hold) | J | wire many nodes in one stroke |
-| `cancel` | Esc | cancel the current gesture, or close a menu |
+| Action (`keymap`) | Default | Does | Becomes |
+|---|---|---|---|
+| `undo` / `redo` | Mod+Z / Mod+Shift+Z | undo / redo | `editorStore.undo()` / `redo()` |
+| `selectAll` | Mod+A | select every node of the current network | `selection/all` |
+| `copy` / `cut` / `paste` | Mod+C / Mod+X / Mod+V | clipboard | copy: clipboard write; cut: clipboard write + `selection/delete`; paste: clipboard read, then `fragment/paste` |
+| `delete` | Delete, Backspace | delete the selection (heals a chain), or the selected wire, box or note | `selection/delete` |
+| `tabMenu` | Tab | node creation menu | the Tab menu (its pick is `node/add`) |
+| `enter` / `up` | I / U | enter the current subnet / go up | `network/enter` (the current node) / `network/up` |
+| `frame` | H | frame the network | `view/frame` |
+| `collapse` | Shift+C | collapse the selection into a subnet | `selection/collapse` |
+| `networkBox` | Shift+O | network box around the selection | `box/create` |
+| `stickyNote` | Shift+P | sticky note at the pointer | `note/create` |
+| `knife` (hold) | Y | cut wires with a stroke | held key read by the next press |
+| `wireStroke` (hold) | J | wire many nodes in one stroke | held key read by the next press |
+| `cancel` | Esc | cancel the current gesture, or close a menu | the pointer gesture's cancel (still in the view) |
 
 - **Fixed pointer gestures:**
 

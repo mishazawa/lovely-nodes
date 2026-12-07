@@ -1,7 +1,7 @@
 import { createStore, validate, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { cancelDrag } from "./cancel-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { layoutChange } from "./history.js";
@@ -33,7 +33,7 @@ const output = (path: string): Point => ({ x: layout[path]!.x + NODE_WIDTH / 2, 
  */
 function editor(start: GestureState = IDLE) {
   const store = createStore({ graph, types });
-  const history = createEditorHistory(store);
+  const history = historyOver(store, types);
   let positions: Layout = layout;
   let state = start;
   let pointerHeld = false;

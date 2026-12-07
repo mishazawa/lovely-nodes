@@ -1,7 +1,7 @@
 import { createStore, validate, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { duplicateDrag } from "./duplicate-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { historyOver } from "./test/history-over.js";
 import { IDLE, type GestureContext, type GestureState } from "./gesture.js";
 import { layoutChange, restorePositions } from "./history.js";
 import type { Layout } from "./layout.js";
@@ -50,7 +50,7 @@ describe("duplicateDrag", () => {
 
   it("creating and dragging the copy is one history entry", () => {
     const store = createStore({ graph, types });
-    const history = createEditorHistory(store);
+    const history = historyOver(store, types);
     let positions = layout;
     const start = duplicateDrag({ selection: selectNode("/f"), drag: null }, context(graph, positions), types, "/", { x: 60, y: 115 });
     if (start === null || start.transaction === null) throw new Error("no duplicate");
