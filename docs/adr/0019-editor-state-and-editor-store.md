@@ -58,6 +58,8 @@ One flat type. The saved part (the existing editor data) is a slice taken by a f
 
 What the user or an agent asks the editor to do is an **intent**: plain data, `editorStore.dispatch(intent)`. A function cannot cross a bridge to an agent; data can, and a test reads as a list of intents.
 
+In the tables, Changes: G = graph, L = layout, B = boxes and notes, N = navigation, S = selection, O = overlay. Phase: the start, a step, the completion or the cancel of a gesture, or one-shot.
+
 #### Conventions
 
 - An intent is plain data with a `type` named `noun/verb`. Where an intent means exactly one core command with history, it has that command's name and fields (`node/rename`, `flag/set`); otherwise its own name.
