@@ -1,6 +1,6 @@
 # 0019: Editor state model and editor store
 
-Status: accepted 2026-12-07; built 2026-12-07 through the issues listed in [Editor: pure EditorState model and an editor store with events](https://github.com/mishazawa/lovely-nodes/issues/151) (#176 to #183). `ARCHITECTURE.md` ("editor", the intent catalog, the editor events) and `docs/editor/` describe the built code. One addition to "Public API": the editor store also carries the `store` and `types` it was made with, read-only, which is how the network view and the panel, given only `editorStore`, read the graph and the node types.
+Status: accepted 2026-12-07; built 2026-12-07 through the issues listed in [Editor: pure EditorState model and an editor store with events](https://github.com/mishazawa/lovely-nodes/issues/151) (#176 to #183). `ARCHITECTURE.md` ("editor", the intent catalog, the editor events) and `docs/editor/` describe the built code. One addition to "Public API": the editor store also has `getGraph()` (the current graph of core's store) and the read-only `types` it was made with, which is how the network view and the panel, given only `editorStore`, read the graph and the node types. Core's store itself is not reachable through the editor store; `mountEditor` returns it.
 
 ## Context
 
@@ -172,7 +172,7 @@ One notification per change: `{ state, gesture, graph, events, message }`. `even
 ### Public API
 
 - `createEditorStore({ store, types, data?, shake? })`; `mountNetworkView({ element, editorStore, keymap? })`; `mountParmPanel({ element, editorStore })`; and an assembly with no logic of its own, `mountEditor({ network, parms, graph | store, types, data?, keymap?, shake? })` → `{ store, editorStore, destroy }`.
-- The editor store: `getState`, `getGesture`, `getData`, `dispatch`, `undo`, `redo`, `canUndo`, `canRedo`, `replace`, `subscribe`, `destroy`.
+- The editor store: `getState`, `getGesture`, `getData`, `dispatch`, `undo`, `redo`, `canUndo`, `canRedo`, `replace`, `subscribe`, `destroy`; added when built: `getGraph` and the read-only `types` (see Status).
 - The network view keeps `destroy()` and `frameAll()` (framing needs the element size); the panel keeps `destroy()`.
 - **Two entry points.** `@lovely-nodes/editor`: the assembly, the building blocks, the types, scene file load and save, the texts shown to the user. `@lovely-nodes/editor/internals`: the pure planners, gesture steps, scene and drawing, with no stability promise.
 

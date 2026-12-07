@@ -29,7 +29,7 @@ describe("createEditorStore", () => {
   it("starts with every node of a graph with no layout placed", () => {
     const store = createStore({ graph, types });
     const editorStore = createEditorStore({ store, types });
-    expect(editorStore.store).toBe(store);
+    expect(editorStore.getGraph()).toBe(store.getGraph());
     expect(editorStore.types).toBe(types);
     expect(Object.keys(editorStore.getState().layout).sort()).toEqual(["/net", "/net/a", "/src"]);
     expect(editorStore.getData()).toEqual({
@@ -37,6 +37,15 @@ describe("createEditorStore", () => {
       boxes: {},
       navigation: { network: "/", views: {} },
     });
+  });
+
+  it("reads the current graph of core's store, after a foreign change too", () => {
+    const store = createStore({ graph, types });
+    const editorStore = createEditorStore({ store, types });
+    const result = store.dispatch([{ type: "node/rename", path: "/src", name: "renamed" }]);
+    expect(result.ok).toBe(true);
+    expect(editorStore.getGraph()).toBe(store.getGraph());
+    expect(editorStore.getGraph().nodes["/renamed"]).toBeDefined();
   });
 
   it("starts from the given data", () => {

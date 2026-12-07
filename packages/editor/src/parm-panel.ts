@@ -61,7 +61,7 @@ type LocalDrag =
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   const { element, editorStore } = options;
-  const { store, types } = editorStore;
+  const { types } = editorStore;
   const document = element.ownerDocument;
   const ownerWindow = document.defaultView;
   installParmPanelStyles(document);
@@ -71,7 +71,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function render(): void {
     const focused = focusedField();
-    const graph = store.getGraph();
+    const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
     const model = parmPanelModel(graph, types, selected.current, validate(graph, types));
     const content = model === null ? emptyContent() : nodeContent(model);
@@ -89,10 +89,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   function apply(path: Path, edit: PanelEdit): void {
-    const before = store.getGraph();
+    const before = editorStore.getGraph();
     editorStore.dispatch(intentOf(path, edit));
     // Nothing changed (the same value, text that is not a value, a refusal): show the stored value again.
-    if (store.getGraph() === before) render();
+    if (editorStore.getGraph() === before) render();
   }
 
   function intentOf(path: Path, edit: PanelEdit): Intent {
@@ -103,7 +103,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
         return { type: "node/rename", path, name: edit.name };
       case "flag": {
         // Display moves by setting it elsewhere; clicking it on its holder does nothing.
-        const on = store.getGraph().nodes[path]?.flags[edit.flag] === true;
+        const on = editorStore.getGraph().nodes[path]?.flags[edit.flag] === true;
         return { type: "flag/set", path, flag: edit.flag, value: edit.flag === "display" ? true : !on };
       }
       case "reorder":
@@ -453,7 +453,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   // During its own drag the panel already shows the value; it redraws when the
   // parm gesture is over, whoever ended it.
-  let shownGraph = store.getGraph();
+  let shownGraph = editorStore.getGraph();
   const unsubscribe = editorStore.subscribe((notification) => {
     const graphChanged = notification.graph !== shownGraph;
     shownGraph = notification.graph;
