@@ -268,6 +268,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
+    if (parm.expression !== null) return expressionField(path, parm, parm.expression);
     const field = parmControl(parm);
     const fieldElement = editableField(path, parm, field);
     if (parm.slider === null || !(field instanceof HTMLInputElement)) return fieldElement;
@@ -420,6 +421,58 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function endSlider(): void {
     if (local?.kind === "slider") endDrag();
+  }
+
+  /**
+   * A parm holding an expression (ADR 0023): an `expr` mark and the expression's text,
+   * which is never edited as an expression. Entering a value replaces the expression
+   * with that plain value (`parm/set`): text in a number or text field, an item picked
+   * from a menu, a click on a toggle's box.
+   */
+  function expressionField(path: Path, parm: PanelParm, expression: string): HTMLElement {
+    const mark = document.createElement("span");
+    mark.className = "ln-expression-mark";
+    mark.textContent = "expr";
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-expression-field";
+    wrapper.title = "An expression, shown read-only. Enter a value to replace it.";
+    wrapper.append(mark);
+
+    if (parm.kind === "toggle") {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.indeterminate = true;
+      const text = document.createElement("span");
+      text.className = "ln-expression-text";
+      text.textContent = expression;
+      wrapper.append(editableField(path, parm, box), text);
+      return wrapper;
+    }
+    if (parm.kind === "menu") {
+      const select = document.createElement("select");
+      select.className = "ln-expression";
+      const shown = document.createElement("option");
+      shown.value = "";
+      shown.textContent = expression;
+      shown.disabled = true;
+      shown.selected = true;
+      select.append(shown);
+      for (const option of parm.menu) {
+        const item = document.createElement("option");
+        item.value = option.token;
+        item.textContent = option.label;
+        select.append(item);
+      }
+      wrapper.append(editableField(path, parm, select));
+      return wrapper;
+    }
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.className = "ln-expression";
+    input.value = expression;
+    wrapper.append(editableField(path, parm, input));
+    return wrapper;
   }
 
   function parmControl(parm: PanelParm): HTMLInputElement | HTMLSelectElement {

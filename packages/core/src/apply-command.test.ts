@@ -316,6 +316,14 @@ describe("node/delete", () => {
     expectInverseRestores(graph, { type: "node/delete", path: "/source1" });
   });
 
+  it("is undone by its inverse for a node holding expressions", () => {
+    const graph = applyAll(chain(), [
+      { type: "parm/set", path: "/source1", parm: "mode", value: { expr: "(ch ../filter1/x)" } },
+      { type: "parm/set", path: "/source1", parm: "rate", value: { expr: "30" } },
+    ]);
+    expectInverseRestores(graph, { type: "node/delete", path: "/source1" });
+  });
+
   it("rejects a missing path", () => {
     expect(errorOf(emptyGraph(), { type: "node/delete", path: "/nope" })).toEqual({ type: "path-not-found", path: "/nope" });
   });
@@ -344,6 +352,26 @@ describe("parm/set", () => {
     expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "loop", value: true });
     expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "mode", value: "b" });
     expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "rate", value: 25 });
+  });
+
+  it("sets an expression on a parm of every kind, and its inverse restores the plain value", () => {
+    const graph = chain();
+    for (const parm of ["size", "rate", "count", "loop", "mode"]) {
+      const command: Command = { type: "parm/set", path: "/source1", parm, value: { expr: "(* 2 (ch ../a/x))" } };
+      const result = mustApply(graph, command);
+      expect(result.graph.nodes["/source1"]?.parms[parm]).toEqual({ expr: "(* 2 (ch ../a/x))" });
+      expectInverseRestores(graph, command);
+    }
+  });
+
+  it("replaces an expression with a plain value, and its inverse brings the expression back", () => {
+    const graph = applyAll(chain(), [{ type: "parm/set", path: "/source1", parm: "count", value: { expr: "" } }]);
+    const result = mustApply(graph, { type: "parm/set", path: "/source1", parm: "count", value: 4 });
+    expect(result.events).toEqual([
+      { type: "parm:changed", path: "/source1", parm: "count", value: 4, previous: { expr: "" } },
+    ]);
+    expect(result.inverse).toEqual([{ type: "parm/set", path: "/source1", parm: "count", value: { expr: "" } }]);
+    expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "count", value: 4 });
   });
 
   it("rejects a missing path", () => {

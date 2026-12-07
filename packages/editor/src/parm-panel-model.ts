@@ -1,6 +1,7 @@
 import {
   baseNameOfType,
   getNodeType,
+  isExpression,
   isFixedParm,
   isSubnet,
   nameOf,
@@ -30,6 +31,12 @@ export type PanelParm = {
   readonly label: string;
   readonly kind: ParmKind;
   readonly value: ParmValue;
+  /**
+   * The text of the expression the parm holds, shown read-only and marked as an
+   * expression (ADR 0023); null for a plain value. Editing the field replaces the
+   * expression with a plain value through `parm/set`.
+   */
+  readonly expression: string | null;
   /** Empty unless `kind` is `menu`. */
   readonly menu: readonly PanelMenuOption[];
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
@@ -172,13 +179,15 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
 }
 
 function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean): PanelParm {
+  const expression = isExpression(value) ? value.expr : null;
   return {
     name: template.name,
     label: template.label ?? template.name,
     kind: template.type,
     value,
+    expression,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
-    slider: readOnly ? null : sliderOf(template, value),
+    slider: readOnly || expression !== null ? null : sliderOf(template, value),
     help: template.help ?? null,
     readOnly,
   };
@@ -221,6 +230,8 @@ function menuOptions(template: ParmTemplate, value: ParmValue): PanelMenuOption[
   items.forEach((token, index) => {
     options.push({ token, label: template.menuLabels?.[index] ?? token, valid: true });
   });
+  // An expression is no token: the menu offers only its items to replace it with.
+  if (isExpression(value)) return options;
   if (!items.includes(String(value))) options.push({ token: String(value), label: String(value), valid: false });
   return options;
 }

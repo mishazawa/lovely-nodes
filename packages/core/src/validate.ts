@@ -1,5 +1,5 @@
 import { effectiveSource, forwardedSource } from "./effective-source.js";
-import type { Graph, GraphNode, OutputRef } from "./graph.js";
+import { isExpression, type Graph, type GraphNode, type OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
 import { inputPortAt, multiWireCount } from "./multi-input.js";
 import { parentOf, ROOT, type Path } from "./path.js";
@@ -53,7 +53,8 @@ function parmProblems(path: Path, node: GraphNode, nodeType: NodeType): Problem[
       problems.push({ type: "undeclared-parm", path, parm });
       continue;
     }
-    if (template.type !== "menu") continue;
+    // An expression's value is the adapter's business (ADR 0023): nothing to check here.
+    if (isExpression(value) || template.type !== "menu") continue;
     const menuItems = template.menuItems ?? [];
     if (typeof value !== "string" || !menuItems.includes(value)) {
       problems.push({ type: "invalid-menu-token", path, parm, value, menuItems });
@@ -77,6 +78,7 @@ function networkProblems(graph: Graph, path: Path, node: GraphNode): Problem[] {
   const parm = node.type === SUBNET_INPUT_TYPE ? "input" : "output";
   const count = parm === "input" ? counts.inputs : counts.outputs;
   const value = node.parms[parm];
+  if (isExpression(value)) return [];
   if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= count) return [];
   return [{ type: "subnet-port-out-of-range", path, parm, value: value ?? null, count }];
 }

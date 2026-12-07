@@ -90,6 +90,17 @@ describe("validate", () => {
     ]);
   });
 
+  it("reports nothing for an expression on a menu or any other parm", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: { expr: "(ch ../x/mode)" } } }),
+        "/blur": node("test::vfilter::v1", { parms: { radius: { expr: "not a number" } } }),
+      },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([]);
+  });
+
   it("reports an empty required input but not an empty optional one", () => {
     const graph: Graph = {
       nodes: { "/a": node("test::video::v1"), "/over": node("test::overlay::v1") },

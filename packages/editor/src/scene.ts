@@ -2,6 +2,7 @@ import {
   SUBNET_INPUT_TYPE,
   SUBNET_OUTPUT_TYPE,
   isDot,
+  isExpression,
   isSubnet,
   nameOf,
   parentOf,
@@ -13,6 +14,7 @@ import {
   type NodeTypeRef,
   type NodeTypeRegistry,
   type OutputRef,
+  type ParmValue,
   type Path,
   type Problem,
   type Wire,
@@ -613,13 +615,18 @@ function roleOf(graph: Graph, path: Path): NodeRole {
  */
 function captionOf(graph: Graph, path: Path, role: NodeRole): string | null {
   const parms = graph.nodes[path]?.parms ?? {};
-  if (role === "subnet-output") return `output ${String(parms["output"])}`;
+  if (role === "subnet-output") return `output ${parmText(parms["output"])}`;
   if (role !== "subnet-input") return null;
   const number = parms["input"];
   const subnet = parentOf(path);
   const wire =
     typeof number === "number" ? wireInto(graph.wires, { node: subnet, input: number - 1 }) : undefined;
-  return `input ${String(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
+  return `input ${parmText(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
+}
+
+/** A parm value as a caption shows it; an expression by its text. */
+function parmText(value: ParmValue | undefined): string {
+  return isExpression(value) ? value.expr : String(value);
 }
 
 /** What follows the name beside a node: the caption, else `(type)` unless the name contains the type's short name. */

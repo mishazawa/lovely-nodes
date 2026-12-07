@@ -251,6 +251,33 @@ describe("pasteFragment", () => {
     expect(after.wires).toContainEqual(wire("/a", "/k", 1));
   });
 
+  it("keeps parms holding an expression, on every kind (ADR 0023)", () => {
+    const expressions = {
+      count: { expr: "(ch ../src/count)" },
+      gain: { expr: "" },
+      title: { expr: "(ch title2)" },
+      loop: { expr: "1" },
+      dir: { expr: "x" },
+    };
+    const graph = graphOf({ "/k": knobs(expressions, { display: true }) }, []);
+    const fragment = throughClipboard(graph, {}, "/", ["/k"]);
+    const after = applied(graph, paste(graph, fragment, "/"));
+    expect(after.nodes["/k1"]?.parms).toEqual(expressions);
+  });
+
+  it("drops an expression on a subnet's inputs, which only a plain number can fix at creation", () => {
+    const text = JSON.stringify({
+      format: "lovely-nodes",
+      version: 1,
+      nodes: { "/net": { type: "core::subnet::v1", parms: { inputs: { expr: "5" }, outputs: 2 } } },
+      wires: [],
+    });
+    const fragment = parseFragment(text, types);
+    if (fragment === null) throw new Error("did not parse");
+    const after = applied(chain, paste(chain, fragment, "/"));
+    expect(after.nodes["/net"]?.parms).toEqual({ inputs: 4, outputs: 2 });
+  });
+
   it("is null when core would refuse the transaction", () => {
     // A loop: loadGraph accepts it, wire/connect refuses it.
     const text = JSON.stringify({

@@ -43,4 +43,4 @@ export type { Fragment } from "./fragment.js";
 
 // Texts shown to the user
 export { describePlanError } from "./describe-plan-error.js";
-export { describeProblem } from "./describe-problem.js";
+export { describeProblem, type ExpressionUnsupported } from "./describe-problem.js";

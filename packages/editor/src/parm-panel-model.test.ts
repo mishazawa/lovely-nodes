@@ -94,6 +94,30 @@ describe("parmPanelModel", () => {
     expect(model?.problems.map((problem) => problem.type)).toEqual(["invalid-menu-token"]);
   });
 
+  it("shows an expression's text as a read-only expression field on every kind, with no slider", () => {
+    const base = knobsGraph();
+    const knobs = base.nodes["/knobs"];
+    if (knobs === undefined) throw new Error("fixture");
+    const parms = { count: { expr: "(ch ../src/n)" }, gain: { expr: "" }, title: { expr: "(ch t)" }, loop: { expr: "1" }, dir: { expr: "x" } };
+    const graph = { ...base, nodes: { ...base.nodes, "/knobs": { ...knobs, parms } } };
+    const model = parmPanelModel(graph, parmTypes, "/knobs", validate(graph, parmTypes));
+    expect(model?.parms.map((parm) => [parm.name, parm.expression, parm.slider, parm.readOnly])).toEqual([
+      ["count", "(ch ../src/n)", null, false],
+      ["gain", "", null, false],
+      ["title", "(ch t)", null, false],
+      ["loop", "1", null, false],
+      ["dir", "x", null, false],
+    ]);
+    // The menu offers its items to replace the expression with, and nothing invalid.
+    expect(model?.parms.find((parm) => parm.name === "dir")?.menu.map((option) => option.valid)).toEqual([true, true]);
+    expect(model?.problems).toEqual([]);
+  });
+
+  it("gives a plain value no expression", () => {
+    const model = parmPanelModel(knobsGraph(), parmTypes, "/knobs", []);
+    expect(model?.parms.every((parm) => parm.expression === null)).toBe(true);
+  });
+
   it("keeps only the node's own problems", () => {
     const graph = { ...knobsGraph(), wires: [] };
     const problems = validate(graph, parmTypes);
