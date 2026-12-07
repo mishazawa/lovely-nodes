@@ -261,3 +261,20 @@ describe("node/delete rewrites nothing", () => {
     expect(savedText(undone.graph)).toBe(savedText(graph));
   });
 });
+
+describe("holders of unknown type", () => {
+  /** /net/x as in the fixture, plus /odd (a type no registry knows) referring into /net. */
+  function withUnknownHolder(): Graph {
+    const graph = fixture();
+    const odd = { type: "test::nope::v1", parms: { k: { expr: "(ch ../net/x/a)" }, plain: 1 }, flags: {} };
+    return { nodes: { ...graph.nodes, "/odd": odd }, wires: graph.wires };
+  }
+
+  it("rewrites their references on rename and reparent, and undo restores the bytes", () => {
+    const graph = withUnknownHolder();
+    const renamed = mustApply(graph, { type: "node/rename", path: "/net", name: "box" });
+    expect(exprOf(renamed.graph, "/odd", "k")).toBe("(ch ../box/x/a)");
+    expectInverseRestoresBytes(graph, { type: "node/rename", path: "/net", name: "box" });
+    expectInverseRestoresBytes(graph, { type: "node/reparent", path: "/net/x", parent: "/dest" });
+  });
+});
