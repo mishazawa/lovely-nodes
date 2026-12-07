@@ -50,6 +50,12 @@ for (const size of SIZES) {
         step++;
         editorStore.dispatch({ type: "pointer/move", point: { x: press.x + (step % 50), y: press.y }, modifiers: NONE, time: step * 16 });
       }),
+      // What one step costs with the network view: the step, then the scene it draws (shared with the next step).
+      bench("pointer/move step of a node drag, with the view's scene", () => {
+        step++;
+        editorStore.dispatch({ type: "pointer/move", point: { x: press.x + (step % 50), y: press.y }, modifiers: NONE, time: step * 16 });
+        editorStore.getScene();
+      }),
     );
   });
 }

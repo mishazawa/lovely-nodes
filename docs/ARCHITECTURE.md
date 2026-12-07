@@ -80,6 +80,7 @@ mountParmPanel({ element, editorStore })             // → { destroy }
 editorStore.getState()      // EditorState
 editorStore.getGesture()    // the running gesture, or null
 editorStore.getData()       // the slice saved in a scene file (EditorData)
+editorStore.getScene()      // the scene of the current network, built once per state (shape in /internals)
 editorStore.dispatch(intent)               // → { ok, message }
 editorStore.undo() / redo() / canUndo() / canRedo()
 editorStore.replace(graph, data)           // a loaded scene: selection emptied, history cleared
@@ -104,7 +105,7 @@ editorStore.destroy()
 | `overlay` | what is open over the network (Tab menu, node menu, in-place text editor), at most one | no | no |
 
 - The saved part is `getData()` (`editorDataOf(state)`). The current view is `navigation.views[navigation.network]`; a network with no view is framed on first show. Every node has a position: a pure auto-layout fills in missing ones after any change, and auto-placed positions are not history entries.
-- Not state: the toast (a step's `message`, handed to listeners once); raw input (hover, the last pointer, double-click memory, held keys, a pan in progress), which stays in the DOM module and reaches steps as fields of an intent; the scene and the problems, which are derived (the scene once per state).
+- Not state: the toast (a step's `message`, handed to listeners once); raw input (hover, the last pointer, double-click memory, held keys, a pan in progress), which stays in the DOM module and reaches steps as fields of an intent; the scene and the problems, which are derived. The editor store derives the scene once per state, drag and graph, problems marked, from the previous scene ([ADR 0022](adr/0022-scene-built-from-the-previous-one.md)): `getScene()` is what the network view draws and the next pointer step hit-tests.
 - A foreign `store.dispatch` is followed with the same pure function and notified, never recorded; existing entries stay and follow its renames. The editor store knows its own batch by the dispatch it made; a `replace` is never its own. On a foreign `store.replace` it keeps the data of paths that still exist, empties the selection, goes to the root if the current network is gone, closes what is open and clears the history; a running gesture is dropped. A foreign graph change during a gesture completes it as it is.
 - Refusals (by ownership, a step, or core): a one-shot step leaves the state unchanged; a step inside a gesture is skipped; a refused release completes the gesture with what it has done. A gesture never hangs. Every refusal returns and notifies a message. A transaction core refuses is also reported as plain data `{ action, message, error }` (`Refusal`: the intent type or `undo`/`redo`, and core's `CommandError`) to the `onRefused` option of `createEditorStore` and `mountEditor`, or written to the console without one; refusals by ownership or by a step are expected answers and are not reported.
 

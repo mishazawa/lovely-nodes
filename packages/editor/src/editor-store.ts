@@ -1,7 +1,7 @@
-import type { Command, CommandError, Graph, NodeTypeRegistry, Store, StoreBatch, StoreEvent, TransactionResult } from "@lovely-nodes/core";
+import { validate, type Command, type CommandError, type Graph, type NodeTypeRegistry, type Problem, type Store, type StoreBatch, type StoreEvent, type TransactionResult } from "@lovely-nodes/core";
 import { layoutEveryNetwork } from "./auto-layout.js";
 import { diffEditorStates, type EditorEvent } from "./editor-diff.js";
-import { editorScene } from "./editor-scene.js";
+import { editorSceneInput } from "./editor-scene.js";
 import type { EditorData } from "./editor-section.js";
 import { editorDataOf, initialEditorState, type EditorState } from "./editor-state.js";
 import { followEvents } from "./follow-events.js";
@@ -36,7 +36,7 @@ import { isNavigationIntent, type Intent, type ParmDragIntent, type PointerInten
 import { parmDragStep } from "./parm-drag-steps.js";
 import { pointerStep } from "./pointer-steps.js";
 import { reportRefusal, type RefusalListener, type RefusedAction } from "./refusal.js";
-import type { Scene } from "./scene.js";
+import { scene, type PreviousScene, type Scene } from "./scene.js";
 import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
 import { withStepChanges } from "./step-changes.js";
 
@@ -99,6 +99,14 @@ export type EditorStore = {
   /** The part of the state saved in a scene file. */
   readonly getData: () => EditorData;
   /**
+   * The scene of the current network for the state, the running drag and the
+   * graph, problems marked: what the network view draws and what pointer
+   * steps hit-test. Built once per state, drag and graph, from the previous
+   * one. Its shape is in `@lovely-nodes/editor/internals`, with no stability
+   * promise.
+   */
+  readonly getScene: () => Scene;
+  /**
    * Runs an intent: its step, core's transaction, following core's events,
    * the step's state changes, the history entry, then one notification. A
    * one-shot intent is one entry (none for navigation and selection); a
@@ -156,8 +164,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   /** The gesture of the last notification published, to tell a change of only the gesture. */
   let published: Gesture | null = null;
   let history: History = EMPTY_HISTORY;
-  /** The scene the pointer steps hit-test, derived once per state, drag and graph. */
-  let sceneMemo: { state: EditorState; drag: ReturnType<typeof pointerDragOf>; graph: Graph; scene: Scene } | null = null;
+  /** The scene of the last state, drag and graph asked for, with what it was built from (`previous` of the next). */
+  let sceneMemo: { state: EditorState; drag: ReturnType<typeof pointerDragOf>; graph: Graph; built: PreviousScene } | null = null;
+  /** `validate` of the graph last asked for. */
+  let problemsMemo: { graph: Graph; problems: readonly Problem[] } | null = null;
   const listeners = new Set<EditorListener>();
   const pending: EditorNotification[] = [];
   let delivering = false;
@@ -360,16 +370,27 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     return outcome;
   }
 
-  /** The scene of the state and the running drag over the store's graph, derived once for each of them. */
+  /**
+   * The scene of the state and the running drag over the store's graph,
+   * derived once for each of them and built from the previous one, so a
+   * drag step rebuilds only what moved.
+   */
   function currentScene(): Scene {
     const graph = store.getGraph();
     const drag = pointerDragOf(gesture);
     const memo = sceneMemo;
-    if (memo !== null && memo.state === state && memo.drag === drag && memo.graph === graph) return memo.scene;
-    // Problems only mark nodes and wires; hit regions are the same without them.
-    const scene = editorScene({ state, drag, graph, types, problems: [] });
-    sceneMemo = { state, drag, graph, scene };
-    return scene;
+    if (memo !== null && memo.state === state && memo.drag === drag && memo.graph === graph) return memo.built.scene;
+    const input = editorSceneInput({ state, drag, graph, types, problems: problemsOf(graph) });
+    const built = { input, scene: scene(input, memo?.built ?? null) };
+    sceneMemo = { state, drag, graph, built };
+    return built.scene;
+  }
+
+  function problemsOf(graph: Graph): readonly Problem[] {
+    if (problemsMemo !== null && problemsMemo.graph === graph) return problemsMemo.problems;
+    const problems = validate(graph, types);
+    problemsMemo = { graph, problems };
+    return problems;
   }
 
   /**
@@ -618,6 +639,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     getState: () => state,
     getGesture: () => gesture,
     getData: () => editorDataOf(state),
+    getScene: currentScene,
     dispatch,
     undo,
     redo,

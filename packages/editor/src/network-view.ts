@@ -1,11 +1,10 @@
-import { nameOf, validate, type Graph, type Path, type Problem } from "@lovely-nodes/core";
+import { nameOf, type Path } from "@lovely-nodes/core";
 import { createClipboardIO } from "./clipboard-io.js";
 import { BOX_TITLE_HEIGHT, itemsIn, type NetworkItemRef } from "./boxes-notes.js";
 import { contextMenuItems, type ContextMenuItem } from "./context-menu.js";
 import { openContextMenu } from "./context-menu-dom.js";
 import { createSceneDrawer } from "./draw-canvas.js";
 import { readPalette } from "./draw-palette.js";
-import { editorScene } from "./editor-scene.js";
 import type { EditorState, Overlay } from "./editor-state.js";
 import type { EditorNotification, EditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
@@ -121,10 +120,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let shown: ShownOverlay | null = null;
   /** The pointer whose press started the editor store's gesture, while it runs. */
   let gesturePointer: number | null = null;
-  /** The graph `problems` were computed for. */
-  let validated: Graph | null = null;
-  let problems: readonly Problem[] = [];
-  let current: Scene = buildScene();
+  let current: Scene = editorStore.getScene();
   drawCurrent();
 
   let pan: { pointerId: number; last: Point } | null = null;
@@ -149,17 +145,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** Dispatches an intent to the editor store; its notification redraws and shows its message. */
   function act(intent: Intent): void {
     editorStore.dispatch(intent);
-  }
-
-  /** Computes the scene from the editor state, the graph and the editor store's gesture. */
-  function buildScene(): Scene {
-    const storeGraph = editorStore.getGraph();
-    if (storeGraph !== validated) {
-      problems = validate(storeGraph, types);
-      validated = storeGraph;
-    }
-    const drag = pointerDragOf(editorStore.getGesture());
-    return editorScene({ state: state(), drag, graph: storeGraph, types, problems });
   }
 
   function drawCurrent(): void {
@@ -199,7 +184,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function render(): void {
-    current = buildScene();
+    // The editor store's scene, which its next pointer step hit-tests too: built once per state.
+    current = editorStore.getScene();
     drawCurrent();
   }
 

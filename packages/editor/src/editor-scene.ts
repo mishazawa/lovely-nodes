@@ -3,7 +3,7 @@ import { boxRect } from "./box-select.js";
 import type { EditorState } from "./editor-state.js";
 import type { Drag } from "./gesture.js";
 import { currentView } from "./navigation-steps.js";
-import { scene, type Scene } from "./scene.js";
+import { scene, type PreviousScene, type Scene, type SceneInput } from "./scene.js";
 import { graphWhileDragging } from "./shake-loose.js";
 
 export type EditorSceneInput = {
@@ -24,10 +24,15 @@ export type EditorSceneInput = {
  * release; a wire, a selection box, a knife or wire stroke and an insert
  * target are drawn from the drag.
  */
-export function editorScene(input: EditorSceneInput): Scene {
+export function editorScene(input: EditorSceneInput, previous: PreviousScene | null = null): Scene {
+  return scene(editorSceneInput(input), previous);
+}
+
+/** What `editorScene` hands to `scene`: kept with the scene to be the `previous` of the next one. */
+export function editorSceneInput(input: EditorSceneInput): SceneInput {
   const { state, drag, types, problems } = input;
   const graph = graphWhileDragging({ selection: state.selection, drag }, input.graph);
-  return scene({
+  return {
     graph,
     types,
     layout: state.layout,
@@ -41,5 +46,5 @@ export function editorScene(input: EditorSceneInput): Scene {
     insertTarget: drag?.kind === "nodes" ? drag.insert : null,
     knife: drag?.kind === "knife" ? { stroke: drag.stroke, cut: drag.cut } : null,
     wireStroke: drag?.kind === "wireStroke" ? { stroke: drag.stroke, visited: drag.visited, wires: drag.wires } : null,
-  });
+  };
 }
