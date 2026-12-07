@@ -53,7 +53,10 @@ Goal: a human opens any file and edits it without learning a framework.
 
 ## Branches and CI/CD
 
-- `develop` is the default working branch; feature branches merge into `develop`. `main` is the release branch: merging `develop` into `main` publishes the playground; a `v<version>` tag on `main` publishes the libraries to npm (ADR 0018, [docs/releasing.md](docs/releasing.md)).
+- `develop` is the default branch on GitHub and the working branch; feature branches merge into `develop`. `main` is the release branch: merging `develop` into `main` publishes the playground; a `v<version>` tag on `main` publishes the libraries to npm (ADR 0018, [docs/releasing.md](docs/releasing.md)).
+- `main` is protected by the ruleset "main: releases only": changes land only through a pull request (no approvals required), merged with a merge commit (squash and rebase are refused); no force-push, no deletion, no bypass. Only `develop` → `main` release PRs go there; the ruleset cannot check the source branch, so that part is on us.
+- After each release, merge `main` back into `develop` with a PR and a merge commit (never squash), so the release merge commits are in `develop` and the branches don't show as diverged.
+- Anyone with write access can push a `v*` tag, and a tag publishes to npm at once: push one only for a real release.
 - GitHub Actions run **only on push to `main` and on `v*` tags**. PRs and other branches run nothing in CI, so local `npm test` and `tsc --noEmit` are the gate.
 
 Deploy workflow, `.github/workflows/deploy.yml` (on push to `main`):
