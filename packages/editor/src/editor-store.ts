@@ -79,10 +79,10 @@ export type EditorStoreOptions = {
 };
 
 export type EditorStore = {
-  /** Core's store the editor store sits beside; the graph is read from it. */
-  readonly store: Store;
   /** The node types the editor store was made with. */
   readonly types: NodeTypeRegistry;
+  /** The current graph of core's store the editor store sits beside. */
+  readonly getGraph: () => Graph;
   readonly getState: () => EditorState;
   /** The gesture under way (a pointer drag in the network, a slider or ladder drag on a parm), or null. */
   readonly getGesture: () => Gesture | null;
@@ -594,8 +594,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   }
 
   return {
-    store,
     types,
+    getGraph: () => store.getGraph(),
     getState: () => state,
     getGesture: () => gesture,
     getData: () => editorDataOf(state),

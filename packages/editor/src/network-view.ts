@@ -81,7 +81,7 @@ const NOTE_MS = 3000;
  */
 export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const { element, editorStore } = options;
-  const { store, types } = editorStore;
+  const { types } = editorStore;
   const document = element.ownerDocument;
   const window = document.defaultView;
   if (window === null) throw new Error("mountNetworkView: element is not in a window");
@@ -142,7 +142,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   /** Computes the scene from the editor state, the graph and the editor store's gesture. */
   function buildScene(): Scene {
-    const storeGraph = store.getGraph();
+    const storeGraph = editorStore.getGraph();
     if (storeGraph !== validated) {
       problems = validate(storeGraph, types);
       validated = storeGraph;
@@ -390,7 +390,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** Puts the selected nodes on the clipboard; false when none is there to copy. */
   function copySelection(): boolean {
     const now = state();
-    const fragment = copyFragment(store.getGraph(), now.layout, now.navigation.network, now.selection.nodes);
+    const fragment = copyFragment(editorStore.getGraph(), now.layout, now.navigation.network, now.selection.nodes);
     if (fragment === null) return false;
     clipboard.write(fragmentText(fragment));
     return true;
@@ -500,7 +500,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
    */
   function openTabMenuAt(opened: ShownOverlay, at: Point): () => void {
     const screen = toScreen(currentView(state()), at);
-    const graph = store.getGraph();
+    const graph = editorStore.getGraph();
     const now = state();
     const inNetwork = now.navigation.network;
     const menu = openTabMenu({
@@ -537,7 +537,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** The node context menu of `path` at `at` (network space), its items for the selection as it is now. */
   function openNodeMenu(opened: ShownOverlay, path: Path, at: Point): () => void {
     const now = state();
-    const items = contextMenuItems({ graph: store.getGraph(), types, layout: now.layout, path, selection: now.selection, keymap });
+    const items = contextMenuItems({ graph: editorStore.getGraph(), types, layout: now.layout, path, selection: now.selection, keymap });
     const menu = openContextMenu({
       container: element,
       at: inElement(toScreen(currentView(now), at)),

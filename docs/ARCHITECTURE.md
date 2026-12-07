@@ -87,7 +87,7 @@ editorStore.destroy()
 ```
 
 - `mountEditor` is an assembly with no logic of its own: core's store (made from `graph` unless `store` is given), the editor store, the network view and the Parameter panel. The three building blocks can be used alone.
-- The editor store also carries the `store` and `types` it was made with, read-only: the network view and the panel take only `editorStore` and read the graph and the node types through it.
+- The editor store also has `getGraph()` and the read-only `types` it was made with: the network view and the panel take only `editorStore` and read the graph and the node types through it. Core's store is not exposed by the editor store; `mountEditor` returns it.
 - **Two entry points.** `@lovely-nodes/editor` exports the assembly, the building blocks, the types (editor state, editor data, intents, events, the notification, the gesture, keymap and options), scene file load and save, the clipboard fragment that `fragment/paste` takes, and the texts shown to the user (`describeProblem`, `describePlanError`). `@lovely-nodes/editor/internals` (`packages/editor/src/internals.ts`) exports the rest: the pure planners, gesture steps, follow functions, the scene, drawing and geometry, the history model, keymap matching and the DOM widgets. **It has no stability promise**: it may change in any release with no changelog line. `entry-points.test.ts` lists what the main entry exports.
 - The editor runs with no DOM: `createEditorStore` with no screens, intents in, notifications out, plain JSON both ways (`headless-json.test.ts`).
 
