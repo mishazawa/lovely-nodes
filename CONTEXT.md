@@ -130,6 +130,14 @@ _Avoid_: param, parameter, attribute, property, setting
 The description of a parm in a node type: its name, label, kind of value, default, help text and, for menus, the allowed items.
 _Avoid_: parm schema, parm definition
 
+**Expression**:
+Text a parm holds in place of a plain value; what it means belongs to the adapter, core sees only the references in it.
+_Avoid_: formula, script, code
+
+**Parm reference**:
+A path to a parm written inside an expression as `(ch path)`, relative to the node holding it or absolute.
+_Avoid_: channel reference, link, binding
+
 **Flag**:
 A boolean marker on a node that changes how the graph is read, such as display or bypass.
 _Avoid_: toggle, state
