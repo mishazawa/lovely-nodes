@@ -1,6 +1,6 @@
 # 0019: Editor state model and editor store
 
-Status: accepted 2026-12-07; not built yet. The implementation issues are listed in [Editor: pure EditorState model and an editor store with events](https://github.com/mishazawa/lovely-nodes/issues/151). Until they land, `ARCHITECTURE.md` and `docs/editor/` describe the code as it is.
+Status: accepted 2026-12-07; built 2026-12-07 through the issues listed in [Editor: pure EditorState model and an editor store with events](https://github.com/mishazawa/lovely-nodes/issues/151) (#176 to #183). `ARCHITECTURE.md` ("editor", the intent catalog, the editor events) and `docs/editor/` describe the built code. One addition to "Public API": the editor store also carries the `store` and `types` it was made with, read-only, which is how the network view and the panel, given only `editorStore`, read the graph and the node types.
 
 ## Context
 

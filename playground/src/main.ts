@@ -1,14 +1,6 @@
 import { compile, formatCommand, type CompileResult } from "@lovely-nodes/adapter-ffmpeg";
-import { createStore, emptyGraph, nameOf, saveGraph, validate, type Graph, type Path } from "@lovely-nodes/core";
-import {
-  EMPTY_EDITOR_DATA,
-  createEditorStore,
-  describeProblem,
-  loadSceneFile,
-  mountNetworkView,
-  mountParmPanel,
-  type EditorData,
-} from "@lovely-nodes/editor";
+import { emptyGraph, nameOf, saveGraph, validate, type Graph, type Path } from "@lovely-nodes/core";
+import { EMPTY_EDITOR_DATA, describeProblem, loadSceneFile, mountEditor, type EditorData } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeSceneLoadFailure } from "./describe.js";
 import { commandSegments } from "./fused-filters.js";
@@ -51,19 +43,23 @@ function browserStorage(): KeyValueStorage | null {
 
 const storage = browserStorage();
 const restored = restoreSession(storage, types, buildSampleGraph);
-const store = createStore({ graph: restored.graph, types });
 /**
- * Positions, boxes and notes, navigation, selection and the one undo history
- * beside the graph (ADR 0019); both screens draw it and send it intents.
+ * Core's store holds the graph; the editor store beside it holds positions,
+ * boxes and notes, navigation, selection and the one undo history (ADR 0019).
+ * The network view and the Parameter panel draw it and send it intents.
  */
-const editorStore = createEditorStore({ store, types, data: restored.editor });
+const { store, editorStore } = mountEditor({
+  network: element("network"),
+  parms: element("parms"),
+  graph: restored.graph,
+  types,
+  data: restored.editor,
+});
 /**
  * The toolbar's "Sliders update" choice: when the command is recomputed while
  * a slider or ladder is dragged. The editor changes the parm live either way.
  */
 let sliderUpdate: SliderUpdate = "live";
-mountNetworkView({ element: element("network"), editorStore });
-mountParmPanel({ element: element("parms"), editorStore });
 
 /**
  * Swaps in a whole graph (a loaded scene, or New) with its editor data and
