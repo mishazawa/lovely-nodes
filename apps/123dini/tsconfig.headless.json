@@ -6,5 +6,5 @@
     "lib": ["ES2022"],
     "types": []
   },
-  "include": ["src/geometry", "src/operations", "src/cook", "src/adapter"]
+  "include": ["src/geometry", "src/snippet", "src/operations", "src/cook", "src/adapter"]
 }

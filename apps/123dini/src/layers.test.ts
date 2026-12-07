@@ -3,17 +3,18 @@
 // tsconfig.headless.json (`npm run typecheck`).
 import { describe, expect, it } from "vitest";
 
-const LAYERS = ["geometry", "operations", "cook", "adapter", "viewport", "app"] as const;
+const LAYERS = ["geometry", "snippet", "operations", "cook", "adapter", "viewport", "app"] as const;
 type Layer = (typeof LAYERS)[number];
 
 /** Which other layers and packages each layer may import. */
 const ALLOWED: Readonly<Record<Layer, readonly string[]>> = {
   geometry: [],
-  operations: ["geometry"],
-  cook: ["geometry", "operations", "@lovely-nodes/core"],
+  snippet: ["geometry"],
+  operations: ["geometry", "snippet"],
+  cook: ["geometry", "operations", "snippet", "@lovely-nodes/core"],
   adapter: ["geometry", "operations", "@lovely-nodes/core"],
   viewport: ["geometry", "twgl.js", "gl-matrix"],
-  app: ["geometry", "operations", "cook", "adapter", "viewport", "@lovely-nodes/core", "@lovely-nodes/editor"],
+  app: ["geometry", "snippet", "operations", "cook", "adapter", "viewport", "@lovely-nodes/core", "@lovely-nodes/editor"],
 };
 
 const sources = import.meta.glob<string>(["./**/*.ts", "!./layers.test.ts"], {

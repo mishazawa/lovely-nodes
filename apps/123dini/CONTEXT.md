@@ -21,7 +21,7 @@ The table with exactly one row: attributes of the geometry as a whole.
 A row of any of the four tables. "Element class" names the table: point, vertex, primitive or detail.
 
 **Attribute**
-A named, typed column on one table: `float`, `int`, `vector` (three floats) or `string`. Stored as a flat typed array. `P` is the point attribute holding positions.
+A named, typed column on one table: `float`, `vector2`, `vector` (three floats), `vector4`, `matrix2`, `matrix3`, `matrix`, `int` or `string`. Stored as a flat typed array. `P` is the point attribute holding positions.
 
 **Group**
 A named boolean column on points, vertices or primitives: which elements belong to the group. Groups are not attributes and have their own names per table.
@@ -31,6 +31,18 @@ Which vertices make up each primitive, and which point each vertex refers to. Ch
 
 **Operation**
 A pure function from input geometries and parm values to a new geometry, declared together with the data of its node type (inputs, parms, defaults, labels). Knows nothing of the graph or the UI. Houdini calls the node a SOP.
+
+**Snippet**
+Code in the snippet language, a VEX-compatible language of our own, held in a parm of a wrangle node or written as a parm expression.
+
+**Wrangle**
+A node that runs a snippet once per element of one element class of its input ("run over" points, vertices, primitives or detail) and outputs the changed geometry.
+
+**Binding**
+`@name` in a snippet: the attribute `name` of the current element, read from the input and written to the output. A prefix (`f@`, `v@`, `i@`, …) gives its type.
+
+**Parm expression**
+A parm value written as an expression (lovely-nodes' `{ expr }`), evaluated by the cook in the snippet language; `(ch path)` in it reads another parm.
 
 **Cook**
 Computing the geometry of a node: cook its inputs first, then run its operation on their results. The cook starts from the display node of the current network and goes upstream, reusing cached results of nodes that have not changed.

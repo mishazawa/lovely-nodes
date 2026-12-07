@@ -1,6 +1,6 @@
 # Architecture
 
-Single source of truth for layers, the data model and dependency rules. A change that shifts any of this updates this file and adds an ADR in `docs/adr/` in the same change. Vocabulary: [CONTEXT.md](../CONTEXT.md). Founding decisions: [ADR 0001](adr/0001-foundations.md).
+Single source of truth for layers, the data model and dependency rules. A change that shifts any of this updates this file and adds an ADR in `docs/adr/` in the same change. Vocabulary: [CONTEXT.md](../CONTEXT.md). Founding decisions: [ADR 0001](adr/0001-foundations.md); the snippet language: [ADR 0002](adr/0002-snippet-language.md); attribute types: [ADR 0003](adr/0003-attribute-types.md).
 
 ## What this is
 
@@ -15,14 +15,15 @@ One package; each layer is a folder under `src/` whose public API is its `index.
 | Layer | Holds | May import | Platform |
 |---|---|---|---|
 | `geometry` | the geometry tables, attributes, groups; pure builders and readers | nothing | standard JS |
-| `operations` | one pure function per operation, declared next to its node type data | `geometry` | standard JS |
-| `cook` | which nodes to compute, in what order, and the per-node cache | `geometry`, `operations`, `@lovely-nodes/core` | standard JS |
+| `snippet` | the snippet language (VEX-compatible): preprocessor, parser, checker, code generator, runtime, function table | `geometry` | standard JS |
+| `operations` | one pure function per operation, declared next to its node type data | `geometry`, `snippet` | standard JS |
+| `cook` | which nodes to compute, in what order, and the per-node cache; evaluates parm expressions | `geometry`, `operations`, `snippet`, `@lovely-nodes/core` | standard JS |
 | `adapter` | turns operation declarations into lovely-nodes node types and the registry | `geometry`, `operations`, `@lovely-nodes/core` | standard JS |
 | `viewport` | WebGL2 drawing of a geometry, camera, orbit control, picking | `geometry`, `twgl.js`, `gl-matrix` | DOM, WebGL2 |
 | `app` | the page: mounts the editor, viewport and spreadsheet and wires them together | every layer, `@lovely-nodes/core`, `@lovely-nodes/editor` | DOM |
 
 Rules:
-- **geometry, operations, cook and adapter have no DOM and no WebGL.** They run in Node, which is where their tests run. `tsconfig.headless.json` checks them with lib `ES2022` only (`npm run typecheck`).
+- **geometry, snippet, operations, cook and adapter have no DOM and no WebGL.** They run in Node, which is where their tests run. `tsconfig.headless.json` checks them with lib `ES2022` only (`npm run typecheck`).
 - A layer imports another only through its `index.ts`, and only the ones listed above. `src/layers.test.ts` enforces both on import statements.
 - **operations know nothing about the graph or the UI.** They see geometries and parm values, never paths, wires, nodes or lovely-nodes types.
 - **viewport knows nothing about the graph.** It draws the geometry it is given.
@@ -33,6 +34,7 @@ Rules:
 app ──► viewport ──► geometry
  │                      ▲
  ├──► cook ──► operations ┤
+ │     │  └──► snippet ◄──┤ (operations → snippet → geometry)
  │     │                  │
  ├──► adapter ──► operations
  │     │
@@ -51,7 +53,7 @@ As in Houdini, geometry is four tables:
 | detail | the whole geometry (exactly one row) | none |
 
 - **Topology is two integer columns.** `vertexPoint: Int32Array` (one entry per vertex: its point) and `primStart: Int32Array` (one entry per primitive plus one: the primitive's vertices are `primStart[i] .. primStart[i+1]-1`, contiguous, in winding order). A polygon may have any number of sides, so this is a CSR-style offset array, not a fixed stride. Several vertices may refer to one point; that is how polygons share corners.
-- **An attribute is a typed column on one table.** Types: `float` (one float), `int` (one int), `vector` (three floats), `string`. Columns are flat typed arrays: `Float32Array` for `float` and `vector` (a vector column holds `3 × rows` values, interleaved `xyz xyz …`), `Int32Array` for `int`. A `string` column is an `Int32Array` of indices into a per-attribute table of unique strings, so it is flat too. Every attribute carries a default used for new rows.
+- **An attribute is a typed column on one table** ([ADR 0003](adr/0003-attribute-types.md)). Types: `float` (1 float), `vector2` (2), `vector` (3), `vector4` (4), `matrix2` (4), `matrix3` (9), `matrix` (16), `int`, `string`. Columns are flat typed arrays: `Float32Array` for the float types (a column holds `size × rows` values, interleaved, e.g. `xyz xyz …`), `Int32Array` for `int`. Array and dict attributes come later. A `string` column is an `Int32Array` of indices into a per-attribute table of unique strings, so it is flat too. Every attribute carries a default used for new rows.
 - **A group is a boolean column** on points, vertices or primitives: a `Uint8Array` of 0 and 1, one entry per row. Groups have their own namespace per table, separate from attributes.
 - `P` is a point attribute of type `vector` and always exists, even on empty geometry.
 - **Geometry is immutable by convention.** JavaScript cannot freeze a typed array, so the rule is in the code style: an operation allocates every column it changes and shares every column it does not. Tests check that inputs are unchanged.
@@ -60,7 +62,7 @@ As in Houdini, geometry is four tables:
 
 - An operation is a pure function: `(inputs: readonly Geometry[], parms) → Geometry`. It never mutates its inputs, never throws on bad parms (it clamps or reports), and knows nothing of the graph.
 - **Node types are declared once, next to the operation**, as plain data in the operation's file: name, label, description, aliases, inputs (count, labels, which are required, an optional multi-input such as Merge's), parms (name, label, kind, default, range, menu, help). The adapter turns that declaration into a lovely-nodes `NodeType` and registers it; nothing else restates inputs, parms or defaults.
-- Parms arrive as plain values (number, string, boolean), already filled with defaults by lovely-nodes. Vector parms (`t`, `r`, `s`) are three float parms until lovely-nodes has parm tuples (see Open decisions).
+- Parms arrive as plain values (number, string, boolean), already filled with defaults by lovely-nodes; the cook has already evaluated any parm expression (see Cook). Vector parms (`t`, `r`, `s`) are three float parms until lovely-nodes has parm tuples (see Open decisions).
 
 ## Cook
 
@@ -68,8 +70,18 @@ As in Houdini, geometry is four tables:
 - From the target it walks upstream through wires with lovely-nodes core's traversal helpers (`effectiveSource` looks through bypass, dots and subnet boundaries), computing inputs before the node that reads them.
 - **A cache per node** keeps the last result with what it was computed from. A node is recomputed only when it changed (its type or parms; lovely-nodes graphs are immutable with structural sharing, so an unchanged node is the same object) or when the result of one of its inputs changed. Everything else is a cache hit. Entries of deleted nodes are dropped; a rename re-keys them.
 - The cook is pure apart from its cache, which is a value passed in and returned (`cook(graph, target, cache) → { geometry, cache, problems }`); the app holds it.
+- **Parm expressions.** A parm value may be `{ expr }` (lovely-nodes ADR 0023). Before running an operation the cook substitutes each `(ch path)` with the referenced parm's evaluated value (core's substitution helper), evaluates the text as a snippet-language expression and coerces it to the parm's kind, so operations only ever see plain values. Broken references and cycles are problems on the node.
 - A problem (missing required input, an operation's error) is data tied to a node path, so the editor can mark the node and the app can say what went wrong.
 - The app recomputes on the editor store's notifications that change the graph or the current network (`network:changed`, graph events). During a parm slider drag lovely-nodes sets the parm on every step; whether to cook live or on release is the app's choice.
+
+## Snippet language
+
+[ADR 0002](adr/0002-snippet-language.md); build plan: [plans/vex-core.md](plans/vex-core.md).
+- A VEX-compatible language for SOP snippets, compiled to one JavaScript function per snippet (`new Function`, cached by source and binding signature). Pipeline: preprocessor → lexer → parser (AST of plain objects) → checker (types, implicit casts, overloads, attribute bindings) → code generator.
+- The function table is separate from the core; the core ships constructors and casts, `len`, `printf` and the `ch` family, the library is added entry by entry.
+- **Wrangle**: runs a snippet over points, vertices, primitives or detail. `@name` reads the current element of the input and writes the current element of the output; reads never see other elements' writes. Attributes written are allocated in the output, the rest are shared. Writing a missing attribute creates it on the run-over class. Geometry-changing library functions (`addpoint`, `removeprim`, …) queue edits applied after the loop.
+- `ch("name")` in a snippet reads the node's own parms; references to other nodes are parm expressions, which lovely-nodes keeps right on rename.
+- Compile problems carry source ranges and become cook problems of the node; the node then outputs its input unchanged.
 
 ## Adapter
 
@@ -92,7 +104,7 @@ As in Houdini, geometry is four tables:
 
 ## The first slice (next)
 
-A thin slice end to end: five nodes (box, grid, transform, merge, copy to points), the cook with its cache, a viewport that orbits and shows the mesh with its edges, a spreadsheet of the selected node's points. After it: polyextrude, groups, and picking faces in the viewport, to test the data structure on real modeling.
+A thin slice end to end: five nodes (box, grid, transform, merge, copy to points) and a test geometry node, the cook with its cache, a viewport that orbits and shows the mesh with its edges, a spreadsheet of the selected node's points. After it: polyextrude, groups, and picking faces in the viewport, to test the data structure on real modeling.
 
 ## Open decisions
 
