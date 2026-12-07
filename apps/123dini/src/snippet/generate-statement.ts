@@ -1,0 +1,63 @@
+// Typed statements → JS source lines. Control flow maps one to one onto JS; a
+// snippet's `return;` becomes `break body;`, leaving the labelled block that holds
+// the element's code so the stores after it still run.
+import { generateExpression, type GenerateState } from "./generate-expression.js";
+import type { TStatement } from "./typed.js";
+
+/** The label of the block around one element's code. */
+export const BODY_LABEL = "body";
+
+export function generateStatements(g: GenerateState, statements: readonly TStatement[], indent: string): string[] {
+  return statements.flatMap((statement) => generateStatement(g, statement, indent));
+}
+
+function generateStatement(g: GenerateState, s: TStatement, indent: string): string[] {
+  const inner = indent + "  ";
+  switch (s.type) {
+    case "expression":
+      return [`${indent}${generateExpression(g, s.expression)};`];
+    case "declare":
+      return [`${indent}${declaration(g, s)};`];
+    case "block":
+      return [`${indent}{`, ...generateStatements(g, s.body, inner), `${indent}}`];
+    case "if": {
+      const lines = [`${indent}if (${generateExpression(g, s.test)}) {`, ...nested(g, s.consequent, inner)];
+      if (s.alternate === null) return [...lines, `${indent}}`];
+      return [...lines, `${indent}} else {`, ...nested(g, s.alternate, inner), `${indent}}`];
+    }
+    case "for": {
+      const init = s.init === null ? "" : forInit(g, s.init);
+      const test = s.test === null ? "" : generateExpression(g, s.test);
+      const update = s.update === null ? "" : generateExpression(g, s.update);
+      return [`${indent}for (${init}; ${test}; ${update}) {`, ...nested(g, s.body, inner), `${indent}}`];
+    }
+    case "while":
+      return [`${indent}while (${generateExpression(g, s.test)}) {`, ...nested(g, s.body, inner), `${indent}}`];
+    case "doWhile":
+      return [`${indent}do {`, ...nested(g, s.body, inner), `${indent}} while (${generateExpression(g, s.test)});`];
+    case "break":
+      return [`${indent}break;`];
+    case "continue":
+      return [`${indent}continue;`];
+    case "exit":
+      return [`${indent}break ${BODY_LABEL};`];
+    case "empty":
+      return [];
+  }
+}
+
+/** A statement inside braces the caller writes: a block's statements are inlined (the braces already scope them). */
+function nested(g: GenerateState, s: TStatement, indent: string): string[] {
+  return s.type === "block" ? generateStatements(g, s.body, indent) : generateStatement(g, s, indent);
+}
+
+function declaration(g: GenerateState, s: Extract<TStatement, { type: "declare" }>): string {
+  const parts = s.declarators.map((d) => `${d.name} = ${generateExpression(g, d.init)}`);
+  return `${s.isConst ? "const" : "let"} ${parts.join(", ")}`;
+}
+
+function forInit(g: GenerateState, init: TStatement): string {
+  if (init.type === "declare") return declaration(g, init);
+  if (init.type === "expression") return generateExpression(g, init.expression);
+  throw new Error("generate: a for initializer is a declaration or an expression");
+}

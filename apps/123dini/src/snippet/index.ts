@@ -13,3 +13,22 @@ export {
   type PreprocessProblem,
   type Pragma,
 } from "./preprocess.js";
+export { compileSnippet, type CompileOptions, type CompileResult, type SnippetProgram } from "./compile.js";
+export { runSnippet, type RunOptions, type RunResult } from "./run.js";
+export { check, type CheckResult } from "./check.js";
+export { generateProgram } from "./generate.js";
+export type { ElementFunction, ProgramColumn, ProgramContext, ProgramFactory } from "./generate.js";
+export type { BindingInfo, BuiltinName, TExpr, TLValue, TStatement, TypedProgram } from "./typed.js";
+export {
+  typeEquals,
+  typeFromName,
+  typeName,
+  type ArrayType,
+  type PrimitiveType,
+  type PrimitiveTypeName,
+  type StructType,
+  type Type,
+} from "./types.js";
+export { functionTable, signatureText, type FunctionEntry, type FunctionTable, type Overload } from "./functions.js";
+export { CORE_FUNCTIONS } from "./functions-core.js";
+export { resolveOverload, type Resolution } from "./functions-resolve.js";
