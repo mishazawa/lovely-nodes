@@ -3,7 +3,7 @@ import { chainBridge } from "./chain-bridge.js";
 import type { GestureState } from "./gesture.js";
 
 /**
- * The commands that shake `paths` loose (ARCHITECTURE "Shake a node out of a
+ * The commands that shake `paths` loose (docs/editor/gestures.md "Shake a node out of a
  * chain"): wires between two of them stay; every wire to or from the outside
  * is disconnected. When they form one unbroken chain with one wire in at the
  * top and one consumer at the bottom, that source is first connected to the

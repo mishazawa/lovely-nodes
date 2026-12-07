@@ -5,7 +5,7 @@ import { segmentEntersRect } from "./stroke-crossing.js";
 import { planWireStroke, wireStrokeCommands } from "./wire-stroke-plan.js";
 
 /**
- * Wire many nodes in one stroke (ARCHITECTURE "Editor gestures" → "Wire many
+ * Wire many nodes in one stroke (docs/editor/gestures.md "Wire many
  * nodes in one stroke"). Pure. While the `wireStroke` hold key is down a press
  * anywhere starts a free-hand stroke; every node whose box it crosses is
  * visited, once, in the order the stroke reaches it (the scene highlights it),

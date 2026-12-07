@@ -6,7 +6,7 @@ import { insertIntoWire, type InsertIntoWirePlan } from "./insert-into-wire.js";
 import type { InsertTarget } from "./scene.js";
 
 /**
- * Whether dragging `paths` may end in a drop onto a wire (ARCHITECTURE "Drop
+ * Whether dragging `paths` may end in a drop onto a wire (docs/editor/gestures.md "Drop
  * a node onto a wire"): exactly one node, with no wires at all, and at least
  * one input (fixed or multi) and one output. A multi-selection only moves.
  */

@@ -20,7 +20,7 @@ export type InsertIntoWirePlan = {
 };
 
 /**
- * Plans inserting the node at `path` into a wire (ARCHITECTURE "Drop a node
+ * Plans inserting the node at `path` into a wire (docs/editor/gestures.md "Drop a node
  * onto a wire"): the wire's upper part goes into the input `chooseInput`
  * picks for its source type, the lower part leaves from the output
  * `chooseOutput` picks for the consumer's input. The second connect replaces

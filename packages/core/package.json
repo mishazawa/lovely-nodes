@@ -1,8 +1,24 @@
 {
   "name": "@lovely-nodes/core",
-  "version": "0.0.0",
-  "private": true,
+  "version": "0.1.0",
+  "description": "Headless model for Houdini-style node graphs: node types, commands with inverses, events, validation, versioned JSON. No dependencies; runs in the browser and Node.",
+  "keywords": [
+    "node-graph",
+    "node-editor",
+    "graph",
+    "houdini",
+    "undo"
+  ],
+  "license": "MIT",
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/mishazawa/lovely-nodes.git",
+    "directory": "packages/core"
+  },
+  "homepage": "https://github.com/mishazawa/lovely-nodes#readme",
+  "bugs": "https://github.com/mishazawa/lovely-nodes/issues",
   "type": "module",
+  "sideEffects": false,
   "exports": {
     ".": {
       "source": "./src/index.ts",
@@ -10,8 +26,17 @@
       "default": "./dist/index.js"
     }
   },
-  "files": ["dist"],
+  "files": [
+    "dist",
+    "src",
+    "!src/**/*.test.ts",
+    "!src/test"
+  ],
   "scripts": {
-    "build": "tsc -p tsconfig.json"
+    "build": "node -e \"require('fs').rmSync('dist',{recursive:true,force:true})\" && tsc -p tsconfig.json",
+    "prepack": "npm run build"
+  },
+  "publishConfig": {
+    "access": "public"
   }
 }

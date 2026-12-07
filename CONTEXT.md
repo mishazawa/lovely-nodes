@@ -54,6 +54,14 @@ _Avoid_: comment, annotation
 The saved file holding a graph together with the editor's data for it (positions, boxes, notes, views).
 _Avoid_: project, hip
 
+**Editor data**:
+What the editor keeps about a graph outside it and saves in the scene file: node positions, network boxes, sticky notes and the view of each network.
+_Avoid_: layout (that is the positions alone), UI data, metadata
+
+**Editor state**:
+Everything the editor remembers while it is open: the editor data plus what lives only for the session, such as the selection.
+_Avoid_: session, UI state
+
 **Atomic node**:
 A node implemented directly by its adapter, with no network inside to dive into, like Houdini's built-in operators.
 _Avoid_: primitive, compiled node
