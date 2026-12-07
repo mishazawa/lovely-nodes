@@ -55,6 +55,7 @@ export { DOT_TYPE, dotNodeType, isDot } from "./dot.js";
 export { displayHolder } from "./display.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
+export { wireInto, wiresFrom, wiresInto } from "./wires.js";
 export { createStore } from "./store.js";
 export type { Store, StoreBatch, StoreListener, StoreSource } from "./store.js";
 export { saveGraph } from "./save-graph.js";
