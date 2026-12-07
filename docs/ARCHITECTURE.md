@@ -351,4 +351,4 @@ Later: inline expand of subnets as an alternative view (prototype variant C, bra
 ## Open decisions
 
 Settle with the developer before building on them; record each as an ADR when settled.
-- Expression syntax.
+- None. Expression syntax was settled in [ADR 0023](adr/0023-expressions-and-parm-references.md) (accepted, not built; the sections above change when it is built).
