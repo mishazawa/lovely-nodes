@@ -28,6 +28,8 @@ describe("createEditorStore", () => {
   it("starts with every node of a graph with no layout placed", () => {
     const store = createStore({ graph, types });
     const editorStore = createEditorStore({ store, types });
+    expect(editorStore.store).toBe(store);
+    expect(editorStore.types).toBe(types);
     expect(Object.keys(editorStore.getState().layout).sort()).toEqual(["/net", "/net/a", "/src"]);
     expect(editorStore.getData()).toEqual({
       layout: editorStore.getState().layout,
