@@ -1,6 +1,6 @@
 # Changelog
 
-What changes for someone who builds on the packages, newest first. `@lovely-nodes/core`, `@lovely-nodes/editor` and `@lovely-nodes/adapter-ffmpeg` share one version, so one list covers all three. Add a line under Unreleased in the PR that makes the change, written for the user of the library: what they can do now, or what they must change in their code. A release moves Unreleased under the new version ([docs/releasing.md](docs/releasing.md)).
+What changes for someone who builds on the packages, newest first. `@lovely-nodes/core`, `@lovely-nodes/editor` and `@lovely-nodes/adapter-ffmpeg` share one version, so one list covers all three. Add a line under Unreleased in the PR that makes the change, written for the user of the library: what they can do now, or what they must change in their code. `scripts/set-version.mjs` moves Unreleased under the new version at release ([docs/releasing.md](docs/releasing.md)).
 
 ## Unreleased
 
