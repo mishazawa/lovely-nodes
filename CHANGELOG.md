@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **editor: an editor store beside core's store.** `createEditorStore({ store, types, data? })` holds the editor's state (`EditorState`: positions, boxes and notes, navigation, selection, the selected box or note, what is open over the network), follows every change of core's store, gives every node a position, and notifies once per change with core's events and editor events (`layout:changed`, `boxes:changed`, `network:changed`, `view:changed`, `selection:changed`, `overlay:changed`) in one list. `getData()` is the scene file's editor data; `replace(graph, data)` swaps in a loaded scene. The network view and the Parameter panel do not use it yet.
+
 ## 0.1.0 — 2026-12-07
 
 - **First release on npm.** `@lovely-nodes/core`, `@lovely-nodes/editor` and `@lovely-nodes/adapter-ffmpeg` install with `npm install`, as ES modules with TypeScript types and no dependencies of their own.

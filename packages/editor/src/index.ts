@@ -1,4 +1,4 @@
-export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, nodesIn } from "./auto-layout.js";
+export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, layoutEveryNetwork, nodesIn } from "./auto-layout.js";
 export { boxRect, boxSelection, nodesTouching } from "./box-select.js";
 export { createClipboardIO } from "./clipboard-io.js";
 export type { ClipboardIO, SystemClipboard } from "./clipboard-io.js";
@@ -42,6 +42,7 @@ export {
 } from "./boxes-notes.js";
 export type { BoxesAndNotes, NetworkBox, NetworkBoxesAndNotes, NetworkItemRef, StickyNote } from "./boxes-notes.js";
 export { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
+export { followEvents } from "./follow-events.js";
 export { barInlet, barOutlet, itemHitRegions, sceneItems } from "./boxes-notes-scene.js";
 export type { ItemHit, ItemPart, SceneBox, SceneItems, SceneNote } from "./boxes-notes-scene.js";
 export { collapseSelection } from "./collapse-selection.js";
@@ -100,6 +101,12 @@ export type {
   EditorSectionResult,
   NetworkItemsDocument,
 } from "./editor-section.js";
+export { diffEditorStates } from "./editor-diff.js";
+export type { EditorDiff, EditorEvent } from "./editor-diff.js";
+export { editorDataOf, initialEditorState } from "./editor-state.js";
+export type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
+export { createEditorStore } from "./editor-store.js";
+export type { EditorListener, EditorNotification, EditorStore, EditorStoreOptions } from "./editor-store.js";
 export { extractContents } from "./extract-contents.js";
 export type { ExtractContentsInput } from "./extract-contents.js";
 export { createEditorHistory } from "./editor-history.js";
