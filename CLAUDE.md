@@ -55,7 +55,7 @@ Goal: a human opens any file and edits it without learning a framework.
 
 - `develop` is the default branch on GitHub and the working branch; feature branches merge into `develop`. `main` is the release branch: merging `develop` into `main` publishes the playground; a `v<version>` tag on `main` publishes the libraries to npm (ADR 0018, [docs/releasing.md](docs/releasing.md)).
 - `main` is protected by the ruleset "main: releases only": changes land only through a pull request (no approvals required), merged with a merge commit (squash and rebase are refused); no force-push, no deletion, no bypass. Only `develop` → `main` release PRs go there; the ruleset cannot check the source branch, so that part is on us.
-- A PR that changes what a user of the packages sees (API, behaviour, a fix, a new node) adds a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), written for that user; a breaking change says what to change in their code. Docs-only and internal changes add nothing. The release moves those lines under the version.
+- A PR that changes what a user of the packages sees (API, behaviour, a fix, a new node) adds a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md), written for that user; a breaking change says what to change in their code. Docs-only and internal changes add nothing. `scripts/set-version.mjs` moves those lines under the version at release.
 - After each release, merge `main` back into `develop` with a PR and a merge commit (never squash), so the release merge commits are in `develop` and the branches don't show as diverged.
 - Anyone with write access can push a `v*` tag, and a tag publishes to npm at once: push one only for a real release.
 - GitHub Actions run **only on push to `main` and on `v*` tags**. PRs and other branches run nothing in CI, so local `npm test` and `tsc --noEmit` are the gate.
@@ -66,7 +66,7 @@ Deploy workflow, `.github/workflows/deploy.yml` (on push to `main`):
 3. Deploy `playground/dist` to Cloudflare Workers static assets via `cloudflare/wrangler-action`. `wrangler.jsonc` lives in `playground/`; wrangler stays out of `package.json`.
 - Secrets: `CLOUDFLARE_API_TOKEN` (Workers edit permission only), `CLOUDFLARE_ACCOUNT_ID`.
 
-Release workflow, `.github/workflows/release.yml` (on push of a `v*` tag): checks the tag equals every package version, `npm ci`, `tsc --noEmit`, `npm test`, then `npm publish --workspaces`. Auth is npm trusted publishing (`id-token: write`, no npm token secret), which adds provenance. No caching; `concurrency` per tag without cancelling.
+Release workflow, `.github/workflows/release.yml` (on push of a `v*` tag): checks the tag equals every package version and `CHANGELOG.md` has a section for it, `npm ci`, `tsc --noEmit`, `npm test`, then `npm publish --workspaces`. Auth is npm trusted publishing (`id-token: write`, no npm token secret), which adds provenance. No caching; `concurrency` per tag without cancelling.
 - No caching: no `actions/cache`, no `cache:` option on `actions/setup-node`.
 - `concurrency` group per branch with `cancel-in-progress: true`, so only the newest push deploys.
 - `permissions: contents: read`.

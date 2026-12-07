@@ -1,5 +1,5 @@
 // Fails unless every published package, and every workspace dependency on one,
-// is at the given version. Used by the release workflow and `npm run release:check`.
+// is at the given version and CHANGELOG.md has a section for it. Used by the release workflow and `npm run release:check`.
 import { readFileSync } from "node:fs";
 
 const PACKAGES = ["packages/core", "packages/editor", "packages/adapter-ffmpeg", "playground"];
@@ -17,6 +17,9 @@ for (const dir of PACKAGES) {
     if (name.startsWith("@lovely-nodes/") && range !== expected) mismatches.push(`${pkg.name} depends on ${name}@${range}`);
   }
 }
+
+const changelog = readFileSync("CHANGELOG.md", "utf8").split("\n");
+if (!changelog.some((line) => line.startsWith(`## ${expected} `))) mismatches.push(`CHANGELOG.md has no "## ${expected}" section`);
 
 if (mismatches.length > 0) {
   console.error(`Expected version ${expected}:\n  ${mismatches.join("\n  ")}`);

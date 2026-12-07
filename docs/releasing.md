@@ -11,14 +11,14 @@
    ```bash
    npm install
    ```
-2. In [`CHANGELOG.md`](../CHANGELOG.md), move the lines under `## Unreleased` under a new heading `## 0.2.0 — <date>` (ISO date, right below Unreleased), leaving Unreleased empty. A change that breaks users' code says what to change.
-3. Run `npm test` and `npx tsc --noEmit` locally with ffmpeg installed, then merge `develop` into `main` through a pull request with a merge commit (`main` accepts nothing else).
-4. Tag the merge on `main` and push the tag:
+   The script also moves the lines under `## Unreleased` in [`CHANGELOG.md`](../CHANGELOG.md) under `## 0.2.0 — <today>` and leaves Unreleased empty. Read the new section before you go on.
+2. Run `npm test` and `npx tsc --noEmit` locally with ffmpeg installed, then merge `develop` into `main` through a pull request with a merge commit (`main` accepts nothing else).
+3. Tag the merge on `main` and push the tag:
    ```bash
    git tag v0.2.0 && git push origin v0.2.0
    ```
-   The `Release to npm` workflow checks that the tag matches the package versions, runs the checks and publishes all three packages with provenance.
-5. Merge `main` back into `develop` with a pull request and a merge commit, so the branches don't diverge.
+   The `Release to npm` workflow checks that the tag matches the package versions and that the changelog has a section for it, runs the checks and publishes all three packages with provenance.
+4. Merge `main` back into `develop` with a pull request and a merge commit, so the branches don't diverge.
 
 To see what a package will contain: `npm pack --dry-run -w packages/core`.
 
