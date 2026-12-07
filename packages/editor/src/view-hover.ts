@@ -1,0 +1,78 @@
+import type { Path } from "@lovely-nodes/core";
+import { problemMark } from "./draw-look.js";
+import { rectContains, type Point } from "./geometry.js";
+import { hitTest } from "./hit-test.js";
+import type { HitRegion, Scene, SceneNode } from "./scene.js";
+
+/**
+ * What the pointer is over, for the drawer's hover highlight: the topmost hit
+ * region under it (a node, a flag, a port, a multi-input bar, a part of a box
+ * or note), or null. The view keeps it as raw input, never in the editor state.
+ */
+export type Hover = HitRegion | null;
+
+export function hoverAt(scene: Scene, point: Point): Hover {
+  return hitTest(scene, point);
+}
+
+/** Equal keys draw the same highlight, so a pointer move that keeps it needs no redraw. */
+export function hoverKey(hover: Hover): string {
+  if (hover === null) return "";
+  switch (hover.kind) {
+    case "wire":
+      return `wire ${hover.to.node} ${hover.to.input}`;
+    case "node":
+      return `node ${hover.path}`;
+    case "flag":
+      return `flag ${hover.path} ${hover.flag}`;
+    case "multi-input":
+      return `multi ${hover.path}`;
+    case "input":
+      return `input ${hover.path} ${hover.input}`;
+    case "output":
+      return `output ${hover.path} ${hover.output}`;
+    case "item":
+      return `item ${hover.item.type} ${hover.item.id} ${hover.part}`;
+  }
+}
+
+/** The node whose body lights up: the one under the pointer, or whose flag, port or bar is. */
+export function hoveredNode(hover: Hover): Path | null {
+  if (hover === null || hover.kind === "wire" || hover.kind === "item") return null;
+  return hover.path;
+}
+
+/**
+ * The tooltip at `point` (network space), or null: a flag's name, a port's
+ * number (`input 1 (required)`, `output 0`), a multi-input bar's wires, and the
+ * problems of a node over its problem mark or of a dot over its circle.
+ */
+export function tooltipAt(scene: Scene, point: Point): string | null {
+  const hit = hitTest(scene, point);
+  if (hit === null || hit.kind === "wire" || hit.kind === "item") return null;
+  const node = scene.nodes.find((candidate) => candidate.path === hit.path);
+  if (node === undefined) return null;
+  switch (hit.kind) {
+    case "flag":
+      return hit.flag;
+    case "output":
+      return `output ${hit.output}`;
+    case "input": {
+      const port = node.inputs[hit.input];
+      if (port === undefined) return null;
+      return `input ${port.number ?? port.index}${port.required ? " (required)" : ""}`;
+    }
+    case "multi-input": {
+      const multi = node.multiInput;
+      return multi === null ? null : `inputs ${multi.first}+ (${multi.count} wired)`;
+    }
+    case "node":
+      return problemTooltip(node, point);
+  }
+}
+
+function problemTooltip(node: SceneNode, point: Point): string | null {
+  if (node.problems.length === 0) return null;
+  if (node.shape === "box" && !rectContains(problemMark(node).rect, point)) return null;
+  return node.problems.map((problem) => problem.type).join(", ");
+}

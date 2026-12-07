@@ -2,7 +2,7 @@ import { validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
-import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, wirePathData, type SceneInput } from "./scene.js";
+import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, type SceneInput } from "./scene.js";
 import { selectNode, selectNodes, selectWire } from "./selection.js";
 import { graphOf, node, subnet, subnetInput, subnetOutput, subnetTypes, types, wire } from "./test/fixtures.js";
 import { initialView } from "./view.js";
@@ -50,7 +50,7 @@ describe("scene", () => {
     expect(w?.end).toEqual({ x: NODE_WIDTH / 2, y: 100 });
     expect(w?.control1.y).toBeGreaterThan(w?.start.y ?? 0);
     expect(w?.control2.y).toBeLessThan(w?.end.y ?? 0);
-    expect(w && wirePathData(w)).toMatch(/^M75,30 C75,\d+ 75,\d+ 75,100$/);
+    expect([w?.control1.x, w?.control2.x]).toEqual([NODE_WIDTH / 2, NODE_WIDTH / 2]);
   });
 
   it("marks problem nodes, empty required inputs and mismatched wires", () => {
@@ -123,6 +123,18 @@ describe("scene", () => {
   it("carries the view through untouched", () => {
     const view = { network: "/", x: 12, y: 34, scale: 0.5 };
     expect(scene(input({ graph: chain, layout: chainLayout, view })).view).toBe(view);
+  });
+
+  it("puts the selected nodes after the others and the current one last, so it is drawn on top and hit first", () => {
+    const graph = graphOf({ "/a": node("source"), "/b": node("filter"), "/c": node("filter"), "/d": node("filter") });
+    // All four on one spot.
+    const layout = { "/a": { x: 0, y: 0 }, "/b": { x: 0, y: 0 }, "/c": { x: 0, y: 0 }, "/d": { x: 0, y: 0 } };
+    const plain = scene(input({ graph, layout }));
+    const order = plain.nodes.map((n) => n.path);
+    const [first, second, third, fourth] = order;
+    const result = scene(input({ graph, layout, selection: selectNodes([first ?? "", third ?? ""], first ?? "") }));
+    expect(result.nodes.map((n) => n.path)).toEqual([second, fourth, third, first]);
+    expect(hitTest(result, { x: 40, y: 15 })).toMatchObject({ kind: "node", path: first });
   });
 });
 

@@ -3,7 +3,8 @@ import { createClipboardIO } from "./clipboard-io.js";
 import { BOX_TITLE_HEIGHT, itemsIn, type NetworkItemRef } from "./boxes-notes.js";
 import { contextMenuItems, type ContextMenuItem } from "./context-menu.js";
 import { openContextMenu } from "./context-menu-dom.js";
-import { createSceneDrawer } from "./draw-svg.js";
+import { createSceneDrawer } from "./draw-canvas.js";
+import { readPalette } from "./draw-palette.js";
 import { editorScene } from "./editor-scene.js";
 import type { EditorState, Overlay } from "./editor-state.js";
 import type { EditorNotification, EditorStore } from "./editor-store.js";
@@ -32,10 +33,11 @@ import { installNetworkViewStyles } from "./styles.js";
 import { tabFilterOutputType, tabFilterThrough } from "./tab-filter.js";
 import { openTabMenu } from "./tab-menu.js";
 import { keepsOverlayWidget } from "./overlay-widget.js";
+import { hoverAt, hoverKey, tooltipAt, type Hover } from "./view-hover.js";
 import { toNetwork, toScreen, type ViewportSize } from "./view.js";
 
 export type NetworkViewOptions = {
-  /** The element the view fills; it gets the `ln-network` class and an `<svg>` child. */
+  /** The element the view fills; it gets the `ln-network` class and a `<canvas>` child. */
   readonly element: HTMLElement;
   /**
    * The editor store the view draws and changes: positions, boxes and notes,
@@ -54,7 +56,7 @@ export type NetworkViewOptions = {
 export type NetworkView = {
   /** Frames every node of the current network, as the H key does (`view/frame` with the element's size). */
   readonly frameAll: () => void;
-  /** Removes listeners and the svg. */
+  /** Removes listeners and the canvas. */
   readonly destroy: () => void;
 };
 
@@ -85,10 +87,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   const document = element.ownerDocument;
   const window = document.defaultView;
   if (window === null) throw new Error("mountNetworkView: element is not in a window");
+  /** The window, narrowed for the closures below. */
+  const host: Window = window;
   const keymap = resolveKeymap(options.keymap, platformOf(window.navigator.platform || window.navigator.userAgent));
   installNetworkViewStyles(document);
 
-  const svg = document.createElementNS("http://www.w3.org/2000/svg", "svg");
+  const canvas = document.createElement("canvas");
   const pathBar = createPathBar(
     document,
     (path) => act({ type: "network/go", path }),
@@ -102,10 +106,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   note.hidden = true;
   note.setAttribute("role", "status");
   let noteTimer: ReturnType<typeof setTimeout> | null = null;
-  element.append(pathBar.element, svg, note);
-  const drawer = createSceneDrawer(svg);
-  /** The svg's size in pixels, once known: the drawer draws only what is near it. */
-  let svgSize: ViewportSize | null = null;
+  element.append(pathBar.element, canvas, note);
+  const drawer = createSceneDrawer(canvas);
+  /** The canvas's size in CSS pixels, once known (from the `ResizeObserver`); nothing is drawn before. */
+  let canvasSize: ViewportSize | null = null;
+  /** The animation frame that will draw `current`, while one is requested: at most one draw per frame. */
+  let frameRequest: number | null = null;
+  /** What the pointer is over, for the hover highlight; raw input, kept here. */
+  let hover: Hover = null;
 
   /** The knife or wire-stroke key held right now, if any: the `mode` of the next press. */
   let hold: HoldAction | null = null;
@@ -124,7 +132,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   let hovered = false;
   /** The pointer's last position over the view, in its pixels; where the Tab menu opens. */
   let lastPointer: Point | null = null;
-  /** The last primary press (in the svg's pixels), to tell a double-click. */
+  /** The last primary press (in the canvas's pixels), to tell a double-click. */
   let lastPress: { at: Point; time: number } | null = null;
   // navigator.clipboard is missing outside secure contexts, whatever the DOM types say.
   const systemClipboard: Clipboard | undefined = window.navigator.clipboard ?? undefined;
@@ -155,8 +163,39 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function drawCurrent(): void {
-    drawer.draw(current, svgSize);
+    requestDraw();
     pathBar.show(network());
+  }
+
+  /** Draws `current` on the next animation frame; requests made before it share that one draw. */
+  function requestDraw(): void {
+    if (frameRequest !== null) return;
+    frameRequest = host.requestAnimationFrame(() => {
+      frameRequest = null;
+      paint();
+    });
+  }
+
+  function paint(): void {
+    if (canvasSize === null) return;
+    const style = host.getComputedStyle(element);
+    drawer.draw(current, {
+      size: canvasSize,
+      pixelRatio: host.devicePixelRatio,
+      palette: readPalette((variable) => style.getPropertyValue(variable)),
+      hover,
+    });
+  }
+
+  /** Follows the pointer over the scene: redraws when the highlight changes and sets the tooltip. */
+  function updateHover(at: Point | null): void {
+    const next = at === null ? null : hoverAt(current, at);
+    const tooltip = at === null ? null : tooltipAt(current, at);
+    const title = tooltip ?? "";
+    if (canvas.title !== title) canvas.title = title;
+    if (hoverKey(next) === hoverKey(hover)) return;
+    hover = next;
+    requestDraw();
   }
 
   function render(): void {
@@ -165,7 +204,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function frameAll(): void {
-    const rect = svg.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     act({ type: "view/frame", size: { width: rect.width, height: rect.height } });
   }
 
@@ -181,7 +220,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   function localPoint(event: { clientX: number; clientY: number }): Point {
-    const rect = svg.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     return { x: event.clientX - rect.left, y: event.clientY - rect.top };
   }
 
@@ -222,7 +261,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   /** Stops treating the gesture's pointer as one: its later moves and release do nothing. */
   function letGoOfPointer(): void {
-    if (gesturePointer !== null && svg.hasPointerCapture(gesturePointer)) svg.releasePointerCapture(gesturePointer);
+    if (gesturePointer !== null && canvas.hasPointerCapture(gesturePointer)) canvas.releasePointerCapture(gesturePointer);
     gesturePointer = null;
   }
 
@@ -237,7 +276,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     // no double-click, no Alt+drag duplicate, no Alt+click dot.
     const mode = primary && !spaceHeld ? modeOf(hold) : undefined;
     if (primary && !spaceHeld && mode === undefined && isDoubleClick(event)) return;
-    svg.setPointerCapture(event.pointerId);
+    canvas.setPointerCapture(event.pointerId);
     if (middle || spaceHeld) {
       pan = { pointerId: event.pointerId, last: localPoint(event) };
       element.classList.add("ln-panning");
@@ -253,6 +292,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   function onPointerMove(event: PointerEvent): void {
     lastPointer = localPoint(event);
+    if (pan === null) updateHover(networkPoint(event));
     if (gesturePointer === event.pointerId) {
       act({ type: "pointer/move", point: networkPoint(event), modifiers: pointerModifiers(event), time: event.timeStamp });
       return;
@@ -401,7 +441,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   /** The pointer in network space, or the middle of the view when the pointer is elsewhere. */
   function cursorPoint(): Point {
-    const rect = svg.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     const at = hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 };
     return toNetwork(currentView(state()), at);
   }
@@ -518,9 +558,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     return menu.close;
   }
 
-  /** A point in the svg's pixels in the element's: the menus are placed in the element, which has the path bar above the svg. */
+  /** A point in the canvas's pixels in the element's: the menus are placed in the element, which has the path bar above the canvas. */
   function inElement(point: Point): Point {
-    const rect = svg.getBoundingClientRect();
+    const rect = canvas.getBoundingClientRect();
     const box = element.getBoundingClientRect();
     return { x: point.x + rect.left - box.left, y: point.y + rect.top - box.top };
   }
@@ -653,26 +693,29 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   };
   const onLeave = (): void => {
     hovered = false;
+    updateHover(null);
   };
 
-  svg.addEventListener("pointerdown", onPointerDown);
-  svg.addEventListener("pointermove", onPointerMove);
-  svg.addEventListener("pointerup", onPointerUp);
-  svg.addEventListener("pointercancel", onPointerCancel);
-  svg.addEventListener("wheel", onWheel, { passive: false });
-  svg.addEventListener("auxclick", onAuxClick);
-  svg.addEventListener("contextmenu", onContextMenu);
+  canvas.addEventListener("pointerdown", onPointerDown);
+  canvas.addEventListener("pointermove", onPointerMove);
+  canvas.addEventListener("pointerup", onPointerUp);
+  canvas.addEventListener("pointercancel", onPointerCancel);
+  canvas.addEventListener("wheel", onWheel, { passive: false });
+  canvas.addEventListener("auxclick", onAuxClick);
+  canvas.addEventListener("contextmenu", onContextMenu);
   element.addEventListener("pointerenter", onEnter);
   element.addEventListener("pointerleave", onLeave);
   window.addEventListener("keydown", onKeyDown);
   window.addEventListener("keyup", onKeyUp);
   window.addEventListener("blur", releaseKeys);
-  // A resize shows more or less of the network: draw what came into view.
+  // A resize shows more or less of the network: draw what came into view, at the new size.
   const resizeObserver = new window.ResizeObserver(() => {
-    svgSize = { width: svg.clientWidth, height: svg.clientHeight };
-    drawCurrent();
+    canvasSize = { width: canvas.clientWidth, height: canvas.clientHeight };
+    requestDraw();
   });
-  resizeObserver.observe(svg);
+  resizeObserver.observe(canvas);
+  // Moving to a screen of another pixel ratio resizes the window: redraw sharp for it.
+  window.addEventListener("resize", requestDraw);
 
   if (!hasCurrentView(state())) frameAll();
   // An overlay already open in the editor store (an agent's, say) shows at once.
@@ -695,7 +738,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       element.removeEventListener("pointerenter", onEnter);
       element.removeEventListener("pointerleave", onLeave);
       resizeObserver.disconnect();
-      svg.remove();
+      window.removeEventListener("resize", requestDraw);
+      if (frameRequest !== null) window.cancelAnimationFrame(frameRequest);
+      frameRequest = null;
+      canvas.remove();
       pathBar.element.remove();
       element.classList.remove("ln-network", "ln-panning", "ln-pan-ready");
     },
