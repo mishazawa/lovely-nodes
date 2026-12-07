@@ -1,6 +1,6 @@
 # 0023: Expressions and parm references that survive rename
 
-Status: accepted 2026-12-07; not built. The implementation issues are listed in [Core: expressions and node references that survive rename](https://github.com/mishazawa/lovely-nodes/issues/148). The edits to `ARCHITECTURE.md`, `CONTEXT.md` and `docs/editor/` listed under "Doc edits" land with the code, not before.
+Status: accepted 2026-12-07; built 2026-12-07 through the issues listed in [Core: expressions and node references that survive rename](https://github.com/mishazawa/lovely-nodes/issues/148): #221 (PR #228), #222 (PR #227), #223 (PR #229), #224 (PR #231), #225 (PR #232), #226 (PR #230). `ARCHITECTURE.md`, `CONTEXT.md` and `docs/editor/` describe the built code. Node references ("Later") are not built.
 
 ## Context
 
