@@ -17,7 +17,7 @@ One package; each layer is a folder under `src/` whose public API is its `index.
 | `geometry` | the geometry tables, attributes, groups; pure builders and readers | nothing | standard JS |
 | `snippet` | the snippet language (VEX-compatible): preprocessor, parser, checker, code generator, runtime, function table | `geometry` | standard JS |
 | `operations` | one pure function per operation, declared next to its node type data | `geometry`, `snippet` | standard JS |
-| `cook` | which nodes to compute, in what order, and the per-node cache; evaluates parm expressions | `geometry`, `operations`, `snippet`, `@lovely-nodes/core` | standard JS |
+| `cook` | which nodes to compute, in what order, and the per-node cache; will evaluate parm expressions (planned, ADR 0002) | `geometry`, `operations`, `snippet`, `@lovely-nodes/core` | standard JS |
 | `adapter` | turns operation declarations into lovely-nodes node types and the registry | `geometry`, `operations`, `@lovely-nodes/core` | standard JS |
 | `viewport` | WebGL2 drawing of a geometry, camera, orbit control, picking | `geometry`, `twgl.js`, `gl-matrix` | DOM, WebGL2 |
 | `app` | the page: mounts the editor, viewport and spreadsheet and wires them together | every layer, `@lovely-nodes/core`, `@lovely-nodes/editor` | DOM |
@@ -61,17 +61,17 @@ As in Houdini, geometry is four tables:
 ## Operations
 
 - An operation is a pure function: `(inputs, parms) → { geometry, problems, log }`. `inputs` holds one geometry per input index, `undefined` where an input is not connected (the cook never runs an operation whose required inputs are missing). `problems` are data (`severity`, `message`, and for snippet problems a source `range`); `log` is printed text (a wrangle's `printf`). It never mutates its inputs, never throws (it clamps or reports), and knows nothing of the graph. Types: `src/operations/declaration.ts`.
-- **Node types are declared once, next to the operation**, as plain data in the operation's file: name, label, description, aliases, inputs (count, labels, which are required, an optional multi-input such as Merge's), parms (name, label, kind, default, range, menu, help). The adapter turns that declaration into a lovely-nodes `NodeType` and registers it; nothing else restates inputs, parms or defaults.
-- Parms arrive as plain values (number, string, boolean), already filled with defaults by lovely-nodes; the cook has already evaluated any parm expression (see Cook). Vector parms (`t`, `r`, `s`) are three float parms until lovely-nodes has parm tuples (see Open decisions).
+- **Node types are declared once, next to the operation**, as plain data in the operation's file: name, label, description, aliases, inputs (a fixed list in order, each with a label and whether it is required; required inputs come first), parms (name, label, kind `int` / `float` / `string` / `toggle` / `menu`, default, help, and optionally a soft range, menu items, and `multiline` for a string that holds code). The adapter turns that declaration into a lovely-nodes `NodeType` and registers it; nothing else restates inputs, parms or defaults.
+- Parms arrive as plain values (number, string, boolean), every declared parm present. lovely-nodes stores every declared parm from a node's creation and fills missing ones from the type's defaults when it loads a graph; the cook (`nodeParms`, `src/cook/parms.ts`) fills any still missing from the declaration's default (a hand-built graph) and turns a value that is not plain into a problem on the node. Once parm expressions are built, the cook evaluates them first (see Cook). Vector parms (`t`, `r`, `s`) are three float parms until lovely-nodes has parm tuples (see Open decisions).
 
 ## Cook
 
 - The cook computes the geometry of one target: the **display node of the current network** (the network the editor is in, `state.navigation.network`). Inside a subnet that is the subnet's display node, whether or not the subnet has a subnet output, as lovely-nodes ADR 0019 "What the viewer shows" prescribes.
 - From the target it walks upstream through wires with lovely-nodes core's traversal helpers (`effectiveSource` looks through bypass, dots and subnet boundaries), computing inputs before the node that reads them.
-- **A cache per node** keeps the last result with what it was computed from. A node is recomputed only when it changed (its type or parms; lovely-nodes graphs are immutable with structural sharing, so an unchanged node is the same object) or when the result of one of its inputs changed. Everything else is a cache hit. Entries of deleted nodes are dropped; a rename re-keys them.
+- **A cache per node** keeps the last result with what it was computed from. A node is recomputed only when it changed (its type or parms; lovely-nodes graphs are immutable with structural sharing, so an unchanged node is the same object) or when the result of one of its inputs changed. Everything else is a cache hit.
 - The cook is pure apart from its cache, which is a value passed in and returned (`cook(graph, target, cache, operationOf) → { geometry, node, cache, problems, logs }`); the app holds it. `operationOf` maps a node type reference to its operation; the app passes the adapter's, since cook does not import adapter.
 - The cache is keyed on the node object itself plus the identity of its input geometries: an unchanged node is the same object between graphs, and a rename keeps the object, so renamed nodes keep their entries for free. Entries of nodes no longer in the graph are dropped on every cook.
-- **Parm expressions** (not built yet: a parm value that is not a plain number, string or boolean is a problem "expressions are not supported yet" on its node). A parm value may be `{ expr }` (lovely-nodes ADR 0023). Before running an operation the cook substitutes each `(ch path)` with the referenced parm's evaluated value (core's substitution helper), evaluates the text as a snippet-language expression and coerces it to the parm's kind, so operations only ever see plain values. Broken references and cycles are problems on the node.
+- **Parm expressions** (planned, ADR 0002; not built: a parm value that is not a plain number, string or boolean is a problem "expressions are not supported yet" on its node, and the node outputs its first input). They wait for the local lovely-nodes checkout to reach its ADR 0023. A parm value may be `{ expr }` (lovely-nodes ADR 0023). Before running an operation the cook substitutes each `(ch path)` with the referenced parm's evaluated value (core's substitution helper), evaluates the text as a snippet-language expression and coerces it to the parm's kind, so operations only ever see plain values. Broken references and cycles are problems on the node.
 - A problem (missing required input, an operation's error) is data tied to a node path, so the editor can mark the node and the app can say what went wrong.
 - The app recomputes on the editor store's notifications that change the graph or the current network (`network:changed`, graph events). During a parm slider drag lovely-nodes sets the parm on every step; whether to cook live or on release is the app's choice.
 
@@ -79,10 +79,14 @@ As in Houdini, geometry is four tables:
 
 [ADR 0002](adr/0002-snippet-language.md); build plan: [plans/vex-core.md](plans/vex-core.md).
 - A VEX-compatible language for SOP snippets, compiled to one JavaScript function per snippet (`new Function`, cached by source and binding signature). Pipeline: preprocessor → lexer → parser (AST of plain objects) → checker (types, implicit casts, overloads, attribute bindings) → code generator.
-- The function table is separate from the core; the core ships constructors and casts, `len`, `printf` and the `ch` family, the library is added entry by entry.
-- **Wrangle**: runs a snippet over points, vertices, primitives or detail. `@name` reads the current element of the input and writes the current element of the output; reads never see other elements' writes. Attributes written are allocated in the output, the rest are shared. Writing a missing attribute creates it on the run-over class. Geometry-changing library functions (`addpoint`, `removeprim`, …) queue edits applied after the loop.
+- The function table is separate from the core; the core table holds constructors and casts, `set`, `len` and `printf`, and the library is added entry by entry. The `ch` family (`ch`, `chf`, `chi`, `chv`, `chu`, `chp`, `chs`) is not a table entry: the checker special-cases it, since its argument must be a constant parm name and becomes an entry of the program's parm list.
+- **Wrangle**: runs a snippet over points, vertices, primitives or detail ("run over"). `@name` reads the current element of the input and writes the current element of the output; reads never see other elements' writes.
+  - **Reads** look the name up in an order that depends on the run-over class; the first class that has it wins: vertices → vertex, point, primitive, detail; primitives → primitive, detail; points → point, detail; detail → detail. A name found nowhere reads its default (an attribute declaration's value, else the type's zero). A found attribute of another type than the binding is a problem, and the run does not happen (the input passes through).
+  - **Writes** always go to the run-over class. A written attribute that exists on the run-over class is copied into a new output column; one that does not gets a new run-over column of that name, filled with the default (the declaration's value or the type's zero), not with the values read from another class. A name that exists only on another class therefore reads that class's value but writes a new run-over attribute; the other class's attribute is left alone, as in Houdini. Attributes not written are shared with the input, never copied.
+  - `@group_name` reads and writes membership on the run-over class (detail has no groups). `@opinputN_name` reads input N at the same element numbers, with a warning and defaults when the input or attribute is missing.
+  - Geometry-changing library functions (`addpoint`, `removeprim`, …) are planned: they will queue edits applied after the loop.
 - `ch("name")` in a snippet reads the node's own parms; references to other nodes are parm expressions, which lovely-nodes keeps right on rename.
-- Compile problems carry source ranges and become cook problems of the node; the node then outputs its input unchanged.
+- Compile problems carry source ranges and become cook problems of the node; the node then outputs its input unchanged. Runtime errors do the same: a run that throws, or that uses up its loop limit (loop iterations of the whole run, all elements together; 100 million by default, `RunOptions.loopLimit`; the wrangle passes 10 million), returns its first input unchanged with a problem, keeping whatever `printf` printed.
 
 ## Adapter
 
@@ -104,9 +108,11 @@ As in Houdini, geometry is four tables:
 - The spreadsheet shows one table (points first, a switcher for vertices, primitives and detail) of the cooked geometry: one row per element (capped at 1000 rows), one column per attribute component, one per group. For now it shows the display node of the current network (see Open decisions). Beside it a problems panel lists the cook's problems (node path, `line:column` for snippet problems) and the `printf` log.
 - Until the viewport exists, the page is the network view, the Parameter panel, the spreadsheet and the problems panel.
 
-## The first slice (next)
+## What is built, and what is next
 
-A thin slice end to end: five nodes (box, grid, transform, merge, copy to points) and a test geometry node, the cook with its cache, a viewport that orbits and shows the mesh with its edges, a spreadsheet of the selected node's points. After it: polyextrude, groups, and picking faces in the viewport, to test the data structure on real modeling.
+Built: a Test Geometry node (fixtures: quad, cube, line of points, grid) wired into an Attribute Wrangle, the cook with its cache, the spreadsheet (points, vertices, primitives, detail) and the problems panel with the `printf` log. There is no viewport yet.
+
+Next, a thin slice end to end: box, grid, transform, merge and copy to points, and a viewport that orbits and shows the mesh with its edges. After it: polyextrude, groups, and picking faces in the viewport, to test the data structure on real modeling.
 
 ## Open decisions
 
@@ -117,3 +123,5 @@ Settle with the developer before building on them; record each as an ADR when se
 - Which node the spreadsheet shows: the selected node (cooked on demand, cache shared with the display cook) or the display node. The first slice shows the display node.
 - Live or on-release cooking during parm drags. The first slice cooks live.
 - How the network view marks a node with a cook problem: lovely-nodes' editor marks only `validate` problems and has no public way to add ours; that is a request to lovely-nodes.
+- A wrangle's loop budget while the user waits: the wrangle passes a fixed 10 million iterations, lower than the snippet layer's 100 million, because cooks run on the main thread. Options: keep a fixed interactive budget, check elapsed time instead of counting iterations, or run cooks off the main thread (a worker) so a long snippet does not freeze the page.
+- A multiline string parm for snippets: `ParmDeclaration.multiline` is declared on the wrangle's snippet parm, but lovely-nodes' `ParmTemplate` has no such field, so the adapter drops it and the Parameter panel shows a one-line field. That is a request to lovely-nodes.

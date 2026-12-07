@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cubeFixture, getAttribute, gridFixture, positions, quadFixture, type Geometry } from "../geometry/index.js";
-import { attribWrangle } from "./attribwrangle.js";
+import { WRANGLE_LOOP_LIMIT, attribWrangle } from "./attribwrangle.js";
 import type { Parms } from "./declaration.js";
 
 /** A copy of everything a wrangle could wrongly write into: the P values and the table maps. */
@@ -33,6 +33,13 @@ describe("attribwrangle", () => {
     expect(runOver?.menu?.map((item) => item.token)).toEqual(["detail", "primitives", "points", "vertices"]);
     expect(runOver?.default).toBe("points");
     expect(parms.find((parm) => parm.name === "snippet")?.kind).toBe("string");
+  });
+
+  it("stops an endless loop at the wrangle's loop limit and outputs its input", () => {
+    const quad = quadFixture();
+    const result = wrangle([quad], { class: "detail", snippet: "while (1) {}" });
+    expect(result.geometry).toBe(quad);
+    expect(result.problems.map((p) => p.message).join("\n")).toContain(`loop limit reached (${WRANGLE_LOOP_LIMIT} iterations)`);
   });
 
   it("runs the default snippet over points, leaving the input unchanged", () => {

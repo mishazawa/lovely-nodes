@@ -11,7 +11,6 @@ export {
   createAttribute,
   readAttributeRow,
   typeDefault,
-  writeAttributeRow,
 } from "./attribute.js";
 export type { Attribute, AttributeValue, FloatAttribute, IntAttribute, StringAttribute } from "./attribute.js";
 export { createStringInterner, internStrings } from "./stringTable.js";

@@ -23,7 +23,7 @@ Done means green: `npm test` and `npm run typecheck` both pass. There is no CI; 
 ## Stack
 
 - TypeScript `strict: true` with `noUncheckedIndexedAccess`, ES modules, `NodeNext` resolution: relative imports use `.js` extensions. Vite for the app, Vitest for tests (`environment: "node"`).
-- One package, layers as folders under `src/` (geometry, operations, cook, adapter, viewport, app). Each layer's public API is its `index.ts`; another layer imports it only through that file. `src/layers.test.ts` enforces which layer may import which; `tsconfig.headless.json` type-checks geometry, operations, cook and adapter with lib `ES2022` only, so DOM or WebGL there fails `npm run typecheck`.
+- One package, layers as folders under `src/` (geometry, snippet, operations, cook, adapter, viewport, app). Each layer's public API is its `index.ts`; another layer imports it only through that file. `src/layers.test.ts` enforces which layer may import which; `tsconfig.headless.json` type-checks geometry, snippet, operations, cook and adapter with lib `ES2022` only, so DOM or WebGL there fails `npm run typecheck`.
 - **lovely-nodes is a local-path dependency for now** (`file:../lovely-nodes/packages/*`, its `develop` branch), resolved to its TypeScript sources through the `"source"` export condition (`tsconfig.json` `customConditions`, `resolve.conditions` in both Vite configs, `server.fs.allow` in `vite.config.ts`). Its sources are type-checked by our `tsc`, so a lovely-nodes checkout that does not compile breaks ours. How to switch to npm: [ADR 0001](docs/adr/0001-foundations.md), "Depending on lovely-nodes".
 - **Never change lovely-nodes from this repo.** It knows nothing about geometry and must stay that way. If something is missing there, stop and tell the developer what and why.
 - We use lovely-nodes' public API only: `@lovely-nodes/core` and `@lovely-nodes/editor` (`mountEditor`, or `createEditorStore` + `mountNetworkView` + `mountParmPanel`, ADR 0019 there). Not `@lovely-nodes/editor/internals`: it has no stability promise.
@@ -43,7 +43,7 @@ Goal: a human opens any file and edits it without learning a framework.
 
 ## Tests
 
-- Every function in the geometry and cook layers ships with headless tests in the same change; operations too. These run in Node with no DOM.
+- Every function in the geometry, snippet and cook layers ships with headless tests in the same change; operations too. These run in Node with no DOM.
 - Operations: check the result's counts, topology and attribute values on small inputs, and that the inputs are unchanged afterwards.
 - Cook: count operation calls to prove the cache works (an unchanged node is not recomputed; a parm change recomputes that node and what is downstream of it, nothing else).
 - Viewport and app code is checked by hand in `npm run dev`; keep its decisions in pure functions (buffers from geometry, camera math, picking rays) and test those.

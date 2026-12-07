@@ -12,7 +12,7 @@ Status: accepted, 2026-12-07.
 
 **Browser only, TypeScript only, until a working prototype.** No backend, no C, no WebAssembly yet. Scope is modeling only: no simulations, no volumes, no sculpting.
 
-**Geometry is tables, as in Houdini.** Points, vertices, primitives and detail. An attribute is a typed column on one of them (`float`, `int`, `vector`, `string`); a group is a boolean column. Polygons can have any number of sides.
+*Superseded in part by [ADR 0003](0003-attribute-types.md): the attribute types are those listed there.* **Geometry is tables, as in Houdini.** Points, vertices, primitives and detail. An attribute is a typed column on one of them (`float`, `int`, `vector`, `string`); a group is a boolean column. Polygons can have any number of sides.
 
 **Columns are flat typed arrays** (`Float32Array`, `Int32Array`, `Uint8Array`), so hot spots can later move to C or WebAssembly without changing the data layout.
 
@@ -26,7 +26,7 @@ Status: accepted, 2026-12-07.
 
 **Stack and code style follow lovely-nodes:** TypeScript strict, ES modules, Vite, Vitest; plain data, pure functions, side effects at the edges, one concept per file, no `any`. Allowed dependencies: `typescript`, `vite`, `vitest`, `@lovely-nodes/*`, `twgl.js`, `gl-matrix`; anything else needs the developer's approval first. Every function of the geometry and cook layers ships with headless tests in the same change.
 
-**One package, layers as folders** (`geometry`, `operations`, `cook`, `adapter`, `viewport`, `app`), with the dependency rules of [ARCHITECTURE.md](../ARCHITECTURE.md) enforced by a test on imports and by a DOM-free type-check of the headless layers. A single app needs no workspaces; if a layer is ever published or reused, it becomes a package then.
+*Superseded in part by [ADR 0002](0002-snippet-language.md): it adds the `snippet` layer.* **One package, layers as folders** (`geometry`, `operations`, `cook`, `adapter`, `viewport`, `app`), with the dependency rules of [ARCHITECTURE.md](../ARCHITECTURE.md) enforced by a test on imports and by a DOM-free type-check of the headless layers. A single app needs no workspaces; if a layer is ever published or reused, it becomes a package then.
 
 ### Depending on lovely-nodes
 

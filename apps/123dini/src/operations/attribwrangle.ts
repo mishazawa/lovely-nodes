@@ -37,9 +37,16 @@ const classParm: ParmDeclaration = {
 
 export const DEFAULT_WRANGLE_SNIPPET = "@P.y += 0.1;";
 
+/**
+ * Loop iterations one cook of the wrangle may take, all elements together: lower
+ * than the snippet layer's default so an endless loop stops while the user waits
+ * (cooks run on the main thread). See docs/ARCHITECTURE.md, "Open decisions".
+ */
+export const WRANGLE_LOOP_LIMIT = 10_000_000;
+
 const snippetParm: ParmDeclaration = {
   name: "snippet",
-  label: "VEXpression",
+  label: "Snippet",
   kind: "string",
   default: DEFAULT_WRANGLE_SNIPPET,
   multiline: true,
@@ -51,7 +58,7 @@ export const attribWrangleDeclaration: OperationDeclaration = {
   label: "Attribute Wrangle",
   description:
     "Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. Reads and writes attributes with `@name`.",
-  aliases: ["wrangle", "vex", "snippet", "pointwrangle"],
+  aliases: ["wrangle", "snippet"],
   inputs: [
     { label: "Geometry to process with the wrangle", required: true },
     { label: "Second input, read with @opinput1_name", required: false },
@@ -77,7 +84,7 @@ export const attribWrangle: Operation = {
     if (!compiled.ok) return { geometry: first, problems: compiled.problems.map(fromSnippet), log: [] };
 
     const runOver = RUN_OVER[menuToken(parms, classParm)] ?? "point";
-    const ran = runSnippet(compiled.program, { inputs, runOver, parms });
+    const ran = runSnippet(compiled.program, { inputs, runOver, parms, loopLimit: WRANGLE_LOOP_LIMIT });
     return {
       geometry: ran.geometry,
       problems: [...compiled.problems, ...ran.problems].map(fromSnippet),

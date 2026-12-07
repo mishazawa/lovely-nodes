@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { readAttributeRow } from "./attribute.js";
 import { checkGeometry } from "./checkGeometry.js";
 import { ELEMENT_CLASSES } from "./elementClass.js";
-import { elementCount, emptyGeometry, getAttribute, getGroup, positions, tableOf } from "./geometry.js";
+import { elementCount, emptyGeometry, getAttribute, getGroup, groupTableOf, positions, tableOf } from "./geometry.js";
 import { geometryFromArrays } from "./geometryFromArrays.js";
 
 describe("emptyGeometry", () => {
@@ -44,6 +44,14 @@ describe("accessors", () => {
     expect(getAttribute(g, "point", "missing")).toBeUndefined();
     expect([...(getGroup(g, "point", "tip") ?? [])]).toEqual([0, 0, 1]);
     expect(getGroup(g, "primitive", "tip")).toBeUndefined();
+  });
+
+  it("finds the group-holding table of points, vertices and primitives", () => {
+    expect(groupTableOf(g, "point")).toBe(g.points);
+    expect(groupTableOf(g, "vertex")).toBe(g.vertices);
+    expect(groupTableOf(g, "primitive")).toBe(g.primitives);
+    expect([...(groupTableOf(g, "point").groups.get("tip") ?? [])]).toEqual([0, 0, 1]);
+    expect(groupTableOf(g, "vertex").groups.size).toBe(0);
   });
 
   it("throws from positions when P is missing", () => {

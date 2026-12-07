@@ -6,7 +6,7 @@ Status: decisions settled in [ADR 0002](../adr/0002-snippet-language.md) and [AD
 
 One node, **Attribute Wrangle**, that runs a snippet in our VEX-compatible language over the elements of its input geometry, end to end: snippet text in a parm → compile → run over points, vertices, primitives or detail → new geometry → visible in the app's spreadsheet.
 
-**Core, not library.** The language itself (preprocessing, lexing, parsing, types, operators, statements, user functions, structs, arrays, strings, dicts, attribute bindings) and the function table through which the library is added. Of the library only what the language needs: constructors and casts (`int()`, `float()`, `vector2()`, `vector()`, `vector4()`, `matrix2()`, `matrix3()`, `matrix()`, `string()`, `set()`, `array()`), `len`, `printf`, and `ch`/`chf`/`chi`/`chv`/`chs` (the node's own parms). Everything else (`point()`, `setpointattrib()`, `addpoint()`, `fit()`, `noise()`, `nearpoint()`, `hedge_*`, …) is later and only adds entries to the table.
+**Core, not library.** The language itself (preprocessing, lexing, parsing, types, operators, statements, user functions, structs, arrays, strings, dicts, attribute bindings) and the function table through which the library is added. Of the library only what the language needs: constructors and casts (`int()`, `float()`, `vector2()`, `vector()`, `vector4()`, `matrix2()`, `matrix3()`, `matrix()`, `string()`, `set()`, `array()`), `len`, `printf`, and `ch`/`chf`/`chi`/`chv`/`chu`/`chp`/`chs` (the node's own parms). Everything else (`point()`, `setpointattrib()`, `addpoint()`, `fit()`, `noise()`, `nearpoint()`, `hedge_*`, …) is later and only adds entries to the table.
 
 Not in scope: shading contexts, shader calls, `illuminance`, `gather`, `forpoints`, volumes, VOPs, user `#include` files, multithreading.
 
@@ -17,7 +17,7 @@ Sources: SideFX docs `vex/lang`, `statement`, `arrays`, `dicts`, `strings`, `sni
 | Layer | Holds |
 |---|---|
 | `geometry` | the four tables, attribute columns of every ADR 0003 type, groups; `geometryFromArrays` and readers; fixtures (quad, cube, line of points, grid) shared by tests and the Test Geometry node |
-| `snippet` | `preprocess`, `lex`, `parse`, `check`, `generate`, the runtime, the function table; public: `compileSnippet(source, options) → { program } \| { problems }`, `runSnippet(program, { inputs, runOver, parms }) → { geometry, problems, log }`, and later `evaluateExpression` |
+| `snippet` | `preprocess`, `lex`, `parse`, `check`, `generate`, the runtime, the function table; public: `compileSnippet(source, options) → { ok: true, program, problems } \| { ok: false, problems }`, `runSnippet(program, { inputs, runOver, parms }) → { geometry, problems, log }`, and later `evaluateExpression` |
 | `operations` | `attribwrangle` (inputs: up to 4, first required; parms: `snippet` string, `class` menu points/vertices/primitives/detail) and `testgeometry` (parm `shape` menu) |
 | `adapter` | node types for these, the registry |
 | `cook` | the minimal cook of `ARCHITECTURE.md` (parm expressions come after lovely-nodes' checkout is on a `develop` with ADR 0023) |
@@ -56,9 +56,16 @@ Each step is test-first and ends with `npm test` and `npm run typecheck` green a
 
 ## Verification
 
-- Unit tests at every stage; a corpus `src/snippet/corpus/*.test.ts` of snippets with expected outputs on fixtures.
+- Unit tests at every stage; the snippet tests (`src/snippet/*.test.ts`) are the corpus of snippets with expected outputs on fixtures. A separate corpus folder is not planned.
 - `// houdini-check` tests list the rules to confirm in real Houdini.
-- A 1M-point run of `@P.y += 1;` well under a second.
+- A 1M-point run of `@P.y += 1;`: measured at about 30 ms; the test (`src/snippet/run.test.ts`) asserts under 2 s so a slow machine does not fail it.
+
+## Known limits
+
+- Problem columns are inexact after macro expansion or a line continuation: the preprocessor maps lines back to the source, not columns.
+- A by-reference argument's place is evaluated twice (once to read, once to write back), so `f(a[i++])` increments `i` twice.
+- Two scalar arguments naming one variable do not alias: each parameter writes back on its own.
+- A brace list given directly as a function argument (`f({1, 2, 3})`) gets no expected type from the parameter.
 
 ## Later
 

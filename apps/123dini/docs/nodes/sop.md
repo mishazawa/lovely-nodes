@@ -9,7 +9,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 
 ## Attribute Wrangle
 
-`sop::attribwrangle::v1` · new nodes are named `attribwrangle1`, `attribwrangle2`, … · Tab finds it by `aw`, `attribwrangle`, `wrangle`, `vex`, `snippet`, `pointwrangle`
+`sop::attribwrangle::v1` · new nodes are named `attribwrangle1`, `attribwrangle2`, … · Tab finds it by `aw`, `attribwrangle`, `wrangle`, `snippet`
 
 Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. Reads and writes attributes with `@name`.
 
@@ -29,7 +29,7 @@ Runs a snippet of VEX-compatible code over every point, vertex or primitive of t
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Run Over | `class` | menu | `points` | Which elements the snippet runs once for: every point, vertex or primitive of the first input, or the detail once. `@name` reads and writes that class. One of `detail` (Detail (only once)), `primitives` (Primitives), `points` (Points), `vertices` (Vertices). |
-| VEXpression | `snippet` | string | `@P.y += 0.1;` | The snippet to run, in the VEX-compatible snippet language. `@P` is the current element's position, `@ptnum` its number; `ch("name")` reads a parm of this node. |
+| Snippet | `snippet` | string | `@P.y += 0.1;` | The snippet to run, in the VEX-compatible snippet language. `@P` is the current element's position, `@ptnum` its number; `ch("name")` reads a parm of this node. |
 
 ## Test Geometry
 

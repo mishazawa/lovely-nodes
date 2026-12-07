@@ -1,12 +1,12 @@
 # 0002: The snippet language and parm expressions
 
-Status: accepted, 2026-12-07. Not built; the build order is in [docs/plans/vex-core.md](../plans/vex-core.md).
+Status: accepted, 2026-12-07. The language and the wrangle are built; parm expressions are not yet. The build order is in [docs/plans/vex-core.md](../plans/vex-core.md).
 
 ## Context
 
 Houdini's Attribute Wrangle runs a VEX snippet over the elements of a geometry. VEX is documented (SideFX docs `vex/lang`, `statement`, `arrays`, `dicts`, `strings`, `snippets`, `pragmas`, `vcc`), so a compatible language can be written from the documentation, in TypeScript, with no runtime dependency. It is a compiler (lexer, preprocessor, parser, type checker, code generator, runtime), much larger than any single operation, and it is wanted in two places: inside the wrangle, and as the language of parm expressions.
 
-lovely-nodes now has expressions as parm values (its ADR 0023, built): `ParmValue = number | string | boolean | { expr: string }`. Core knows only the parm references `(ch path)` in the text, rewrites them on rename, reparent, copy and paste, reports broken references and cycles, and gives the adapter each reference's span and path to substitute. What an expression means is the adapter's business. lovely-nodes has no spare parms (parms on one node beyond its type's declaration).
+lovely-nodes has expressions as parm values (its ADR 0023, built on lovely-nodes' GitHub `develop`; the local `../lovely-nodes` checkout we build against is behind it, so parm expressions here wait for that checkout to be updated): `ParmValue = number | string | boolean | { expr: string }`. Core knows only the parm references `(ch path)` in the text, rewrites them on rename, reparent, copy and paste, reports broken references and cycles, and gives the adapter each reference's span and path to substitute. What an expression means is the adapter's business. lovely-nodes has no spare parms (parms on one node beyond its type's declaration).
 
 ## Decision
 
@@ -41,7 +41,7 @@ We pick one behaviour, write it as a test, and mark the test for checking in Hou
 
 ### `ch()` and parm expressions
 
-- **Inside a snippet, `ch("name")`, `chf`, `chi`, `chv`, `chs` read the wrangle's own parms**, by name. The operation receives them as plain values like any other operation; it never sees the graph. A path inside snippet text (`ch("../box1/sizey")`) is not supported: lovely-nodes could not see or rewrite it on rename.
+- **Inside a snippet, `ch("name")`, `chf`, `chi`, `chv`, `chu`, `chp`, `chs` read the wrangle's own parms**, by name. The operation receives them as plain values like any other operation; it never sees the graph. A path inside snippet text (`ch("../box1/sizey")`) is not supported: lovely-nodes could not see or rewrite it on rename.
 - **References to other nodes' parms are parm expressions**: a parm of the wrangle (or of any node) holds `{ expr: "(ch ../box1/sizey) * 2" }`. lovely-nodes core keeps the path right on rename, reparent, copy and paste; our adapter supplies the meaning.
 - **The cook evaluates expressions before an operation runs**: for every `{ expr }` parm value it substitutes each `(ch path)` (core's substitution helper) with the referenced parm's value, evaluated the same way, then evaluates the text as a snippet-language expression and coerces the result to the parm's kind. Operations keep receiving plain values. A broken reference or a cycle is a problem on the node (core's `validate` already reports both).
 - Parms created from the snippet (Houdini's "create spare parameters" button) need per-node parms in lovely-nodes. That is a request to lovely-nodes, raised when the wrangle is in use; until then the wrangle reads the parms its node type declares.

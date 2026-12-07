@@ -38,8 +38,23 @@ Code in the snippet language, a VEX-compatible language of our own, held in a pa
 **Wrangle**
 A node that runs a snippet once per element of one element class of its input ("run over" points, vertices, primitives or detail) and outputs the changed geometry.
 
+**Run over**
+The element class a wrangle runs its snippet over: once per point, vertex or primitive, or once for the detail. It decides which element `@name` reads and writes, and where a read looks for the attribute.
+
+**Element number values**
+Read-only ints a snippet gets for the current element: `@ptnum`, `@vtxnum`, `@primnum` (its point, vertex and primitive), `@elemnum`, and the counts `@numpt`, `@numprim`, `@numvtx`, `@numelem`. Their meaning depends on the run-over class; -1 where there is none.
+
 **Binding**
 `@name` in a snippet: the attribute `name` of the current element, read from the input and written to the output. A prefix (`f@`, `v@`, `i@`, …) gives its type.
+
+**Problem**
+Something wrong a node reports as data, never thrown: a severity (error or warning), a message, and for a snippet a source range shown as `line:column`. The cook ties it to the node's path; the app lists it in the problems panel.
+
+**Log**
+Text a snippet printed with `printf` during a cook, kept per node and shown under the problems.
+
+**Test Geometry / fixture**
+A fixture is a small fixed geometry (a quad, a cube, a line of points, a grid) built in the geometry layer for tests. The Test Geometry node outputs one of them; it is a permanent node, not a stand-in.
 
 **Parm expression**
 A parm value written as an expression (lovely-nodes' `{ expr }`), evaluated by the cook in the snippet language; `(ch path)` in it reads another parm.
