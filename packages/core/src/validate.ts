@@ -7,6 +7,7 @@ import { portsOf, type NodePorts } from "./ports.js";
 import type { Problem } from "./problem.js";
 import { isSubnet, isSubnetBoundary, subnetPortCounts, SUBNET_INPUT_TYPE, subnetOutputNode } from "./subnet.js";
 import { displayHolder } from "./display.js";
+import { wiresFrom, wiresInto } from "./wires.js";
 
 /** Whether an input takes an output of `portType`; `*` accepts anything. */
 export function acceptsPortType(input: InputPort, portType: PortType): boolean {
@@ -87,9 +88,7 @@ function networkProblems(graph: Graph, path: Path, node: GraphNode): Problem[] {
  */
 function missingSubnetOutputProblems(graph: Graph, path: Path): Problem[] {
   const consumed = new Set<number>();
-  for (const wire of graph.wires) {
-    if (wire.from.node === path) consumed.add(wire.from.output);
-  }
+  for (const wire of wiresFrom(graph.wires, path)) consumed.add(wire.from.output);
   const problems: Problem[] = [];
   for (const output of [...consumed].sort((a, b) => a - b)) {
     if (subnetOutputNode(graph, path, output) !== undefined) continue;
@@ -102,13 +101,13 @@ function missingSubnetOutputProblems(graph: Graph, path: Path): Problem[] {
 /** Wires into or out of this node at a port index it does not have. */
 function portRangeProblems(graph: Graph, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
-  for (const wire of graph.wires) {
-    if (wire.to.node === path && inputPortAt(ports, wire.to.input) === undefined) {
+  for (const wire of wiresInto(graph.wires, path)) {
+    if (inputPortAt(ports, wire.to.input) === undefined) {
       problems.push({ type: "port-out-of-range", path, port: "input", index: wire.to.input });
     }
   }
-  for (const wire of graph.wires) {
-    if (wire.from.node === path && wire.from.output >= ports.outputs.length) {
+  for (const wire of wiresFrom(graph.wires, path)) {
+    if (wire.from.output >= ports.outputs.length) {
       problems.push({ type: "port-out-of-range", path, port: "output", index: wire.from.output });
     }
   }
@@ -118,8 +117,7 @@ function portRangeProblems(graph: Graph, path: Path, ports: NodePorts): Problem[
 /** Wires into this node whose source's declared output type the input does not accept. */
 function portTypeProblems(graph: Graph, types: NodeTypeRegistry, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
-  for (const wire of graph.wires) {
-    if (wire.to.node !== path) continue;
+  for (const wire of wiresInto(graph.wires, path)) {
     const input = inputPortAt(ports, wire.to.input);
     const portType = outputTypeOf(graph, types, wire.from);
     if (input === undefined || portType === undefined) continue;
