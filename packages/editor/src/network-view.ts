@@ -52,7 +52,6 @@ export type NetworkViewOptions = {
 };
 
 export type NetworkView = {
-  readonly getScene: () => Scene;
   /** Frames every node of the current network, as the H key does (`view/frame` with the element's size). */
   readonly frameAll: () => void;
   /** Removes listeners and the svg. */
@@ -672,7 +671,6 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   syncOverlay();
 
   return {
-    getScene: () => current,
     frameAll,
     destroy() {
       const open = shown;

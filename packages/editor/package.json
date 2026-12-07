@@ -24,6 +24,11 @@
       "source": "./src/index.ts",
       "types": "./dist/index.d.ts",
       "default": "./dist/index.js"
+    },
+    "./internals": {
+      "source": "./src/internals.ts",
+      "types": "./dist/internals.d.ts",
+      "default": "./dist/internals.js"
     }
   },
   "files": [
