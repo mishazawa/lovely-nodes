@@ -1,0 +1,62 @@
+import { DOT_TYPE, SUBNET_TYPE, getNodeType, labelInitials, nodeReferenceMarkdown } from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { OPERATIONS, attribWrangle, testGeometry } from "../operations/index.js";
+import { nodeTypeOf, nodeTypeRefOf } from "./nodeType.js";
+import { geometryNodeTypes, nodeTypes, operationOf } from "./registry.js";
+
+describe("node types from declarations", () => {
+  it("names every type sop::<name>::v1", () => {
+    expect(geometryNodeTypes.map((type) => type.type)).toEqual(["sop::attribwrangle::v1", "sop::testgeometry::v1"]);
+  });
+
+  it("maps the wrangle's inputs, required count, output and parms", () => {
+    const type = nodeTypeOf(attribWrangle.declaration);
+    expect(type.inputs).toHaveLength(4);
+    expect(type.inputs.every((input) => input.accepts.join() === "geometry")).toBe(true);
+    expect(type.minInputs).toBe(1);
+    expect(type.outputs).toEqual([{ type: "geometry", label: "Geometry" }]);
+    const runOver = type.parms.find((parm) => parm.name === "class");
+    expect(runOver).toMatchObject({ type: "menu", default: "points" });
+    expect(runOver?.menuItems).toEqual(["detail", "primitives", "points", "vertices"]);
+    expect(runOver?.menuLabels).toHaveLength(4);
+    expect(type.parms.find((parm) => parm.name === "snippet")).toMatchObject({ type: "string" });
+  });
+
+  it("gives a type with no inputs no required inputs", () => {
+    const type = nodeTypeOf(testGeometry.declaration);
+    expect(type.inputs).toEqual([]);
+    expect(type.minInputs).toBe(0);
+  });
+
+  it("registers ours together with core's subnets and dots", () => {
+    expect(getNodeType(nodeTypes, "sop::testgeometry::v1")).toBeDefined();
+    expect(getNodeType(nodeTypes, SUBNET_TYPE)).toBeDefined();
+    expect(getNodeType(nodeTypes, DOT_TYPE)).toBeDefined();
+  });
+
+  it("maps a type reference back to its operation", () => {
+    for (const operation of OPERATIONS) expect(operationOf(nodeTypeRefOf(operation.declaration.name))).toBe(operation);
+    expect(operationOf(SUBNET_TYPE)).toBeUndefined();
+    expect(operationOf("sop::nothing::v1")).toBeUndefined();
+  });
+
+  it("every type has a label and description, every parm help, and label initials are unique", () => {
+    const initials = new Set<string>();
+    for (const type of Object.values(nodeTypes)) {
+      expect(type.label, type.type).toBeTruthy();
+      expect(type.description, type.type).toBeTruthy();
+      for (const parm of type.parms) expect(parm.help, `${type.type} ${parm.name}`).toBeTruthy();
+      const short = labelInitials(type.label ?? "");
+      expect(initials.has(short), `${type.type}: initials ${short}`).toBe(false);
+      initials.add(short);
+    }
+  });
+
+  it("keeps docs/nodes/sop.md equal to the generated reference", async () => {
+    const page = nodeReferenceMarkdown(geometryNodeTypes, {
+      title: "Geometry nodes",
+      intro: "Every node 123dini registers besides lovely-nodes' subnets and dots. Generated from the operation declarations by `src/adapter/registry.test.ts`; do not edit by hand.",
+    });
+    await expect(page).toMatchFileSnapshot("../../docs/nodes/sop.md");
+  });
+});

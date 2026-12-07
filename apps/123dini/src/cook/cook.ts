@@ -1,0 +1,128 @@
+// The cook: the geometry of one target node, computed upstream first, reusing the
+// cached result of every node that has not changed. Pure apart from its cache,
+// which is a value passed in and returned. See docs/ARCHITECTURE.md, "Cook".
+//
+// The cache is keyed on the node object itself: lovely-nodes graphs are immutable
+// with structural sharing, so an unchanged node is the same object from one graph
+// to the next, and a renamed node keeps its object (and its entry). An entry is
+// reused when the input geometries it was computed from are the same objects as
+// now; any upstream recompute makes a new geometry, so it ripples downstream.
+import {
+  effectiveSource,
+  forwardedSource,
+  type Graph,
+  type GraphNode,
+  type NodeTypeRef,
+  type Path,
+} from "@lovely-nodes/core";
+import { emptyGeometry, type Geometry } from "../geometry/index.js";
+import type { Operation, OperationInputs, OperationProblem, OperationResult } from "../operations/index.js";
+import { nodeParms } from "./parms.js";
+import type { CookLog, CookProblem } from "./problems.js";
+
+/** What the cook needs from the adapter: the operation behind a node type. */
+export type OperationLookup = (ref: NodeTypeRef) => Operation | undefined;
+
+type CacheEntry = {
+  readonly inputs: OperationInputs;
+  readonly result: OperationResult;
+};
+
+/** The last result of each node, with the inputs it was computed from. Opaque to callers. */
+export type CookCache = ReadonlyMap<GraphNode, CacheEntry>;
+
+export const EMPTY_COOK_CACHE: CookCache = new Map();
+
+export type CookResult = {
+  /** The geometry of the target, or undefined when the target stands for nothing (a dot with no input, an empty subnet). */
+  readonly geometry: Geometry | undefined;
+  /** The node whose geometry that is: the target, or what a bypassed target, a dot or a subnet stands for. */
+  readonly node: Path | undefined;
+  readonly cache: CookCache;
+  /** Problems of the target and every node it was computed from, upstream first. */
+  readonly problems: readonly CookProblem[];
+  /** `printf` output of those nodes, upstream first; nodes that printed nothing are left out. */
+  readonly logs: readonly CookLog[];
+};
+
+function failed(message: string, geometry: Geometry = emptyGeometry()): OperationResult {
+  return { geometry, problems: [{ severity: "error", message }], log: [] };
+}
+
+function sameInputs(a: OperationInputs, b: OperationInputs): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) if (a[i] !== b[i]) return false;
+  return true;
+}
+
+/** Runs one node's operation on its input geometries, or says why it cannot. Never throws. */
+function computeNode(node: GraphNode, operation: Operation, inputs: OperationInputs): OperationResult {
+  const { declaration } = operation;
+  for (let i = 0; i < declaration.inputs.length; i++) {
+    const input = declaration.inputs[i];
+    if (input?.required === true && inputs[i] === undefined) {
+      return failed(`input ${i + 1} (${input.label}) is not connected`);
+    }
+  }
+  const parms = nodeParms(node, declaration);
+  if (parms.type === "problem") return failed(parms.message, inputs[0] ?? emptyGeometry());
+  try {
+    return operation.run(inputs, parms.parms);
+  } catch (error) {
+    // Operations never throw by contract; this keeps one broken operation from taking the app down.
+    return failed(`internal error: ${error instanceof Error ? error.message : String(error)}`, inputs[0] ?? emptyGeometry());
+  }
+}
+
+export function cook(graph: Graph, target: Path, cache: CookCache, operationOf: OperationLookup): CookResult {
+  const next = new Map<GraphNode, CacheEntry>();
+  const live = new Set(Object.values(graph.nodes));
+  for (const [node, entry] of cache) if (live.has(node)) next.set(node, entry);
+
+  const done = new Map<Path, OperationResult>();
+  const visiting = new Set<Path>();
+  const problems: CookProblem[] = [];
+  const logs: CookLog[] = [];
+
+  function finish(path: Path, result: OperationResult): OperationResult {
+    done.set(path, result);
+    for (const problem of result.problems) problems.push(withPath(path, problem));
+    if (result.log.length > 0) logs.push({ path, lines: result.log });
+    return result;
+  }
+
+  function cookNode(path: Path): OperationResult {
+    const known = done.get(path);
+    if (known !== undefined) return known;
+    if (visiting.has(path)) return finish(path, failed("the node feeds into itself"));
+    const node = graph.nodes[path];
+    if (node === undefined) return finish(path, failed(`there is no node ${path}`));
+    const operation = operationOf(node.type);
+    if (operation === undefined) return finish(path, failed(`unknown node type ${node.type}`));
+
+    visiting.add(path);
+    const inputs: (Geometry | undefined)[] = [];
+    for (let i = 0; i < operation.declaration.inputs.length; i++) {
+      const source = effectiveSource(graph, { node: path, input: i });
+      inputs.push(source === undefined ? undefined : cookNode(source.node).geometry);
+    }
+    visiting.delete(path);
+
+    const entry = next.get(node);
+    if (entry !== undefined && sameInputs(entry.inputs, inputs)) return finish(path, entry.result);
+    const result = computeNode(node, operation, inputs);
+    next.set(node, { inputs, result });
+    return finish(path, result);
+  }
+
+  const source = forwardedSource(graph, { node: target, output: 0 });
+  if (source === undefined) return { geometry: undefined, node: undefined, cache: next, problems, logs };
+  const result = cookNode(source.node);
+  return { geometry: result.geometry, node: source.node, cache: next, problems, logs };
+}
+
+function withPath(path: Path, problem: OperationProblem): CookProblem {
+  return problem.range === undefined
+    ? { path, severity: problem.severity, message: problem.message }
+    : { path, severity: problem.severity, message: problem.message, range: problem.range };
+}

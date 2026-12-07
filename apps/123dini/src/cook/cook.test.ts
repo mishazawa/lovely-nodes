@@ -1,0 +1,272 @@
+import {
+  DOT_TYPE,
+  SUBNET_INPUT_TYPE,
+  SUBNET_TYPE,
+  applyTransaction,
+  coreNodeTypes,
+  createRegistry,
+  emptyGraph,
+  type Command,
+  type Graph,
+  type NodeType,
+  type NodeTypeRef,
+  type ParmValue,
+} from "@lovely-nodes/core";
+import { describe, expect, it } from "vitest";
+import { linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
+import { attribWrangle, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
+import { EMPTY_COOK_CACHE, cook, type CookCache } from "./cook.js";
+
+/** Every operation run, as the `tag` parm of the node that ran. */
+let calls: string[] = [];
+
+const sourceDeclaration: OperationDeclaration = {
+  name: "source",
+  label: "Source",
+  description: "Points along X.",
+  inputs: [],
+  parms: [
+    { name: "tag", label: "Tag", kind: "string", default: "", help: "Names the node in `calls`." },
+    { name: "n", label: "Count", kind: "int", default: 3, help: "How many points." },
+  ],
+};
+
+const source: Operation = {
+  declaration: sourceDeclaration,
+  run(_inputs, parms) {
+    calls.push(String(parms["tag"]));
+    return { geometry: linePointsFixture(Number(parms["n"])), problems: [], log: [] };
+  },
+};
+
+const liftDeclaration: OperationDeclaration = {
+  name: "lift",
+  label: "Lift",
+  description: "Adds a detail attribute `lift` holding the parm.",
+  inputs: [
+    { label: "In", required: true },
+    { label: "Extra", required: false },
+  ],
+  parms: [
+    { name: "tag", label: "Tag", kind: "string", default: "", help: "Names the node in `calls`." },
+    { name: "dy", label: "Lift", kind: "float", default: 0, help: "The value written." },
+  ],
+};
+
+const lift: Operation = {
+  declaration: liftDeclaration,
+  run(inputs, parms) {
+    calls.push(String(parms["tag"]));
+    const input = inputs[0];
+    if (input === undefined) throw new Error("the cook ran lift without its required input");
+    return { geometry: withAttribute(input, "detail", "lift", createAttribute("float", 1, [Number(parms["dy"])])), problems: [], log: [] };
+  },
+};
+
+const OPERATIONS: Readonly<Record<NodeTypeRef, Operation>> = {
+  "test::source::v1": source,
+  "test::lift::v1": lift,
+  "sop::attribwrangle::v1": attribWrangle,
+  "sop::testgeometry::v1": testGeometry,
+};
+
+const operationOf = (ref: NodeTypeRef): Operation | undefined => OPERATIONS[ref];
+
+/** Just enough of a node type for core to create nodes and wires; the adapter's real mapping is tested in adapter. */
+function nodeTypeOf(ref: NodeTypeRef, declaration: OperationDeclaration): NodeType {
+  return {
+    type: ref,
+    inputs: declaration.inputs.map(() => ({ accepts: ["geometry"] })),
+    outputs: [{ type: "geometry" }],
+    minInputs: declaration.inputs.filter((input) => input.required).length,
+    parms: declaration.parms.map((parm) => ({ name: parm.name, type: parm.kind, default: parm.default })),
+  };
+}
+
+const types = createRegistry([
+  ...Object.entries(OPERATIONS).map(([ref, operation]) => nodeTypeOf(ref, operation.declaration)),
+  ...coreNodeTypes,
+]);
+
+function edit(graph: Graph, commands: readonly Command[]): Graph {
+  const result = applyTransaction(graph, commands, types);
+  if (!result.ok) throw new Error(`refused: ${JSON.stringify(result.error)}`);
+  return result.graph;
+}
+
+function create(name: string, nodeType: NodeTypeRef, parms: Record<string, ParmValue> = {}, parent = "/"): Command {
+  return { type: "node/create", nodeType, parent, name, parms };
+}
+
+function wire(from: string, to: string, input = 0): Command {
+  return { type: "wire/connect", from: { node: from, output: 0 }, to: { node: to, input } };
+}
+
+function setParm(path: string, parm: string, value: ParmValue): Command {
+  return { type: "parm/set", path, parm, value };
+}
+
+/** /src → /a → /b (display), and /other on its own. */
+function chain(): Graph {
+  return edit(emptyGraph(), [
+    create("src", "test::source::v1", { tag: "src" }),
+    create("a", "test::lift::v1", { tag: "a", dy: 1 }),
+    create("b", "test::lift::v1", { tag: "b", dy: 2 }),
+    create("other", "test::source::v1", { tag: "other" }),
+    wire("/src", "/a"),
+    wire("/a", "/b"),
+    { type: "flag/set", path: "/b", flag: "display", value: true },
+  ]);
+}
+
+function cookAgain(graph: Graph, cache: CookCache) {
+  calls = [];
+  return cook(graph, "/b", cache, operationOf);
+}
+
+describe("cook: the cache", () => {
+  it("cooks upstream first, each node once", () => {
+    const first = cookAgain(chain(), EMPTY_COOK_CACHE);
+    expect(calls).toEqual(["src", "a", "b"]);
+    expect(first.node).toBe("/b");
+    expect(first.problems).toEqual([]);
+    expect(first.geometry?.points.count).toBe(3);
+  });
+
+  it("recomputes nothing when nothing changed", () => {
+    const graph = chain();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    const second = cookAgain(graph, first.cache);
+    expect(calls).toEqual([]);
+    expect(second.geometry).toBe(first.geometry);
+  });
+
+  it("a parm change recomputes that node and what is downstream of it, nothing else", () => {
+    const graph = chain();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    cookAgain(edit(graph, [setParm("/a", "dy", 5)]), first.cache);
+    expect(calls).toEqual(["a", "b"]);
+  });
+
+  it("a change outside what the target reads recomputes nothing", () => {
+    const graph = chain();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    cookAgain(edit(graph, [setParm("/other", "n", 7)]), first.cache);
+    expect(calls).toEqual([]);
+  });
+
+  it("a rename keeps the cached results", () => {
+    const graph = chain();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    cookAgain(edit(graph, [{ type: "node/rename", path: "/a", name: "renamed" }]), first.cache);
+    expect(calls).toEqual([]);
+  });
+
+  it("drops the entries of deleted nodes", () => {
+    const graph = chain();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    expect(first.cache.size).toBe(3);
+    const second = cookAgain(edit(graph, [{ type: "node/delete", path: "/src" }]), first.cache);
+    expect(second.cache.size).toBe(2);
+  });
+});
+
+describe("cook: what the target stands for", () => {
+  it("a bypassed target shows what reaches its input 0", () => {
+    const graph = edit(chain(), [{ type: "flag/set", path: "/b", flag: "bypass", value: true }]);
+    const result = cookAgain(graph, EMPTY_COOK_CACHE);
+    expect(result.node).toBe("/a");
+    expect(calls).toEqual(["src", "a"]);
+  });
+
+  it("looks through a bypassed node and a dot upstream", () => {
+    const graph = edit(emptyGraph(), [
+      create("src", "test::source::v1", { tag: "src", n: 4 }),
+      create("skip", "test::lift::v1", { tag: "skip" }),
+      create("dot", DOT_TYPE),
+      create("b", "test::lift::v1", { tag: "b" }),
+      wire("/src", "/skip"),
+      wire("/skip", "/dot"),
+      wire("/dot", "/b"),
+      { type: "flag/set", path: "/skip", flag: "bypass", value: true },
+    ]);
+    const result = cookAgain(graph, EMPTY_COOK_CACHE);
+    expect(calls).toEqual(["src", "b"]);
+    expect(result.geometry?.points.count).toBe(4);
+  });
+
+  it("a subnet stands for its display node inside, reading the subnet's input", () => {
+    const graph = edit(emptyGraph(), [
+      create("src", "test::source::v1", { tag: "src", n: 2 }),
+      create("net", SUBNET_TYPE),
+      create("in", SUBNET_INPUT_TYPE, { input: 1 }, "/net"),
+      create("inner", "test::lift::v1", { tag: "inner" }, "/net"),
+      wire("/src", "/net"),
+      wire("/net/in", "/net/inner"),
+      { type: "flag/set", path: "/net/inner", flag: "display", value: true },
+    ]);
+    const result = cook(graph, "/net", EMPTY_COOK_CACHE, operationOf);
+    expect(result.node).toBe("/net/inner");
+    expect(result.geometry?.points.count).toBe(2);
+  });
+
+  it("a target that stands for nothing gives no geometry and no problem", () => {
+    const graph = edit(emptyGraph(), [create("dot", DOT_TYPE)]);
+    const result = cook(graph, "/dot", EMPTY_COOK_CACHE, operationOf);
+    expect(result.geometry).toBeUndefined();
+    expect(result.problems).toEqual([]);
+  });
+});
+
+describe("cook: problems", () => {
+  it("a missing required input is a problem on the node, which outputs empty geometry", () => {
+    const graph = edit(chain(), [{ type: "wire/disconnect", to: { node: "/a", input: 0 } }]);
+    const result = cookAgain(graph, EMPTY_COOK_CACHE);
+    expect(calls).toEqual(["b"]);
+    expect(result.problems).toEqual([{ path: "/a", severity: "error", message: "input 1 (In) is not connected" }]);
+    expect(result.geometry?.points.count).toBe(0);
+  });
+
+  it("a parm expression is a problem: expressions are not supported yet", () => {
+    const graph = chain();
+    const a = graph.nodes["/a"];
+    if (a === undefined) throw new Error("no /a");
+    const expression = { expr: "1 + 1" } as unknown as ParmValue;
+    const withExpression: Graph = { ...graph, nodes: { ...graph.nodes, "/a": { ...a, parms: { ...a.parms, dy: expression } } } };
+    const result = cookAgain(withExpression, EMPTY_COOK_CACHE);
+    expect(calls).toEqual(["src", "b"]);
+    expect(result.problems).toEqual([{ path: "/a", severity: "error", message: "parm 'dy': expressions are not supported yet" }]);
+  });
+
+  it("an unknown node type is a problem on the node", () => {
+    const graph: Graph = { nodes: { "/x": { type: "sop::nothing::v1", parms: {}, flags: { display: true } } }, wires: [] };
+    const result = cook(graph, "/x", EMPTY_COOK_CACHE, operationOf);
+    expect(result.problems).toEqual([{ path: "/x", severity: "error", message: "unknown node type sop::nothing::v1" }]);
+  });
+
+  it("a wrangle's compile error comes back with the node path and the snippet position; the input passes through", () => {
+    const graph = edit(emptyGraph(), [
+      create("geo", "sop::testgeometry::v1", { shape: "quad" }),
+      create("wrangle", "sop::attribwrangle::v1", { snippet: "@P.y = 1;\n@P.y = nope;" }),
+      wire("/geo", "/wrangle"),
+    ]);
+    const result = cook(graph, "/wrangle", EMPTY_COOK_CACHE, operationOf);
+    expect(result.problems).toHaveLength(1);
+    expect(result.problems[0]).toMatchObject({ path: "/wrangle", severity: "error", range: { start: { line: 2, column: 8 } } });
+    expect(Array.from(positions(result.geometry ?? linePointsFixture(0)).values)).toEqual(
+      Array.from(positions(testGeometry.run([], { shape: "quad" }).geometry).values),
+    );
+  });
+
+  it("collects printf output per node, and a cache hit keeps it", () => {
+    const graph = edit(emptyGraph(), [
+      create("geo", "sop::testgeometry::v1", { shape: "cube" }),
+      create("wrangle", "sop::attribwrangle::v1", { class: "detail", snippet: 'printf("%d points\\n", @numpt);' }),
+      wire("/geo", "/wrangle"),
+    ]);
+    const first = cook(graph, "/wrangle", EMPTY_COOK_CACHE, operationOf);
+    expect(first.logs).toEqual([{ path: "/wrangle", lines: ["8 points"] }]);
+    const second = cook(graph, "/wrangle", first.cache, operationOf);
+    expect(second.logs).toEqual(first.logs);
+  });
+});

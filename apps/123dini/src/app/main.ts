@@ -1,7 +1,17 @@
-// The application edge: mounts the lovely-nodes editor next to the viewport and the
-// spreadsheet and wires them together. For now only the editor, over an empty graph.
-import { coreNodeTypes, createRegistry, emptyGraph } from "@lovely-nodes/core";
+// The application edge: mounts the lovely-nodes editor, cooks the display node of
+// the current network whenever the graph or the network changes, and draws the
+// spreadsheet and the problems panel. Decisions live in the pure modules beside
+// this one (cookDisplay, spreadsheetTable, problemLines); this file only wires
+// them to the DOM.
+import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
+import { nodeTypes } from "../adapter/index.js";
+import { EMPTY_COOK_CACHE, type CookCache } from "../cook/index.js";
+import type { ElementClass } from "../geometry/index.js";
+import { cookDisplay, type DisplayCook } from "./cookDisplay.js";
+import { initialGraph } from "./initialGraph.js";
+import { problemLines } from "./problemLines.js";
+import { spreadsheetTable } from "./spreadsheet.js";
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -9,9 +19,107 @@ function element(id: string): HTMLElement {
   return found;
 }
 
-mountEditor({
+function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string, text?: string): HTMLElementTagNameMap[K] {
+  const node = document.createElement(tag);
+  if (className !== undefined) node.className = className;
+  if (text !== undefined) node.textContent = text;
+  return node;
+}
+
+const CLASSES: readonly { readonly elementClass: ElementClass; readonly label: string }[] = [
+  { elementClass: "point", label: "Points" },
+  { elementClass: "vertex", label: "Vertices" },
+  { elementClass: "primitive", label: "Primitives" },
+  { elementClass: "detail", label: "Detail" },
+];
+
+const sheet = element("sheet");
+const problemsPanel = element("problems");
+
+let cache: CookCache = EMPTY_COOK_CACHE;
+let cooked: DisplayCook | undefined;
+let cookedGraph: Graph | undefined;
+let cookedNetwork: Path | undefined;
+let shownClass: ElementClass = "point";
+
+function drawSheet(): void {
+  const bar = make("div", "sheet-bar");
+  for (const { elementClass, label } of CLASSES) {
+    const button = make("button", elementClass === shownClass ? "active" : undefined, label);
+    button.type = "button";
+    button.addEventListener("click", () => {
+      shownClass = elementClass;
+      drawSheet();
+    });
+    bar.append(button);
+  }
+
+  const geometry = cooked?.geometry;
+  if (cooked === undefined || geometry === undefined) {
+    bar.append(make("span", "sheet-title", cooked?.display === undefined ? "no display node" : `${cooked.display}: nothing to show`));
+    sheet.replaceChildren(bar);
+    return;
+  }
+  const table = spreadsheetTable(geometry, shownClass);
+  const counts = `${geometry.points.count} points, ${geometry.vertices.count} vertices, ${geometry.primitives.count} primitives`;
+  bar.append(make("span", "sheet-title", `${cooked.node ?? cooked.display ?? ""} · ${counts}`));
+
+  const head = make("tr");
+  for (const column of table.columns) head.append(make("th", undefined, column));
+  const body = make("tbody");
+  for (const row of table.rows) {
+    const tr = make("tr");
+    for (const cell of row) tr.append(make("td", undefined, cell));
+    body.append(tr);
+  }
+  const tableElement = make("table");
+  tableElement.append(make("thead"), body);
+  tableElement.tHead?.append(head);
+
+  const children: HTMLElement[] = [bar, tableElement];
+  if (table.rows.length < table.total) {
+    children.push(make("div", "sheet-note", `showing the first ${table.rows.length} of ${table.total} rows`));
+  }
+  sheet.replaceChildren(...children);
+}
+
+function drawProblems(): void {
+  const children: HTMLElement[] = [make("div", "panel-title", "Problems")];
+  const lines = problemLines(cooked?.problems ?? []);
+  if (lines.length === 0) children.push(make("div", "dim", "none"));
+  for (const line of lines) {
+    const row = make("div", `problem ${line.severity}`);
+    row.append(make("span", "path", line.path), make("span", undefined, line.text));
+    children.push(row);
+  }
+  children.push(make("div", "panel-title", "printf"));
+  const logs = cooked?.logs ?? [];
+  if (logs.length === 0) children.push(make("div", "dim", "nothing printed"));
+  for (const log of logs) {
+    children.push(make("div", "path", log.path));
+    children.push(make("pre", "log", log.lines.join("\n")));
+  }
+  problemsPanel.replaceChildren(...children);
+}
+
+/** Cooks again only when the graph or the current network changed; selection, layout and view changes do not cook. */
+function update(graph: Graph, network: Path): void {
+  if (graph === cookedGraph && network === cookedNetwork) return;
+  cookedGraph = graph;
+  cookedNetwork = network;
+  cooked = cookDisplay(graph, network, cache);
+  cache = cooked.cache;
+  drawSheet();
+  drawProblems();
+}
+
+const { editorStore } = mountEditor({
   network: element("network"),
   parms: element("parms"),
-  graph: emptyGraph(),
-  types: createRegistry([...coreNodeTypes]),
+  graph: initialGraph(nodeTypes),
+  types: nodeTypes,
 });
+
+// Parm slider drags set the parm on every step; cooking live is cheap for now.
+editorStore.subscribe(({ graph, state }) => update(graph, state.navigation.network));
+update(editorStore.getGraph(), editorStore.getState().navigation.network);

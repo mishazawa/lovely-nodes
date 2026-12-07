@@ -1,4 +1,6 @@
 // Public API of the cook layer: cooks the display node of the current network,
 // upstream first, with a cache per node. May import: geometry, operations,
-// @lovely-nodes/core. Standard JS only. See docs/ARCHITECTURE.md.
-export {};
+// snippet, @lovely-nodes/core. Standard JS only. See docs/ARCHITECTURE.md.
+export { cook, EMPTY_COOK_CACHE, type CookCache, type CookResult, type OperationLookup } from "./cook.js";
+export { nodeParms, type NodeParms } from "./parms.js";
+export type { CookLog, CookProblem } from "./problems.js";
