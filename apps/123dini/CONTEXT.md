@@ -1,0 +1,48 @@
+# Context
+
+The vocabulary of 123dini. Words follow Houdini's SOPs. Graph words (node, wire, parm, subnet, display flag, network) are lovely-nodes' and are defined in its CONTEXT.md.
+
+**Geometry**
+What flows along a wire between geometry nodes: four tables (points, vertices, primitives, detail) with their attributes and groups. Immutable: an operation makes a new one.
+
+**Point**
+A row of the points table: a position in space (the `P` attribute) plus its other point attributes. Points carry no connectivity of their own; vertices refer to them.
+
+**Vertex**
+A row of the vertices table: one corner of one primitive, referring to exactly one point. Several vertices (of neighbouring polygons) may refer to the same point. Per-corner data such as UVs on a seam lives on vertices.
+
+**Primitive**
+A row of the primitives table. For now always a polygon: a closed loop of any number of vertices, in winding order. Its vertices are contiguous in the vertices table.
+
+**Detail**
+The table with exactly one row: attributes of the geometry as a whole.
+
+**Element**
+A row of any of the four tables. "Element class" names the table: point, vertex, primitive or detail.
+
+**Attribute**
+A named, typed column on one table: `float`, `int`, `vector` (three floats) or `string`. Stored as a flat typed array. `P` is the point attribute holding positions.
+
+**Group**
+A named boolean column on points, vertices or primitives: which elements belong to the group. Groups are not attributes and have their own names per table.
+
+**Topology**
+Which vertices make up each primitive, and which point each vertex refers to. Changes only when an operation adds or removes elements.
+
+**Operation**
+A pure function from input geometries and parm values to a new geometry, declared together with the data of its node type (inputs, parms, defaults, labels). Knows nothing of the graph or the UI. Houdini calls the node a SOP.
+
+**Cook**
+Computing the geometry of a node: cook its inputs first, then run its operation on their results. The cook starts from the display node of the current network and goes upstream, reusing cached results of nodes that have not changed.
+
+**Cache**
+The last cooked geometry of each node, kept with what it was computed from, so an unchanged node is not computed again.
+
+**Display node**
+The node of the current network that holds the display flag; its cooked geometry is what the viewport shows. Inside a subnet it is the subnet's own display node.
+
+**Viewport**
+The 3D view of the display node's geometry, with an orbiting camera.
+
+**Spreadsheet**
+The table view of one element class of a node's geometry: one row per element, one column per attribute component.

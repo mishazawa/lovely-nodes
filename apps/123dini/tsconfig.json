@@ -1,0 +1,20 @@
+{
+  // Type-checks the whole app (`npx tsc --noEmit`). The "source" condition resolves
+  // @lovely-nodes/* to their TypeScript sources while we depend on them by local path
+  // (see docs/adr/0001); drop it once we install a published release from npm.
+  "compilerOptions": {
+    "strict": true,
+    "noUncheckedIndexedAccess": true,
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "module": "NodeNext",
+    "moduleResolution": "NodeNext",
+    "verbatimModuleSyntax": true,
+    "isolatedModules": true,
+    "skipLibCheck": true,
+    "noEmit": true,
+    "customConditions": ["source"],
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.ts", "vitest.config.ts"]
+}
