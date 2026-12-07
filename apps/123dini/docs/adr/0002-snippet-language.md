@@ -31,7 +31,9 @@ We pick one behaviour, write it as a test, and mark the test for checking in Hou
 - Mixed `int`/`float` arithmetic gives `float`; scalar with vector gives the vector; vectors of different sizes give the larger, the shorter padded with `{0,0,0,1}` (as documented).
 - `do` requires its `while`, as in C. `continue` in `for` runs the step, as in C.
 - The `foreach` value is a copy; writing it does not change the array.
-- String `len` and indices count bytes of UTF-8, as the strings page describes for indexing.
+- String `len` and indices count bytes of UTF-8, as the strings page describes for indexing. A slice through a character cannot keep raw bytes in a JS string: each stray byte becomes U+FFFD.
+- Arrays: each variable owns its arrays and dicts; element writes change them in place, every store into a variable, element or dict entry copies (unless the value is new). A write before the start (`a[-10] = 1` on a shorter array) is ignored; a slice step of 0 gives an empty result; arrays have no `==`. `foreach` runs over the array as it was when the loop started; an untyped `foreach` name already in scope is assigned, otherwise declared for the loop.
+- Dict reads take the type from their context (an error without one); a stored value of another type converts where the casts would (number ↔ vector or matrix, sizes, int[] ↔ float[]), else gives the zero.
 
 ### `ch()` and parm expressions
 

@@ -2,28 +2,38 @@
 // context expects when its size fits; otherwise by count: 2, 3, 4 → vector2,
 // vector, vector4; 9 → matrix3; 16 → matrix. Rows may be nested
 // (`{{1,0},{0,1}}`). Components may be any int or float expression (VEX may
-// require constants here: a superset). Array literals come with arrays.
+// require constants here: a superset). Where the context expects an array, or the
+// list cannot be a vector or matrix, it is an array literal (check-array.ts);
+// where it expects a dict, only `{}` is allowed.
 import type { BraceList, Expression } from "./ast.js";
+import { checkArrayLiteral, inferArrayLiteral } from "./check-array.js";
 import { convertTo } from "./check-convert.js";
 import { checkExpression } from "./check-expression.js";
 import { errorExpression, SILENT_ERROR, type CheckState } from "./check-state.js";
 import type { TExpr } from "./typed.js";
-import { FLOAT, componentCount, isError, isScalar, matrixSize, matrixType, typeName, vectorSize, vectorType, type Type } from "./types.js";
+import { DICT, FLOAT, componentCount, isError, isScalar, matrixSize, matrixType, vectorSize, vectorType, type Type } from "./types.js";
 
 export function checkBraceList(state: CheckState, e: BraceList, expected?: Type): TExpr {
+  if (expected?.type === "array") return checkArrayLiteral(state, e, expected);
+  if (expected?.type === "dict") {
+    if (e.elements.length === 0) return { type: "default", valueType: DICT };
+    return errorExpression(state, "a dict literal can only be empty: {}", e.range);
+  }
+  if (e.elements.length === 0) return errorExpression(state, "an empty {} needs a type from its context (an array or a dict)", e.range);
+  const nested = e.elements.every((element) => element.type === "BraceList");
+  if (nested) {
+    const count = e.elements.reduce((sum, element) => sum + (element.type === "BraceList" ? element.elements.length : 1), 0);
+    if (literalType(count, expected) === undefined) {
+      const rows = e.elements.map((element) => checkExpression(state, element));
+      return inferArrayLiteral(state, rows, e.elements, e.range);
+    }
+  }
   const flat = flattenRows(e.elements);
   const values = flat.map((element) => checkExpression(state, element));
   if (values.some((value) => isError(value.valueType))) return SILENT_ERROR;
-  for (let i = 0; i < values.length; i++) {
-    const value = values[i] as TExpr;
-    if (!isScalar(value.valueType)) {
-      const range = (flat[i] as Expression).range;
-      return errorExpression(state, `a vector or matrix literal takes numbers, not ${typeName(value.valueType)} (array literals are not supported yet)`, range);
-    }
-  }
   const valueType = literalType(values.length, expected);
-  if (valueType === undefined) {
-    return errorExpression(state, `a list of ${values.length} numbers is not a vector or matrix (array literals are not supported yet)`, e.range);
+  if (valueType === undefined || !values.every((value) => isScalar(value.valueType))) {
+    return inferArrayLiteral(state, values, flat, e.range);
   }
   return { type: "construct", elements: values.map((value) => convertTo(value, FLOAT)), valueType };
 }

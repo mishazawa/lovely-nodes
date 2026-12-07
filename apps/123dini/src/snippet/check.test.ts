@@ -100,7 +100,6 @@ describe("problems carry the range of what is wrong", () => {
   });
 
   it("not-yet-supported parts of the language are reported, not crashed on", () => {
-    expect(errorsOf("int a[] = {1, 2};")).toEqual(["arrays are not supported yet"]);
     expect(errorsOf("float f(float x) { return x; }")).toEqual(["user functions are not supported yet"]);
     expect(errorsOf("struct s { float a; }")).toEqual(["structs are not supported yet"]);
     expect(errorsOf("i[]@pts;")).toEqual(["array attributes are not supported yet"]);

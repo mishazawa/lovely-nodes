@@ -1,10 +1,11 @@
-// Typed statements → JS source lines. Control flow maps one to one onto JS; a
+// Typed statements → JS source lines. Control flow maps one to one onto JS
+// (`foreach` becomes a counted `for`); a
 // snippet's `return;` becomes `break body;`, leaving the labelled block that holds
 // the element's code so the stores after it still run. Every loop iteration
 // first takes one from the run's loop budget (`loopBudget`, see generate.ts);
 // when it runs out, `h.loopLimit()` throws and the run stops with a problem.
-import { generateExpression, type GenerateState } from "./generate-expression.js";
-import type { TStatement } from "./typed.js";
+import { generateExpression, newTemp, type GenerateState } from "./generate-expression.js";
+import type { TForeach, TForeachVariable, TStatement } from "./typed.js";
 
 /** The label of the block around one element's code. */
 export const BODY_LABEL = "body";
@@ -44,6 +45,8 @@ function generateStatement(g: GenerateState, s: TStatement, indent: string): str
       return [`${indent}while (${generateExpression(g, s.test)}) {`, loopGuard(inner), ...nested(g, s.body, inner), `${indent}}`];
     case "doWhile":
       return [`${indent}do {`, loopGuard(inner), ...nested(g, s.body, inner), `${indent}} while (${generateExpression(g, s.test)});`];
+    case "foreach":
+      return foreach(g, s, indent);
     case "break":
       return [`${indent}break;`];
     case "continue":
@@ -69,4 +72,28 @@ function forInit(g: GenerateState, init: TStatement): string {
   if (init.type === "declare") return declaration(g, init);
   if (init.type === "expression") return generateExpression(g, init.expression);
   throw new Error("generate: a for initializer is a declaration or an expression");
+}
+
+/**
+ * `foreach`: the iterable into a temporary (a string as its UTF-8 bytes), then a
+ * counted loop over it; the variables are set at the top of each iteration.
+ */
+function foreach(g: GenerateState, s: TForeach, indent: string): string[] {
+  const inner = indent + "  ";
+  const items = newTemp(g);
+  const i = newTemp(g);
+  const n = newTemp(g);
+  const iterable = generateExpression(g, s.iterable);
+  const item = s.over === "string" ? `h.charAtByte(${items}, ${i})` : `${items}[${i}]`;
+  const variable = (v: TForeachVariable, current: string): string =>
+    `${inner}${v.declare ? "let " : ""}${v.name} = ${generateExpression(g, v.value, current)};`;
+  return [
+    `${indent}${items} = ${s.over === "string" ? `h.utf8(${iterable})` : iterable};`,
+    `${indent}for (${i} = 0, ${n} = ${items}.length; ${i} < ${n}; ${i}++) {`,
+    loopGuard(inner),
+    ...(s.index === null ? [] : [variable(s.index, i)]),
+    variable(s.value, item),
+    ...nested(g, s.body, inner),
+    `${indent}}`,
+  ];
 }

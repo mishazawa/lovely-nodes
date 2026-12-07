@@ -2,7 +2,8 @@
 // %d %i %u %x %X %o %c %f %F %e %E %g %G %s %%, with flags `- + 0 space #`, width
 // and precision. A vector or matrix argument prints as `{a,b,c}`, each component
 // with the conversion (so `%g` of {1,2,3} is `{1,2,3}`). Values are what the
-// generated code holds: numbers, strings, arrays of numbers.
+// generated code holds: numbers, strings, arrays (of numbers, vectors, strings,
+// dicts) and dicts (`Map`s of tagged values).
 
 type Spec = {
   flags: string;
@@ -30,11 +31,19 @@ export function formatPrintf(format: string, args: readonly unknown[]): string {
 }
 
 function formatValue(spec: Spec, value: unknown): string {
-  if (Array.isArray(value)) {
-    const parts = value.map((component: unknown) => formatScalar({ ...spec, width: undefined }, component));
-    return pad(spec, `{${parts.join(",")}}`);
+  return pad(spec, formatUnpadded(spec, value));
+}
+
+/** A value without the width: arrays (of vectors too) as `{a,b}`, dicts as `{"key":value}`, sorted by key. */
+function formatUnpadded(spec: Spec, value: unknown): string {
+  const inner: Spec = { ...spec, width: undefined };
+  if (Array.isArray(value)) return `{${value.map((element: unknown) => formatUnpadded(inner, element)).join(",")}}`;
+  if (value instanceof Map) {
+    const entries = [...(value as Map<string, { value: unknown }>).entries()].sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const shown = { ...inner, conversion: "s" === spec.conversion ? "g" : spec.conversion };
+    return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${formatUnpadded(shown, entry.value)}`).join(",")}}`;
   }
-  return pad(spec, formatScalar(spec, value));
+  return formatScalar(spec, value);
 }
 
 function formatScalar(spec: Spec, value: unknown): string {

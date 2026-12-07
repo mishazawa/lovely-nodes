@@ -5,6 +5,9 @@
 // be shared freely between variables (value semantics without copies).
 import { formatG, formatPrintf } from "./format.js";
 import { globMatch } from "./glob.js";
+import { aget, aset, aslice, aslot, copy, fromfloats, fromrows, tofloats, torows } from "./runtime-arrays.js";
+import { dget, dset } from "./runtime-dicts.js";
+import { charAtByte, isAscii, sindex, sslice, utf8 } from "./runtime-utf8.js";
 
 type Vec = readonly number[];
 
@@ -78,6 +81,7 @@ export function vtoa(a: Vec): string {
 /** Bytes of a string in UTF-8. */
 export function strlen(s: string): number {
   let bytes = 0;
+  if (isAscii(s)) return s.length;
   for (const ch of s) {
     const code = ch.codePointAt(0) ?? 0;
     bytes += code < 0x80 ? 1 : code < 0x800 ? 2 : code < 0x10000 ? 3 : 4;
@@ -255,6 +259,21 @@ export const HELPERS = {
   setc,
   part,
   setpart,
+  copy,
+  aget,
+  aset,
+  aslot,
+  aslice,
+  tofloats,
+  fromfloats,
+  torows,
+  fromrows,
+  dget,
+  dset,
+  utf8,
+  charAtByte,
+  sindex,
+  sslice,
 } as const;
 
 export type Helpers = typeof HELPERS;

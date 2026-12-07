@@ -4,8 +4,8 @@
 // arrays handled by the helpers `h.*` (runtime-helpers.ts), strings are JS strings,
 // comparisons give 1 or 0. Everything is parenthesized; readability of the output
 // is secondary.
-import type { TAssign, TBinary, TExpr } from "./typed.js";
-import { isAggregate, isScalar, matrixSize, vectorSize, type Type } from "./types.js";
+import type { TAssign, TBinary, TExpr, TStep } from "./typed.js";
+import { isAggregate, isScalar, matrixSize, typeName, vectorSize, type Type } from "./types.js";
 
 /** Mutable state of one generation: the count of temporaries the element function declares. */
 export type GenerateState = { temps: number };
@@ -65,6 +65,23 @@ export function generateExpression(g: GenerateState, e: TExpr, current?: string)
     case "current":
       if (current === undefined) throw new Error("generate: 'current' outside an assignment");
       return current;
+    case "arrayBuild":
+      return `[${e.elements.map(sub).join(", ")}]`;
+    case "element": {
+      const object = sub(e.object);
+      const index = sub(e.index);
+      if (e.object.valueType.type === "string") return `h.sindex(${object}, ${index})`;
+      return `h.aget(${object}, ${index}, ${tag(e.valueType)})`;
+    }
+    case "slice": {
+      const part = (x: TExpr | null): string => (x === null ? "null" : sub(x));
+      const helper = e.object.valueType.type === "string" ? "sslice" : "aslice";
+      return `h.${helper}(${sub(e.object)}, ${part(e.start)}, ${part(e.end)}, ${part(e.step)})`;
+    }
+    case "dictGet":
+      return `h.dget(${sub(e.object)}, ${sub(e.key)}, ${tag(e.valueType)})`;
+    case "copy":
+      return `h.copy(${sub(e.operand)})`;
     case "error":
       throw new Error("generate: a program with errors cannot be generated");
   }
@@ -77,9 +94,16 @@ function numberLiteral(value: number): string {
   return String(value);
 }
 
-/** The zero value of a type: 0, "", or an array of zeros. */
+/** A type as the run-time helpers name it (runtime-arrays.ts), as a JS string literal. */
+export function tag(t: Type): string {
+  return JSON.stringify(typeName(t));
+}
+
+/** The zero value of a type: 0, "", an array of zeros, an empty array or dict. */
 export function zeroOf(t: Type): string {
   if (t.type === "string") return '""';
+  if (t.type === "array") return "[]";
+  if (t.type === "dict") return "new Map()";
   if (isAggregate(t)) {
     const n = vectorSize(t) || matrixSize(t) * matrixSize(t);
     return `[${new Array<string>(n).fill("0").join(", ")}]`;
@@ -164,32 +188,85 @@ function arithmetic(operator: "+" | "-" | "*" | "/" | "%", a: string, b: string,
   return `h.${name}(${a}, ${b})`;
 }
 
-/** See TAssign: a whole root is assigned directly; a part goes through `h.setc`/`h.setpart` (arrays are never changed in place). */
-function assignment(g: GenerateState, e: TAssign): string {
+/**
+ * The JS of a place: how to read the whole value there and write a new one.
+ * `steps` are JS lines (comma expressions) to run first: temporaries for indexes.
+ */
+type Place = { readonly read: string; readonly write: (value: string) => string };
+
+/** `js` as a temporary assigned in `steps`, unless it is a plain name or number already. */
+function once(g: GenerateState, steps: string[], js: string): string {
+  if (/^[A-Za-z_$][\w$]*$|^\d+$/.test(js)) return js;
+  const name = newTemp(g);
+  steps.push(`${name} = ${js}`);
+  return name;
+}
+
+/**
+ * The place a target's root and steps name. A root is assigned; a container
+ * (an array, a dict) is changed in place: every variable owns its containers
+ * (check-convert.ts `owned`), so no one else sees the change.
+ */
+function placeOf(g: GenerateState, e: TAssign, steps: string[]): Place {
   const root = e.target.root.type === "local" ? e.target.root.name : `b${e.target.root.index}`;
+  const path: readonly TStep[] = e.target.steps;
+  if (path.length === 0) return { read: root, write: (value) => `${root} = ${value}` };
+  let container = root;
+  for (let i = 0; i < path.length - 1; i++) {
+    const step = path[i] as TStep;
+    if (step.type !== "arrayStep") throw new Error("generate: only an array element can hold a container to step into");
+    const index = once(g, steps, generateExpression(g, step.index));
+    container = once(g, steps, `h.aslot(${container}, ${index}, ${tag(step.elementType)})`);
+  }
+  const last = path[path.length - 1] as TStep;
+  if (last.type === "dictStep") {
+    const key = once(g, steps, generateExpression(g, last.key));
+    return {
+      read: "undefined",
+      write: (value) => `h.dset(${container}, ${key}, ${tag(e.target.valueType)}, ${value})`,
+    };
+  }
+  const index = once(g, steps, generateExpression(g, last.index));
+  const elementTag = tag(last.elementType);
+  return {
+    read: `h.aget(${container}, ${index}, ${elementTag})`,
+    write: (value) => `h.aset(${container}, ${index}, ${value}, ${elementTag})`,
+  };
+}
+
+/**
+ * See TAssign. The place is read at most once; a part of it (a component, a
+ * matrix row) is replaced with `h.setc`/`h.setpart`, which copy the vector or
+ * matrix (those are never changed in place).
+ */
+function assignment(g: GenerateState, e: TAssign): string {
+  const steps: string[] = [];
+  const place = placeOf(g, e, steps);
   const part = e.target.part;
   if (part === null) {
-    if (e.result === "new") return `(${root} = ${generateExpression(g, e.value, root)})`;
-    const old = newTemp(g);
-    return `(${old} = ${root}, ${root} = ${generateExpression(g, e.value, old)}, ${old})`;
+    if (e.result === "new" && e.target.steps.length === 0) {
+      return `(${place.write(generateExpression(g, e.value, place.read))})`;
+    }
+    const value = newTemp(g);
+    if (e.result === "new") {
+      steps.push(`${value} = ${generateExpression(g, e.value, place.read)}`, place.write(value), value);
+    } else {
+      const old = newTemp(g);
+      steps.push(`${old} = ${place.read}`, `${value} = ${generateExpression(g, e.value, old)}`, place.write(value), old);
+    }
+    return `(${steps.join(", ")})`;
   }
-  const steps: string[] = [];
-  let offset: string;
-  if (part.offset.type === "number") {
-    offset = String(part.offset.value);
-  } else {
-    offset = newTemp(g);
-    steps.push(`${offset} = ${generateExpression(g, part.offset)}`);
-  }
-  const read = part.width === 1 ? `${root}[${offset}]` : `h.part(${root}, ${offset}, ${part.width})`;
+  const whole = once(g, steps, place.read);
+  const offset = part.offset.type === "number" ? String(part.offset.value) : once(g, steps, generateExpression(g, part.offset));
+  const read = part.width === 1 ? `${whole}[${offset}]` : `h.part(${whole}, ${offset}, ${part.width})`;
   const write = (value: string): string =>
-    part.width === 1 ? `h.setc(${root}, ${offset}, ${value})` : `h.setpart(${root}, ${offset}, ${value})`;
+    place.write(part.width === 1 ? `h.setc(${whole}, ${offset}, ${value})` : `h.setpart(${whole}, ${offset}, ${value})`);
   const value = newTemp(g);
   if (e.result === "new") {
-    steps.push(`${value} = ${generateExpression(g, e.value, read)}`, `${root} = ${write(value)}`, value);
+    steps.push(`${value} = ${generateExpression(g, e.value, read)}`, write(value), value);
   } else {
     const old = newTemp(g);
-    steps.push(`${old} = ${read}`, `${value} = ${generateExpression(g, e.value, old)}`, `${root} = ${write(value)}`, old);
+    steps.push(`${old} = ${read}`, `${value} = ${generateExpression(g, e.value, old)}`, write(value), old);
   }
   return `(${steps.join(", ")})`;
 }

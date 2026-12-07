@@ -5,6 +5,7 @@ import type { Binary, Conditional, Expression, IntLiteral, Logical, Unary } from
 import { useBinding } from "./check-binding.js";
 import { checkBraceList } from "./check-brace.js";
 import { checkCall, checkCast } from "./check-call.js";
+import { checkSlice } from "./check-container.js";
 import { checkCondition, convertTo } from "./check-convert.js";
 import { checkAssignment, checkUpdate } from "./check-lvalue.js";
 import { checkIndexRead, checkMemberRead } from "./check-member.js";
@@ -48,13 +49,13 @@ export function checkExpression(state: CheckState, e: Expression, expected?: Typ
     case "Cast":
       return checkCast(state, e);
     case "Index":
-      return checkIndexRead(state, e);
+      return checkIndexRead(state, e, expected);
     case "Member":
       return checkMemberRead(state, e);
     case "BraceList":
       return checkBraceList(state, e, expected);
     case "Slice":
-      return errorExpression(state, "slices are not supported yet", e.range);
+      return checkSlice(state, e);
     case "MethodCall":
       return errorExpression(state, "methods (->) are not supported yet", e.range);
   }
@@ -129,7 +130,7 @@ function checkConditional(state: CheckState, e: Conditional, expected?: Type): T
 }
 
 /** The type both branches of `?:` convert to: equal types, int/float → float, scalar/vector → vector, vectors → the larger. */
-function commonType(a: Type, b: Type): Type | undefined {
+export function commonType(a: Type, b: Type): Type | undefined {
   if (typeEquals(a, b)) return a;
   if (isScalar(a) && isScalar(b)) return FLOAT;
   if (isScalar(a) && vectorSize(b) > 0) return b;

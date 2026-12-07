@@ -50,3 +50,20 @@ function convertConstant(value: ConstantValue, from: Type, to: Type): ConstantVa
   if (matrixSize(from) > 0 && matrixSize(to) > 0) return mresize(value, matrixSize(from), matrixSize(to));
   return undefined;
 }
+
+/** Whether `e` is known at compile time: literals, defaults, and lists and conversions of them (array literals take only these). */
+export function isConstant(e: TExpr): boolean {
+  switch (e.type) {
+    case "number":
+    case "string":
+    case "default":
+      return true;
+    case "construct":
+    case "arrayBuild":
+      return e.elements.every(isConstant);
+    case "convert":
+      return isConstant(e.operand);
+    default:
+      return false;
+  }
+}

@@ -111,6 +111,25 @@ export type TAssign = Typed & {
   readonly result: "new" | "old";
 };
 export type TCurrent = Typed & { readonly type: "current" };
+/** A new array of `elements` (already in the element type): array literals and `array(…)`. */
+export type TArrayBuild = Typed & { readonly type: "arrayBuild"; readonly elements: readonly TExpr[] };
+/**
+ * `object[index]` of an array (out of range gives the element type's zero) or of
+ * a string (the UTF-8 character at that byte offset, or "").
+ */
+export type TElement = Typed & { readonly type: "element"; readonly object: TExpr; readonly index: TExpr };
+/** `object[start:end:step]` of an array or a string (bytes); a missing part is null. */
+export type TSlice = Typed & {
+  readonly type: "slice";
+  readonly object: TExpr;
+  readonly start: TExpr | null;
+  readonly end: TExpr | null;
+  readonly step: TExpr | null;
+};
+/** `dict[key]` read as `valueType` (the context's type), converted at run time from what is stored. */
+export type TDictGet = Typed & { readonly type: "dictGet"; readonly object: TExpr; readonly key: TExpr };
+/** A copy of an array or dict: stored values are owned by one variable (value semantics). */
+export type TCopy = Typed & { readonly type: "copy"; readonly operand: TExpr };
 /** Stands for an expression with a reported problem; never reaches the generator. */
 export type TError = Typed & { readonly type: "error" };
 
@@ -134,6 +153,11 @@ export type TExpr =
   | TSwizzle
   | TAssign
   | TCurrent
+  | TArrayBuild
+  | TElement
+  | TSlice
+  | TDictGet
+  | TCopy
   | TError;
 
 /** The variable an lvalue writes: a local or a bound attribute. */
@@ -141,9 +165,24 @@ export type TRoot =
   | { readonly type: "local"; readonly name: string; readonly valueType: Type }
   | { readonly type: "binding"; readonly index: number; readonly valueType: Type };
 
-/** A writable place: the whole root, or `width` floats of it at flat `offset`. */
+/**
+ * A step into a container on the way to a place: an array element (`a[i]`) or a
+ * dict entry (`d["k"]`). Every step but the last selects a container that is
+ * changed in place (an array of dicts); the last one is read and written back.
+ */
+export type TStep =
+  | { readonly type: "arrayStep"; readonly index: TExpr; readonly elementType: Type }
+  | { readonly type: "dictStep"; readonly key: TExpr };
+
+/**
+ * A writable place: the root, through `steps` into containers, then the whole
+ * value there or `width` floats of it at flat `offset`. A place whose last step is
+ * a dict entry has the type of the value written to it (`valueType` is the error
+ * type until then): dict entries are untyped.
+ */
 export type TLValue = {
   readonly root: TRoot;
+  readonly steps: readonly TStep[];
   readonly part: { readonly offset: TExpr; readonly width: number } | null;
   readonly valueType: Type;
 };
@@ -169,11 +208,34 @@ export type TStatement =
     }
   | { readonly type: "while"; readonly test: TExpr; readonly body: TStatement }
   | { readonly type: "doWhile"; readonly body: TStatement; readonly test: TExpr }
+  | TForeach
   | { readonly type: "break" }
   | { readonly type: "continue" }
   /** `return;` in the snippet body: this element is done (its writes are kept). */
   | { readonly type: "exit" }
   | { readonly type: "empty" };
+
+/**
+ * A `foreach` variable: the local it sets (declared in the loop body if `declare`)
+ * and the value it gets, in the local's type, with `current` standing for the
+ * loop's own value (the element, or the index).
+ */
+export type TForeachVariable = { readonly name: string; readonly declare: boolean; readonly value: TExpr };
+
+/**
+ * `foreach` over an array (its elements) or a string (every byte offset: the
+ * character starting there, or "" inside a character). The iterable is evaluated
+ * once, an array copied if it is a variable's: the loop runs over that value as it
+ * was then, whatever the body does to the variable (`// houdini-check`).
+ */
+export type TForeach = {
+  readonly type: "foreach";
+  readonly over: "array" | "string";
+  readonly iterable: TExpr;
+  readonly index: TForeachVariable | null;
+  readonly value: TForeachVariable;
+  readonly body: TStatement;
+};
 
 export type TypedProgram = {
   readonly body: readonly TStatement[];

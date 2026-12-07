@@ -1,8 +1,10 @@
 // Components of vectors and matrices: swizzles `.x .xy .zyx` (letters x y z w,
 // r g b a, and u v on vector2), matrix members `.xx … .ww` (read-only), and
 // indexing `v[i]` (a float) and `m[i]` (a row, a vector). A constant index out of
-// range is an error; a computed one is clamped at run time.
+// range is an error; a computed one is clamped at run time. Arrays, strings and
+// dicts are indexed by check-container.ts.
 import type { Expression, Index, Member } from "./ast.js";
+import { checkContainerRead, isIndexedContainer } from "./check-container.js";
 import { checkExpression, checkIntExpression } from "./check-expression.js";
 import { errorExpression, SILENT_ERROR, type CheckState } from "./check-state.js";
 import type { SourceRange } from "./problems.js";
@@ -69,8 +71,7 @@ export function checkIndexPart(
   const vsize = vectorSize(objectType);
   const msize = matrixSize(objectType);
   if (vsize === 0 && msize === 0) {
-    const what = objectType.type === "string" ? "indexing strings is not supported yet" : `cannot index ${typeName(objectType)}`;
-    errorExpression(state, what, range);
+    errorExpression(state, `cannot index ${typeName(objectType)}`, range);
     checkExpression(state, index);
     return undefined;
   }
@@ -92,12 +93,13 @@ export function checkIndexPart(
   return { offset, width, valueType };
 }
 
-export function checkIndexRead(state: CheckState, e: Index): TExpr {
+export function checkIndexRead(state: CheckState, e: Index, expected?: Type): TExpr {
   const object = checkExpression(state, e.object);
   if (isError(object.valueType)) {
     checkExpression(state, e.index);
     return SILENT_ERROR;
   }
+  if (isIndexedContainer(object.valueType)) return checkContainerRead(state, object, e.index, e.range, expected);
   const part = checkIndexPart(state, object.valueType, e.index, e.range);
   if (part === undefined) return SILENT_ERROR;
   return { type: "component", object, offset: part.offset, width: part.width, valueType: part.valueType };

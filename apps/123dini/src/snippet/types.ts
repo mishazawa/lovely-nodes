@@ -151,3 +151,27 @@ export function matrixType(size: number): PrimitiveType {
   if (size === 3) return MATRIX3;
   return MATRIX;
 }
+
+/** An array type. */
+export function isArrayType(t: Type): t is ArrayType {
+  return t.type === "array";
+}
+
+/** Arrays and dicts: values the generated code holds as mutable JS arrays and Maps, copied when stored. */
+export function isContainer(t: Type): boolean {
+  return t.type === "array" || t.type === "dict";
+}
+
+/** Types an array may hold: numbers, vectors, matrices, strings, dicts (no arrays of arrays). */
+export function isArrayElementType(t: Type): boolean {
+  return isScalar(t) || isAggregate(t) || t.type === "string" || t.type === "dict";
+}
+
+/** Types a dict may hold (SideFX `vex/dicts`). */
+export function isDictValueType(t: Type): boolean {
+  if (t.type === "array") {
+    const e = t.element.type;
+    return e === "int" || e === "float" || e === "string" || e === "dict";
+  }
+  return isScalar(t) || isAggregate(t) || t.type === "string" || t.type === "dict";
+}

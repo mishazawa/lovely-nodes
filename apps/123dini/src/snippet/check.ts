@@ -2,7 +2,8 @@
 // attribute bindings and problems. Pure: a new state per call, nothing kept.
 // The parts: check-statement.ts, check-expression.ts (with check-operator.ts,
 // check-convert.ts, check-call.ts, check-member.ts, check-lvalue.ts,
-// check-brace.ts), check-binding.ts.
+// check-brace.ts, check-array.ts, check-container.ts), check-foreach.ts,
+// check-binding.ts.
 import type { Program } from "./ast.js";
 import { createCheckState } from "./check-state.js";
 import { checkStatements } from "./check-statement.js";

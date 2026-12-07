@@ -11,7 +11,7 @@ import { errorExpression, reportWarning, SILENT_ERROR, type CheckState } from ".
 import { isCondition } from "./check-operator.js";
 import type { SourceRange } from "./problems.js";
 import type { TExpr } from "./typed.js";
-import { isError, isScalar, matrixSize, typeEquals, typeName, vectorSize, type Type } from "./types.js";
+import { isContainer, isError, isScalar, matrixSize, typeEquals, typeName, vectorSize, type Type } from "./types.js";
 
 /** `expression` as type `to`; the caller has decided the conversion is allowed. */
 export function convertTo(expression: TExpr, to: Type): TExpr {
@@ -51,4 +51,32 @@ export function convertForAssignment(state: CheckState, expression: TExpr, to: T
 export function checkCondition(state: CheckState, expression: TExpr, range: SourceRange): TExpr {
   if (isError(expression.valueType) || isCondition(expression.valueType)) return expression;
   return errorExpression(state, `a condition must be int, float or string, not ${typeName(expression.valueType)}`, range);
+}
+
+/**
+ * `expression` as a value to store (in a variable, an array element, a dict
+ * entry): an array or dict that may still belong to something else is copied, so
+ * every variable owns its containers and can change them in place. New values
+ * (literals, `array()`, slices, results of calls) are stored as they are: a
+ * function in the table must return a new array or dict, never one of its
+ * arguments.
+ */
+export function owned(expression: TExpr): TExpr {
+  if (!isContainer(expression.valueType) || isNew(expression)) return expression;
+  return { type: "copy", operand: expression, valueType: expression.valueType };
+}
+
+function isNew(e: TExpr): boolean {
+  switch (e.type) {
+    case "arrayBuild":
+    case "default":
+    case "call":
+    case "copy":
+      return true;
+    case "slice":
+      // A slice shares the elements: a dict element must still be copied.
+      return e.valueType.type === "array" && e.valueType.element.type !== "dict";
+    default:
+      return false;
+  }
 }

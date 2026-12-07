@@ -1,5 +1,5 @@
 // The core entries of the function table: constructors and casts, `set`, `len`,
-// `printf`. Conversions between vector sizes pad with {0,0,0,1} and truncate;
+// `printf` (`array` is built into the checker: its element type is open). Conversions between vector sizes pad with {0,0,0,1} and truncate;
 // between matrix sizes they pad with the identity and take the upper-left block;
 // a scalar becomes a vector of copies or a matrix with it on the diagonal
 // (`matrix3(1)` is the identity). See functions.ts for the entry shape.
@@ -15,6 +15,9 @@ import {
   VECTOR2,
   VECTOR4,
   VOID,
+  DICT,
+  arrayOf,
+  componentCount,
   matrixSize,
   matrixType,
   vectorSize,
@@ -110,11 +113,37 @@ function setEntry(): FunctionEntry {
       fromComponents(4, MATRIX2),
       fromComponents(9, MATRIX3),
       fromComponents(16, MATRIX),
+      ...setArrayOverloads(),
     ],
   };
 }
 
-/** `len`: bytes of a string in UTF-8; components of a vector or matrix. */
+/** Element types of arrays (`len` takes an array of each). */
+const ELEMENTS: readonly Type[] = [INT, FLOAT, ...VECTORS, ...MATRICES, STRING, DICT];
+
+/**
+ * Array ↔ vector and matrix conversions (SideFX `vex/arrays`): a vector or
+ * matrix to its floats, a matrix to its rows, and back. Short arrays repeat their
+ * last member (`fromfloats`, `fromrows`), long ones are cut. The overloads from
+ * `float[]` differ only by return type: the context chooses (`vector v = set(a);`).
+ */
+function setArrayOverloads(): Overload[] {
+  const floats = arrayOf(FLOAT);
+  const overloads: Overload[] = [];
+  for (const t of [...VECTORS, ...MATRICES]) {
+    overloads.push(overload([t], floats, (a) => `h.tofloats(${arg(a, 0)})`));
+    overloads.push(overload([floats], t, (a) => `h.fromfloats(${arg(a, 0)}, ${componentCount(t)})`));
+  }
+  for (const m of MATRICES) {
+    const n = matrixSize(m);
+    const rows = arrayOf(vectorType(n));
+    overloads.push(overload([m], rows, (a) => `h.torows(${arg(a, 0)}, ${n})`));
+    overloads.push(overload([rows], m, (a) => `h.fromrows(${arg(a, 0)}, ${n})`));
+  }
+  return overloads;
+}
+
+/** `len`: bytes of a string in UTF-8; components of a vector or matrix; elements of an array; keys of a dict. */
 function lenEntry(): FunctionEntry {
   const fixed = (t: Type, n: number): Overload => overload([t], INT, (a) => `((${arg(a, 0)}), ${n})`);
   return {
@@ -123,6 +152,8 @@ function lenEntry(): FunctionEntry {
       overload([STRING], INT, (a) => `h.strlen(${arg(a, 0)})`),
       ...VECTORS.map((t) => fixed(t, vectorSize(t))),
       ...MATRICES.map((t) => fixed(t, matrixSize(t) * matrixSize(t))),
+      ...ELEMENTS.map((t) => overload([arrayOf(t)], INT, (a) => `(${arg(a, 0)}).length`)),
+      overload([DICT], INT, (a) => `(${arg(a, 0)}).size`),
     ],
   };
 }
