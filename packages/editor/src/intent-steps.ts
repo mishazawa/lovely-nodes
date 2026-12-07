@@ -11,7 +11,7 @@ import type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 import { extractContents } from "./extract-contents.js";
 import type { Point } from "./geometry.js";
 import { restorePositions } from "./history.js";
-import type { Intent } from "./intents.js";
+import type { OneShotIntent } from "./intents.js";
 import type { Layout } from "./layout.js";
 import { enterSubnet, goUp, jumpTo, type NetworkMove } from "./navigation.js";
 import { currentView, frameStep, moveStep, panStep, zoomStep } from "./navigation-steps.js";
@@ -51,7 +51,7 @@ const ORIGIN: Point = { x: 0, y: 0 };
  * dispatches the transaction, follows core's events, then lays the step's
  * state changes over the followed state (`withStepChanges`).
  */
-export function intentStep(input: StepInput, intent: Intent): StepResult {
+export function intentStep(input: StepInput, intent: OneShotIntent): StepResult {
   const { state, graph, types } = input;
   const network = state.navigation.network;
   switch (intent.type) {

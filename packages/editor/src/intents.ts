@@ -7,14 +7,18 @@ import type { ViewportSize } from "./view.js";
 
 /**
  * What the user or an agent asks the editor to do in one step, as plain data
- * (ADR 0019, "Intents"): `editorStore.dispatch(intent)`. These are the
- * one-shot intents; the pointer gestures and the slider and ladder come with
- * the gesture in the editor store.
+ * (ADR 0019, "Intents"): `editorStore.dispatch(intent)`. The one-shot
+ * intents, and the pointer intents that start, step, complete or cancel the
+ * gesture the editor store runs (`PointerIntent`, `gesture/cancel`); the
+ * Parameter panel's slider and ladder come with the panel issue.
  *
  * `point` fields are in network coordinates (the same as node positions);
  * sizes and pan distances in screen pixels say so.
  */
 export type Intent =
+  | PointerIntent
+  /** Drops the running gesture: the graph goes back, then what it changed; no history entry. Nothing without a gesture. */
+  | { readonly type: "gesture/cancel" }
   // Selection, clipboard, creation
   /** Selects every node of the current network, keeping the current node. */
   | { readonly type: "selection/all" }
@@ -81,3 +85,56 @@ export type Intent =
   | { readonly type: "overlay/close" };
 
 export type IntentType = Intent["type"];
+
+/** The modifier keys of a pointer intent. `cmd` is Cmd on macOS; Ctrl stands in for it elsewhere. */
+export type PointerModifiers = {
+  readonly shift: boolean;
+  readonly alt: boolean;
+  readonly cmd: boolean;
+};
+
+/**
+ * The held key a press reads (ADR 0019, "Pointer"): with the knife or the
+ * wire-stroke key down, a press starts that stroke wherever it lands. The DOM
+ * knows the key is down; the step does not.
+ */
+export type PointerMode = "knife" | "wire-stroke";
+
+/**
+ * The primary button, as plain data (ADR 0019, "Pointer"). What is under the
+ * point is decided by the step from the scene. The middle button and
+ * Space+drag never come here: the view turns them into `view/pan`.
+ */
+export type PointerIntent =
+  /**
+   * The press: starts a gesture (a move, an Alt+drag duplicate, a wire, a
+   * selection box, a box or note move or resize, a knife or wire stroke, an
+   * Alt+click dot), or is one-shot on a click target (a flag, a box's toggle
+   * or swatch, a wire, Cmd on a node). Refused while a gesture runs.
+   */
+  | { readonly type: "pointer/down"; readonly point: Point; readonly modifiers: PointerModifiers; readonly mode?: PointerMode }
+  /**
+   * A step of the running gesture; nothing without one. `time` (ms, e.g. the
+   * event's `timeStamp`) feeds the shake detector of a node move; without it
+   * no shake is detected.
+   */
+  | { readonly type: "pointer/move"; readonly point: Point; readonly modifiers: PointerModifiers; readonly time?: number }
+  /** The release: completes the running gesture as one history entry; nothing without one. */
+  | { readonly type: "pointer/up"; readonly point: Point; readonly modifiers: PointerModifiers }
+  /**
+   * The second press of a double-click (the view tells it from its presses):
+   * enters the subnet under `point`, or opens the in-place text editor of the
+   * box title or note there. Changes nothing elsewhere, and the view then
+   * treats the press as a press.
+   */
+  | { readonly type: "pointer/double"; readonly point: Point }
+  /** A right-click: the node menu on a node, the Tab menu on empty space (dropping a selected wire), nothing elsewhere. */
+  | { readonly type: "pointer/context"; readonly point: Point };
+
+/** The intents that only change the navigation; they are accepted while a gesture runs. */
+export function isNavigationIntent(intent: Intent): boolean {
+  return intent.type === "view/pan" || intent.type === "view/zoom" || intent.type === "view/frame";
+}
+
+/** The one-shot intents `intentStep` runs: every intent but the pointer intents and `gesture/cancel`. */
+export type OneShotIntent = Exclude<Intent, PointerIntent | { readonly type: "gesture/cancel" }>;
