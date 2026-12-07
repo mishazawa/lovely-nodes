@@ -1,6 +1,6 @@
 import type { ParmSet } from "./command.js";
 import { refuse, type CommandResult } from "./command-result.js";
-import { isExpression, type Graph } from "./graph.js";
+import { isExpression, type Graph, type ParmValue } from "./graph.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { isValueOfKind } from "./parms.js";
 import { isFixedParm } from "./subnet.js";
@@ -8,6 +8,11 @@ import { isFixedParm } from "./subnet.js";
 /**
  * Sets one parm the node's type declares, to a value of the declared kind or an
  * expression (whose kind is not checked); a parm fixed at creation is refused.
+ *
+ * A parm the node already holds but its type does not declare (the node's type is
+ * unknown, or the parm was kept from a file) may be set to any value: there is no
+ * template to check it against, and the inverses of rename and reparent set such
+ * parms back to their old expression text (ADR 0023).
  */
 export function setParm(graph: Graph, command: ParmSet, types: NodeTypeRegistry): CommandResult {
   const { path, parm, value } = command;
@@ -15,15 +20,22 @@ export function setParm(graph: Graph, command: ParmSet, types: NodeTypeRegistry)
   if (node === undefined) return refuse({ type: "path-not-found", path });
 
   const nodeType = getNodeType(types, node.type);
-  if (nodeType === undefined) return refuse({ type: "unknown-node-type", nodeType: node.type });
+  const template = nodeType?.parms.find((candidate) => candidate.name === parm);
+  const held = node.parms[parm];
 
-  const template = nodeType.parms.find((candidate) => candidate.name === parm);
-  if (template === undefined) return refuse({ type: "undeclared-parm", nodeType: node.type, parm });
-  if (isFixedParm(node.type, parm)) return refuse({ type: "parm-fixed", path, parm });
-  if (!isExpression(value) && !isValueOfKind(value, template.type)) return refuse({ type: "wrong-parm-kind", parm, expected: template.type });
-
-  // Every declared parm is stored from creation on; the default covers a hand-built graph.
-  const previous = node.parms[parm] ?? template.default;
+  let previous: ParmValue;
+  if (template === undefined) {
+    if (held === undefined) {
+      if (nodeType === undefined) return refuse({ type: "unknown-node-type", nodeType: node.type });
+      return refuse({ type: "undeclared-parm", nodeType: node.type, parm });
+    }
+    previous = held;
+  } else {
+    if (isFixedParm(node.type, parm)) return refuse({ type: "parm-fixed", path, parm });
+    if (!isExpression(value) && !isValueOfKind(value, template.type)) return refuse({ type: "wrong-parm-kind", parm, expected: template.type });
+    // Every declared parm is stored from creation on; the default covers a hand-built graph.
+    previous = held ?? template.default;
+  }
 
   return {
     ok: true,

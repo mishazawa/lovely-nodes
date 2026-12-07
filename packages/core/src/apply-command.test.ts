@@ -378,12 +378,38 @@ describe("parm/set", () => {
     expect(errorOf(chain(), { type: "parm/set", path: "/nope", parm: "rate", value: 1 })).toEqual({ type: "path-not-found", path: "/nope" });
   });
 
-  it("rejects a node whose type is unknown", () => {
+  it("rejects a parm a node of unknown type does not hold", () => {
     const graph: Graph = { nodes: { ...chain().nodes, "/odd1": { type: "test::nope::v1", parms: {}, flags: {} } }, wires: chain().wires };
     expect(errorOf(graph, { type: "parm/set", path: "/odd1", parm: "x", value: 1 })).toEqual({
       type: "unknown-node-type",
       nodeType: "test::nope::v1",
     });
+  });
+
+  it("sets a parm a node of unknown type holds, to a value of any kind, and its inverse restores it", () => {
+    const graph: Graph = {
+      nodes: { ...chain().nodes, "/odd1": { type: "test::nope::v1", parms: { x: 1 }, flags: {} } },
+      wires: chain().wires,
+    };
+    const result = mustApply(graph, { type: "parm/set", path: "/odd1", parm: "x", value: { expr: "(ch ../source1/rate)" } });
+    expect(result.graph.nodes["/odd1"]?.parms["x"]).toEqual({ expr: "(ch ../source1/rate)" });
+    expect(result.inverse).toEqual([{ type: "parm/set", path: "/odd1", parm: "x", value: 1 }]);
+    expect(result.events).toEqual([
+      { type: "parm:changed", path: "/odd1", parm: "x", value: { expr: "(ch ../source1/rate)" }, previous: 1 },
+    ]);
+    expectInverseRestores(graph, { type: "parm/set", path: "/odd1", parm: "x", value: "text" });
+  });
+
+  it("sets an undeclared parm the node holds (kept from a file), to a value of any kind", () => {
+    const source = chain().nodes["/source1"];
+    if (source === undefined) throw new Error("no source1");
+    const graph: Graph = {
+      nodes: { ...chain().nodes, "/source1": { ...source, parms: { ...source.parms, extra: "kept" } } },
+      wires: chain().wires,
+    };
+    const result = mustApply(graph, { type: "parm/set", path: "/source1", parm: "extra", value: 3 });
+    expect(result.graph.nodes["/source1"]?.parms["extra"]).toBe(3);
+    expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "extra", value: { expr: "x" } });
   });
 
   it("rejects an undeclared parm and a value of the wrong kind", () => {
