@@ -66,6 +66,8 @@ Vocabulary is defined in [CONTEXT.md](../CONTEXT.md). Rationale: [ADR 0003](adr/
 
 Network view, DOM Parameter panel generated from parm templates, Tab menu, keymap as config (Houdini-like defaults), and a viewer slot driven by the display flag. Talks to core **only through commands and events**.
 
+**Coming change:** [ADR 0019](adr/0019-editor-state-and-editor-store.md) (accepted, not built yet) moves the editor's state into an editor store driven by intents. Until its issues land, this section and `docs/editor/` describe the code as it is; work on the editor follows the ADR where the two differ.
+
 The rules every part of the editor follows:
 - The editor reads the graph from the store and changes it only by dispatching catalog commands; a gesture is one transaction, never a command of its own.
 - Editor data (positions, boxes, notes, views, selection) stays out of the graph and is keyed by path; it follows core's `node:renamed` and `node:deleted` events.
