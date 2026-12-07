@@ -7,8 +7,12 @@
 import type { TAssign, TBinary, TExpr, TStep } from "./typed.js";
 import { isAggregate, isScalar, matrixSize, typeName, vectorSize, type Type } from "./types.js";
 
-/** Mutable state of one generation: the count of temporaries the element function declares. */
-export type GenerateState = { temps: number };
+/**
+ * Mutable state of one generation (the element function, or one user function):
+ * the count of temporaries it declares and, in a function that writes parameters,
+ * the JS statements storing them for the caller (run before every return).
+ */
+export type GenerateState = { temps: number; readonly outs: readonly string[] };
 
 export function newTemp(g: GenerateState): string {
   return `t${g.temps++}`;
@@ -82,6 +86,18 @@ export function generateExpression(g: GenerateState, e: TExpr, current?: string)
       return `h.dget(${sub(e.object)}, ${sub(e.key)}, ${tag(e.valueType)})`;
     case "copy":
       return `h.copy(${sub(e.operand)})`;
+    case "userCall": {
+      const call = `${e.fn}(${e.args.map(sub).join(", ")})`;
+      if (e.writeBacks.length === 0) return call;
+      const result = newTemp(g);
+      return `(${result} = ${call}, ${e.writeBacks.map((w) => assignment(g, w)).join(", ")}, ${result})`;
+    }
+    case "out":
+      return `${outName(e.fn)}[${e.index}]`;
+    case "structBuild":
+      return structLiteral(e.valueType, e.fields.map(sub));
+    case "field":
+      return `(${sub(e.object)}).${memberName(e.field)}`;
     case "error":
       throw new Error("generate: a program with errors cannot be generated");
   }
@@ -94,9 +110,33 @@ function numberLiteral(value: number): string {
   return String(value);
 }
 
-/** A type as the run-time helpers name it (runtime-arrays.ts), as a JS string literal. */
+/**
+ * A type as the run-time helpers name it (runtime-arrays.ts): a JS string literal,
+ * or for a struct its default factory (helpers call it to make a zero).
+ */
 export function tag(t: Type): string {
-  return JSON.stringify(typeName(t));
+  return t.type === "struct" ? structFactory(t.name) : JSON.stringify(typeName(t));
+}
+
+/** The JS name of the function giving a struct's default value. */
+export function structFactory(name: string): string {
+  return `z_${name}`;
+}
+
+/** The JS property of a struct member (prefixed: member names never meet Object's own). */
+export function memberName(field: string): string {
+  return `m_${field}`;
+}
+
+/** The JS array where user function `fn` leaves its written parameters. */
+export function outName(fn: string): string {
+  return `${fn}_out`;
+}
+
+/** `{ m_a: …, m_b: … }` for a struct type from one JS value per member. */
+export function structLiteral(t: Type, values: readonly string[]): string {
+  if (t.type !== "struct") throw new Error("generate: structLiteral of a non-struct");
+  return `{ ${t.fields.map((field, i) => `${memberName(field.name)}: ${values[i] ?? "undefined"}`).join(", ")} }`;
 }
 
 /** The zero value of a type: 0, "", an array of zeros, an empty array or dict. */
@@ -104,6 +144,7 @@ export function zeroOf(t: Type): string {
   if (t.type === "string") return '""';
   if (t.type === "array") return "[]";
   if (t.type === "dict") return "new Map()";
+  if (t.type === "struct") return `${structFactory(t.name)}()`;
   if (isAggregate(t)) {
     const n = vectorSize(t) || matrixSize(t) * matrixSize(t);
     return `[${new Array<string>(n).fill("0").join(", ")}]`;
@@ -214,11 +255,19 @@ function placeOf(g: GenerateState, e: TAssign, steps: string[]): Place {
   let container = root;
   for (let i = 0; i < path.length - 1; i++) {
     const step = path[i] as TStep;
-    if (step.type !== "arrayStep") throw new Error("generate: only an array element can hold a container to step into");
+    if (step.type === "dictStep") throw new Error("generate: a dict entry is never stepped into");
+    if (step.type === "memberStep") {
+      container = once(g, steps, `${container}.${memberName(step.field)}`);
+      continue;
+    }
     const index = once(g, steps, generateExpression(g, step.index));
     container = once(g, steps, `h.aslot(${container}, ${index}, ${tag(step.elementType)})`);
   }
   const last = path[path.length - 1] as TStep;
+  if (last.type === "memberStep") {
+    const property = `${container}.${memberName(last.field)}`;
+    return { read: property, write: (value) => `${property} = ${value}` };
+  }
   if (last.type === "dictStep") {
     const key = once(g, steps, generateExpression(g, last.key));
     return {
@@ -239,7 +288,7 @@ function placeOf(g: GenerateState, e: TAssign, steps: string[]): Place {
  * matrix row) is replaced with `h.setc`/`h.setpart`, which copy the vector or
  * matrix (those are never changed in place).
  */
-function assignment(g: GenerateState, e: TAssign): string {
+export function assignment(g: GenerateState, e: TAssign): string {
   const steps: string[] = [];
   const place = placeOf(g, e, steps);
   const part = e.target.part;

@@ -14,7 +14,8 @@ import { convertForAssignment, owned } from "./check-convert.js";
 import { checkExpression } from "./check-expression.js";
 import { declareLocal, inScope, lookupLocal, reportError, type CheckState } from "./check-state.js";
 import type { TExpr, TForeachVariable, TStatement } from "./typed.js";
-import { ERROR, INT, STRING, arrayOf, isArrayElementType, isError, typeFromName, typeName, type Type } from "./types.js";
+import { resolveTypeSpec } from "./check-type-spec.js";
+import { ERROR, INT, STRING, isError, typeName, type Type } from "./types.js";
 
 const EMPTY: TStatement = { type: "empty" };
 
@@ -51,17 +52,12 @@ function foreachVariable(state: CheckState, v: ForeachVariable, from: Type): TFo
       reportError(state, `cannot assign to const '${v.name}'`, v.range);
       return undefined;
     }
+    if (existing.written !== undefined) existing.written.value = true;
     if (isError(from)) return undefined;
     const value = convertForAssignment(state, current, existing.valueType, v.range);
     return isError(value.valueType) ? undefined : { name: existing.jsName, declare: false, value: owned(value) };
   }
-  const named = typeFromName(v.valueType.name);
-  let t: Type = ERROR;
-  if (named === undefined || named.type === "void" || (v.valueType.isArray && !isArrayElementType(named))) {
-    reportError(state, `cannot declare a foreach variable of type '${v.valueType.name}${v.valueType.isArray ? "[]" : ""}'`, v.valueType.range);
-  } else {
-    t = v.valueType.isArray ? arrayOf(named) : named;
-  }
+  const t: Type = resolveTypeSpec(state, v.valueType) ?? ERROR;
   const local = declareLocal(state, v.name, t, false, v.range);
   if (isError(t) || isError(from)) return undefined;
   const value = convertForAssignment(state, current, t, v.range);

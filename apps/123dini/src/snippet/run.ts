@@ -22,8 +22,11 @@ import { parmValues, type ParmValue } from "./run-parms.js";
 import { HELPERS, LOOP_LIMIT_REACHED } from "./runtime-helpers.js";
 
 export type RunOptions = {
-  /** Up to four inputs; the first is the one run over. */
-  readonly inputs: readonly Geometry[];
+  /**
+   * Up to four inputs; the first is the one run over. An unconnected input is
+   * `undefined`: reading it with `@opinputN_` warns and gives defaults.
+   */
+  readonly inputs: readonly (Geometry | undefined)[];
   readonly runOver: ElementClass;
   /** The node's own parms, read by `ch()` and its family. */
   readonly parms?: Readonly<Record<string, ParmValue>>;

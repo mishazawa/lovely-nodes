@@ -3,7 +3,7 @@ import { geometryFromArrays, linePointsFixture, quadFixture, readAttributeRow, t
 import { runSnippet, type RunResult } from "./run.js";
 import { compileOk } from "./snippet-test-helpers.js";
 
-function runWith(source: string, inputs: readonly Geometry[]): RunResult {
+function runWith(source: string, inputs: readonly (Geometry | undefined)[]): RunResult {
   return runSnippet(compileOk(source), { inputs, runOver: "point" });
 }
 
@@ -47,6 +47,13 @@ describe("@opinputN_name", () => {
     const missingAttribute = runWith("f@x = f@opinput1_nope + 1;", [quadFixture(), second]);
     expect(missingAttribute.problems.map((p) => p.message)).toEqual(["@opinput1_nope: input 1 has no attribute nope; reading defaults"]);
     expect(rows(missingAttribute, "x")).toEqual([[1], [1], [1], [1]]);
+  });
+
+  it("an unconnected input in the middle is undefined: it warns, the later inputs still read", () => {
+    const result = runWith("f@x = f@opinput1_w; f@y = f@opinput2_w;", [linePointsFixture(2), undefined, second]);
+    expect(result.problems.map((p) => p.message)).toEqual(["@opinput1_w: input 1 is not connected; reading defaults"]);
+    expect(rows(result, "x")).toEqual([[0], [0]]);
+    expect(rows(result, "y")).toEqual([[10], [20]]);
   });
 
   it("never changes the other input", () => {

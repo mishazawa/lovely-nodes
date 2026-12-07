@@ -8,6 +8,7 @@
 import type { BraceList, Expression } from "./ast.js";
 import { checkArrayLiteral, inferArrayLiteral } from "./check-array.js";
 import { convertTo } from "./check-convert.js";
+import { checkStructBrace } from "./check-struct.js";
 import { checkExpression } from "./check-expression.js";
 import { errorExpression, SILENT_ERROR, type CheckState } from "./check-state.js";
 import type { TExpr } from "./typed.js";
@@ -15,6 +16,10 @@ import { DICT, FLOAT, componentCount, isError, isScalar, matrixSize, matrixType,
 
 export function checkBraceList(state: CheckState, e: BraceList, expected?: Type): TExpr {
   if (expected?.type === "array") return checkArrayLiteral(state, e, expected);
+  if (expected?.type === "struct") {
+    const info = state.structs.get(expected.name);
+    if (info !== undefined) return checkStructBrace(state, info, e);
+  }
   if (expected?.type === "dict") {
     if (e.elements.length === 0) return { type: "default", valueType: DICT };
     return errorExpression(state, "a dict literal can only be empty: {}", e.range);

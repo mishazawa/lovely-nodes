@@ -6,6 +6,7 @@ import { useBinding } from "./check-binding.js";
 import { checkBraceList } from "./check-brace.js";
 import { checkCall, checkCast } from "./check-call.js";
 import { checkSlice } from "./check-container.js";
+import { checkMethodCall, thisMember } from "./check-struct.js";
 import { checkCondition, convertTo } from "./check-convert.js";
 import { checkAssignment, checkUpdate } from "./check-lvalue.js";
 import { checkIndexRead, checkMemberRead } from "./check-member.js";
@@ -27,8 +28,10 @@ export function checkExpression(state: CheckState, e: Expression, expected?: Typ
       return { type: "string", value: e.value, valueType: STRING };
     case "Identifier": {
       const local = lookupLocal(state, e.name);
-      if (local === undefined) return errorExpression(state, `'${e.name}' is not declared`, e.range);
-      return { type: "local", name: local.jsName, valueType: local.valueType };
+      if (local !== undefined) return { type: "local", name: local.jsName, valueType: local.valueType };
+      const member = thisMember(state, e.name);
+      if (member !== undefined) return { type: "field", object: member.local, field: e.name, valueType: member.field.valueType };
+      return errorExpression(state, `'${e.name}' is not declared`, e.range);
     }
     case "Binding":
       return useBinding(state, e, { read: true, write: false });
@@ -57,7 +60,7 @@ export function checkExpression(state: CheckState, e: Expression, expected?: Typ
     case "Slice":
       return checkSlice(state, e);
     case "MethodCall":
-      return errorExpression(state, "methods (->) are not supported yet", e.range);
+      return checkMethodCall(state, e, expected);
   }
 }
 

@@ -5,6 +5,7 @@
 // dicts are indexed by check-container.ts.
 import type { Expression, Index, Member } from "./ast.js";
 import { checkContainerRead, isIndexedContainer } from "./check-container.js";
+import { checkFieldRead } from "./check-struct.js";
 import { checkExpression, checkIntExpression } from "./check-expression.js";
 import { errorExpression, SILENT_ERROR, type CheckState } from "./check-state.js";
 import type { SourceRange } from "./problems.js";
@@ -49,6 +50,7 @@ export function checkMemberRead(state: CheckState, e: Member): TExpr {
     }
     return { type: "swizzle", object, components, valueType: vectorType(components.length) };
   }
+  if (object.valueType.type === "struct") return checkFieldRead(state, object, e.name, e.nameRange);
   const msize = matrixSize(object.valueType);
   if (msize > 0) {
     const offset = matrixMemberOffset(e.name, msize);

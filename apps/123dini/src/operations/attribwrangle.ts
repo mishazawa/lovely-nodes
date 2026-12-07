@@ -2,14 +2,13 @@
 // once per element of one class of the first input. Compile and run problems come
 // back as data with ranges into the snippet; on an error the output is the first
 // input unchanged, as the snippet layer already does for run errors.
-import { emptyGeometry, type ElementClass, type Geometry } from "../geometry/index.js";
+import { emptyGeometry, type ElementClass } from "../geometry/index.js";
 import { compileSnippet, runSnippet, type SnippetProblem } from "../snippet/index.js";
 import {
   menuToken,
   stringParm,
   type Operation,
   type OperationDeclaration,
-  type OperationInputs,
   type OperationProblem,
   type ParmDeclaration,
 } from "./declaration.js";
@@ -66,19 +65,6 @@ function fromSnippet(problem: SnippetProblem): OperationProblem {
   return { severity: problem.severity, message: problem.message, range: problem.range };
 }
 
-/**
- * The inputs as the snippet runtime takes them: a list where an unconnected input
- * is a hole, so `inputs[n]` reads `undefined` and the runtime warns about it.
- */
-function snippetInputs(inputs: OperationInputs, first: Geometry): Geometry[] {
-  const list: Geometry[] = [first];
-  for (let i = 1; i < inputs.length; i++) {
-    const geometry = inputs[i];
-    if (geometry !== undefined) list[i] = geometry;
-  }
-  return list;
-}
-
 export const attribWrangle: Operation = {
   declaration: attribWrangleDeclaration,
   run(inputs, parms) {
@@ -91,7 +77,7 @@ export const attribWrangle: Operation = {
     if (!compiled.ok) return { geometry: first, problems: compiled.problems.map(fromSnippet), log: [] };
 
     const runOver = RUN_OVER[menuToken(parms, classParm)] ?? "point";
-    const ran = runSnippet(compiled.program, { inputs: snippetInputs(inputs, first), runOver, parms });
+    const ran = runSnippet(compiled.program, { inputs, runOver, parms });
     return {
       geometry: ran.geometry,
       problems: [...compiled.problems, ...ran.problems].map(fromSnippet),

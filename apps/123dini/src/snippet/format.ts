@@ -43,6 +43,9 @@ function formatUnpadded(spec: Spec, value: unknown): string {
     const shown = { ...inner, conversion: "s" === spec.conversion ? "g" : spec.conversion };
     return `{${entries.map(([key, entry]) => `${JSON.stringify(key)}:${formatUnpadded(shown, entry.value)}`).join(",")}}`;
   }
+  if (typeof value === "object" && value !== null) {
+    return `{${Object.values(value).map((member: unknown) => formatUnpadded(inner, member)).join(",")}}`;
+  }
   return formatScalar(spec, value);
 }
 

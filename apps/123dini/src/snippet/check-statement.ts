@@ -1,15 +1,19 @@
 // Statements: declarations, blocks, if/else, for, foreach, while, do-while, break,
-// continue, return (in the snippet body: this element is done). Blocks and the
+// continue, return (in the snippet body: this element is done; in a function:
+// check-function.ts), function and struct definitions. Blocks and the
 // branches and bodies of if and loops each open a scope; a `for` initializer's
 // declarations are scoped to the loop. A declaration's initializer is checked
 // before its name is declared, so `int a = a + 1;` in an inner block reads the
 // outer `a`.
 import type { AttributeDeclaration, Declaration, Declarator, Expression, Statement, TypeSpec } from "./ast.js";
-import { declareBinding } from "./check-binding.js";
+import { BINDING_IN_FUNCTION, declareBinding } from "./check-binding.js";
 import { constantValue, zeroValue } from "./check-constant.js";
 import { checkCondition, convertForAssignment, owned } from "./check-convert.js";
 import { checkExpression } from "./check-expression.js";
 import { checkForeach } from "./check-foreach.js";
+import { checkFunctionDefinition, checkFunctionReturn } from "./check-function.js";
+import { checkStructDefinition } from "./check-struct.js";
+import { resolveTypeSpec } from "./check-type-spec.js";
 import { declareLocal, inScope, reportError, type CheckState } from "./check-state.js";
 import type { TDeclarator, TExpr, TStatement } from "./typed.js";
 import { ERROR, arrayOf, isArrayElementType, isError, typeFromName, typeName, type Type } from "./types.js";
@@ -60,21 +64,26 @@ export function checkStatement(state: CheckState, s: Statement): TStatement {
       if (state.loopDepth === 0) reportError(state, `'${s.type === "Break" ? "break" : "continue"}' outside a loop`, s.range);
       return { type: s.type === "Break" ? "break" : "continue" };
     case "Return":
+      if (state.functionStack.length > 0) return checkFunctionReturn(state, s);
       if (s.value !== null) {
         checkExpression(state, s.value);
         reportError(state, "a snippet cannot return a value; use 'return;' to stop this element", s.range);
       }
       return { type: "exit" };
     case "AttributeDeclaration":
+      if (state.functionStack.length > 0) {
+        reportError(state, BINDING_IN_FUNCTION, s.range);
+        return EMPTY;
+      }
       checkAttributeDeclaration(state, s);
       return EMPTY;
     case "Foreach":
       return checkForeach(state, s, loopBody);
     case "FunctionDefinition":
-      reportError(state, "user functions are not supported yet", s.range);
+      checkFunctionDefinition(state, s, checkStatements);
       return EMPTY;
     case "StructDefinition":
-      reportError(state, "structs are not supported yet", s.range);
+      checkStructDefinition(state, s, checkStatements);
       return EMPTY;
   }
 }
@@ -96,26 +105,13 @@ export function loopBody(state: CheckState, s: Statement): TStatement {
   }
 }
 
-/** The type a declaration's base names (`float`, `int[]`, `dict`), or undefined after a reported problem. */
+/** The type a declaration's base names (`float`, `int[]`, `dict`, a struct), or undefined after a reported problem. */
 function declaredBase(state: CheckState, spec: TypeSpec): Type | undefined {
-  const t = typeFromName(spec.name);
-  if (t === undefined) {
-    reportError(state, `unknown type '${spec.name}' (structs are not supported yet)`, spec.range);
-    return undefined;
-  }
-  if (t.type === "void") {
-    reportError(state, "a variable cannot be void", spec.range);
-    return undefined;
-  }
-  if (spec.isArray && !isArrayElementType(t)) {
-    reportError(state, `arrays of ${typeName(t)} are not supported`, spec.range);
-    return undefined;
-  }
-  return spec.isArray ? arrayOf(t) : t;
+  return resolveTypeSpec(state, spec);
 }
 
 /** The type of one declarator: the base, or an array of it for `name[]` (the size in `[n]` is ignored, as by vcc). */
-function declaratorType(state: CheckState, base: Type | undefined, declarator: Declarator): Type | undefined {
+export function declaratorType(state: CheckState, base: Type | undefined, declarator: Declarator): Type | undefined {
   if (base === undefined || !declarator.isArray) return base;
   if (base.type === "array") {
     reportError(state, "arrays of arrays are not supported", declarator.range);
@@ -128,7 +124,7 @@ function declaratorType(state: CheckState, base: Type | undefined, declarator: D
   return arrayOf(base);
 }
 
-function checkDeclaration(state: CheckState, d: Declaration): TStatement {
+export function checkDeclaration(state: CheckState, d: Declaration): TStatement {
   const base = declaredBase(state, d.baseType);
   const declarators: TDeclarator[] = [];
   for (const declarator of d.declarators) {

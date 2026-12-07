@@ -1,7 +1,8 @@
 // The function table: every function a snippet can call, as plain entries. The
 // core ships constructors and casts, `set`, `len` and `printf`
 // (functions-core.ts); the library is added later entry by entry, and user
-// functions (wave 4) become entries of the same shape in a scope of their own.
+// functions are overloads of the same shape (with `user`), kept in the checker's
+// scopes and merged with these by name (check-function.ts).
 import { typeName, type Type } from "./types.js";
 
 /**
@@ -9,8 +10,22 @@ import { typeName, type Type } from "./types.js";
  * converted to `params`) into the JS of the call; it may use the runtime helpers
  * as `h.name(…)` and the run context as `ctx`.
  */
+/**
+ * What makes an overload a user function: its JS name and, once its body is
+ * checked, which parameters it writes. `defining` while its own body is checked
+ * (a call to it then is recursion).
+ */
+export type UserFunction = {
+  readonly name: string;
+  readonly jsName: string;
+  written: boolean[];
+  defining: boolean;
+};
+
 export type Overload = {
   readonly params: readonly Type[];
+  /** Set for user functions and methods; the checker calls them with by-reference arguments. */
+  readonly user?: UserFunction;
   /** Extra arguments of any type after `params` (printf). */
   readonly variadic?: boolean;
   readonly returns: Type;

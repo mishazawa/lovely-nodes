@@ -82,7 +82,7 @@ export function lookupAttribute(geometry: Geometry, lookup: readonly LookupStep[
 
 type Collect = { problems: SnippetProblem[]; warnings: SnippetProblem[]; outputs: PendingOutput[] };
 
-export function prepareColumns(bindings: readonly BindingInfo[], inputs: readonly Geometry[], runClass: RunClass): PreparedColumns {
+export function prepareColumns(bindings: readonly BindingInfo[], inputs: readonly (Geometry | undefined)[], runClass: RunClass): PreparedColumns {
   const collect: Collect = { problems: [], warnings: [], outputs: [] };
   const columns: ProgramColumn[] = [];
   for (const binding of bindings) {
@@ -95,7 +95,7 @@ export function prepareColumns(bindings: readonly BindingInfo[], inputs: readonl
 
 function prepareColumn(
   binding: BindingInfo,
-  inputs: readonly Geometry[],
+  inputs: readonly (Geometry | undefined)[],
   runClass: RunClass,
   collect: Collect,
 ): ProgramColumn | undefined {

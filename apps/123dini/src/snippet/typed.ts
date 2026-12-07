@@ -128,7 +128,24 @@ export type TSlice = Typed & {
 };
 /** `dict[key]` read as `valueType` (the context's type), converted at run time from what is stored. */
 export type TDictGet = Typed & { readonly type: "dictGet"; readonly object: TExpr; readonly key: TExpr };
-/** A copy of an array or dict: stored values are owned by one variable (value semantics). */
+/**
+ * A call of a user function (or method): `fn` is its JS name. Parameters are by
+ * reference: after the call each `writeBacks` assignment stores a parameter the
+ * function wrote (a `out` node) into the argument's place.
+ */
+export type TUserCall = Typed & {
+  readonly type: "userCall";
+  readonly fn: string;
+  readonly args: readonly TExpr[];
+  readonly writeBacks: readonly TAssign[];
+};
+/** The value parameter `index` of user function `fn` had when the last call returned. */
+export type TOut = Typed & { readonly type: "out"; readonly fn: string; readonly index: number };
+/** A new struct value from one expression per member, in order (`valueType` is the struct). */
+export type TStructBuild = Typed & { readonly type: "structBuild"; readonly fields: readonly TExpr[] };
+/** `object.field` of a struct. */
+export type TField = Typed & { readonly type: "field"; readonly object: TExpr; readonly field: string };
+/** A copy of an array, dict or struct: stored values are owned by one variable (value semantics). */
 export type TCopy = Typed & { readonly type: "copy"; readonly operand: TExpr };
 /** Stands for an expression with a reported problem; never reaches the generator. */
 export type TError = Typed & { readonly type: "error" };
@@ -158,6 +175,10 @@ export type TExpr =
   | TSlice
   | TDictGet
   | TCopy
+  | TUserCall
+  | TOut
+  | TStructBuild
+  | TField
   | TError;
 
 /** The variable an lvalue writes: a local or a bound attribute. */
@@ -172,7 +193,8 @@ export type TRoot =
  */
 export type TStep =
   | { readonly type: "arrayStep"; readonly index: TExpr; readonly elementType: Type }
-  | { readonly type: "dictStep"; readonly key: TExpr };
+  | { readonly type: "dictStep"; readonly key: TExpr }
+  | { readonly type: "memberStep"; readonly field: string };
 
 /**
  * A writable place: the root, through `steps` into containers, then the whole
@@ -213,6 +235,8 @@ export type TStatement =
   | { readonly type: "continue" }
   /** `return;` in the snippet body: this element is done (its writes are kept). */
   | { readonly type: "exit" }
+  /** `return [value];` in a user function. */
+  | { readonly type: "return"; readonly value: TExpr | null }
   | { readonly type: "empty" };
 
 /**
@@ -237,8 +261,25 @@ export type TForeach = {
   readonly body: TStatement;
 };
 
+/**
+ * A user function or method, hoisted out of the element function. `params` are JS
+ * names (a method's first is `this`); `outs` are the indexes of the parameters
+ * the body writes, stored for the caller before every return.
+ */
+export type TFunction = {
+  readonly name: string;
+  readonly params: readonly string[];
+  readonly outs: readonly number[];
+  readonly body: readonly TStatement[];
+};
+
+/** A struct: the JS of its default value is built from `defaults`, one per member of `valueType`. */
+export type TStruct = { readonly valueType: Type; readonly defaults: readonly TExpr[] };
+
 export type TypedProgram = {
   readonly body: readonly TStatement[];
+  readonly functions: readonly TFunction[];
+  readonly structs: readonly TStruct[];
   readonly bindings: readonly BindingInfo[];
   readonly parms: readonly ParmUse[];
 };

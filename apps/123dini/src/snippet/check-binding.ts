@@ -104,7 +104,11 @@ export function bindingType(prefix: BindingPrefix | null, isArray: boolean, name
 export type BindingUse = { read: boolean; write: boolean };
 
 /** `@name` as an expression (read) or the root of an lvalue (write; component writes also read). */
+/** Functions are compiled outside the snippet's element loop: they cannot bind attributes (`// houdini-check`). */
+export const BINDING_IN_FUNCTION = "attributes (@name) cannot be used inside functions; pass them as arguments";
+
 export function useBinding(state: CheckState, node: Binding, use: BindingUse): TExpr {
+  if (state.functionStack.length > 0) return errorExpression(state, BINDING_IN_FUNCTION, node.range);
   const slot = slotOf(state, node.name);
   const declared = slot !== undefined && slot.declared !== null ? slot.valueType : undefined;
   const resolved = bindingType(node.prefix, node.isArray, node.name, declared);

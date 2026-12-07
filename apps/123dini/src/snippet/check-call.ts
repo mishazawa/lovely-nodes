@@ -3,10 +3,14 @@
 // to the constructor entry whose argument is checked expecting that type, so
 // `vector(f())` chooses `f`'s vector overload; a C-style cast `(vector)x` is the
 // same call. `array(…)` is built in (check-array.ts), and a cast around it
-// (`vector(array(…))`) chooses its element type.
+// (`vector(array(…))`) chooses its element type. A struct name called is its
+// constructor (check-struct.ts); user functions are overloads like the table's,
+// called by reference (check-function.ts).
 import type { Call, Cast, Expression } from "./ast.js";
 import { checkArrayCall } from "./check-array.js";
 import { checkChannel, isChannelFunction } from "./check-channel.js";
+import { lookupFunctions, userCall } from "./check-function.js";
+import { checkStructConstructor } from "./check-struct.js";
 import { convertTo } from "./check-convert.js";
 import { checkExpression } from "./check-expression.js";
 import { errorExpression, SILENT_ERROR, type CheckState } from "./check-state.js";
@@ -24,6 +28,8 @@ const CAST_NAMES: ReadonlySet<string> = new Set([
 export function checkCall(state: CheckState, e: Call, expected?: Type): TExpr {
   if (isChannelFunction(e.callee)) return checkChannel(state, e);
   if (e.callee === "array") return checkArrayCall(state, e, expected);
+  const struct = state.structs.get(e.callee);
+  if (struct !== undefined) return checkStructConstructor(state, struct, e);
   const castType = CAST_NAMES.has(e.callee) ? typeFromName(e.callee) : undefined;
   const only = e.args.length === 1 ? e.args[0] : undefined;
   if (castType !== undefined && only?.type === "Call" && only.callee === "array") {
@@ -50,12 +56,12 @@ function callFunction(
   expected: Type | undefined,
   argExpected: Type | undefined,
 ): TExpr {
-  const entry = state.functions.get(name);
+  const overloads = lookupFunctions(state, name);
   const args = argNodes.map((arg) => checkExpression(state, arg, argNodes.length === 1 ? argExpected : undefined));
-  if (entry === undefined) return errorExpression(state, `unknown function '${name}'`, nameRange);
+  if (overloads === undefined) return errorExpression(state, `unknown function '${name}'`, nameRange);
   if (args.some((arg) => isError(arg.valueType))) return SILENT_ERROR;
   const argTypes = args.map((arg) => arg.valueType);
-  const resolution = resolveOverload(entry.overloads, argTypes, expected);
+  const resolution = resolveOverload(overloads, argTypes, expected);
   const called = `${name}(${argTypes.map(typeName).join(", ")})`;
   if (resolution.type === "none") {
     return errorExpression(state, `no version of ${name}() takes (${argTypes.map(typeName).join(", ")}); ${candidateList(name, resolution.candidates)}`, range);
@@ -63,6 +69,7 @@ function callFunction(
   if (resolution.type === "ambiguous") {
     return errorExpression(state, `ambiguous call ${called}; ${candidateList(name, resolution.candidates)}`, range);
   }
+  if (resolution.overload.user !== undefined) return userCall(state, resolution.overload, args, argNodes, range);
   return {
     type: "call",
     overload: resolution.overload,

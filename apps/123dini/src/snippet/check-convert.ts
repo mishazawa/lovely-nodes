@@ -55,7 +55,7 @@ export function checkCondition(state: CheckState, expression: TExpr, range: Sour
 
 /**
  * `expression` as a value to store (in a variable, an array element, a dict
- * entry): an array or dict that may still belong to something else is copied, so
+ * entry, a struct member): an array, dict or struct that may still belong to something else is copied, so
  * every variable owns its containers and can change them in place. New values
  * (literals, `array()`, slices, results of calls) are stored as they are: a
  * function in the table must return a new array or dict, never one of its
@@ -71,6 +71,8 @@ function isNew(e: TExpr): boolean {
     case "arrayBuild":
     case "default":
     case "call":
+    case "userCall":
+    case "structBuild":
     case "copy":
       return true;
     case "slice":

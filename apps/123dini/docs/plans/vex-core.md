@@ -42,17 +42,17 @@ Bindings (from `vex/snippets`): prefix wins; known types `P Cd N v up uv accel f
 
 Each step is test-first and ends with `npm test` and `npm run typecheck` green and a local commit on this branch.
 
-| Wave | Step | Files |
-|---|---|---|
-| 0 | Decisions, ADRs, `ARCHITECTURE.md`, `CONTEXT.md`, empty `snippet` layer | docs, `src/layers.test.ts`, `tsconfig.headless.json` |
-| 1 (parallel) | **Geometry minimum**: types, columns of all ADR 0003 types, groups, builders, readers, fixtures | `src/geometry/**` |
-| 1 (parallel) | **Lexer + parser + AST** for the whole core grammar | `src/snippet/{lex,parse,ast,tokens,problems}*` |
-| 1 (parallel) | **Preprocessor** | `src/snippet/preprocess*` |
-| 2 | **Checker + generator + runtime, thin slice**: int/float/vector/string, operators, swizzles, casts, control flow, locals, bindings, run over points; `compileSnippet`/`runSnippet` | `src/snippet/**` |
-| 3 | **Bindings in full**: run over vertices/primitives/detail, `@opinputN_`, `@group_`, attribute declarations, `ch*` | `src/snippet/**` |
-| 4 | **Rest of the core**: vector2/4, matrices, arrays (+ `i[]@`-style array attributes deferred, see ADR 0003), slices, `foreach`, ternary, compound assignment, `++/--`, user functions by reference, overloading, structs with methods, strings, dicts, `printf`, `len` | `src/snippet/**` |
-| 5 | **Wrangle in the app**: `attribwrangle`, `testgeometry`, adapter, minimal cook, spreadsheet, compile problems on the node | `operations`, `adapter`, `cook`, `app` |
-| 6 | Review against this plan and the ADRs, fixes | all |
+| Wave | Step | Files | Done |
+|---|---|---|---|
+| 0 | Decisions, ADRs, `ARCHITECTURE.md`, `CONTEXT.md`, empty `snippet` layer | docs, `src/layers.test.ts`, `tsconfig.headless.json` | done |
+| 1 (parallel) | **Geometry minimum**: types, columns of all ADR 0003 types, groups, builders, readers, fixtures | `src/geometry/**` | done |
+| 1 (parallel) | **Lexer + parser + AST** for the whole core grammar | `src/snippet/{lex,parse,ast,tokens,problems}*` | done |
+| 1 (parallel) | **Preprocessor** | `src/snippet/preprocess*` | done |
+| 2 | **Checker + generator + runtime, thin slice**: int/float/vector/string, operators, swizzles, casts, control flow, locals, bindings, run over points; `compileSnippet`/`runSnippet` | `src/snippet/**` | done |
+| 3 | **Bindings in full**: run over vertices/primitives/detail, `@opinputN_`, `@group_`, attribute declarations, `ch*` | `src/snippet/**` | done |
+| 4 | **Rest of the core** (4a: arrays, slices, `foreach`, strings by byte, dicts; 4b: user functions, structs): vector2/4, matrices, arrays (+ `i[]@`-style array attributes deferred, see ADR 0003), slices, `foreach`, ternary, compound assignment, `++/--`, user functions by reference, overloading, structs with methods, strings, dicts, `printf`, `len` | `src/snippet/**` | done (4a, 4b) |
+| 5 | **Wrangle in the app**: `attribwrangle`, `testgeometry`, adapter, minimal cook, spreadsheet, compile problems on the node | `operations`, `adapter`, `cook`, `app` | done |
+| 6 | Review against this plan and the ADRs, fixes | all |  |
 
 ## Verification
 

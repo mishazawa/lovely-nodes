@@ -28,5 +28,6 @@ export function check(program: Program, functions: FunctionTable = CORE_FUNCTION
     written: slot.written,
     range: slot.range,
   }));
-  return { program: { body, bindings, parms: [...state.parms] }, problems: state.problems };
+  const typed: TypedProgram = { body, functions: [...state.definitions], structs: [...state.structOrder], bindings, parms: [...state.parms] };
+  return { program: typed, problems: state.problems };
 }

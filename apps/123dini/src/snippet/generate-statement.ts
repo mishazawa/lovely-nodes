@@ -53,6 +53,8 @@ function generateStatement(g: GenerateState, s: TStatement, indent: string): str
       return [`${indent}continue;`];
     case "exit":
       return [`${indent}break ${BODY_LABEL};`];
+    case "return":
+      return functionReturn(g, s.value === null ? null : generateExpression(g, s.value), indent);
     case "empty":
       return [];
   }
@@ -61,6 +63,14 @@ function generateStatement(g: GenerateState, s: TStatement, indent: string): str
 /** A statement inside braces the caller writes: a block's statements are inlined (the braces already scope them). */
 function nested(g: GenerateState, s: TStatement, indent: string): string[] {
   return s.type === "block" ? generateStatements(g, s.body, indent) : generateStatement(g, s, indent);
+}
+
+/** `return` from a user function: the written parameters are stored for the caller first. */
+export function functionReturn(g: GenerateState, value: string | null, indent: string): string[] {
+  if (g.outs.length === 0) return [`${indent}return${value === null ? "" : ` ${value}`};`];
+  if (value === null) return [`${indent}{ ${g.outs.join("; ")}; return; }`];
+  const result = newTemp(g);
+  return [`${indent}return (${result} = ${value}, ${g.outs.join(", ")}, ${result});`];
 }
 
 function declaration(g: GenerateState, s: Extract<TStatement, { type: "declare" }>): string {

@@ -11,7 +11,8 @@ import { convertForAssignment, convertTo, owned } from "./check-convert.js";
 import { checkExpression, checkIntExpression } from "./check-expression.js";
 import { checkIndexPart, swizzleComponents } from "./check-member.js";
 import { binaryTyping } from "./check-operator.js";
-import { errorExpression, lookupLocal, reportError, SILENT_ERROR, type CheckState } from "./check-state.js";
+import { errorExpression, lookupLocal, reportError, SILENT_ERROR, type CheckState, type LocalVariable } from "./check-state.js";
+import { thisMember } from "./check-struct.js";
 import type { TExpr, TLValue } from "./typed.js";
 import { ERROR, FLOAT, INT, isDictValueType, isError, matrixSize, typeName, vectorSize } from "./types.js";
 
@@ -20,8 +21,16 @@ export function checkLValue(state: CheckState, e: Expression, reads: boolean): T
   switch (e.type) {
     case "Identifier": {
       const local = lookupLocal(state, e.name);
-      if (local === undefined) return fail(state, `'${e.name}' is not declared`, e);
+      if (local === undefined) {
+        const member = thisMember(state, e.name);
+        if (member === undefined) return fail(state, `'${e.name}' is not declared`, e);
+        const self = state.functionStack[state.functionStack.length - 1]?.thisLocal;
+        if (self?.written !== undefined) self.written.value = true;
+        const root = { type: "local", name: (self as LocalVariable).jsName, valueType: (self as LocalVariable).valueType } as const;
+        return { root, steps: [{ type: "memberStep", field: e.name }], part: null, valueType: member.field.valueType };
+      }
       if (local.isConst) return fail(state, `cannot assign to const '${e.name}'`, e);
+      if (local.written !== undefined) local.written.value = true;
       const root = { type: "local", name: local.jsName, valueType: local.valueType } as const;
       return { root, steps: [], part: null, valueType: local.valueType };
     }
@@ -85,6 +94,12 @@ function memberLValue(state: CheckState, object: Expression, name: string, e: Ex
   const base = checkLValue(state, object, true);
   if (base === undefined) return undefined;
   if (isDictSlot(base)) return fail(state, AMBIGUOUS_DICT_READ, e);
+  const t = base.valueType;
+  if (t.type === "struct") {
+    const field = t.fields.find((f) => f.name === name);
+    if (field === undefined) return fail(state, `'${name}' is not a member of ${typeName(t)}`, e);
+    return { ...base, steps: [...base.steps, { type: "memberStep", field: name }], valueType: field.valueType };
+  }
   if (matrixSize(base.valueType) > 0) return fail(state, `matrix members such as '.${name}' are read-only; index the matrix instead`, e);
   const size = vectorSize(base.valueType);
   if (size === 0) return fail(state, `'.${name}' is not a member of ${typeName(base.valueType)}`, e);

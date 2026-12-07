@@ -157,14 +157,14 @@ export function isArrayType(t: Type): t is ArrayType {
   return t.type === "array";
 }
 
-/** Arrays and dicts: values the generated code holds as mutable JS arrays and Maps, copied when stored. */
+/** Arrays, dicts and structs: values the generated code holds as mutable JS arrays, Maps and objects, copied when stored. */
 export function isContainer(t: Type): boolean {
-  return t.type === "array" || t.type === "dict";
+  return t.type === "array" || t.type === "dict" || t.type === "struct";
 }
 
-/** Types an array may hold: numbers, vectors, matrices, strings, dicts (no arrays of arrays). */
+/** Types an array may hold: numbers, vectors, matrices, strings, dicts, structs (no arrays of arrays). */
 export function isArrayElementType(t: Type): boolean {
-  return isScalar(t) || isAggregate(t) || t.type === "string" || t.type === "dict";
+  return isScalar(t) || isAggregate(t) || t.type === "string" || t.type === "dict" || t.type === "struct";
 }
 
 /** Types a dict may hold (SideFX `vex/dicts`). */

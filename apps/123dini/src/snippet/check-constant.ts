@@ -61,6 +61,8 @@ export function isConstant(e: TExpr): boolean {
     case "construct":
     case "arrayBuild":
       return e.elements.every(isConstant);
+    case "structBuild":
+      return e.fields.every(isConstant);
     case "convert":
       return isConstant(e.operand);
     default:

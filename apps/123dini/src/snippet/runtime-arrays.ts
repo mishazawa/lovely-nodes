@@ -5,11 +5,15 @@
 // is a full one; dict elements are copied one level deeper (see `copy`).
 //
 // A `tag` names a type as `typeName` writes it (`int`, `vector`, `string`,
-// `dict`, `float[]`): helpers make that type's zero from it when an index is out
+// `dict`, `float[]`), or a struct's default factory: helpers make that type's zero from it when an index is out
 // of range or an array grows.
 
-/** The zero of the type `tag` names: 0, "", zeros, an empty dict or array. Always a new value. */
-export function zeroOfTag(tag: string): unknown {
+/** A type tag, or for structs the function making the default value. */
+export type Tag = string | (() => unknown);
+
+/** The zero of the type `tag` names: 0, "", zeros, an empty dict or array, a struct's default. Always a new value. */
+export function zeroOfTag(tag: Tag): unknown {
+  if (typeof tag === "function") return tag();
   switch (tag) {
     case "int":
     case "float":
@@ -37,8 +41,10 @@ export function zeroOfTag(tag: string): unknown {
 }
 
 /**
- * A copy of an array or dict value. A dict's entries are shared: stored values are
- * never changed in place (reading one into a variable copies it).
+ * A copy of an array, dict or struct value, as deep as needed: dicts and structs
+ * in an array are copied (its vector elements are immutable and shared); a
+ * struct's arrays, dicts and structs are copied. A dict's entries are shared:
+ * stored values are never changed in place (reading one into a variable copies it).
  */
 export function copy<T>(value: T): T {
   if (Array.isArray(value)) {
@@ -46,15 +52,29 @@ export function copy<T>(value: T): T {
     for (let i = 0; i < out.length; i++) {
       const element: unknown = out[i];
       if (element instanceof Map) out[i] = new Map(element);
+      else if (isStruct(element)) out[i] = copy(element);
     }
     return out as T;
   }
   if (value instanceof Map) return new Map(value) as T;
+  if (isStruct(value)) {
+    const out: Record<string, unknown> = {};
+    for (const key of Object.keys(value)) {
+      const member: unknown = value[key];
+      out[key] = typeof member === "object" && member !== null ? copy(member) : member;
+    }
+    return out as T;
+  }
   return value;
 }
 
+/** A struct value: a plain object (not an array or a Map). */
+function isStruct(value: unknown): value is Record<string, unknown> {
+  return typeof value === "object" && value !== null && !Array.isArray(value) && !(value instanceof Map);
+}
+
 /** `a[i]`: negative counts from the end; out of range gives the zero of `tag`. */
-export function aget(a: readonly unknown[], i: number, tag: string): unknown {
+export function aget(a: readonly unknown[], i: number, tag: Tag): unknown {
   const k = i < 0 ? i + a.length : i;
   return k >= 0 && k < a.length ? a[k] : zeroOfTag(tag);
 }
@@ -63,7 +83,7 @@ export function aget(a: readonly unknown[], i: number, tag: string): unknown {
  * The index `a[i] = …` writes, after growing `a` to hold it (new elements are the
  * zero of `tag`); -1 for a negative index before the start, which writes nothing.
  */
-function writableIndex(a: unknown[], i: number, tag: string): number {
+function writableIndex(a: unknown[], i: number, tag: Tag): number {
   const k = i < 0 ? i + a.length : i;
   if (k < 0) return -1;
   for (let j = a.length; j < k; j++) a.push(zeroOfTag(tag));
@@ -71,7 +91,7 @@ function writableIndex(a: unknown[], i: number, tag: string): number {
 }
 
 /** `a[i] = v` in place: past the end grows the array; a negative index before the start is ignored. */
-export function aset(a: unknown[], i: number, v: unknown, tag: string): void {
+export function aset(a: unknown[], i: number, v: unknown, tag: Tag): void {
   const k = writableIndex(a, i, tag);
   if (k >= 0) a[k] = v;
 }
@@ -80,7 +100,7 @@ export function aset(a: unknown[], i: number, v: unknown, tag: string): void {
  * The container at `a[i]`, to be changed in place (`a[i]["key"] = …` on an array
  * of dicts): grows the array like `aset`; before the start, a throwaway zero.
  */
-export function aslot(a: unknown[], i: number, tag: string): unknown {
+export function aslot(a: unknown[], i: number, tag: Tag): unknown {
   const k = writableIndex(a, i, tag);
   if (k < 0) return zeroOfTag(tag);
   if (k === a.length) a.push(zeroOfTag(tag));

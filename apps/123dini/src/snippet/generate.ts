@@ -20,13 +20,14 @@
 //
 // Names: snippet identifiers are `v_name` (a shadowing one `v_name$1`), so they
 // never clash with JS keywords or the generator's own names: `h` (helpers),
-// `ctx`, `b*` (bindings), `c*`/`r*`/`s*`/`q*`/`n*`/`w*`/`st*`/`in*`/`k*`/`x*`/`o*`
+// `ctx`, `f_*` (user functions, `f_*_out` their written parameters), `z_*`
+// (struct defaults), `b*` (bindings), `c*`/`r*`/`s*`/`q*`/`n*`/`w*`/`st*`/`in*`/`k*`/`x*`/`o*`
 // (columns), `p*` (parms), `t*` (temporaries), `e_*` (element and run values),
 // `loopBudget`.
-import { generateStatements, BODY_LABEL, LOOP_BUDGET } from "./generate-statement.js";
-import type { GenerateState } from "./generate-expression.js";
+import { functionReturn, generateStatements, BODY_LABEL, LOOP_BUDGET } from "./generate-statement.js";
+import { generateExpression, outName, structFactory, structLiteral, type GenerateState } from "./generate-expression.js";
 import type { Helpers } from "./runtime-helpers.js";
-import type { BindingInfo, BuiltinName, TypedProgram } from "./typed.js";
+import type { BindingInfo, BuiltinName, TFunction, TStruct, TypedProgram } from "./typed.js";
 import { componentCount, type Type } from "./types.js";
 
 /** Which element number picks a column's row. */
@@ -91,7 +92,7 @@ const RUN_VALUES: readonly [BuiltinName, keyof ProgramContext][] = [
 
 /** The JS body of the program factory, for `new Function("ctx", body)`. */
 export function generateProgram(program: TypedProgram): string {
-  const g: GenerateState = { temps: 0 };
+  const g: GenerateState = { temps: 0, outs: [] };
   const body = generateStatements(g, program.body, "    ");
   const temps = Array.from({ length: g.temps }, (_, i) => `t${i}`);
   return [
@@ -101,6 +102,8 @@ export function generateProgram(program: TypedProgram): string {
     ...program.bindings.map((_, i) => columnSetup(i)),
     ...program.parms.map((_, i) => `const p${i} = ctx.parmValues[${i}];`),
     ...RUN_VALUES.map(([name, key]) => `const e_${name} = ctx.${key};`),
+    ...program.structs.map(structFactorySource),
+    ...program.functions.flatMap(functionSource),
     "return function element(e_elemnum, e_ptnum, e_primnum, e_vtxnum, e_numvtx) {",
     ...(temps.length > 0 ? [`  let ${temps.join(", ")};`] : []),
     ...program.bindings.flatMap((binding, i) => load(binding, i)),
@@ -110,6 +113,35 @@ export function generateProgram(program: TypedProgram): string {
     ...program.bindings.flatMap((binding, i) => store(binding, i)),
     "};",
   ].join("\n");
+}
+
+/** `function z_name() { return { m_a: default, … }; }`: a struct's default value, new each call. */
+function structFactorySource(s: TStruct): string {
+  if (s.valueType.type !== "struct") throw new Error("generate: a struct definition of a non-struct type");
+  const g: GenerateState = { temps: 0, outs: [] };
+  const values = s.defaults.map((value) => generateExpression(g, value));
+  return `function ${structFactory(s.valueType.name)}() { return ${structLiteral(s.valueType, values)}; }`;
+}
+
+/**
+ * A user function at setup level (shared by every element; functions never see
+ * the element's locals or bindings), with its own temporaries, and the array
+ * where it leaves its written parameters for the caller.
+ */
+function functionSource(f: TFunction): string[] {
+  const out = outName(f.name);
+  const outs = f.outs.map((index) => `${out}[${index}] = ${f.params[index] ?? "undefined"}`);
+  const g: GenerateState = { temps: 0, outs };
+  const body = generateStatements(g, f.body, "  ");
+  const temps = Array.from({ length: g.temps }, (_, i) => `t${i}`);
+  return [
+    ...(outs.length > 0 ? [`const ${out} = [];`] : []),
+    `function ${f.name}(${f.params.join(", ")}) {`,
+    ...(temps.length > 0 ? [`  let ${temps.join(", ")};`] : []),
+    ...body,
+    ...(outs.length > 0 ? functionReturn(g, null, "  ") : []),
+    "}",
+  ];
 }
 
 function columnSetup(i: number): string {
