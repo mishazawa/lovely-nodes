@@ -1,17 +1,32 @@
-// Geometry → the flat arrays the GPU draws: shaded triangles, edge lines and loose
-// points. Pure, so it is tested headless. Decisions (ADR 0006): every polygon is
-// fan-triangulated from its first corner (right for convex polygons) and gets one flat
-// normal, so triangles do not share corners; a polygon of two vertices is a line, one
-// of one vertex is nothing; points no vertex refers to are drawn as dots.
-import { polygonNormal, positions, type Geometry } from "../geometry/index.js";
+// Geometry → the flat arrays the GPU draws: shaded triangles, edge lines, open
+// polylines and loose points. Pure, so it is tested headless. Decisions (ADR 0006,
+// ADR 0014): closed polygons are ear-clipped (`triangulate`, right for concave ones)
+// and filled; a closed polygon of two vertices is one edge, one of one vertex is
+// nothing; open polylines are drawn as lines, never filled; points no vertex refers
+// to are drawn as dots. A corner's normal is the vertex `N`, else the point `N`, else
+// the polygon's flat normal; its colour is `Cd` of the vertex, point, primitive or
+// detail, the first that has it, else the default.
+import { polygonNormal, positions, triangulate, triangulatePolygon, type Geometry } from "../geometry/index.js";
+import { cornerRow, cornerSource, type CornerSource } from "./cornerAttributes.js";
+
+/** The colour of a face with no `Cd`. */
+export const DEFAULT_FACE_COLOR: readonly [number, number, number] = [0.72, 0.74, 0.78];
+/** The colour of an open polyline with no `Cd`: light, to stand out against the background. */
+export const DEFAULT_CURVE_COLOR: readonly [number, number, number] = [0.85, 0.87, 0.9];
 
 export type MeshBuffers = {
   /** Triangle corners, `xyz` each, three corners per triangle. */
   readonly trianglePositions: Float32Array;
-  /** One flat normal per triangle corner (the polygon's), `xyz` each. */
+  /** One normal per triangle corner, `xyz` each. */
   readonly triangleNormals: Float32Array;
-  /** Line segment ends, `xyz` each, two per segment: every polygon edge once. */
+  /** One colour per triangle corner, `rgb` each. */
+  readonly triangleColors: Float32Array;
+  /** Line segment ends, `xyz` each, two per segment: every closed polygon's edge once. */
   readonly edgePositions: Float32Array;
+  /** Open polyline segment ends, `xyz` each, two per segment. */
+  readonly curvePositions: Float32Array;
+  /** One colour per curve segment end, `rgb` each. */
+  readonly curveColors: Float32Array;
   /** Points no vertex refers to, `xyz` each. */
   readonly loosePointPositions: Float32Array;
 };
@@ -20,51 +35,72 @@ export type MeshBuffers = {
 export function meshBuffers(geometry: Geometry): MeshBuffers {
   const p = positions(geometry).values;
   const { primStart, vertexPoint } = geometry;
-  const prims = geometry.primitives.count;
+  const triangles = triangulate(geometry);
+  const corners = triangles.vertices.length;
+  const normal = cornerSource(geometry, "N", ["vertex", "point"]);
+  const color = cornerSource(geometry, "Cd", ["vertex", "point", "primitive", "detail"]);
 
-  let triangleCount = 0;
-  for (let prim = 0; prim < prims; prim++) {
-    const corners = (primStart[prim + 1] as number) - (primStart[prim] as number);
-    if (corners >= 3) triangleCount += corners - 2;
-  }
-
-  const trianglePositions = new Float32Array(triangleCount * 9);
-  const triangleNormals = new Float32Array(triangleCount * 9);
-  let t = 0;
-  for (let prim = 0; prim < prims; prim++) {
-    const start = primStart[prim] as number;
-    const end = primStart[prim + 1] as number;
-    if (end - start < 3) continue;
-    const [nx, ny, nz] = polygonNormal(p, vertexPoint, start, end);
-    for (let v = start + 1; v < end - 1; v++) {
-      const corners = [vertexPoint[start] as number, vertexPoint[v] as number, vertexPoint[v + 1] as number];
-      for (const point of corners) {
-        trianglePositions[t] = p[point * 3] as number;
-        trianglePositions[t + 1] = p[point * 3 + 1] as number;
-        trianglePositions[t + 2] = p[point * 3 + 2] as number;
-        triangleNormals[t] = nx;
-        triangleNormals[t + 1] = ny;
-        triangleNormals[t + 2] = nz;
-        t += 3;
+  const trianglePositions = new Float32Array(corners * 3);
+  const triangleNormals = new Float32Array(corners * 3);
+  const triangleColors = new Float32Array(corners * 3);
+  let flatPrim = -1;
+  let flat: [number, number, number] = [0, 0, 0];
+  for (let corner = 0; corner < corners; corner++) {
+    const vertex = triangles.vertices[corner] as number;
+    const prim = triangles.primitives[Math.floor(corner / 3)] as number;
+    const at = corner * 3;
+    copyRow(p, vertexPoint[vertex] as number, trianglePositions, at);
+    if (normal !== undefined) {
+      copyRow(normal.values, cornerRow(normal, geometry, vertex, prim), triangleNormals, at);
+    } else {
+      if (prim !== flatPrim) {
+        flat = polygonNormal(p, vertexPoint, primStart[prim] as number, primStart[prim + 1] as number);
+        flatPrim = prim;
       }
+      triangleNormals.set(flat, at);
     }
+    writeColor(color, geometry, vertex, prim, DEFAULT_FACE_COLOR, triangleColors, at);
   }
 
+  const curves = curveSegments(geometry);
   return {
     trianglePositions,
     triangleNormals,
+    triangleColors,
     edgePositions: edgeSegments(geometry, p),
+    curvePositions: positionsOfVertices(geometry, p, curves),
+    curveColors: colorsOfVertices(geometry, color, curves),
     loosePointPositions: loosePoints(geometry, p),
   };
 }
 
-/** Every polygon edge once, as point pairs; an edge shared by two polygons is drawn once. */
+function copyRow(from: Float32Array, row: number, to: Float32Array, at: number): void {
+  to[at] = from[row * 3] as number;
+  to[at + 1] = from[row * 3 + 1] as number;
+  to[at + 2] = from[row * 3 + 2] as number;
+}
+
+function writeColor(
+  color: CornerSource | undefined,
+  geometry: Geometry,
+  vertex: number,
+  prim: number,
+  fallback: readonly number[],
+  out: Float32Array,
+  at: number,
+): void {
+  if (color === undefined) out.set(fallback, at);
+  else copyRow(color.values, cornerRow(color, geometry, vertex, prim), out, at);
+}
+
+/** Every closed polygon edge once, as point pairs; an edge shared by two polygons is drawn once. */
 function edgeSegments(geometry: Geometry, p: Float32Array): Float32Array {
-  const { primStart, vertexPoint } = geometry;
+  const { primStart, vertexPoint, primClosed } = geometry;
   const seen = new Set<number>();
   const pointCount = geometry.points.count;
   const ends: number[] = [];
   for (let prim = 0; prim < geometry.primitives.count; prim++) {
+    if (primClosed[prim] === 0) continue;
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
     const corners = end - start;
@@ -82,11 +118,36 @@ function edgeSegments(geometry: Geometry, p: Float32Array): Float32Array {
     }
   }
   const out = new Float32Array(ends.length * 3);
-  for (let i = 0; i < ends.length; i++) {
-    const point = ends[i] as number;
-    out[i * 3] = p[point * 3] as number;
-    out[i * 3 + 1] = p[point * 3 + 1] as number;
-    out[i * 3 + 2] = p[point * 3 + 2] as number;
+  for (let i = 0; i < ends.length; i++) copyRow(p, ends[i] as number, out, i * 3);
+  return out;
+}
+
+/** The segments of every open polyline, as pairs of (vertex, primitive): consecutive corners, not wrapping. */
+function curveSegments(geometry: Geometry): { vertices: number[]; prims: number[] } {
+  const { primStart, primClosed } = geometry;
+  const vertices: number[] = [];
+  const prims: number[] = [];
+  for (let prim = 0; prim < geometry.primitives.count; prim++) {
+    if (primClosed[prim] === 1) continue;
+    const end = primStart[prim + 1] as number;
+    for (let v = primStart[prim] as number; v + 1 < end; v++) {
+      vertices.push(v, v + 1);
+      prims.push(prim, prim);
+    }
+  }
+  return { vertices, prims };
+}
+
+function positionsOfVertices(geometry: Geometry, p: Float32Array, segments: { vertices: number[] }): Float32Array {
+  const out = new Float32Array(segments.vertices.length * 3);
+  for (let i = 0; i < segments.vertices.length; i++) copyRow(p, geometry.vertexPoint[segments.vertices[i] as number] as number, out, i * 3);
+  return out;
+}
+
+function colorsOfVertices(geometry: Geometry, color: CornerSource | undefined, segments: { vertices: number[]; prims: number[] }): Float32Array {
+  const out = new Float32Array(segments.vertices.length * 3);
+  for (let i = 0; i < segments.vertices.length; i++) {
+    writeColor(color, geometry, segments.vertices[i] as number, segments.prims[i] as number, DEFAULT_CURVE_COLOR, out, i * 3);
   }
   return out;
 }
@@ -100,40 +161,50 @@ function loosePoints(geometry: Geometry, p: Float32Array): Float32Array {
   let at = 0;
   for (let point = 0; point < used.length; point++) {
     if (used[point] === 1) continue;
-    out[at] = p[point * 3] as number;
-    out[at + 1] = p[point * 3 + 1] as number;
-    out[at + 2] = p[point * 3 + 2] as number;
+    copyRow(p, point, out, at);
     at += 3;
   }
   return out;
 }
 
-/** What the viewport draws over the selected elements: their polygons' triangles, or the points. */
+/** What the viewport draws over the selected elements: their polygons' triangles, their polylines' segments, or the points. */
 export type HighlightBuffers = {
   readonly trianglePositions: Float32Array;
+  readonly linePositions: Float32Array;
   readonly pointPositions: Float32Array;
 };
 
-export const NO_HIGHLIGHT: HighlightBuffers = { trianglePositions: new Float32Array(0), pointPositions: new Float32Array(0) };
+export const NO_HIGHLIGHT: HighlightBuffers = {
+  trianglePositions: new Float32Array(0),
+  linePositions: new Float32Array(0),
+  pointPositions: new Float32Array(0),
+};
 
-/** The highlight of selected primitives (fan-triangulated as drawn) or points; numbers past the end are skipped. */
+/** The highlight of selected primitives (triangulated as drawn; polylines as lines) or points; numbers past the end are skipped. */
 export function highlightBuffers(geometry: Geometry, type: "point" | "primitive", selected: readonly number[]): HighlightBuffers {
   const p = positions(geometry).values;
   if (type === "point") {
     const points = selected.filter((point) => point >= 0 && point < geometry.points.count);
     const out = new Float32Array(points.length * 3);
-    points.forEach((point, i) => out.set(p.subarray(point * 3, point * 3 + 3), i * 3));
-    return { trianglePositions: new Float32Array(0), pointPositions: out };
+    points.forEach((point, i) => copyRow(p, point, out, i * 3));
+    return { ...NO_HIGHLIGHT, pointPositions: out };
   }
-  const { primStart, vertexPoint } = geometry;
-  const corners: number[] = [];
+  const { primStart, vertexPoint, primClosed } = geometry;
+  const triangleVertices: number[] = [];
+  const lineVertices: number[] = [];
   for (const prim of selected) {
     if (prim < 0 || prim >= geometry.primitives.count) continue;
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
-    for (let v = start + 1; v + 1 < end; v++) corners.push(vertexPoint[start] as number, vertexPoint[v] as number, vertexPoint[v + 1] as number);
+    const closed = primClosed[prim] === 1;
+    if (closed && end - start >= 3) triangulatePolygon(p, vertexPoint, start, end, triangleVertices);
+    // Open polylines, and closed two-corner polygons, highlight as lines.
+    else if (end - start >= 2) for (let v = start; v + 1 < end; v++) lineVertices.push(v, v + 1);
   }
-  const out = new Float32Array(corners.length * 3);
-  corners.forEach((point, i) => out.set(p.subarray(point * 3, point * 3 + 3), i * 3));
-  return { trianglePositions: out, pointPositions: new Float32Array(0) };
+  const vertexPositions = (vertices: number[]) => {
+    const out = new Float32Array(vertices.length * 3);
+    vertices.forEach((v, i) => copyRow(p, vertexPoint[v] as number, out, i * 3));
+    return out;
+  };
+  return { trianglePositions: vertexPositions(triangleVertices), linePositions: vertexPositions(lineVertices), pointPositions: new Float32Array(0) };
 }

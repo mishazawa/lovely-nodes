@@ -1,6 +1,9 @@
 // Run-time helpers of the half-edge functions (functions-hedge.ts), SideFX
 // `vex/halfedges`. A half-edge is a linear vertex number: it starts at that
-// vertex and ends at the next corner of the same polygon (geometry/halfEdges.ts).
+// vertex and ends at the next corner of the same polygon (geometry/halfEdges.ts);
+// the last vertex of an open polyline starts none.
+// houdini-check: that the last vertex of an open polyline starts no half-edge, and
+// that `hedge_next` / `hedge_prev` give -1 at its ends.
 // The index is built once per run and input (runtime-topology.ts). A missing
 // input or a number that is not a half-edge gives -1 (0 for the yes/no queries).
 import {
@@ -19,22 +22,24 @@ import { halfEdges, inputTopology, pointVertices, type TopologyCache } from "./r
 /** The geometry and half-edge index of an input, if `hedge` is one of its half-edges. */
 function withHedge(cache: TopologyCache, input: number, hedge: number): { geometry: Geometry; index: HalfEdgeIndex } | undefined {
   const t = inputTopology(cache, input);
-  if (t === undefined || !isHalfEdge(t.geometry, hedge)) return undefined;
-  return { geometry: t.geometry, index: halfEdges(t) };
+  if (t === undefined) return undefined;
+  const index = halfEdges(t);
+  return isHalfEdge(t.geometry, index, hedge) ? { geometry: t.geometry, index } : undefined;
 }
 
 /**
  * `int pointhedge(geo, srcpt)`: a half-edge starting at the point (the
  * lowest-numbered), or -1. `pointhedge(geo, srcpt, dstpt)`: one going from
  * `srcpt` to `dstpt` (the lowest-numbered), or -1.
- * // houdini-check: which half-edge is chosen when several qualify; that the direction matters.
+ * // houdini-check: which half-edge is chosen when several qualify; that the direction matters;
+ * // that the end point of an open polyline gives no half-edge from it.
  */
 export function pointhedge(cache: TopologyCache, input: number, src: number, dst?: number): number {
   const t = inputTopology(cache, input);
   if (t === undefined || !Number.isInteger(src) || src < 0 || src >= t.geometry.points.count) return -1;
-  const starts = listItems(pointVertices(t), src);
-  if (dst === undefined) return starts[0] ?? -1;
   const index = halfEdges(t);
+  const starts = listItems(pointVertices(t), src).filter((h) => index.starts[h] === 1);
+  if (dst === undefined) return starts[0] ?? -1;
   for (const h of starts) if (hedgeDstPoint(t.geometry, index, h) === dst) return h;
   return -1;
 }
@@ -44,7 +49,7 @@ export function primhedge(cache: TopologyCache, input: number, prim: number): nu
   const t = inputTopology(cache, input);
   if (t === undefined || !Number.isInteger(prim) || prim < 0 || prim >= t.geometry.primitives.count) return -1;
   const first = t.geometry.primStart[prim] as number;
-  return first < (t.geometry.primStart[prim + 1] as number) ? first : -1;
+  return first < (t.geometry.primStart[prim + 1] as number) && halfEdges(t).starts[first] === 1 ? first : -1;
 }
 
 /** `int vertexhedge(geo, vertex)`: the half-edge starting at the vertex (the same number), or -1. */
@@ -78,7 +83,7 @@ export function hedge_dstvertex(cache: TopologyCache, input: number, hedge: numb
 
 export function hedge_srcpoint(cache: TopologyCache, input: number, hedge: number): number {
   const found = withHedge(cache, input, hedge);
-  return found === undefined ? -1 : hedgeSrcPoint(found.geometry, hedge);
+  return found === undefined ? -1 : hedgeSrcPoint(found.geometry, found.index, hedge);
 }
 
 export function hedge_dstpoint(cache: TopologyCache, input: number, hedge: number): number {
@@ -89,7 +94,7 @@ export function hedge_dstpoint(cache: TopologyCache, input: number, hedge: numbe
 /** `hedge_presrcpoint`: the point before the source, along the polygon (the source of the previous half-edge). */
 export function hedge_presrcpoint(cache: TopologyCache, input: number, hedge: number): number {
   const found = withHedge(cache, input, hedge);
-  return found === undefined ? -1 : hedgeSrcPoint(found.geometry, hedgePrev(found.geometry, found.index, hedge));
+  return found === undefined ? -1 : hedgeSrcPoint(found.geometry, found.index, hedgePrev(found.geometry, found.index, hedge));
 }
 
 /** `hedge_postdstpoint`: the point after the destination, along the polygon (the destination of the next half-edge). */
@@ -122,7 +127,7 @@ export function hedge_equivcount(cache: TopologyCache, input: number, hedge: num
 /** `hedge_isequiv(geo, h1, h2)`: 1 if both are half-edges joining the same two points, in either direction. */
 export function hedge_isequiv(cache: TopologyCache, input: number, a: number, b: number): number {
   const found = withHedge(cache, input, a);
-  if (found === undefined || !isHalfEdge(found.geometry, b)) return 0;
+  if (found === undefined || !isHalfEdge(found.geometry, found.index, b)) return 0;
   return found.index.primary[a] === found.index.primary[b] ? 1 : 0;
 }
 

@@ -233,7 +233,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       const hit =
         selection.type === "point"
           ? pickPoint(projected, x1, y1, POINT_RADIUS)
-          : pickPrimitive(geometry, cameraRay(camera, width, height, x1, y1));
+          : pickPrimitive(geometry, cameraRay(camera, width, height, x1, y1), { projected, x: x1, y: y1, radius: POINT_RADIUS });
       picked = hit < 0 ? [] : [hit];
     } else {
       const rect: PixelRect = { x0, y0, x1, y1 };

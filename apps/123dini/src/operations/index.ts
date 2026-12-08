@@ -5,10 +5,12 @@ import { attribWrangle } from "./attribwrangle.js";
 import { blast } from "./blast.js";
 import { box } from "./box.js";
 import { copyToPoints } from "./copytopoints.js";
+import { curve } from "./curve.js";
 import type { Operation } from "./declaration.js";
 import { fileCache } from "./filecache.js";
 import { grid } from "./grid.js";
 import { groupCreate } from "./groupcreate.js";
+import { line } from "./line.js";
 import { merge } from "./merge.js";
 import { testGeometry } from "./testgeometry.js";
 import { xform } from "./xform.js";
@@ -35,12 +37,14 @@ export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from
 export { blast, blastDeclaration } from "./blast.js";
 export { box, boxDeclaration } from "./box.js";
 export { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
+export { curve, curveDeclaration, parseCoords } from "./curve.js";
 export { fileCache, fileCacheDeclaration } from "./filecache.js";
 export { grid, gridDeclaration } from "./grid.js";
 export { groupCreate, groupCreateDeclaration } from "./groupcreate.js";
+export { line, lineDeclaration } from "./line.js";
 export { merge, mergeDeclaration } from "./merge.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, copyToPoints, fileCache, grid, groupCreate, merge, testGeometry, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, copyToPoints, curve, fileCache, grid, groupCreate, line, merge, testGeometry, xform];

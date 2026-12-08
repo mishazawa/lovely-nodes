@@ -82,12 +82,13 @@ export function pointPrimitiveLists(
 
 /**
  * Per point, the other points it shares an edge with (an edge joins two
- * consecutive corners of a polygon, the last to the first), each once, in
+ * consecutive corners of a polygon, the last to the first unless it is an open
+ * polyline), each once, in
  * ascending order. A point is not its own neighbour, even on a polygon that
  * repeats it.
  */
 export function pointNeighbourLists(geometry: Geometry): ElementLists {
-  const { vertexPoint, primStart } = geometry;
+  const { vertexPoint, primStart, primClosed } = geometry;
   const pointCount = geometry.points.count;
   // Every edge in both directions: from[e] → to[e].
   const from: number[] = [];
@@ -95,7 +96,8 @@ export function pointNeighbourLists(geometry: Geometry): ElementLists {
   for (let prim = 0; prim + 1 < primStart.length; prim++) {
     const first = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
-    for (let v = first; v < end; v++) {
+    const last = primClosed[prim] === 1 ? end : end - 1;
+    for (let v = first; v < last; v++) {
       const a = vertexPoint[v] as number;
       const b = vertexPoint[v + 1 < end ? v + 1 : first] as number;
       if (a === b) continue;

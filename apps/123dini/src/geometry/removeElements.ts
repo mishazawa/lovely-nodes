@@ -51,8 +51,10 @@ export function removeElements(geometry: Geometry, masks: RemovalMasks): Geometr
   for (let i = 0; i < vertexSources.length; i++) vertexPoint[i] = newPoint[geometry.vertexPoint[vertexSources[i] as number] as number] as number;
 
   const primStart = new Int32Array(primSources.length + 1);
+  const primClosed = new Uint8Array(primSources.length);
   for (let i = 0; i < primSources.length; i++) {
     const prim = primSources[i] as number;
+    primClosed[i] = geometry.primClosed[prim] as number;
     let kept = 0;
     for (let v = geometry.primStart[prim] as number; v < (geometry.primStart[prim + 1] as number); v++) {
       if (removeVertex[v] === 0) kept++;
@@ -67,6 +69,7 @@ export function removeElements(geometry: Geometry, masks: RemovalMasks): Geometr
     primitives: compacted(primitives, primSources),
     vertexPoint,
     primStart,
+    primClosed: primSources.length === primitives.count ? geometry.primClosed : primClosed,
   };
 }
 

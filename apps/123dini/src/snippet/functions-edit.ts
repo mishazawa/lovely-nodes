@@ -3,7 +3,7 @@
 // `ctx.edits` (runtime-edits.ts), applied after the last element (run-edits.ts
 // has the order). Not in the table of parm expressions. Signatures follow the
 // SideFX reference pages, limited to the types we have: array and dict
-// attributes are not supported, nor open polylines.
+// attributes are not supported.
 import type { FunctionEntry, Overload } from "./functions.js";
 import { FLOAT, INT, MATRIX, MATRIX2, MATRIX3, STRING, VECTOR, VECTOR2, VECTOR4, arrayOf, typeName, type Type } from "./types.js";
 

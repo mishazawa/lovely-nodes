@@ -199,14 +199,19 @@ describe("addprim, addvertex, addpoint copy", () => {
     expect([...g.vertexPoint]).toEqual([0, 1, 2, 3, 4, 0, 1, 4]);
   });
 
-  it("refuses unknown types, polylines, missing points and primitives, other geometries", () => {
-    // houdini-check: open polylines are not supported yet.
+  it("adds an open polyline for \"polyline\"", () => {
+    const result = runWith('int a = addprim(0, "polyline", 0, 1, 2); int b = addprim(0, "poly", 0, 1, 2); printf("%d %d", a, b);', quadFixture());
+    expect(result.log).toEqual(["1 2"]);
+    expect([...result.geometry.primClosed]).toEqual([1, 0, 1]);
+  });
+
+  it("refuses unknown types, missing points and primitives, other geometries", () => {
     const result = runWith(
-      `printf("%d %d %d %d %d %d", addprim(0, "polyline", 0, 1), addprim(0, "sphere"), addprim(0, "poly", 0, 9),
+      `printf("%d %d %d %d %d", addprim(0, "sphere"), addprim(0, "poly", 0, 9),
          addprim(1, "poly"), addvertex(0, 3, 0), addvertex(0, 0, 9));`,
       quadFixture(),
     );
-    expect(result.log).toEqual(["-1 -1 -1 -1 -1 -1"]);
+    expect(result.log).toEqual(["-1 -1 -1 -1 -1"]);
     expect(result.geometry.primitives.count).toBe(1);
   });
 

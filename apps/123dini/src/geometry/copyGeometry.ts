@@ -31,7 +31,9 @@ export function copyGeometry(source: Geometry, matrices: readonly Matrix4[]): Ge
   const primCount = source.primitives.count;
   const vertexPoint = new Int32Array(vertexCount * copies);
   const primStart = new Int32Array(primCount * copies + 1);
+  const primClosed = new Uint8Array(primCount * copies);
   for (let c = 0; c < copies; c++) {
+    primClosed.set(source.primClosed, c * primCount);
     for (let v = 0; v < vertexCount; v++) vertexPoint[c * vertexCount + v] = (source.vertexPoint[v] as number) + c * pointCount;
     for (let prim = 1; prim <= primCount; prim++) {
       primStart[c * primCount + prim] = (source.primStart[prim] as number) + c * vertexCount;
@@ -50,7 +52,7 @@ export function copyGeometry(source: Geometry, matrices: readonly Matrix4[]): Ge
     }
   }
 
-  return { points, vertices, primitives, detail: source.detail, vertexPoint, primStart };
+  return { points, vertices, primitives, detail: source.detail, vertexPoint, primStart, primClosed };
 }
 
 function repeatTable(table: ElementTable, copies: number): ElementTable {

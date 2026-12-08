@@ -1,6 +1,6 @@
 // The WebGL2 edge: uploads MeshBuffers and draws them with a camera. Shaded faces
-// (flat normals, light from the eye, both sides lit), edges on top, loose points as
-// dots, and the ground grid. Every decision about what to draw is in meshBuffers,
+// (their corners' normals and colours, light from the eye, back faces tinted), edges
+// on top, open polylines in their colours, loose points as dots, and the ground grid. Every decision about what to draw is in meshBuffers,
 // groundGrid and camera; this file only talks to WebGL through twgl.
 import * as twgl from "twgl.js";
 import { mat4 } from "gl-matrix";
@@ -11,12 +11,15 @@ import type { HighlightBuffers, MeshBuffers } from "./meshBuffers.js";
 const SHADED_VS = `#version 300 es
 in vec3 position;
 in vec3 normal;
+in vec3 color;
 uniform mat4 viewProjection;
 out vec3 vNormal;
 out vec3 vPosition;
+out vec3 vColor;
 void main() {
   vNormal = normal;
   vPosition = position;
+  vColor = color;
   gl_Position = viewProjection * vec4(position, 1.0);
 }`;
 
@@ -24,16 +27,19 @@ const SHADED_FS = `#version 300 es
 precision highp float;
 in vec3 vNormal;
 in vec3 vPosition;
+in vec3 vColor;
 uniform vec3 eye;
-uniform vec3 frontColor;
-uniform vec3 backColor;
+uniform vec3 backTint;
 out vec4 color;
 void main() {
   vec3 toEye = normalize(eye - vPosition);
-  float facing = dot(vNormal, toEye);
-  vec3 base = facing >= 0.0 ? frontColor : backColor;
-  // A headlight: lit by how squarely the face looks at the eye, either side.
-  float light = 0.25 + 0.75 * abs(facing);
+  // The facing of the triangle itself decides the side; the (maybe smooth) normal the light.
+  vec3 faceNormal = normalize(cross(dFdx(vPosition), dFdy(vPosition)));
+  vec3 n = length(vNormal) > 0.0 ? normalize(vNormal) : faceNormal;
+  bool front = dot(faceNormal, toEye) >= 0.0;
+  vec3 base = front ? vColor : vColor * backTint;
+  // A headlight: lit by how squarely the surface looks at the eye, either side.
+  float light = 0.25 + 0.75 * abs(dot(n, toEye));
   color = vec4(base * light, 1.0);
 }`;
 
@@ -46,6 +52,24 @@ void main() {
   gl_PointSize = pointSize;
 }`;
 
+const COLORED_VS = `#version 300 es
+in vec3 position;
+in vec3 color;
+uniform mat4 viewProjection;
+out vec3 vColor;
+void main() {
+  vColor = color;
+  gl_Position = viewProjection * vec4(position, 1.0);
+}`;
+
+const COLORED_FS = `#version 300 es
+precision highp float;
+in vec3 vColor;
+out vec4 color;
+void main() {
+  color = vec4(vColor, 1.0);
+}`;
+
 const FLAT_FS = `#version 300 es
 precision highp float;
 uniform vec4 flatColor;
@@ -55,8 +79,8 @@ void main() {
 }`;
 
 const BACKGROUND = [0.16, 0.17, 0.19, 1] as const;
-const FRONT = [0.72, 0.74, 0.78];
-const BACK = [0.45, 0.32, 0.32];
+/** Back faces: their colour times this reddish tint. */
+const BACK_TINT = [0.62, 0.43, 0.41];
 const EDGE = [0.08, 0.09, 0.1, 1];
 const POINT = [0.95, 0.85, 0.3, 1];
 const GRID = [0.26, 0.27, 0.3, 1];
@@ -80,13 +104,16 @@ type Drawable = { readonly info: twgl.VertexArrayInfo; readonly buffers: twgl.Bu
 export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   const shaded = twgl.createProgramInfo(gl, [SHADED_VS, SHADED_FS]);
   const flat = twgl.createProgramInfo(gl, [FLAT_VS, FLAT_FS]);
+  const colored = twgl.createProgramInfo(gl, [COLORED_VS, COLORED_FS]);
   const grid = groundGrid(10, 1);
   const gridLines = lineDrawable(gl, flat, grid.lines);
   const gridAxes = lineDrawable(gl, flat, grid.axes);
   let faces: Drawable | undefined;
   let edges: Drawable | undefined;
+  let curves: Drawable | undefined;
   let points: Drawable | undefined;
   let highlightFaces: Drawable | undefined;
+  let highlightLines: Drawable | undefined;
   let highlightPoints: Drawable | undefined;
   const owned: Drawable[] = [];
 
@@ -111,17 +138,31 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
               ...vertexArray(gl, shaded, {
                 position: { numComponents: 3, data: buffers.trianglePositions },
                 normal: { numComponents: 3, data: buffers.triangleNormals },
+                color: { numComponents: 3, data: buffers.triangleColors },
               }),
               count: triangleCorners,
             },
       );
       edges = track(lineDrawable(gl, flat, buffers.edgePositions));
+      const curveEnds = buffers.curvePositions.length / 3;
+      curves = track(
+        curveEnds === 0
+          ? undefined
+          : {
+              ...vertexArray(gl, colored, {
+                position: { numComponents: 3, data: buffers.curvePositions },
+                color: { numComponents: 3, data: buffers.curveColors },
+              }),
+              count: curveEnds,
+            },
+      );
       points = track(lineDrawable(gl, flat, buffers.loosePointPositions));
     },
 
     setHighlight(buffers) {
-      for (const drawable of [highlightFaces, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
+      for (const drawable of [highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       highlightFaces = lineDrawable(gl, flat, buffers.trianglePositions);
+      highlightLines = lineDrawable(gl, flat, buffers.linePositions);
       highlightPoints = lineDrawable(gl, flat, buffers.pointPositions);
     },
 
@@ -144,7 +185,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         gl.polygonOffset(1, 1);
         gl.useProgram(shaded.program);
         twgl.setBuffersAndAttributes(gl, shaded, faces.info);
-        twgl.setUniforms(shaded, { viewProjection, eye: cameraEye(camera), frontColor: FRONT, backColor: BACK });
+        twgl.setUniforms(shaded, { viewProjection, eye: cameraEye(camera), backTint: BACK_TINT });
         twgl.drawBufferInfo(gl, faces.info, gl.TRIANGLES, faces.count);
         gl.bindVertexArray(null);
         gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -152,6 +193,14 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
 
       gl.useProgram(flat.program);
       drawFlat(gl, flat, edges, viewProjection, EDGE, gl.LINES);
+      if (curves !== undefined) {
+        gl.useProgram(colored.program);
+        twgl.setBuffersAndAttributes(gl, colored, curves.info);
+        twgl.setUniforms(colored, { viewProjection });
+        twgl.drawBufferInfo(gl, curves.info, gl.LINES, curves.count);
+        gl.bindVertexArray(null);
+        gl.useProgram(flat.program);
+      }
       drawFlat(gl, flat, points, viewProjection, POINT, gl.POINTS);
 
       // The selection, over the mesh: pulled towards the eye so it wins the depth test.
@@ -163,15 +212,17 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       gl.disable(gl.POLYGON_OFFSET_FILL);
       gl.disable(gl.BLEND);
       gl.disable(gl.DEPTH_TEST);
+      drawFlat(gl, flat, highlightLines, viewProjection, SELECTED_POINT, gl.LINES);
       drawFlat(gl, flat, highlightPoints, viewProjection, SELECTED_POINT, gl.POINTS, 8);
       gl.enable(gl.DEPTH_TEST);
     },
 
     dispose() {
       release();
-      for (const drawable of [gridLines, gridAxes, highlightFaces, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
+      for (const drawable of [gridLines, gridAxes, highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       gl.deleteProgram(shaded.program);
       gl.deleteProgram(flat.program);
+      gl.deleteProgram(colored.program);
     },
   };
 }

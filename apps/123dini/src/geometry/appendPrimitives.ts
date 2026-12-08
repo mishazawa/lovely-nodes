@@ -8,7 +8,8 @@ import { gatherTable, keepRowsAndAdd } from "./gatherRows.js";
 
 /**
  * A new geometry with `primitiveCount` new primitives after the existing ones
- * (every attribute's default, no group), and one new vertex per entry of
+ * (every attribute's default, no group; closed polygons unless `closed[i]` of the
+ * i-th new one is 0), and one new vertex per entry of
  * `vertexPrims` / `vertexPoints`: wired to point `vertexPoints[i]`, added after
  * the last vertex of primitive `vertexPrims[i]` (old or new), in the order given.
  * New vertices have every vertex attribute's default and no group. With nothing
@@ -20,6 +21,7 @@ export function appendPrimitives(
   primitiveCount: number,
   vertexPrims: ArrayLike<number>,
   vertexPoints: ArrayLike<number>,
+  closed?: ArrayLike<number>,
 ): Geometry {
   if (vertexPrims.length !== vertexPoints.length) {
     throw new Error(`appendPrimitives: ${vertexPrims.length} primitives for ${vertexPoints.length} points`);
@@ -43,6 +45,12 @@ export function appendPrimitives(
     counts[prim] = (counts[prim] as number) + 1;
   }
   const primStart = new Int32Array(prims + 1);
+  let primClosed = geometry.primClosed;
+  if (primitiveCount > 0) {
+    primClosed = new Uint8Array(prims);
+    primClosed.set(geometry.primClosed);
+    for (let i = 0; i < primitiveCount; i++) primClosed[oldPrims + i] = closed === undefined || closed[i] !== 0 ? 1 : 0;
+  }
   for (let prim = 0; prim < prims; prim++) primStart[prim + 1] = (primStart[prim] as number) + (counts[prim] as number);
 
   // Old vertices keep their order within their primitive; new ones follow.
@@ -70,5 +78,6 @@ export function appendPrimitives(
     primitives: primitiveCount === 0 ? geometry.primitives : gatherTable(geometry.primitives, keepRowsAndAdd(oldPrims, primitiveCount)),
     vertexPoint: added === 0 ? geometry.vertexPoint : vertexPoint,
     primStart,
+    primClosed,
   };
 }

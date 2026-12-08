@@ -74,6 +74,8 @@ export function spreadsheetTable(geometry: Geometry, elementClass: ElementClass,
   const columns: string[] = [NUMBER_HEADING[elementClass]];
   // A vertex row also names its point, as Houdini's spreadsheet does.
   if (elementClass === "vertex") columns.push("→ point");
+  // A primitive row says whether it is closed (Houdini's `closed` intrinsic, ADR 0014).
+  if (elementClass === "primitive") columns.push("closed");
   for (const [name, attribute] of attributes) {
     for (const suffix of componentNames(attribute.type)) columns.push(`${name}${suffix}`);
   }
@@ -85,6 +87,7 @@ export function spreadsheetTable(geometry: Geometry, elementClass: ElementClass,
   for (let row = start; row < end; row++) {
     const cells: string[] = [String(row)];
     if (elementClass === "vertex") cells.push(String(geometry.vertexPoint[row] ?? ""));
+    if (elementClass === "primitive") cells.push(String(geometry.primClosed[row] ?? ""));
     for (const [, attribute] of attributes) cells.push(...cellsOf(attribute, row));
     for (const [, members] of groups) cells.push(String(members[row] ?? 0));
     rows.push(cells);

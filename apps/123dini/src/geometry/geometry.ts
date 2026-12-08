@@ -39,6 +39,11 @@ export type Geometry = {
   readonly vertexPoint: Int32Array;
   /** CSR offsets: primitive i owns vertices primStart[i] .. primStart[i+1]-1. Length = primitives.count + 1. */
   readonly primStart: Int32Array;
+  /**
+   * Per primitive, 1 for a closed polygon, 0 for an open polyline (ADR 0014). Topology,
+   * not an attribute: no snippet `@` reaches it. Length = primitives.count.
+   */
+  readonly primClosed: Uint8Array;
 };
 
 /** A geometry with no elements: `P` with zero rows, one detail row, no primitives. */
@@ -50,7 +55,13 @@ export function emptyGeometry(): Geometry {
     detail: { count: 1, attributes: new Map() },
     vertexPoint: new Int32Array(0),
     primStart: new Int32Array(1),
+    primClosed: new Uint8Array(0),
   };
+}
+
+/** `count` closed polygons' worth of `primClosed`: every entry 1. */
+export function allClosed(count: number): Uint8Array {
+  return new Uint8Array(count).fill(1);
 }
 
 /** The number of rows of one table (1 for detail). */

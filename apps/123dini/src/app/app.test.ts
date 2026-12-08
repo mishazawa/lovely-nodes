@@ -44,6 +44,13 @@ describe("spreadsheetTable", () => {
     expect(table.rows.map((row) => row.join(" "))).toEqual(["0 0 1", "1 1 0", "2 2 0", "3 3 1"]);
   });
 
+  it("says of each primitive whether it is closed", () => {
+    const shapes = geometryFromArrays({ points: [[0, 0, 0], [1, 0, 0], [1, 1, 0]], polygons: [[0, 1, 2], [0, 1, 2]], open: [1] });
+    const table = spreadsheetTable(shapes, "primitive");
+    expect(table.columns).toEqual(["prim", "closed"]);
+    expect(table.rows).toEqual([["0", "1"], ["1", "0"]]);
+  });
+
   it("builds only the rows of the window, keeping the total", () => {
     const table = spreadsheetTable(gridFixture(3, 3), "point", { start: 6, count: 5 });
     expect(table.rows.map((row) => row[0])).toEqual(["6", "7", "8"]);

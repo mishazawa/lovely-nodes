@@ -27,18 +27,52 @@ describe("half-edge readers", () => {
   });
 
   it("give the points each half-edge joins", () => {
-    expect(hedges.map((h) => hedgeSrcPoint(mixed, h))).toEqual([0, 1, 2, 1, 3, 4, 2, 5]);
+    expect(hedges.map((h) => hedgeSrcPoint(mixed, index, h))).toEqual([0, 1, 2, 1, 3, 4, 2, 5]);
     expect(hedges.map((h) => hedgeDstPoint(mixed, index, h))).toEqual([1, 2, 0, 3, 4, 2, 1, 5]);
   });
 
   it("give -1 for what is not a half-edge", () => {
     for (const h of [-1, 8, 0.5, Number.NaN]) {
-      expect(isHalfEdge(mixed, h)).toBe(false);
+      expect(isHalfEdge(mixed, index, h)).toBe(false);
       expect(hedgeNext(mixed, index, h)).toBe(-1);
       expect(hedgePrev(mixed, index, h)).toBe(-1);
-      expect(hedgeSrcPoint(mixed, h)).toBe(-1);
+      expect(hedgeSrcPoint(mixed, index, h)).toBe(-1);
       expect(hedgeDstPoint(mixed, index, h)).toBe(-1);
     }
+  });
+});
+
+describe("half-edges of an open polyline", () => {
+  // An open polyline 0 → 1 → 2 (vertices 0-2), then a closed triangle on the same points (3-5).
+  const line = geometryFromArrays({
+    points: [[0, 0, 0], [1, 0, 0], [2, 0, 0]],
+    polygons: [[0, 1, 2], [0, 1, 2]],
+    open: [0],
+  });
+  const lineIndex = halfEdgeIndex(line);
+
+  it("has no half-edge from its last vertex", () => {
+    expect([0, 1, 2].map((h) => isHalfEdge(line, lineIndex, h))).toEqual([true, true, false]);
+    expect([...lineIndex.starts]).toEqual([1, 1, 0, 1, 1, 1]);
+  });
+
+  it("does not wrap: the first has no previous, the last no next", () => {
+    expect([0, 1, 2].map((h) => hedgeNext(line, lineIndex, h))).toEqual([1, -1, -1]);
+    expect([0, 1, 2].map((h) => hedgePrev(line, lineIndex, h))).toEqual([-1, 0, -1]);
+    expect([0, 1, 2].map((h) => hedgeDstVertex(line, lineIndex, h))).toEqual([1, 2, -1]);
+    expect([0, 1, 2].map((h) => hedgeDstPoint(line, lineIndex, h))).toEqual([1, 2, -1]);
+  });
+
+  it("shares edges with closed polygons but leaves the vertex that starts none out of every group", () => {
+    // 0 → 1 (0, 3) and 1 → 2 (1, 4) are shared; the triangle's 2 → 0 (5) is alone.
+    expect([...lineIndex.equivalentCount]).toEqual([2, 2, 0, 2, 2, 1]);
+    expect([...lineIndex.primary]).toEqual([0, 1, -1, 0, 1, 5]);
+    expect([...lineIndex.nextEquivalent]).toEqual([3, 4, -1, 0, 1, 5]);
+  });
+
+  it("gives a one-corner open polyline no half-edge", () => {
+    const dot = geometryFromArrays({ points: [[0, 0, 0]], polygons: [[0]], open: [0] });
+    expect(isHalfEdge(dot, halfEdgeIndex(dot), 0)).toBe(false);
   });
 });
 
@@ -59,7 +93,7 @@ describe("halfEdgeIndex", () => {
       const other = cubeIndex.nextEquivalent[h] as number;
       expect(other).not.toBe(h);
       expect(cubeIndex.nextEquivalent[other]).toBe(h);
-      expect(hedgeSrcPoint(cube, other)).toBe(hedgeDstPoint(cube, cubeIndex, h));
+      expect(hedgeSrcPoint(cube, cubeIndex, other)).toBe(hedgeDstPoint(cube, cubeIndex, h));
       expect(cubeIndex.primary[h]).toBe(Math.min(h, other));
     }
   });

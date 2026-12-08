@@ -30,7 +30,8 @@ import { hasEdits, type AttributeSet, type GeometryEdits, type GroupSet } from "
 export function applyEdits(geometry: Geometry, edits: GeometryEdits): Geometry {
   if (!hasEdits(edits)) return geometry;
   let result = appendPoints(geometry, edits.addedPoints, edits.pointSources);
-  result = appendPrimitives(result, edits.addedPrims.length, edits.vertexPrims, edits.vertexPoints);
+  const closed = edits.addedPrims.map((type) => (type === "polyline" ? 0 : 1));
+  result = appendPrimitives(result, edits.addedPrims.length, edits.vertexPrims, edits.vertexPoints, closed);
   result = applyAttributeSets(result, edits.attributeSets);
   result = applyGroupSets(result, edits.groupSets);
   return applyRemovals(result, edits);
