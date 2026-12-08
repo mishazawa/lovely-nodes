@@ -57,6 +57,11 @@ describe("pointNeighbourLists", () => {
     const pair = geometryFromArrays({ points: [[0, 0, 0], [1, 0, 0]], polygons: [[0, 1]] });
     expect(all(pointNeighbourLists(pair), 2)).toEqual([[1], [0]]);
   });
+
+  it("does not join the ends of an open polyline", () => {
+    const line = geometryFromArrays({ points: [[0, 0, 0], [1, 0, 0], [2, 0, 0]], polygons: [[0, 1, 2]], open: [0] });
+    expect(all(pointNeighbourLists(line), 3)).toEqual([[1], [0, 2], [1]]);
+  });
 });
 
 describe("list readers", () => {

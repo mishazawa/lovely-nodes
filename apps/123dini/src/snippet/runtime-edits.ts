@@ -47,7 +47,7 @@ export type GeometryEdits = {
   readonly addedPoints: number[];
   /** Per added point, the point it copies, or -1. */
   readonly pointSources: number[];
-  /** Per added primitive, its type (only `"poly"`, a closed polygon, for now). */
+  /** Per added primitive, its type: `"poly"` (a closed polygon) or `"polyline"` (open, ADR 0014). */
   readonly addedPrims: string[];
   /** Per added vertex, its primitive and its point, in the order they were added. */
   readonly vertexPrims: number[];
@@ -152,13 +152,13 @@ export function addpointcopy(edits: GeometryEdits, geohandle: number, source: nu
 
 /**
  * `addprim(geohandle, type [, points])`: queues a primitive and gives its number.
- * Only `"poly"` (a closed polygon) is supported; any other type, or a point that
+ * `"poly"` makes a closed polygon, `"polyline"` an open one (ADR 0014); any other type, or a point that
  * does not exist yet, adds nothing and gives -1. With points, one vertex per
  * point, in order.
  * // houdini-check: a bad point refuses the whole primitive.
  */
 export function addprim(edits: GeometryEdits, geohandle: number, type: string, points: readonly number[]): number {
-  if (geohandle !== 0 || type !== "poly") return -1;
+  if (geohandle !== 0 || (type !== "poly" && type !== "polyline")) return -1;
   const pointCount = queuedPointCount(edits);
   for (const point of points) if (!isIndex(point, pointCount)) return -1;
   const prim = queuedPrimCount(edits);

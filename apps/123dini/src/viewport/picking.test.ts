@@ -46,6 +46,44 @@ describe("pickPrimitive", () => {
     expect(pickPrimitive(geometry, cameraRay(FRONT, W, H, W / 2, H / 2))).toBe(-1);
   });
 
+  it("picks an open polyline near the click, but only with the click's pixels", () => {
+    const line = geometryFromArrays({ points: [[-1, 0, 0], [1, 0, 0]], polygons: [[0, 1]], open: [0] });
+    const projected = projectPoints(line, viewProjection(FRONT, W, H), W, H);
+    const ray = cameraRay(FRONT, W, H, W / 2, H / 2 + 3);
+    expect(pickPrimitive(line, ray)).toBe(-1);
+    expect(pickPrimitive(line, ray, { projected, x: W / 2, y: H / 2 + 3, radius: 6 })).toBe(0);
+    expect(pickPrimitive(line, ray, { projected, x: W / 2, y: H / 2 + 20, radius: 6 })).toBe(-1);
+  });
+
+  it("prefers a polyline in front of a face, the face in front of a polyline", () => {
+    const scene = (lineZ: number) =>
+      geometryFromArrays({
+        points: [[-1, -1, 0], [1, -1, 0], [1, 1, 0], [-1, 1, 0], [-1, 0, lineZ], [1, 0, lineZ]],
+        polygons: [[0, 1, 2, 3], [4, 5]],
+        open: [1],
+      });
+    for (const [z, expected] of [[0.5, 1], [-0.5, 0], [0, 1]] as const) {
+      const geometry = scene(z);
+      const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+      const hit = pickPrimitive(geometry, cameraRay(FRONT, W, H, W / 2, H / 2), { projected, x: W / 2, y: H / 2, radius: 6 });
+      expect(hit).toBe(expected);
+    }
+  });
+
+  it("hits a concave polygon only inside its outline", () => {
+    // An L of the left, bottom and middle squares; the top-right square is the notch.
+    const ell = geometryFromArrays({
+      points: [[1, -1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0], [-1, 1, 0], [-1, -1, 0]],
+      polygons: [[0, 1, 2, 3, 4, 5]],
+    });
+    const projected = projectPoints(ell, viewProjection(FRONT, W, H), W, H);
+    const pixel = (point: number) => [projected[point * 3] as number, projected[point * 3 + 1] as number] as const;
+    const [nx, ny] = [(pixel(1)[0] + pixel(2)[0]) / 2, (pixel(2)[1] + pixel(3)[1]) / 2];
+    expect(pickPrimitive(ell, cameraRay(FRONT, W, H, nx, ny))).toBe(-1);
+    const [ix, iy] = [(pixel(4)[0] + pixel(2)[0]) / 2, (pixel(2)[1] + pixel(5)[1]) / 2];
+    expect(pickPrimitive(ell, cameraRay(FRONT, W, H, ix, iy))).toBe(0);
+  });
+
   it("takes the nearest of the primitives along the ray", () => {
     const cube = cubeFixture();
     const hit = pickPrimitive(cube, cameraRay(FRONT, W, H, W / 2, H / 2));

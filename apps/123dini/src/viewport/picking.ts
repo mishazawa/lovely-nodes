@@ -3,7 +3,7 @@
 // element numbers out, so it is tested headless. Occlusion is ignored for box picks:
 // a box takes every element whose centre projects into it, hidden or not.
 import { mat4, vec4 } from "gl-matrix";
-import { positions, type Geometry } from "../geometry/index.js";
+import { positions, triangulate, type Geometry } from "../geometry/index.js";
 import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 
 export type ComponentType = "point" | "primitive";
@@ -34,27 +34,67 @@ export function cameraRay(camera: Camera, width: number, height: number, x: numb
   return { origin: eye, direction: [(fx - eye[0]) / length, (fy - eye[1]) / length, (fz - eye[2]) / length] };
 }
 
-/** The nearest primitive the ray hits (polygons fan-triangulated from their first corner, as drawn), or -1. */
-export function pickPrimitive(geometry: Geometry, ray: Ray): number {
+/** Where a click landed in pixels, for picking lines: the points' pixels (`projectPoints`) and how near counts. */
+export type LinePick = { readonly projected: Float32Array; readonly x: number; readonly y: number; readonly radius: number };
+
+/**
+ * The nearest primitive under the pointer, or -1: a closed polygon the ray hits
+ * (triangulated as drawn), or, given `lines`, an open polyline (or a two-corner
+ * polygon) passing within `radius` pixels. A line lying on a face wins over it.
+ */
+export function pickPrimitive(geometry: Geometry, ray: Ray, lines?: LinePick): number {
   const p = positions(geometry).values;
-  const { primStart, vertexPoint } = geometry;
+  const { primStart, vertexPoint, primClosed } = geometry;
   let best = -1;
   let bestT = Infinity;
+  const triangles = triangulate(geometry);
+  for (let t = 0; t < triangles.primitives.length; t++) {
+    const a = (vertexPoint[triangles.vertices[t * 3] as number] as number) * 3;
+    const b = (vertexPoint[triangles.vertices[t * 3 + 1] as number] as number) * 3;
+    const c = (vertexPoint[triangles.vertices[t * 3 + 2] as number] as number) * 3;
+    const hit = rayTriangle(ray, p, a, b, c);
+    if (hit < bestT) {
+      bestT = hit;
+      best = triangles.primitives[t] as number;
+    }
+  }
+  if (lines === undefined) return best;
+  let bestLine = -1;
+  let bestLineT = Infinity;
+  let bestPixels = Infinity;
   for (let prim = 0; prim < geometry.primitives.count; prim++) {
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
-    const a = (vertexPoint[start] as number) * 3;
-    for (let v = start + 1; v + 1 < end; v++) {
-      const b = (vertexPoint[v] as number) * 3;
-      const c = (vertexPoint[v + 1] as number) * 3;
-      const t = rayTriangle(ray, p, a, b, c);
-      if (t < bestT) {
-        bestT = t;
-        best = prim;
+    if (primClosed[prim] === 1 && end - start !== 2) continue;
+    for (let v = start; v + 1 < end; v++) {
+      const hit = segmentHit(p, lines, ray, vertexPoint[v] as number, vertexPoint[v + 1] as number);
+      if (hit === undefined) continue;
+      // The nearest in pixels; between equally near ones, the nearer to the eye.
+      if (hit.pixels < bestPixels - 1e-9 || (Math.abs(hit.pixels - bestPixels) <= 1e-9 && hit.t < bestLineT)) {
+        bestPixels = hit.pixels;
+        bestLineT = hit.t;
+        bestLine = prim;
       }
     }
   }
-  return best;
+  return bestLine >= 0 && bestLineT <= bestT * 1.001 + 1e-6 ? bestLine : best;
+}
+
+/** How far segment (a, b) passes from the click in pixels and from the eye in space, if within the radius and in front. */
+function segmentHit(p: Float32Array, lines: LinePick, ray: Ray, a: number, b: number): { pixels: number; t: number } | undefined {
+  const q = lines.projected;
+  if ((q[a * 3 + 2] as number) <= 0 || (q[b * 3 + 2] as number) <= 0) return undefined;
+  const ax = q[a * 3] as number, ay = q[a * 3 + 1] as number;
+  const dx = (q[b * 3] as number) - ax, dy = (q[b * 3 + 1] as number) - ay;
+  const length2 = dx * dx + dy * dy;
+  const s = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((lines.x - ax) * dx + (lines.y - ay) * dy) / length2));
+  const pixels = Math.hypot(ax + s * dx - lines.x, ay + s * dy - lines.y);
+  if (pixels > lines.radius) return undefined;
+  // The point of the segment there (linear in screen space: close enough for choosing).
+  const x = (p[a * 3] as number) + s * ((p[b * 3] as number) - (p[a * 3] as number));
+  const y = (p[a * 3 + 1] as number) + s * ((p[b * 3 + 1] as number) - (p[a * 3 + 1] as number));
+  const z = (p[a * 3 + 2] as number) + s * ((p[b * 3 + 2] as number) - (p[a * 3 + 2] as number));
+  return { pixels, t: Math.hypot(x - ray.origin[0], y - ray.origin[1], z - ray.origin[2]) };
 }
 
 /** Möller–Trumbore: the distance along the ray to triangle (a, b, c) (offsets into `p`), Infinity for a miss. */

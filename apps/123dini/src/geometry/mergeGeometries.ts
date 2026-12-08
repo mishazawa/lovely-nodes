@@ -30,6 +30,7 @@ export function mergeGeometries(geometries: readonly Geometry[]): MergeResult {
 
   const vertexPoint = new Int32Array(vertexCount);
   const primStart = new Int32Array(primCount + 1);
+  const primClosed = new Uint8Array(primCount);
   let pointBase = 0;
   let vertexBase = 0;
   let primBase = 0;
@@ -38,6 +39,7 @@ export function mergeGeometries(geometries: readonly Geometry[]): MergeResult {
     for (let prim = 1; prim <= geometry.primitives.count; prim++) {
       primStart[primBase + prim] = (geometry.primStart[prim] as number) + vertexBase;
     }
+    primClosed.set(geometry.primClosed, primBase);
     pointBase += geometry.points.count;
     vertexBase += geometry.vertices.count;
     primBase += geometry.primitives.count;
@@ -51,6 +53,7 @@ export function mergeGeometries(geometries: readonly Geometry[]): MergeResult {
       detail: { count: 1, attributes: mergeDetail(geometries) },
       vertexPoint,
       primStart,
+      primClosed,
     },
     conflicts,
   };

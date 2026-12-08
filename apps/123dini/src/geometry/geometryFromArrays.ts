@@ -2,7 +2,7 @@
 import { attributeFromRows, type Attribute, type AttributeValue } from "./attribute.js";
 import type { AttributeType } from "./attributeType.js";
 import type { GroupClass } from "./elementClass.js";
-import type { AttributeMap, Geometry, GroupMap } from "./geometry.js";
+import { allClosed, type AttributeMap, type Geometry, type GroupMap } from "./geometry.js";
 
 /** One attribute given row by row: `values` has one entry per row of its table. */
 export type AttributeInput = {
@@ -19,6 +19,8 @@ export type GeometryArrays = {
   readonly points: readonly (readonly number[])[];
   /** One list of point indices per polygon, in winding order. Each corner becomes a vertex. */
   readonly polygons?: readonly (readonly number[])[];
+  /** Indices into `polygons` of the ones that are open polylines (ADR 0014); the rest are closed. */
+  readonly open?: readonly number[];
   readonly pointAttributes?: Readonly<Record<string, AttributeInput>>;
   /** One value per vertex, vertices numbered polygon by polygon, corner by corner. */
   readonly vertexAttributes?: Readonly<Record<string, AttributeInput>>;
@@ -56,6 +58,14 @@ export function geometryFromArrays(arrays: GeometryArrays): Geometry {
     }
   }
 
+  const primClosed = allClosed(polygons.length);
+  for (const prim of arrays.open ?? []) {
+    if (!Number.isInteger(prim) || prim < 0 || prim >= polygons.length) {
+      throw new Error(`geometryFromArrays: open names polygon ${prim}, there are ${polygons.length}`);
+    }
+    primClosed[prim] = 0;
+  }
+
   if (arrays.pointAttributes?.["P"] !== undefined) {
     throw new Error("geometryFromArrays: P comes from `points`, not from pointAttributes");
   }
@@ -78,6 +88,7 @@ export function geometryFromArrays(arrays: GeometryArrays): Geometry {
     detail: { count: 1, attributes: addAttributes(new Map(), arrays.detailAttributes, 1, "detail") },
     vertexPoint,
     primStart,
+    primClosed,
   };
 }
 

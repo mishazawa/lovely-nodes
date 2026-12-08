@@ -7,7 +7,7 @@ import type { AttributeMap, Geometry, GroupMap } from "./geometry.js";
 /** Every broken invariant of `geometry`, as readable sentences; empty when it is sound. */
 export function checkGeometry(geometry: Geometry): string[] {
   const problems: string[] = [];
-  const { points, vertices, primitives, detail, vertexPoint, primStart } = geometry;
+  const { points, vertices, primitives, detail, vertexPoint, primStart, primClosed } = geometry;
 
   const p = points.attributes.get("P");
   if (p === undefined) problems.push("points have no P attribute");
@@ -31,6 +31,16 @@ export function checkGeometry(geometry: Geometry): string[] {
     }
     const last = primStart[primStart.length - 1];
     if (last !== vertices.count) problems.push(`primStart ends at ${last}, there are ${vertices.count} vertices`);
+  }
+
+  if (primClosed.length !== primitives.count) {
+    problems.push(`primClosed has ${primClosed.length} entries for ${primitives.count} primitives`);
+  }
+  for (let prim = 0; prim < primClosed.length; prim++) {
+    if ((primClosed[prim] as number) > 1) {
+      problems.push(`primClosed of primitive ${prim} is ${primClosed[prim]}, not 0 or 1`);
+      break;
+    }
   }
 
   if (detail.count !== 1) problems.push(`detail has ${detail.count} rows, not 1`);

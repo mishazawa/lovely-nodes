@@ -12,7 +12,10 @@ A row of the points table: a position in space (the `P` attribute) plus its othe
 A row of the vertices table: one corner of one primitive, referring to exactly one point. Several vertices (of neighbouring polygons) may refer to the same point. Per-corner data such as UVs on a seam lives on vertices.
 
 **Primitive**
-A row of the primitives table. For now always a polygon: a closed loop of any number of vertices, in winding order. Its vertices are contiguous in the vertices table.
+A row of the primitives table: a polygon, a closed loop of any number of vertices in winding order, or an open polyline, the same without the edge from the last vertex back to the first (`primClosed`). Its vertices are contiguous in the vertices table.
+
+**Polyline**
+An open primitive: its vertices joined in order, the ends not joined. Drawn as lines, never filled. Line and Curve make one; `addprim(0, "polyline", …)` too.
 
 **Detail**
 The table with exactly one row: attributes of the geometry as a whole.

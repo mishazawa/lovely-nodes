@@ -4,6 +4,10 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New nodes: Line (points along a direction) and Curve (points typed as `x,y,z` separated by spaces, with Close). Both make polylines, open lines that are drawn as lines and never filled; a wrangle makes one with `addprim(0, "polyline", …)`. The spreadsheet's primitives table shows whether each is closed.
+- Concave polygons fill correctly in the viewport, and picking hits them only inside their outline.
+- The viewport colours geometry by `Cd` (vertex, point, primitive or detail) and shades it by `N` (vertex or point) when they exist.
+
 - Pick in the viewport: S enters select mode (2 for points, 4 for primitives, Esc to go back), click to pick, drag a box, Shift adds, Ctrl/Cmd toggles, Alt + drag still orbits. Picked elements show in orange. Delete makes a Blast of them, G a Group, after the display node.
 - New nodes: Blast (delete points or primitives, or everything else) and Group (a point or primitive group by pattern, bounding box, facing direction or expression, combined with an existing group).
 - Transform, Attribute Wrangle and Copy to Points have a Group parm: group names, numbers and ranges (`0-3 7`), `^` to exclude; empty means everything.

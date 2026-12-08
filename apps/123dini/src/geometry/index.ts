@@ -16,6 +16,7 @@ export type { Attribute, AttributeValue, FloatAttribute, IntAttribute, StringAtt
 export { createStringInterner, internStrings } from "./stringTable.js";
 export type { StringInterner } from "./stringTable.js";
 export {
+  allClosed,
   elementCount,
   emptyGeometry,
   getAttribute,
@@ -33,6 +34,8 @@ export { appendPrimitives } from "./appendPrimitives.js";
 export { removeElements } from "./removeElements.js";
 export { globMatch } from "./glob.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";
+export { triangulate, triangulatePolygon } from "./triangulate.js";
+export type { Triangulation } from "./triangulate.js";
 export { isEveryElement, numbersPattern, patternMask } from "./groupPattern.js";
 export { selectionFromPoints, selectionFromPrimitives } from "./elementSelection.js";
 export type { ElementSelection } from "./elementSelection.js";

@@ -8,9 +8,11 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
+| [Curve](#curve) | `curve` |  | Creates one polyline through the points listed in Coordinates, open unless Close is on. |
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
 | [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
+| [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
@@ -109,6 +111,25 @@ Puts a copy of the first input on every point of the second. Copies are scaled b
 | Target Points | `targetgroup` | string | (empty) | Which points of the second input get a copy: point group names, globs, numbers and ranges, `^` to exclude. Empty: every point. |
 | Transform Using Target Point Orientations | `transform` | toggle | `true` | On: copies are scaled and turned by pscale, scale, orient, N and up. Off: copies are only moved to P. |
 
+## Curve
+
+`sop::curve::v1` · new nodes are named `curve1`, `curve2`, … · Tab finds it by `curve`
+
+Creates one polyline through the points listed in Coordinates, open unless Close is on.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Coordinates | `coords` | string | `0,0,0 1,0,0 1,0,1` | The points, separated by spaces, each as x,y,z (missing components are 0), e.g. 0,0,0 1,0,0 1,1,0. |
+| Close | `close` | toggle | `false` | Join the last point back to the first: a closed polygon instead of an open polyline. |
+
 ## File Cache
 
 `sop::filecache::v1` · new nodes are named `filecache1`, `filecache2`, … · Tab finds it by `fc`, `filecache`, `cache`, `stash`, `freeze`
@@ -193,6 +214,31 @@ Makes a point or primitive group from the elements that pass every enabled test:
 | Spread Angle | `angle` | float | `20` | Degrees an element's normal may turn away from Direction. |
 | Keep by Expression | `groupexpression` | toggle | `false` | Keep elements for which the expression is non-zero. |
 | Expression | `expression` | string | `@P.y > 0` | A snippet expression evaluated for each element, as in an Attribute Wrangle running over the group's class (`@P`, `@ptnum`, `@primnum`, …). |
+
+## Line
+
+`sop::line::v1` · new nodes are named `line1`, `line2`, … · Tab finds it by `line`, `polyline`
+
+Creates a straight open polyline: points evenly spaced from an origin along a direction.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Origin X | `originx` | float | `0` | Where the line starts. |
+| Origin Y | `originy` | float | `0` | Where the line starts. |
+| Origin Z | `originz` | float | `0` | Where the line starts. |
+| Direction X | `dirx` | float | `0` | The way the line runs from its origin; only its direction counts, not its length. |
+| Direction Y | `diry` | float | `1` | The way the line runs from its origin; only its direction counts, not its length. |
+| Direction Z | `dirz` | float | `0` | The way the line runs from its origin; only its direction counts, not its length. |
+| Length | `dist` | float | `1` | The distance from the first point to the last. |
+| Points | `points` | int | `2` | How many points, at least 1; with one there is only the origin. |
 
 ## Merge
 
