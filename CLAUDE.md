@@ -13,6 +13,8 @@ npm test                                   # Vitest, all workspaces (one root vi
 npx tsc --noEmit                           # type-check every workspace from source (also: npm run typecheck)
 npx vitest run packages/core/src/foo.test.ts   # one test file
 npx vitest run -t "name of test"           # tests matching a name
+npx playwright install chromium            # once per machine: the browser the DOM tests (*.dom.test.ts) run in
+npx vitest run --project dom               # only the DOM tests (headless Chromium); --project node for the rest
 npm run dev -w playground                  # Vite playground (also: npm run dev)
 npm run bench                              # timings on synthetic graphs of 500–5 000 nodes (packages/*/src/*.bench.ts); not part of npm test
 npx vitest run -u packages/adapter-ffmpeg/src/node-reference.test.ts   # regenerate docs/nodes/ffmpeg.md after editing node types
@@ -22,7 +24,7 @@ node scripts/set-version.mjs 0.2.0 && npm install   # bump the lockstep version 
 
 Node comes from nvm and is not on PATH in non-interactive shells; prefix `PATH=~/.nvm/versions/node/<version>/bin:$PATH` if `node` is missing.
 
-Done means green: `npm test` and `tsc --noEmit` both pass, run locally with ffmpeg installed so the integration tests actually run (CI has no ffmpeg and skips them). Update this section when scripts change.
+Done means green: `npm test` and `tsc --noEmit` both pass, run locally with ffmpeg and Playwright's Chromium installed so the integration tests and the DOM tests actually run (CI has neither and skips them; without Chromium `npm test` prints that the DOM tests were skipped). Update this section when scripts change.
 
 ## Stack
 
@@ -30,7 +32,7 @@ Done means green: `npm test` and `tsc --noEmit` both pass, run locally with ffmp
 - `core` depends on no other workspace package and uses only standard JS (runs in browser and Node). DOM APIs belong in `editor`; Node APIs in adapters and tooling.
 - Library packages compile with `tsc`. Vite builds `playground/`: one test page per scenario (graph editing, ffmpeg compile), checked by hand. The playground never runs ffmpeg; it shows the compiled command.
 - Workspace packages export a `"source"` condition pointing at `src/index.ts`. The root `tsconfig.json`, `vitest.config.ts` and `playground/vite.config.ts` resolve it, so tests, type-check and the playground use sources with no build step; `dist/` is only for publishing. Each package's own `tsconfig.json` builds it with lib `ES2022` only (no DOM, no Node types), which keeps `core` honest; `editor` adds the DOM libs. Imports use `.js` extensions (`NodeNext`).
-- Runtime dependencies: none. Dev dependencies: `typescript`, `vite`, `vitest`. There is no `@types/node`: test-only Node code declares the slice it uses by hand (`packages/adapter-ffmpeg/src/test/node-child-process.d.ts`).
+- Runtime dependencies: none. Dev dependencies: `typescript`, `vite`, `vitest`, and for the DOM tests `@vitest/browser-playwright` and `playwright` (ADR 0025). There is no `@types/node`: test-only Node code declares the slice it uses by hand (`packages/adapter-ffmpeg/src/test/node-child-process.d.ts`).
 - **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer.
 
 ## Code style: moderate functional
@@ -48,6 +50,7 @@ Goal: a human opens any file and edits it without learning a framework.
 
 - Every function in `core` and the adapters ships with its tests in the same change. Core is developed test-first.
 - `core` tests run headless, with no DOM.
+- Editor: decisions are pure functions with headless tests. What only a browser can show (focus, the order of events, real typing and clicks, what a redraw does to the element in use) is tested in `*.dom.test.ts` files beside the DOM module, run in headless Chromium with `userEvent` from `vitest/browser` (ADR 0025). A change to a DOM module (`parm-panel.ts`, `network-view.ts`, the menus) ships with its DOM test; wait for the panel's deferred redraw with `expect.poll`. They are skipped where Chromium is not installed, so they run only locally.
 - Commands: applying a command then its inverse returns the original graph.
 - Serialization: save → load round-trips, and fixtures from older format versions still load.
 - ffmpeg adapter: golden tests on the compiled command string, plus integration tests that run real ffmpeg on `lavfi` generators and compare frame md5 of two runs within the same test (e.g. compiled graph vs a hand-written equivalent command), never a stored md5, since hashes drift across ffmpeg versions. They are skipped when ffmpeg is absent, so they run only locally; whoever finishes a ticket runs them.
