@@ -11,7 +11,8 @@ import type { PointerIntent, PointerMode, PointerModifiers } from "./intents.js"
 import type { HoldAction } from "./keymap.js";
 import { subnetUnder } from "./navigation.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
-import type { Scene } from "./scene.js";
+import type { Point } from "./geometry.js";
+import type { Scene, WireDraft } from "./scene.js";
 import type { ShakeOptions } from "./shake.js";
 
 /** What a pointer step reads. */
@@ -54,6 +55,10 @@ export function pointerStep(input: PointerStepInput, intent: PointerIntent): Poi
     case "pointer/up": {
       const drag = input.drag;
       if (drag === null) return nothing(input);
+      if (drag.kind === "wire" && wireLetGoOfInEmptySpace(input.scene, drag.draft, intent.point)) {
+        const { state, graph, types } = input;
+        return oneShot(intentStep({ state, graph, types }, { type: "overlay/tab-menu", at: intent.point, from: drag.draft.from }));
+      }
       return fromGesture(input, pointerUp(held(input.state, drag), contextOf(input), intent.point, modifiersOf(intent.modifiers)));
     }
     case "pointer/double":
@@ -120,6 +125,18 @@ function context(input: PointerStepInput, point: PointerIntent["point"]): Pointe
       return oneShot(intentStep({ state: kept, graph, types }, { type: "overlay/tab-menu", at: point }));
     }
   }
+}
+
+/**
+ * True when a wire dragged out of an output (not one picked up by its input
+ * end, whose release there disconnects it) is let go of where it connects to
+ * nothing: on empty space, a wire, or a box or note. The release then opens
+ * the Tab menu there, and its pick is wired from that output.
+ */
+export function wireLetGoOfInEmptySpace(scene: Scene, draft: WireDraft, point: Point): boolean {
+  if (draft.detach !== null) return false;
+  const hit = hitTest(scene, point);
+  return hit === null || hit.kind === "wire" || hit.kind === "item";
 }
 
 /** The context the pure gesture steps read. */

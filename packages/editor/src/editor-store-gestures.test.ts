@@ -210,6 +210,65 @@ describe("pointer gestures in the editor store", () => {
     expect(wiresOf(t.graph())).not.toContain("/p.0 → /n.0");
   });
 
+  it("a wire from an output let go of on empty space opens the Tab menu there; its pick is wired from that output, one entry", () => {
+    const t = setup();
+    t.run({ type: "selection/set", nodes: ["/a"] });
+    t.down(at.output("/p"));
+    t.move(at.empty);
+    t.up(at.empty);
+    expect(t.gesture()).toBeNull();
+    expect(t.state().overlay).toEqual({ type: "tab-menu", at: at.empty, from: { node: "/p", output: 0 } });
+    expect(t.canUndo()).toBe(false);
+    // The wire hangs from /p to the menu until a pick or close.
+    expect(t.editorStore.getScene().draft).not.toBeNull();
+
+    t.run({ type: "node/add", nodeType: "test::filter::v1", at: at.empty, from: { node: "/p", output: 0 } });
+    expect(t.state().overlay).toBeNull();
+    expect(wiresOf(t.graph())).toContain("/p.0 → /filter1.0");
+    expect(wiresOf(t.graph())).not.toContain("/a.0 → /filter1.0");
+    expect(t.editorStore.undo()).toBe(true);
+    expect(t.graph().nodes["/filter1"]).toBeUndefined();
+    expect(t.canUndo()).toBe(false);
+  });
+
+  it("closing the Tab menu opened from a dragged wire makes nothing", () => {
+    const t = setup();
+    t.down(at.output("/p"));
+    t.move(at.empty);
+    t.up(at.empty);
+    t.run({ type: "overlay/close" });
+    expect(t.state().overlay).toBeNull();
+    expect(t.editorStore.getScene().draft).toBeNull();
+    expect(t.graph()).toEqual(sample());
+    expect(t.canUndo()).toBe(false);
+  });
+
+  it("a wire picked up by its input end and let go of on empty space is disconnected, with no menu", () => {
+    const t = setup();
+    t.down(offset("/q", 75, 0));
+    expect(t.gesture()?.drag.kind).toBe("wire");
+    t.move(at.empty);
+    t.up(at.empty);
+    expect(t.state().overlay).toBeNull();
+    expect(wiresOf(t.graph())).not.toContain("/p.0 → /q.0");
+  });
+
+  it("a Tab menu from a dragged wire follows a rename of its node and closes when the node goes", () => {
+    const t = setup();
+    t.run({ type: "overlay/tab-menu", at: at.empty, from: { node: "/p", output: 0 } });
+    t.run({ type: "graph/edit", commands: [{ type: "node/rename", path: "/p", name: "pp" }] });
+    expect(t.state().overlay).toEqual({ type: "tab-menu", at: at.empty, from: { node: "/pp", output: 0 } });
+    t.run({ type: "graph/edit", commands: [{ type: "node/delete", path: "/pp" }] });
+    expect(t.state().overlay).toBeNull();
+  });
+
+  it("refuses a Tab menu or a node/add from an output of a node not in the current network", () => {
+    const t = setup();
+    expect(t.run({ type: "overlay/tab-menu", at: at.empty, from: { node: "/gone", output: 0 } }).ok).toBe(false);
+    expect(t.run({ type: "node/add", nodeType: "test::filter::v1", at: at.empty, from: { node: "/gone", output: 0 } }).ok).toBe(false);
+    expect(t.graph()).toEqual(sample());
+  });
+
   it("a selection box with Shift adds the nodes it touches; no entry", () => {
     const t = setup();
     t.run({ type: "selection/set", nodes: ["/n"] });

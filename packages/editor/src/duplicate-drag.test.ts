@@ -38,6 +38,15 @@ describe("duplicateDrag", () => {
     expect(result?.state.drag).toMatchObject({ kind: "nodes", paths: ["/f1", "/src1"], moved: false });
   });
 
+  it("keeps the wires into the copy from nodes not copied", () => {
+    const state: GestureState = { selection: selectNode("/f"), drag: null };
+    const result = duplicateDrag(state, context(graph, layout), types, "/", { x: 60, y: 115 });
+    expect(result?.transaction).toEqual([
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "f1", parms: {} },
+      { type: "wire/connect", from: { node: "/src", output: 0 }, to: { node: "/f1", input: 0 } },
+    ]);
+  });
+
   it("copies only the pressed node when it is not selected", () => {
     const state: GestureState = { selection: selectNode("/src"), drag: null };
     const result = duplicateDrag(state, context(graph, layout), types, "/", { x: 360, y: 15 });

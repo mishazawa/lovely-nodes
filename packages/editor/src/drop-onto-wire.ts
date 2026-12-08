@@ -1,4 +1,4 @@
-import { portsOf, type Command, type Graph, type InputRef, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import { portsOf, wiresInto, type Command, type Graph, type InputRef, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import type { Point } from "./geometry.js";
 import type { GestureContext, Modifiers } from "./gesture.js";
 import { wireUnder } from "./hit-test.js";
@@ -7,16 +7,21 @@ import type { InsertTarget } from "./scene.js";
 
 /**
  * Whether dragging `paths` may end in a drop onto a wire (docs/editor/gestures.md "Drop
- * a node onto a wire"): exactly one node, with no wires at all, and at least
- * one input (fixed or multi) and one output. A multi-selection only moves.
+ * a node onto a wire"): exactly one node, with no wire out of it, and at least
+ * one input (fixed or multi) and one output. Its inputs may be wired: the
+ * insert replaces the one it goes into. A multi-selection only moves.
  */
 export function canDropOntoWire(graph: Graph, types: NodeTypeRegistry | undefined, paths: readonly Path[]): boolean {
   if (types === undefined || paths.length !== 1) return false;
   const path = paths[0];
-  const node = path === undefined ? undefined : graph.nodes[path];
-  if (node === undefined) return false;
-  if (graph.wires.some((wire) => wire.from.node === path || wire.to.node === path)) return false;
-  const ports = portsOf(node, types);
+  if (path === undefined || graph.wires.some((wire) => wire.from.node === path)) return false;
+  return hasInsertablePorts(graph, types, path);
+}
+
+/** True when the node at `path` has at least one input (fixed or multi) and one output, so it can sit in a wire. */
+export function hasInsertablePorts(graph: Graph, types: NodeTypeRegistry, path: Path): boolean {
+  const node = graph.nodes[path];
+  const ports = node === undefined ? undefined : portsOf(node, types);
   if (ports === undefined || ports.outputs.length === 0) return false;
   return ports.inputs.length > 0 || ports.multiInput !== undefined;
 }
@@ -39,6 +44,23 @@ export function dropOntoWireCommands(context: GestureContext, path: Path, point:
   return planAt(context, path, point)?.commands ?? null;
 }
 
+/** The nodes that feed `path`, directly or through others; empty for an unwired node. */
+function upstreamOf(graph: Graph, path: Path): Set<Path> {
+  const found = new Set<Path>();
+  const queue: Path[] = [path];
+  while (queue.length > 0) {
+    const next = queue.pop();
+    if (next === undefined) break;
+    // Core's cached lookup: linear in the nodes upstream, not in the whole graph.
+    for (const wire of wiresInto(graph.wires, next)) {
+      if (found.has(wire.from.node)) continue;
+      found.add(wire.from.node);
+      queue.push(wire.from.node);
+    }
+  }
+  return found;
+}
+
 function planAt(context: GestureContext, path: Path, point: Point): (InsertIntoWirePlan & { readonly wire: InputRef }) | null {
   const { graph, types } = context;
   const node = graph.nodes[path];
@@ -46,6 +68,8 @@ function planAt(context: GestureContext, path: Path, point: Point): (InsertIntoW
   const wire = wireUnder(context.scene, point);
   const ports = portsOf(node, types);
   if (wire === null || ports === undefined) return null;
+  // Never into its own input wire, nor into a wire whose consumer feeds the node: that would close a loop.
+  if (wire.node === path || upstreamOf(graph, path).has(wire.node)) return null;
   const plan = insertIntoWire({ graph, types, wire, path, ports });
   return plan === null ? null : { ...plan, wire };
 }

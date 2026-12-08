@@ -18,7 +18,8 @@ import { initialView } from "./view.js";
 
 /*
  *   /a (0,0)    /c (10,0)       /n filter (300,300), unwired
- *     |           |             /s source (300,400), /k sink (300,500)
+ *     |           |             /s source (300,400) → /w filter (500,400)
+ *                               /o filter (500,600) → /k sink (300,500)
  *   /b (0,200)  /d (10,200)
  *
  * Two vertical wires: a → b at x = 75, c → d at x = 85.
@@ -33,8 +34,9 @@ const graph = graphOf(
     "/s": node("source"),
     "/k": { type: "test::sink::v1", parms: {}, flags: {} },
     "/w": node("filter"),
+    "/o": node("filter"),
   },
-  [wire("/a", "/b"), wire("/c", "/d"), wire("/s", "/w")],
+  [wire("/a", "/b"), wire("/c", "/d"), wire("/o", "/k"), wire("/s", "/w")],
 );
 const layout: Layout = {
   "/a": { x: 0, y: 0 },
@@ -45,6 +47,7 @@ const layout: Layout = {
   "/s": { x: 300, y: 400 },
   "/k": { x: 300, y: 500 },
   "/w": { x: 500, y: 400 },
+  "/o": { x: 500, y: 600 },
 };
 const SHIFT: Modifiers = { shift: true, command: false };
 
@@ -118,8 +121,26 @@ describe("drop a node onto a wire", () => {
     expect(held.transaction).toBeNull();
   });
 
-  it("does not insert a wired node, a source, a sink or a multi-selection", () => {
-    expect(dragTo("/w", onAB).transaction).toBeNull();
+  it("inserts a node whose input is wired, replacing that input", () => {
+    const result = dragTo("/w", onAB);
+    expect(result.hover).toEqual({ wire: { node: "/b", input: 0 }, accepted: true });
+    expect(result.transaction).toEqual([
+      { type: "wire/connect", from: { node: "/a", output: 0 }, to: { node: "/w", input: 0 } },
+      { type: "wire/connect", from: { node: "/w", output: 0 }, to: { node: "/b", input: 0 } },
+    ]);
+  });
+
+  it("does not insert into a wire whose consumer feeds the dragged node, which would close a loop", () => {
+    // /b feeds /w; the a → b wire's consumer is /b.
+    const looped = graphOf({ ...graph.nodes }, [wire("/a", "/b"), wire("/c", "/d"), wire("/b", "/w")]);
+    let state: GestureState = IDLE;
+    state = pointerDown(state, context(layout, state, looped), body("/w"), NO_MODIFIERS).state;
+    const moved = pointerMove(state, context(layout, state, looped), onAB);
+    expect(moved.state.drag?.kind === "nodes" ? moved.state.drag.insert : "no drag").toBeNull();
+  });
+
+  it("does not insert a node with a wire out, a source, a sink or a multi-selection", () => {
+    expect(dragTo("/o", onAB).transaction).toBeNull();
     expect(dragTo("/s", onAB).transaction).toBeNull();
     expect(dragTo("/k", onAB).transaction).toBeNull();
     const both = dragTo("/n", onAB, { start: { selection: selectNodes(["/n", "/k"], "/n"), drag: null } });
@@ -127,13 +148,26 @@ describe("drop a node onto a wire", () => {
     expect(both.transaction).toBeNull();
   });
 
-  it("does not insert an Alt+drag duplicate", () => {
-    const duplicate = duplicateDrag(IDLE, context(layout, IDLE), insertTypes, "/", body("/n"));
-    if (duplicate === null) throw new Error("no duplicate");
+  it("inserts an Alt+drag copy of one node, keeping none of the original's place", () => {
+    const duplicate = duplicateDrag(IDLE, context(layout, IDLE), insertTypes, "/", body("/w"));
+    if (duplicate === null || duplicate.transaction === null) throw new Error("no duplicate");
+    const copied = createStore({ graph, types: insertTypes });
+    copied.dispatch(duplicate.transaction);
+    // The copy /w1 keeps the original's input from /s.
+    expect(copied.getGraph().wires).toContainEqual(wire("/s", "/w1"));
     const state = duplicate.state;
-    const moved = pointerMove(state, context(duplicate.layout, state), onAB);
-    expect(moved.state.drag?.kind === "nodes" ? moved.state.drag.insert : "no drag").toBeNull();
-    expect(pointerUp(moved.state, context(moved.layout, moved.state), onAB).transaction).toBeNull();
+    const moved = pointerMove(state, context(duplicate.layout, state, copied.getGraph()), onAB);
+    expect(moved.state.drag?.kind === "nodes" ? moved.state.drag.insert : null).toEqual({ wire: { node: "/b", input: 0 }, accepted: true });
+    expect(pointerUp(moved.state, context(moved.layout, moved.state, copied.getGraph()), onAB).transaction).toEqual([
+      { type: "wire/connect", from: { node: "/a", output: 0 }, to: { node: "/w1", input: 0 } },
+      { type: "wire/connect", from: { node: "/w1", output: 0 }, to: { node: "/b", input: 0 } },
+    ]);
+  });
+
+  it("does not insert an Alt+drag copy of several nodes", () => {
+    const start: GestureState = { selection: selectNodes(["/n", "/w"]), drag: null };
+    const duplicate = duplicateDrag(start, context(layout, start), insertTypes, "/", body("/n"));
+    expect(duplicate?.state.drag?.kind === "nodes" ? duplicate.state.drag.insertable : "no drag").toBe(false);
   });
 
   it("inserts nothing and records no history entry when Esc cancels mid-drag over a wire", () => {

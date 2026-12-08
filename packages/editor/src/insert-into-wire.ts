@@ -6,7 +6,7 @@ export type InsertIntoWireInput = {
   readonly types: NodeTypeRegistry;
   /** The wire to insert into, identified by its input end. */
   readonly wire: InputRef;
-  /** The node to insert: an unwired node, or one the same transaction creates first. */
+  /** The node to insert: a node with no wire out (its inputs may be wired; the insert replaces the one it goes into), or one the same transaction creates first. */
   readonly path: Path;
   /** Its ports (a node not created yet has those of a fresh node of its type). */
   readonly ports: NodePorts;
