@@ -61,6 +61,16 @@ export const parmPanelCss = `
 .ln-parm-panel button.ln-multi-button { flex: none; margin-left: 4px; padding: 2px 6px; line-height: 1.2; }
 .ln-parm-panel tr.ln-multi-count td:last-child { display: flex; align-items: center; }
 .ln-parm-panel tr.ln-multi-count .ln-slider-field { flex: 1; }
+.ln-parm-panel tr.ln-tabs-row td { padding-top: 8px; }
+.ln-parm-panel .ln-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ln-panel-line); }
+.ln-parm-panel button.ln-tab { margin: 0; border-radius: 4px 4px 0 0; border-bottom: none; color: var(--ln-panel-dim); }
+.ln-parm-panel button.ln-tab.ln-tab-open { color: var(--ln-panel-text); background: var(--ln-panel-line); }
+.ln-parm-panel tr.ln-folder-head td { padding-top: 6px; }
+.ln-parm-panel button.ln-folder-toggle { border: none; background: none; padding: 2px 0; font-weight: 600; color: var(--ln-panel-text); cursor: pointer; }
+.ln-parm-panel .ln-folder-title { display: block; font-weight: 600; border-bottom: 1px solid var(--ln-panel-line); }
+.ln-parm-panel .ln-folder-error { color: var(--ln-panel-problem) !important; }
+.ln-parm-panel .ln-folder-warning { color: var(--ln-panel-warning) !important; }
+.ln-parm-panel tr.ln-in-folder > td:first-child { border-left: 2px solid var(--ln-panel-line); padding-left: calc(var(--ln-depth, 1) * 8px); }
 .ln-parm-panel tr.ln-instance-head td { padding-top: 6px; border-top: 1px dashed var(--ln-panel-line); }
 .ln-parm-panel .ln-instance-number { color: var(--ln-panel-dim); font-weight: 600; margin-right: 4px; }
 .ln-parm-panel .ln-field-warning { border-color: var(--ln-panel-warning); }
