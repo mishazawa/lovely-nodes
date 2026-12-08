@@ -5,6 +5,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | Node | Name | Tab | What it does |
 |---|---|---|---|
 | [Add](#add) | `add` |  | Adds points at the positions listed in Points, after the input's points. |
+| [Attribute Create](#attribute-create) | `attribcreate` | `ac` | Adds an attribute, or sets an existing one, to a value on the elements of a group. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
@@ -55,6 +56,38 @@ Adds points at the positions listed in Points, after the input's points. Can del
 | Delete Geometry But Keep Points | `keep` | toggle | `false` | Remove every primitive of the input (and its vertices); its points stay, with their attributes and groups. |
 | Remove Unused Points | `remove` | toggle | `false` | Remove the input's points that no primitive uses. Points added here are kept. |
 | Points | `points` | string | (empty) | Points to add, separated by spaces, each as x,y,z (missing components are 0), e.g. 0,0,0 1,0,0 0,1,0. |
+
+## Attribute Create
+
+`sop::attribcreate::v1` · new nodes are named `attribcreate1`, `attribcreate2`, … · Tab finds it by `ac`, `attribcreate`, `attribute`, `attributecreate`, `attrib`
+
+Adds an attribute, or sets an existing one, to a value on the elements of a group. Elements outside the group keep their value, or get Default on a new attribute.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Which elements of the Class to set: names, globs, numbers and ranges, `^` to exclude. Empty: every one. Not used for Detail. |
+| Name | `name` | string | `attribute1` | The attribute's name: letters, digits and _, not starting with a digit. |
+| Class | `class` | menu | `point` | Which elements get the attribute. One of `detail` (Detail), `primitive` (Primitive), `point` (Point), `vertex` (Vertex). |
+| Type | `type` | menu | `float` | The attribute's type: as many components of Value as it has, or String. One of `float` (Float), `int` (Integer), `vector2` (Vector 2), `vector` (Vector 3), `vector4` (Vector 4), `string` (String). |
+| Value | `value1` | float | `0` | Component 1 of the value (used by types with 1 or more components). |
+| Value 2 | `value2` | float | `0` | Component 2 of the value (used by types with 2 or more components). |
+| Value 3 | `value3` | float | `0` | Component 3 of the value (used by types with 3 or more components). |
+| Value 4 | `value4` | float | `0` | Component 4 of the value (used by types with 4 or more components). |
+| Default | `default1` | float | `0` | Component 1 of the value elements outside the group get when the attribute is new. |
+| Default 2 | `default2` | float | `0` | Component 2 of the value elements outside the group get when the attribute is new. |
+| Default 3 | `default3` | float | `0` | Component 3 of the value elements outside the group get when the attribute is new. |
+| Default 4 | `default4` | float | `0` | Component 4 of the value elements outside the group get when the attribute is new. |
+| String | `string` | string | (empty) | The value of a String attribute. |
 
 ## Attribute Wrangle
 

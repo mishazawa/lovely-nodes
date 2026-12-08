@@ -8,6 +8,7 @@ describe("node types from declarations", () => {
   it("names every type sop::<name>::v1", () => {
     expect(geometryNodeTypes.map((type) => type.type)).toEqual([
       "sop::add::v1",
+      "sop::attribcreate::v1",
       "sop::attribwrangle::v1",
       "sop::blast::v1",
       "sop::box::v1",
