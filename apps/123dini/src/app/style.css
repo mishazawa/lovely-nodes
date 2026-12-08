@@ -233,7 +233,7 @@ body {
 .viewport-hud {
   position: absolute;
   left: 8px;
-  right: 92px;
+  right: 40px;
   top: 6px;
   color: var(--dim);
   font-size: 12px;
@@ -272,25 +272,39 @@ body {
   color: #80d8ff;
 }
 
-.viewport-toggles {
+.viewport-toolbar {
   position: absolute;
   right: 6px;
-  top: 6px;
+  top: 50%;
+  transform: translateY(-50%);
   display: flex;
-  gap: 4px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 3px;
+  background: color-mix(in srgb, var(--panel) 85%, transparent);
+  border: 1px solid var(--line);
+  border-radius: 4px;
 }
 
-.viewport-toggles button {
-  background: var(--panel);
+.viewport-toolbar button {
+  display: grid;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  padding: 0;
+  background: transparent;
   color: var(--dim);
-  border: 1px solid var(--line);
+  border: 1px solid transparent;
   border-radius: 3px;
-  padding: 0 6px;
-  font: 11px/1.6 ui-monospace, Menlo, monospace;
   cursor: pointer;
 }
 
-.viewport-toggles button.active {
+.viewport-toolbar button:hover {
+  color: var(--text);
+  border-color: var(--line);
+}
+
+.viewport-toolbar button.active {
   color: var(--text);
   background: var(--line);
 }

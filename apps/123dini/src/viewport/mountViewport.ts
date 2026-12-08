@@ -7,7 +7,8 @@
 // primitives, Esc goes back to view mode; Delete/Backspace and G send the selection
 // (edges: only G, ADR 0015). Enter asks the app for a selector (ADR 0016): while one
 // is on, the picks are for a node's group, Enter accepts them and Esc cancels.
-// Two buttons in the corner show point and primitive numbers.
+// A toolbar along the right edge holds the display options (ADR 0018), kept in
+// localStorage.
 import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.js";
 import { geometryBounds } from "./bounds.js";
 import { DEFAULT_CAMERA, dolly, frameBounds, type Camera } from "./camera.js";
@@ -30,6 +31,8 @@ import {
 } from "./picking.js";
 import { applyGesture, gestureFor, selectModeGestureFor, type CameraGesture, type PressGesture } from "./pointerGesture.js";
 import { createRenderer } from "./renderer.js";
+import { loadDisplayOptions, saveDisplayOptions, type DisplayOptions, type OptionStorage } from "./displayOptions.js";
+import { ICONS, mountToolbar } from "./toolbar.js";
 
 /**
  * The picked elements: their class and numbers, ascending. Edges are numbered as in
@@ -47,7 +50,18 @@ export type ViewportOptions = {
   readonly onEnter?: () => void;
   /** Called when a selector ends by Enter (accepted, with the picks) or Esc (not accepted). */
   readonly onSelectorEnd?: (accepted: boolean, selection: ComponentSelection) => void;
+  /** Where display options are kept; `localStorage` when omitted (none if it is unavailable). */
+  readonly storage?: OptionStorage;
 };
+
+/** localStorage, or undefined where reading it throws (some privacy modes). */
+function defaultStorage(): OptionStorage | undefined {
+  try {
+    return window.localStorage;
+  } catch {
+    return undefined;
+  }
+}
 
 /** A selector (ADR 0016): what the HUD says, the classes that may be picked, and the picks to start from. */
 export type SelectorStart = {
@@ -84,6 +98,10 @@ export type Viewport = {
   endSelector(): void;
   /** Whether a selector is on. */
   selecting(): boolean;
+  /** The display options now. */
+  displayOptions(): DisplayOptions;
+  /** Change display options; they are stored and the toolbar follows. */
+  setDisplayOptions(options: DisplayOptions): void;
   dispose(): void;
 };
 
@@ -111,6 +129,8 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       startSelector() {},
       endSelector() {},
       selecting: () => false,
+      displayOptions: () => loadDisplayOptions(options.storage ?? defaultStorage()),
+      setDisplayOptions() {},
       dispose: () => message.remove(),
     };
   }
@@ -131,28 +151,26 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   box.hidden = true;
   const labels = document.createElement("div");
   labels.className = "viewport-labels";
-  const shownNumbers = { point: false, primitive: false };
-  const toggles = document.createElement("div");
-  toggles.className = "viewport-toggles";
-  for (const [type, text, help] of [
-    ["point", "#pt", "Show point numbers"],
-    ["primitive", "#prim", "Show primitive numbers"],
-  ] as const) {
-    const button = document.createElement("button");
-    button.type = "button";
-    button.textContent = text;
-    button.title = help;
-    button.addEventListener("click", () => {
-      shownNumbers[type] = !shownNumbers[type];
-      button.classList.toggle("active", shownNumbers[type]);
-      redraw();
-    });
-    toggles.append(button);
+  container.append(labels, hud, box);
+
+  const storage = options.storage ?? defaultStorage();
+  let display: DisplayOptions = loadDisplayOptions(storage);
+  const toolbar = mountToolbar(container, [
+    { id: "pointNumbers", title: "Point numbers", icon: ICONS.pointNumbers, active: (o) => o.pointNumbers, press: () => setDisplayOptions({ ...display, pointNumbers: !display.pointNumbers }) },
+    { id: "primitiveNumbers", title: "Primitive numbers", icon: ICONS.primitiveNumbers, active: (o) => o.primitiveNumbers, press: () => setDisplayOptions({ ...display, primitiveNumbers: !display.primitiveNumbers }) },
+  ]);
+  toolbar.refresh(display);
+
+  function setDisplayOptions(next: DisplayOptions): void {
+    display = next;
+    saveDisplayOptions(storage, display);
+    toolbar.refresh(display);
+    redraw();
   }
-  container.append(labels, hud, box, toggles);
 
   function drawLabels(): void {
     const children: HTMLElement[] = [];
+    const shownNumbers = { point: display.pointNumbers, primitive: display.primitiveNumbers };
     if (geometry !== undefined && (shownNumbers.point || shownNumbers.primitive)) {
       const width = canvas.clientWidth;
       const height = canvas.clientHeight;
@@ -405,12 +423,14 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     startSelector,
     endSelector,
     selecting: () => selector !== undefined,
+    displayOptions: () => display,
+    setDisplayOptions,
     dispose() {
       resize.disconnect();
       hud.remove();
       box.remove();
       labels.remove();
-      toggles.remove();
+      toolbar.dispose();
       if (pending !== 0) cancelAnimationFrame(pending);
       renderer.dispose();
       canvas.remove();
