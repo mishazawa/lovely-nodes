@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **core, editor: lock either end of a number parm's range** ([ADR 0035](docs/adr/0035-locked-parm-range.md)). Set `lockMin: true` or `lockMax: true` beside `range` on an `int` or `float` parm (Houdini's locked min and max): `node/create` and `parm/set` refuse a plain number past a locked end with `parm-out-of-range`, `validate` reports one loaded from a file (new problem `parm-out-of-range`), tuples check each component, and the Parameter panel clamps what is typed or dragged. Expressions are not checked. `createRegistry` now throws on a lock without `range`. The `parm-out-of-range` error's `min` is optional now and it may carry `max`; if you switch over `Problem['type']` exhaustively, add the new case.
+
 ## 0.5.2 — 2026-12-08
 
 - **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.

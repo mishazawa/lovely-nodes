@@ -27,6 +27,8 @@ export function describeProblem(problem: EditorProblem | ExpressionUnsupported):
       return `unknown node type ${problem.nodeType}`;
     case "undeclared-parm":
       return `undeclared parm ${problem.parm}`;
+    case "parm-out-of-range":
+      return describeOutOfRange(problem);
     case "invalid-menu-token":
       return `${problem.parm}: "${String(problem.value)}" is not a menu item`;
     case "parent-not-subnet":
@@ -54,6 +56,14 @@ export function describeProblem(problem: EditorProblem | ExpressionUnsupported):
     case "block-order":
       return `does not reach its block end ${nameOf(problem.end)} along wires`;
   }
+}
+
+type OutOfRange = Extract<Problem, { type: "parm-out-of-range" }>;
+
+/** `count: -1 is below 0` or `mix: 2 is above 1`: the locked end the value passes (ADR 0035). */
+function describeOutOfRange(problem: OutOfRange): string {
+  if (problem.min !== undefined && problem.value < problem.min) return `${problem.parm}: ${problem.value} is below ${problem.min}`;
+  return `${problem.parm}: ${problem.value} is above ${problem.max ?? problem.value}`;
 }
 
 type BlockLink = Extract<Problem, { type: "block-link" }>;

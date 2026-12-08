@@ -3,13 +3,15 @@ import { refuse, type CommandResult } from "./command-result.js";
 import { declaredParm, instanceParms, isValidCount, multiparmCount } from "./declared-parms.js";
 import { isExpression, type Graph, type ParmValue } from "./graph.js";
 import { getNodeType, holdsValue, type MultiParmTemplate, type NodeTypeRegistry } from "./node-type.js";
+import { outOfHardRange, outOfRangeFields } from "./hard-range.js";
 import { isValueOfKind } from "./parms.js";
 import { isFixedParm } from "./subnet.js";
 
 /**
  * Sets one parm the node's type declares, to a value of the declared kind or an
  * expression (whose kind is not checked); a parm fixed at creation and a button
- * (which holds nothing, ADR 0026) are refused. The declared parms include tuple
+ * (which holds nothing, ADR 0026) are refused, and so is a plain number past a
+ * locked end of the parm's range (ADR 0035). The declared parms include tuple
  * components and multiparm instances (ADR 0029, `declaredParms`).
  *
  * A multiparm's count takes a whole number from 0 up, never an expression:
@@ -43,6 +45,7 @@ export function setParm(graph: Graph, command: ParmSet, types: NodeTypeRegistry)
     if (!holdsValue(template)) return refuse({ type: "parm-is-button", parm });
     if (isFixedParm(node.type, parm)) return refuse({ type: "parm-fixed", path, parm });
     if (!isExpression(value) && !isValueOfKind(value, template.type)) return refuse({ type: "wrong-parm-kind", parm, expected: template.type });
+    if (typeof value === "number" && outOfHardRange(template, value)) return refuse({ type: "parm-out-of-range", ...outOfRangeFields(template, value) });
     // Every declared parm is stored from creation on; the default covers a hand-built graph.
     previous = held ?? template.default;
   }

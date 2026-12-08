@@ -787,3 +787,53 @@ describe("Parameter panel: tuples and multiparms (ADR 0029)", () => {
     await expect.poll(() => element.querySelector('[data-field="parm-tx"]')?.classList.contains("ln-expression")).toBe(true);
   });
 });
+
+describe("Parameter panel: a locked range (ADR 0035)", () => {
+  const lockedTypes = createRegistry([
+    {
+      type: "test::locked::v1",
+      inputs: [],
+      outputs: [],
+      parms: [
+        { name: "copies", type: "int", default: 0, range: [0, 10], lockMin: true },
+        { name: "mix", type: "float", default: 0.5, range: [0, 1], lockMin: true, lockMax: true },
+      ],
+    },
+  ]);
+  const lockedGraph = (): Graph => ({
+    nodes: { "/l": { type: "test::locked::v1", parms: { copies: 0, mix: 0.5 }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("clamps a typed value to the locked end, leaving the soft end free", async () => {
+    const { field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    await typeInto(field("parm-copies"), "-4");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-copies").value).toBe("0");
+    expect(node("/l")?.parms["copies"]).toBe(0);
+
+    await typeInto(field("parm-copies"), "25");
+    await userEvent.tab();
+    await expect.poll(() => node("/l")?.parms["copies"]).toBe(25);
+
+    await typeInto(field("parm-mix"), "1.5");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-mix").value).toBe("1");
+    expect(node("/l")?.parms["mix"]).toBe(1);
+  });
+
+  it("stores an expression as typed, unchecked", async () => {
+    const { field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    await typeInto(field("parm-copies"), "-1 * 2");
+    await userEvent.tab();
+    await expect.poll(() => node("/l")?.parms["copies"]).toEqual({ expr: "-1 * 2" });
+  });
+
+  it("stops the slider at the locked end", async () => {
+    const { editorStore, field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    field("slider-copies").focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(node("/l")?.parms["copies"]).toBe(0);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+});

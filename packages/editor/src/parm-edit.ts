@@ -1,4 +1,5 @@
 import {
+  clampToHardRange,
   declaredParm,
   getNodeType,
   isExpression,
@@ -116,7 +117,8 @@ export function parseParmInput(template: ParmTemplate, input: string | boolean):
 
 /**
  * The plain value of the parm's kind that `text` means, or null when it is
- * none: an integer for `int` (rounded), a finite number for `float`, one of the
+ * none: an integer for `int` (rounded), a finite number for `float` (both
+ * clamped to the locked ends of the parm's range, ADR 0035), one of the
  * menu's tokens for `menu`, `1` / `true` / `on` or `0` / `false` / `off` for a
  * `toggle`, the text itself for `string` and `node`.
  */
@@ -131,10 +133,12 @@ export function plainParmValue(template: ParmTemplate, text: string): ParmValue 
     }
     case "int": {
       const number = parseNumber(text);
-      return number === null ? null : Math.round(number);
+      return number === null ? null : clampToHardRange(template, Math.round(number));
     }
-    case "float":
-      return parseNumber(text);
+    case "float": {
+      const number = parseNumber(text);
+      return number === null ? null : clampToHardRange(template, number);
+    }
     case "toggle": {
       const word = text.trim().toLowerCase();
       if (word === "1" || word === "true" || word === "on") return true;

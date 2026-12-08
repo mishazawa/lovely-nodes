@@ -17,6 +17,15 @@ export type Problem =
       readonly value: ParmValue;
       readonly menuItems: readonly string[];
     }
+  /** A plain number past a locked end of the parm's range (ADR 0035), loaded from a file; `min` and `max` are the locked ends. */
+  | {
+      readonly type: "parm-out-of-range";
+      readonly path: Path;
+      readonly parm: string;
+      readonly value: number;
+      readonly min?: number;
+      readonly max?: number;
+    }
   | { readonly type: "empty-input"; readonly path: Path; readonly input: number }
   /** The multi-input has fewer wires receiving something than its `min`. */
   | { readonly type: "too-few-inputs"; readonly path: Path; readonly min: number; readonly count: number }
