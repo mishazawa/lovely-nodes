@@ -10,6 +10,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Attribute Transfer](#attribute-transfer) | `attribtransfer` | `at` | Copies point attributes from the second input onto the nearest points of the first, blending neighbours within Blend Width. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
+| [Bound](#bound) | `bound` |  | Creates the axis-aligned bounding box of the input, or of a group of it, as a box of six quads, grown by Lower and Upper Padding. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Circle](#circle) | `circle` |  | Creates a circle as one polygon in a plane, or an arc of one as a polyline or a wedge. |
 | [Clip](#clip) | `clip` |  | Cuts polygons and polylines by a plane and keeps the part above it, below it, or both. |
@@ -21,6 +22,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
 | [Group](#group) | `groupcreate` |  | Makes a point, primitive or edge group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression, the angle at an edge. |
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
+| [Measure](#measure) | `measure` |  | Stores each primitive's perimeter (or a polyline's length) or area in a primitive attribute. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Mirror](#mirror) | `mirror` |  | Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused. |
 | [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
@@ -28,6 +30,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [PolyBevel](#polybevel) | `polybevel` |  | Bevels edges: the faces move back from each edge and a strip of quads, round or flat, takes its place. |
 | [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
+| [Sort](#sort) | `sort` |  | Renumbers points and primitives: by vertex order, at random, along an axis or a vector, by an attribute, or reversed. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Subdivide](#subdivide) | `subdivide` |  | Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape. |
 | [Sweep](#sweep) | `sweep` |  | Carries a cross section along curves: ribbons, tubes, or the shapes of the second input. |
@@ -187,6 +190,33 @@ Deletes the points or primitives Group names, or with Delete Non Selected everyt
 | Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
 | Delete Non Selected | `negate` | toggle | `false` | Keep what Group names and delete the rest. |
 | Delete Unused Points | `removeunused` | toggle | `true` | When deleting primitives, also delete the points only they used. Points no primitive used before stay. |
+
+## Bound
+
+`sop::bound::v1` · new nodes are named `bound1`, `bound2`, … · Tab finds it by `bound`, `bbox`, `boundingbox`
+
+Creates the axis-aligned bounding box of the input, or of a group of it, as a box of six quads, grown by Lower and Upper Padding.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Which points or primitives to bound (the points of the primitives). Empty: everything. |
+| Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
+| Lower Padding X | `minpadx` | float | `0` | How far to move the low corner out along each axis. |
+| Lower Padding Y | `minpady` | float | `0` | How far to move the low corner out along each axis. |
+| Lower Padding Z | `minpadz` | float | `0` | How far to move the low corner out along each axis. |
+| Upper Padding X | `maxpadx` | float | `0` | How far to move the high corner out along each axis. |
+| Upper Padding Y | `maxpady` | float | `0` | How far to move the high corner out along each axis. |
+| Upper Padding Z | `maxpadz` | float | `0` | How far to move the high corner out along each axis. |
 
 ## Box
 
@@ -468,6 +498,27 @@ Creates a straight open polyline: points evenly spaced from an origin along a di
 | Length | `dist` | float | `1` | The distance from the first point to the last. |
 | Points | `points` | int | `2` | How many points, at least 1; with one there is only the origin. |
 
+## Measure
+
+`sop::measure::v1` · new nodes are named `measure1`, `measure2`, … · Tab finds it by `measure`, `area`, `perimeter`, `length`
+
+Stores each primitive's perimeter (or a polyline's length) or area in a primitive attribute.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Measure | `measure` | menu | `perimeter` | Perimeter: the length round a polygon, or along an open polyline. Area: a polygon's area (0 for polylines). One of `perimeter` (Perimeter / Length), `area` (Area). |
+| Attribute Name | `attribname` | string | (empty) | The attribute to write; empty uses the measure's name, `perimeter` or `area`. |
+
 ## Merge
 
 `sop::merge::v1` · new nodes are named `merge1`, `merge2`, … · Tab finds it by `merge`, `combine`
@@ -631,6 +682,39 @@ Reverses the vertex order of primitives: polygons face the other way, polylines 
 |---|---|---|---|---|
 | Group | `group` | string | (empty) | Primitives to reverse: a pattern, empty for all. |
 | Reverse Normals | `revnormals` | toggle | `true` | Also negate a vector N on the reversed primitives and their vertices, so it keeps matching their facing. Point N is left alone: a point may be shared. |
+
+## Sort
+
+`sop::sort::v1` · new nodes are named `sort1`, `sort2`, … · Tab finds it by `sort`, `reorder`, `renumber`
+
+Renumbers points and primitives: by vertex order, at random, along an axis or a vector, by an attribute, or reversed.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Point Sort | `ptsort` | menu | `none` | How to renumber points. By Vertex Order: in the order primitives first use them. One of `none` (No Change), `vertex` (By Vertex Order), `random` (Random), `x` (By X), `y` (By Y), `z` (By Z), `vector` (Along Vector), `attribute` (By Attribute), `reverse` (Reverse). |
+| Point Seed | `pointseed` | float | `0` | The seed of Random for points. |
+| Point Vector X | `pointdirx` | float | `0` | The direction Along Vector sorts points by. |
+| Point Vector Y | `pointdiry` | float | `0` | The direction Along Vector sorts points by. |
+| Point Vector Z | `pointdirz` | float | `0` | The direction Along Vector sorts points by. |
+| Point Attribute | `pointattrib` | string | (empty) | The point attribute By Attribute sorts by (its first component). |
+| Reverse Point Sort | `pointrev` | toggle | `false` | Turn the point order round after sorting. |
+| Primitive Sort | `primsort` | menu | `none` | How to renumber primitives; positions are their centroids. One of `none` (No Change), `random` (Random), `x` (By X), `y` (By Y), `z` (By Z), `vector` (Along Vector), `attribute` (By Attribute), `reverse` (Reverse). |
+| Primitive Seed | `primseed` | float | `0` | The seed of Random for primitives. |
+| Primitive Vector X | `primdirx` | float | `0` | The direction Along Vector sorts primitives by. |
+| Primitive Vector Y | `primdiry` | float | `0` | The direction Along Vector sorts primitives by. |
+| Primitive Vector Z | `primdirz` | float | `0` | The direction Along Vector sorts primitives by. |
+| Primitive Attribute | `primattrib` | string | (empty) | The primitive attribute By Attribute sorts by (its first component). |
+| Reverse Primitive Sort | `primrev` | toggle | `false` | Turn the primitive order round after sorting. |
 
 ## Sphere
 
