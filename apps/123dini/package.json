@@ -1,6 +1,7 @@
 {
   "name": "123dini",
   "private": true,
+  "license": "MIT",
   "type": "module",
   "scripts": {
     "dev": "vite",
