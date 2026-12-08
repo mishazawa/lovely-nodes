@@ -68,6 +68,9 @@ const problemsPanel = element("problems");
 /** How many scenes were opened (New, Open) since the page loaded: the worker drops locked geometry of the one before (ADR 0022). */
 let sceneCount = 0;
 
+/** Set when a scene was opened: the next display geometry drawn is framed in the viewport. */
+let frameViewportNext = false;
+
 /** What the app tells the user about the scene: autosave, Open, stash storage (ADR 0012). */
 let sceneNotices: readonly SceneNotice[] = [];
 
@@ -321,6 +324,10 @@ function showCook(reply: CookReply): void {
   if (selecting === undefined && (key !== drawnKey || key === undefined)) {
     viewport.show(displayGeometry, reply.displayGeometry?.buffers);
     drawnKey = key;
+    if (frameViewportNext && displayGeometry !== undefined) {
+      frameViewportNext = false;
+      viewport.frame();
+    }
   }
   if (reply.templateLines !== undefined) viewport.showTemplate(reply.templateLines);
   drawSheet();
@@ -409,8 +416,12 @@ const requestCook = oncePerFrame((callback) => requestAnimationFrame(callback));
 editorStore.subscribe(() => requestCook(updateFromStore));
 mountSceneMenu({
   menu: element("menu"),
-  onReplaced: () => {
+  onReplaced: (how) => {
     sceneCount++;
+    // An example comes with node positions but no view: fit it in.
+    if (how === "example") frameNetwork();
+    // Another scene's geometry is elsewhere: the viewport frames it once it is cooked.
+    if (how !== "new") frameViewportNext = true;
   },
   exportGeometry: () => shown?.displayGeometry,
   editorStore,

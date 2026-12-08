@@ -225,6 +225,35 @@ body {
   background: var(--line);
 }
 
+.menu-examples {
+  position: relative;
+}
+
+.menu-list {
+  position: absolute;
+  top: calc(100% + 4px);
+  left: 0;
+  z-index: 20;
+  display: flex;
+  flex-direction: column;
+  min-width: 160px;
+  padding: 4px;
+  gap: 2px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.4);
+}
+
+.menu-list[hidden] {
+  display: none;
+}
+
+.menu .menu-list button {
+  border-color: transparent;
+  text-align: left;
+}
+
 .menu-title {
   margin-left: 8px;
   color: var(--dim);

@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Examples ▾ in the menu bar opens a ready scene: House, Pebbles (Scatter and Copy to Points), City Blocks (a For-Each loop), Twisted Ring (Sweep) and Rounded Box (PolyBevel and Subdivide). Opening a scene or an example frames its geometry in the viewport.
 - On a first visit the network view shows the starting nodes, framed, instead of an empty area.
 - lovely-nodes 0.5.2: selected nodes are edged light grey (the current one stays orange); R sets display only when one node is selected; a click on the template strip or W moves template to that node, as display moves (Shift adds); double-click a node's name to rename it.
 - The app is published at https://123dini.mishazawa.workers.dev, updated with each release.
