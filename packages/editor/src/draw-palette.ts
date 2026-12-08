@@ -15,6 +15,8 @@ export type NetworkPalette = {
   readonly bypass: string;
   readonly accent: string;
   readonly problem: string;
+  /** A node whose problems are all warnings (ADR 0024). */
+  readonly warning: string;
   readonly wire: string;
   readonly port: string;
   readonly portDimmed: string;
@@ -46,6 +48,7 @@ export const PALETTE_VARIABLES: { readonly [key in keyof NetworkPalette]: string
   bypass: "--ln-bypass",
   accent: "--ln-accent",
   problem: "--ln-problem",
+  warning: "--ln-warning",
   wire: "--ln-wire",
   port: "--ln-port",
   portDimmed: "--ln-port-dimmed",
@@ -72,6 +75,7 @@ export const DEFAULT_PALETTE: NetworkPalette = {
   bypass: "#e3cf43",
   accent: "#f0a640",
   problem: "#e5605a",
+  warning: "#e8c33c",
   wire: "#aab1bb",
   port: "#c9ced6",
   portDimmed: "#555a62",

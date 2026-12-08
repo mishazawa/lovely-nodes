@@ -80,6 +80,7 @@ export {
   nameAt,
   noteText,
   portNumberAt,
+  problemColour,
   problemMark,
   resizeMark,
   showsText,
@@ -201,6 +202,7 @@ export { openItemTextEditor } from "./item-text-editor.js";
 export type { ItemTextEditor, ItemTextEditorOptions } from "./item-text-editor.js";
 export { panelEditCommands, parseParmInput } from "./parm-edit.js";
 export type { PanelEdit } from "./parm-edit.js";
+export { sameAdapterProblems, severityOf, worstSeverity } from "./adapter-problem.js";
 export { FLOAT_SLIDER_STEPS, parmPanelModel, sliderOf } from "./parm-panel-model.js";
 export type { PanelInput, PanelMenuOption, PanelParm, PanelSlider, ParmPanelModel } from "./parm-panel-model.js";
 export {

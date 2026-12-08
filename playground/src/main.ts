@@ -3,6 +3,7 @@ import { emptyGraph, nameOf, saveGraph, validate, type Graph, type Path } from "
 import { EMPTY_EDITOR_DATA, describeProblem, loadSceneFile, mountEditor, type EditorData } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
 import { describeCompileProblem, describeCompileWarning, describeSceneLoadFailure } from "./describe.js";
+import { adapterProblemsOf } from "./compile-problems.js";
 import { commandSegments } from "./fused-filters.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { asksForSave, persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
@@ -142,6 +143,8 @@ function compileShown(graph: Graph, network: Path): CompileResult {
 function renderPanels(graph: Graph, network: Path): void {
   const result = compileShown(graph, network);
   renderCommand(result);
+  // What only the compiler knows goes onto the nodes: the editor marks them and lists it in the Parameter panel.
+  editorStore.setProblems(adapterProblemsOf(result));
 
   const problems = validate(graph, types);
   // Compile problems of the compiler's own (a concat size mismatch) aren't validate's; list them too.

@@ -66,6 +66,13 @@ describe("tooltipAt", () => {
     expect(tooltipAt(drawn, { x: problemMark(f).rect.x + 2, y: problemMark(f).rect.y + 2 })).toBeNull();
   });
 
+  it("shows the message of a problem the host supplied", () => {
+    const problems = [...validate(graph, types), { type: "adapter", path: "/lonely", severity: "warning", message: "cook took 12 s" } as const];
+    const withHost = scene({ graph, types, layout, view: initialView(), selection: EMPTY_SELECTION, problems });
+    const mark = problemMark(find("/lonely")).rect;
+    expect(tooltipAt(withHost, { x: mark.x + 2, y: mark.y + 2 })).toBe("empty-input, cook took 12 s");
+  });
+
   it("has nothing on empty space", () => {
     expect(tooltipAt(drawn, { x: -500, y: -500 })).toBeNull();
   });

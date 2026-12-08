@@ -16,12 +16,12 @@ import {
   type OutputRef,
   type ParmValue,
   type Path,
-  type Problem,
   type Wire,
   wireInto,
   wiresFrom,
   wiresInto,
 } from "@lovely-nodes/core";
+import type { EditorProblem } from "./adapter-problem.js";
 import { nodesIn } from "./auto-layout.js";
 import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { barInlet, barOutlet, itemHitRegions, sceneItems, type ItemHit, type SceneBox, type SceneNote } from "./boxes-notes-scene.js";
@@ -83,8 +83,8 @@ export type SceneInput = {
   readonly layout: Layout;
   readonly view: View;
   readonly selection: Selection;
-  /** Usually `validate(graph, types)`; passed in so callers compute it once per change. */
-  readonly problems: readonly Problem[];
+  /** Usually `validate(graph, types)`, with the host's problems after them (ADR 0024); passed in so callers compute it once per change. */
+  readonly problems: readonly EditorProblem[];
   /** The wire being dragged, if any. */
   readonly wireDraft?: WireDraft | null;
   /** The selection box being dragged, in network space, if any. */
@@ -189,7 +189,7 @@ export type SceneNode = {
   readonly selected: boolean;
   /** The selection's current node (also `selected`). */
   readonly current: boolean;
-  readonly problems: readonly Problem[];
+  readonly problems: readonly EditorProblem[];
   /** Indexed by flat input index: the fixed inputs, then the multi-input's wire ends. */
   readonly inputs: readonly ScenePort[];
   readonly outputs: readonly ScenePort[];
@@ -418,7 +418,7 @@ function reusedNode(
   path: Path,
   position: Point,
   marks: SelectionMarks,
-  problems: readonly Problem[],
+  problems: readonly EditorProblem[],
 ): SceneNode | undefined {
   const old = reuse.nodes.get(path);
   if (old === undefined || reuse.graph.nodes[path] !== graph.nodes[path]) return undefined;
@@ -522,7 +522,7 @@ function sceneNode(
   path: Path,
   position: Point,
   marks: SelectionMarks,
-  problems: readonly Problem[],
+  problems: readonly EditorProblem[],
 ): SceneNode {
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
@@ -646,7 +646,7 @@ function outputName(ref: OutputRef): string {
  * `position`, so layout and the Tab menu place it like any node. Input 0 on top,
  * output 0 at the bottom; no flags, never bypassed or displayed.
  */
-function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMarks, problems: readonly Problem[]): SceneNode {
+function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMarks, problems: readonly EditorProblem[]): SceneNode {
   const centre = { x: position.x + NODE_WIDTH / 2, y: position.y + NODE_HEIGHT / 2 };
   const box: Rect = { x: centre.x - DOT_RADIUS, y: centre.y - DOT_RADIUS, width: 2 * DOT_RADIUS, height: 2 * DOT_RADIUS };
   const noFlag: Rect = { x: box.x, y: box.y, width: 0, height: 0 };
@@ -842,8 +842,8 @@ function boundsOf(rects: readonly Rect[]): Rect | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-function groupProblems(problems: readonly Problem[]): Map<Path, Problem[]> {
-  const grouped = new Map<Path, Problem[]>();
+function groupProblems(problems: readonly EditorProblem[]): Map<Path, EditorProblem[]> {
+  const grouped = new Map<Path, EditorProblem[]>();
   for (const problem of problems) {
     const list = grouped.get(problem.path);
     if (list === undefined) grouped.set(problem.path, [problem]);
@@ -852,13 +852,13 @@ function groupProblems(problems: readonly Problem[]): Map<Path, Problem[]> {
   return grouped;
 }
 
-function isInputProblem(problem: Problem, input: number): boolean {
+function isInputProblem(problem: EditorProblem, input: number): boolean {
   if (problem.type === "empty-input" || problem.type === "port-type-mismatch") return problem.input === input;
   if (problem.type === "port-out-of-range") return problem.port === "input" && problem.index === input;
   return false;
 }
 
-function hasMismatch(problems: readonly Problem[], input: number): boolean {
+function hasMismatch(problems: readonly EditorProblem[], input: number): boolean {
   return problems.some((problem) => problem.type === "port-type-mismatch" && problem.input === input);
 }
 

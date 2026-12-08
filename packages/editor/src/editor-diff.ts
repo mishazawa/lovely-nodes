@@ -8,8 +8,9 @@ import type { Selection } from "./scene.js";
 
 /**
  * What changed in the editor state, past tense, beside core's events in one
- * notification (ADR 0019). All but `history:changed` come from comparing two
- * states (`diffEditorStates`); the editor store adds that one itself.
+ * notification (ADR 0019). All but `history:changed` and `problems:changed`
+ * come from comparing two states (`diffEditorStates`); the editor store adds
+ * those two itself.
  */
 export type EditorEvent =
   /** Nodes moved, got or lost a position. */
@@ -25,7 +26,9 @@ export type EditorEvent =
   /** A menu or in-place editor opened or closed. */
   | { readonly type: "overlay:changed" }
   /** Whether undo or redo is possible changed. */
-  | { readonly type: "history:changed" };
+  | { readonly type: "history:changed" }
+  /** The host supplied another list of problems (`editorStore.setProblems`, ADR 0024). */
+  | { readonly type: "problems:changed" };
 
 export type EditorDiff = {
   /** Paths that moved, got or lost a position, sorted. */

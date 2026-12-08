@@ -45,7 +45,8 @@ export function hoveredNode(hover: Hover): Path | null {
 /**
  * The tooltip at `point` (network space), or null: a flag's name, a port's
  * number (`input 1 (required)`, `output 0`), a multi-input bar's wires, and the
- * problems of a node over its problem mark or of a dot over its circle.
+ * problems of a node over its problem mark or of a dot over its circle (the
+ * kind of each, and the message of one the host supplied).
  */
 export function tooltipAt(scene: Scene, point: Point): string | null {
   const hit = hitTest(scene, point);
@@ -74,5 +75,5 @@ export function tooltipAt(scene: Scene, point: Point): string | null {
 function problemTooltip(node: SceneNode, point: Point): string | null {
   if (node.problems.length === 0) return null;
   if (node.shape === "box" && !rectContains(problemMark(node).rect, point)) return null;
-  return node.problems.map((problem) => problem.type).join(", ");
+  return node.problems.map((problem) => (problem.type === "adapter" ? problem.message : problem.type)).join(", ");
 }

@@ -32,6 +32,13 @@ describe("describeProblem", () => {
     );
   });
 
+  it("shows an adapter's problem as the message the adapter wrote", () => {
+    expect(describeProblem({ type: "adapter", path: "/a", severity: "error", message: "snippet, line 3: unexpected '}'", parm: "snippet" })).toBe(
+      "snippet, line 3: unexpected '}'",
+    );
+    expect(describeProblem({ type: "adapter", path: "/a", severity: "warning", message: "File not found: a.mp4" })).toBe("File not found: a.mp4");
+  });
+
   it("describes each reason of a broken reference, with the resolved target when it differs", () => {
     const base = { type: "broken-reference", path: "/a", parm: "w" } as const;
     expect(describeProblem({ ...base, reference: "../gone/x", target: "/gone/x", reason: "no-node" })).toBe(

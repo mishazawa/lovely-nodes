@@ -2,7 +2,7 @@ import { createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
 import { graphOf, node, subnet, subnetTypes, wire } from "./test/fixtures.js";
-import { blendGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import { blendGraph, knobsGraph, knobsParms, parmTypes } from "./test/parm-fixtures.js";
 
 describe("parmPanelModel", () => {
   it("lists what feeds each input of a subnet, numbered from 1", () => {
@@ -134,6 +134,40 @@ describe("parmPanelModel", () => {
       ["count", false],
     ]);
     expect(model?.parms[0]?.value).toBe("a = 1;\nb = 2;");
+  });
+
+  it("lists the host's problems of the node after validate's and marks the parms they name", () => {
+    const graph = { ...knobsGraph(), wires: [] };
+    const problems = [
+      ...validate(graph, parmTypes),
+      { type: "adapter", path: "/knobs", severity: "warning", message: "title is long", parm: "title" } as const,
+      { type: "adapter", path: "/knobs", severity: "warning", message: "gain clips", parm: "gain" } as const,
+      { type: "adapter", path: "/knobs", severity: "error", message: "gain is not a number here", parm: "gain" } as const,
+      { type: "adapter", path: "/knobs", severity: "error", message: "cook failed" } as const,
+      { type: "adapter", path: "/src", severity: "error", message: "no such file", parm: "title" } as const,
+    ];
+    const model = parmPanelModel(graph, parmTypes, "/knobs", problems);
+    expect(model?.problems.map((problem) => (problem.type === "adapter" ? problem.message : problem.type))).toEqual([
+      "empty-input",
+      "title is long",
+      "gain clips",
+      "gain is not a number here",
+      "cook failed",
+    ]);
+    expect(model?.parms.map((parm) => [parm.name, parm.severity])).toEqual([
+      ["count", null],
+      ["gain", "error"],
+      ["title", "warning"],
+      ["loop", null],
+      ["dir", null],
+    ]);
+  });
+
+  it("marks the parm a problem of validate names", () => {
+    const graph = graphOf({ "/knobs": { type: "test::knobs::v1", parms: { ...knobsParms, title: { expr: "(ch ../gone/x)" } }, flags: {} } });
+    const model = parmPanelModel(graph, parmTypes, "/knobs", validate(graph, parmTypes));
+    expect(model?.parms.find((parm) => parm.name === "title")?.severity).toBe("error");
+    expect(model?.parms.find((parm) => parm.name === "gain")?.severity).toBeNull();
   });
 
   it("gives a plain value no expression", () => {

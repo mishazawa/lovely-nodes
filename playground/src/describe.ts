@@ -59,20 +59,31 @@ export function describeCompileProblem(problem: CompileProblem): string {
       return "no display node to compile";
     case "path-not-found":
       return `${problem.path}: not found`;
-    case "loop":
-      return `${nameOf(problem.path)}: part of a loop`;
-    case "no-emitter":
-      return `${nameOf(problem.path)}: ${problem.nodeType} has no ffmpeg filter`;
-    case "nothing-to-compile":
-      return `${nameOf(problem.path)}: bypassed with nothing to pass through`;
     case "rewrite-limit":
       return `rewrite pass ${problem.pass} still changed the graph after ${String(problem.rounds)} rounds`;
-    case "misplaced-output":
-      return `${nameOf(problem.path)}: an output node only writes a file; it can't feed other nodes`;
-    case "stream-mismatch":
-      return `${nameOf(problem.path)}: ${describeStreamMismatch(problem)}`;
     default:
-      return `${nameOf(problem.path)}: ${describeProblem(problem)}`;
+      return `${nameOf(problem.path)}: ${compileProblemText(problem)}`;
+  }
+}
+
+/** A compile problem that is about one node. */
+export type NodeCompileProblem = Exclude<CompileProblem, { type: "no-target" | "path-not-found" | "rewrite-limit" }>;
+
+/** What is wrong with the node of a compile problem, without its name. */
+export function compileProblemText(problem: NodeCompileProblem): string {
+  switch (problem.type) {
+    case "loop":
+      return "part of a loop";
+    case "no-emitter":
+      return `${problem.nodeType} has no ffmpeg filter`;
+    case "nothing-to-compile":
+      return "bypassed with nothing to pass through";
+    case "misplaced-output":
+      return "an output node only writes a file; it can't feed other nodes";
+    case "stream-mismatch":
+      return describeStreamMismatch(problem);
+    default:
+      return describeProblem(problem);
   }
 }
 
@@ -109,6 +120,11 @@ function gigabytes(bytes: number): string {
  * in memory (≈ 4.5 GB for 1920x1080, 60 s)`.
  */
 export function describeCompileWarning(warning: CompileWarning): string {
+  return `${nameOf(warning.path)}: ${compileWarningText(warning)}`;
+}
+
+/** What a compile warning says about its node, without the node's name. */
+export function compileWarningText(warning: CompileWarning): string {
   const sources = warning.sources.map(nameOf).join(", ");
   const shared = `inputs ${describeInputs(warning.inputs)} share source ${sources} through split`;
   const { estimate } = warning;
@@ -116,5 +132,5 @@ export function describeCompileWarning(warning: CompileWarning): string {
     estimate === undefined
       ? ""
       : ` (≈ ${gigabytes(estimate.bytes)} for ${String(estimate.w)}x${String(estimate.h)}, ${String(estimate.duration)} s)`;
-  return `${nameOf(warning.path)}: ${shared}; ffmpeg buffers waiting segments in memory${amount}`;
+  return `${shared}; ffmpeg buffers waiting segments in memory${amount}`;
 }

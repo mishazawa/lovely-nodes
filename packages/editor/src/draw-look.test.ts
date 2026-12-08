@@ -9,6 +9,7 @@ import {
   lookKey,
   nameAt,
   noteText,
+  problemColour,
   problemMark,
   resizeMark,
   showsText,
@@ -45,6 +46,17 @@ describe("bodyLook", () => {
     const selected: SceneNode = { ...plainNode, selected: true, problems: [{ type: "empty-input", path: "/f", input: 0 }] };
     expect(bodyLook(selected, false, false)).toEqual({ fill: "node", edge: "accent", edgeWidth: 2 });
     expect(bodyLook({ ...selected, current: true }, false, false).edgeWidth).toBe(3.5);
+  });
+
+  it("edges a node in the problem colour for an error, in the warning colour when all its problems are warnings", () => {
+    const warning = { type: "adapter", path: "/f", severity: "warning", message: "slow cook" } as const;
+    const error = { type: "adapter", path: "/f", severity: "error", message: "cook failed" } as const;
+    expect(problemColour(plainNode)).toBeNull();
+    expect(problemColour({ ...plainNode, problems: [warning] })).toBe("warning");
+    expect(problemColour({ ...plainNode, problems: [warning, error] })).toBe("problem");
+    expect(problemColour({ ...plainNode, problems: [warning, { type: "empty-input", path: "/f", input: 0 }] })).toBe("problem");
+    expect(bodyLook({ ...plainNode, problems: [warning] }, false, false)).toEqual({ fill: "node", edge: "warning", edgeWidth: 2 });
+    expect(bodyLook({ ...plainNode, problems: [error] }, false, false)).toEqual({ fill: "node", edge: "problem", edgeWidth: 2 });
   });
 
   it("fills by role and bypass over hover, and a visited node over all", () => {

@@ -108,6 +108,10 @@ _Avoid_: data type, socket type
 Something wrong with a graph reported against a node, such as a wire whose port types don't match. A graph with problems still loads and edits.
 _Avoid_: warning, lint, validation error
 
+**Adapter problem**:
+A problem only the host's adapter can know, found while it cooks or compiles (a snippet that does not compile, a missing file), which the host hands to the editor to show on the node beside `validate`'s. It carries the adapter's own message and a severity, error or warning; "warning" is that severity, never another word for a problem.
+_Avoid_: cook error (one kind of it), diagnostic
+
 **Multi-input**:
 A node's last input when it takes an ordered list of wires instead of one (Houdini's Merge). Its wires continue the input numbering after the fixed inputs, and the list closes up when a wire is removed.
 _Avoid_: variadic input, array input, dynamic port

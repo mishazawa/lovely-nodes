@@ -44,3 +44,6 @@ export type { Fragment } from "./fragment.js";
 // Texts shown to the user
 export { describePlanError } from "./describe-plan-error.js";
 export { describeProblem, type ExpressionUnsupported } from "./describe-problem.js";
+
+// Problems the host supplies (`editorStore.setProblems`) and what the editor shows on a node
+export type { AdapterProblem, EditorProblem, ProblemSeverity } from "./adapter-problem.js";

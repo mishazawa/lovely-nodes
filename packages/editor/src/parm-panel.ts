@@ -1,4 +1,5 @@
-import { nameOf, validate, type FlagName, type Path } from "@lovely-nodes/core";
+import { nameOf, type FlagName, type Path } from "@lovely-nodes/core";
+import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorStore } from "./editor-store.js";
 import type { Intent } from "./intents.js";
@@ -62,9 +63,11 @@ const MULTILINE_ROWS = 6;
 /**
  * The Parameter panel for the current node (with a note when more are
  * selected): name, flags, input sources, one field per parm template and the
- * node's problems. A screen over the editor store (ADR 0019, "Parameter
- * panel"): redrawn from `parmPanelModel` after every notification that changes
- * the graph or the selection; each edit is an intent (`parm/edit`,
+ * node's problems (`validate`'s and the host's, ADR 0024; a parm one of them
+ * names has its label in the problem or warning colour). A screen over the
+ * editor store (ADR 0019, "Parameter panel"): redrawn from `parmPanelModel`
+ * after every notification that changes the graph, the selection or the
+ * host's problems; each edit is an intent (`parm/edit`,
  * `node/rename`, `flag/set`, `wire/reorder`, `subnet/extract`).
  * A `multiline` string parm is a `<textarea>`: Enter is a line break, Tab
  * indents, and the text is committed on blur or Ctrl/Cmd+Enter, one
@@ -93,7 +96,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const focused = focusedField();
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
-    const model = parmPanelModel(graph, types, selected.current, validate(graph, types));
+    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
     const textareas = model !== null && model.path === shownPath ? textareaLooks() : [];
     shownPath = model?.path ?? null;
     const content = model === null ? emptyContent() : nodeContent(model);
@@ -206,6 +209,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     });
     model.parms.forEach((parm, index) => {
       const parmRow = row(parm.label, parmField(model.path, parm));
+      if (parm.severity !== null) parmRow.classList.add(parm.severity === "error" ? "ln-parm-error" : "ln-parm-warning");
       if (parm.help !== null) {
         const labelCell = parmRow.cells[0];
         if (labelCell !== undefined) {
@@ -225,8 +229,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       problems.className = "ln-panel-problems";
       for (const problem of model.problems) {
         const line = document.createElement("div");
-        line.className = "ln-panel-problem";
-        line.textContent = `● ${describeProblem(problem)}`;
+        const warning = severityOf(problem) === "warning";
+        line.className = warning ? "ln-panel-problem ln-panel-warning" : "ln-panel-problem";
+        line.textContent = `${warning ? "▲" : "●"} ${describeProblem(problem)}`;
         problems.append(line);
       }
       content.push(problems);
@@ -593,7 +598,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       settle();
       return;
     }
-    if (graphChanged || notification.events.some((event) => event.type === "selection:changed")) render();
+    if (graphChanged || notification.events.some((event) => event.type === "selection:changed" || event.type === "problems:changed")) render();
   });
   // A drag released back on its start value fires no `change`.
   document.addEventListener("pointerup", endSlider);
