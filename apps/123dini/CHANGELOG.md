@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Point and primitive numbers hide behind the mesh, as in Houdini; a primitive's number sits at its centre in 3D.
 - The viewport toolbar's Points button draws every point as a dot, not only the ones no primitive uses.
 - The viewport has a toolbar of icons along its right edge in place of the `#pt` / `#prim` buttons; what it shows (point and primitive numbers so far) is remembered across reloads.
 - New node: Scatter. It spreads Total Count points over the input's polygons (or a group of them), evenly by area; the same Global Seed gives the same points.

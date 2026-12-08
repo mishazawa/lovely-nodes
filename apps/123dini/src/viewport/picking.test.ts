@@ -137,9 +137,9 @@ describe("numberLabels", () => {
   it("labels points and primitive centres in view, up to the limit", () => {
     const geometry = twoSquares();
     const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
-    expect(numberLabels(geometry, "point", projected, W, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"]);
-    expect(numberLabels(geometry, "point", projected, W, H, 3)).toHaveLength(3);
-    const prims = numberLabels(geometry, "primitive", projected, W, H, 100);
+    expect(numberLabels(geometry, "point", projected, viewProjection(FRONT, W, H), W, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"]);
+    expect(numberLabels(geometry, "point", projected, viewProjection(FRONT, W, H), W, H, 3)).toHaveLength(3);
+    const prims = numberLabels(geometry, "primitive", projected, viewProjection(FRONT, W, H), W, H, 100);
     expect(prims.map((label) => label.text)).toEqual(["0", "1"]);
     expect(prims[0]?.y).toBeCloseTo(H / 2);
   });
@@ -147,7 +147,7 @@ describe("numberLabels", () => {
   it("leaves out what is outside the viewport", () => {
     const geometry = twoSquares();
     const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
-    expect(numberLabels(geometry, "point", projected, W / 2, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3"]);
+    expect(numberLabels(geometry, "point", projected, viewProjection(FRONT, W, H), W / 2, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3"]);
   });
 });
 
