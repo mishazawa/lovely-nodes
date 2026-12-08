@@ -4,6 +4,7 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **core, editor: Tab menu submenus.** Give a node type or a node tool a `category`, a submenu path such as `Video/Transform`, and the Tab menu shows it in cascading submenus while nothing is typed (hover, click, Enter or the right arrow opens one; the left arrow closes it); typing still searches every entry, flat. Types without a category stay at the top level, so nothing changes until you add one. The ffmpeg adapter files all its types; the playground's For Loop is under Utility.
 - **editor: port tooltips name the port.** Hovering an input, an output or a multi-input bar in the network view now shows the port's `label` and, on the next line, its `help` from the node type, e.g. `Main (input 0, required)`; ports without a label keep the old text. Scene ports (`ScenePort`, `SceneMultiInput` in `/internals`) gained `label` and `help` fields. Nothing to change in your code.
 - **core, editor: file parms with your own chooser** ([ADR 0037](docs/adr/0037-file-parms-with-a-host-chooser.md)). Add `file: true` to a `string` parm template and pass `chooseFile({ path, parm, current }) → Promise<string | null>` to `mountEditor` or `mountParmPanel`: the Parameter panel draws a browse button beside the field, calls your chooser, and stores the path it returns (one undo step; `null` cancels). The library opens no dialog itself; without `chooseFile` the parm stays a plain text field. Saved graphs do not change.
 

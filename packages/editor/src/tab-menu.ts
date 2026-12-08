@@ -2,6 +2,7 @@ import type { NodeTypeRef, NodeTypeRegistry, PortType } from "@lovely-nodes/core
 import { iconReady, isImage, type NodeIcon } from "./node-icon.js";
 import type { NodeTool } from "./node-tool.js";
 import { stepHighlight, tabMenuItems, type TabMenuItem } from "./tab-search.js";
+import { submenuPlacement, tabMenuLevel, type SubmenuSide, type TabMenuRow, type TabMenuSubmenu } from "./tab-tree.js";
 
 export type TabMenuOptions = {
   /** The element the menu is placed in; positions are relative to it. */
@@ -48,14 +49,42 @@ const MENU_WIDTH = 230;
 const MENU_MAX_HEIGHT = 280;
 /** The side of a row's icon, in CSS pixels. */
 const ICON_PIXELS = 16;
+/** The menu's padding plus its border: a submenu panel's first row lines up with the row it opens from. */
+const MENU_INSET = 7;
+/** The menu's border: a panel inside it is placed from inside the border. */
+const MENU_BORDER = 1;
+/**
+ * How long the pointer rests on another row before the open submenu changes,
+ * so a diagonal move from a submenu row into its panel, across its neighbours,
+ * keeps it open.
+ */
+const HOVER_DELAY_MS = 150;
+
+/**
+ * One list of the menu: the top level (the menu itself) or an open submenu's
+ * panel beside it. `x`, `y` and `side` place the next panel.
+ */
+type Level = {
+  readonly path: readonly string[];
+  readonly rows: readonly TabMenuRow[];
+  highlight: number;
+  readonly panel: HTMLElement;
+  readonly list: HTMLElement;
+  readonly x: number;
+  readonly y: number;
+  readonly side: SubmenuSide;
+};
 
 /**
  * Opens the Tab menu: a search field and the matching node types. Typing
  * filters, the arrows move the highlight, Enter or a click picks, Escape, Tab
  * or a click elsewhere closes. With an `outputType`, a "Show all types"
  * checkbox under the search toggles the port filter. Node tools are rows like
- * the types, marked `ln-tab-tool`. Filtering is
- * `tabMenuItems`; this is only the DOM.
+ * the types, marked `ln-tab-tool`. While nothing is typed, types and tools
+ * with a `category` sit in submenus (ADR 0039), cascading as in Houdini: a
+ * submenu opens in a panel beside its row on hover, a click, Enter or the
+ * right arrow; the left arrow closes it. Filtering is `tabMenuItems`, the
+ * submenus `tabMenuLevel` and their place `submenuPlacement`; this is only the DOM.
  */
 export function openTabMenu(options: TabMenuOptions): TabMenu {
   const { container, types } = options;
@@ -99,50 +128,228 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   menu.style.top = `${y}px`;
   container.append(menu);
 
-  let items: TabMenuItem[] = [];
-  let highlight = 0;
+  /** What the menu offers now: filtered by port, ranked by the query. */
+  let offered: TabMenuItem[] = [];
+  /** The top level, then each open submenu, outermost first. */
+  let levels: Level[] = [];
+  /** The level the keys act on. */
+  let focus = 0;
+  let hoverTimer: ReturnType<typeof setTimeout> | null = null;
   let open = true;
 
+  /** Whether the submenus show: nothing is typed. Typing searches every type, flat. */
+  function browsing(): boolean {
+    return search.value.trim() === "";
+  }
+
+  /** Lists the top level afresh from the search and the port filter, closing any submenu. */
   function fill(): void {
-    items = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked, through }, tools);
+    offered = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked, through }, tools);
     if (outputType !== null) {
-      const hidden = tabMenuItems(types, search.value, { outputType: null, showAll: false, through }, tools).length - items.length;
+      const hidden = tabMenuItems(types, search.value, { outputType: null, showAll: false, through }, tools).length - offered.length;
       showAllText.textContent = showAll.checked || hidden === 0 ? "Show all types" : `Show all types (${hidden} hidden)`;
     }
-    highlight = items.length === 0 ? -1 : Math.min(Math.max(highlight, 0), items.length - 1);
-    list.replaceChildren();
-    if (items.length === 0) {
+    const rows: readonly TabMenuRow[] = browsing() ? tabMenuLevel(types, offered, []) : offered;
+    const highlight = rows.length === 0 ? -1 : Math.min(Math.max(levels[0]?.highlight ?? 0, 0), rows.length - 1);
+    closeAfter(0);
+    levels = [{ path: [], rows, highlight, panel: menu, list, x, y, side: "right" }];
+    focus = 0;
+    fillList(0);
+    paint();
+  }
+
+  function fillList(index: number): void {
+    const level = levels[index];
+    if (level === undefined) return;
+    level.list.replaceChildren();
+    if (level.rows.length === 0) {
       const none = document.createElement("div");
       none.className = "ln-tab-none";
       none.textContent = "No match";
-      list.append(none);
+      level.list.append(none);
       return;
     }
-    items.forEach((item, index) => {
-      const row = document.createElement("div");
-      row.className = index === highlight ? "ln-tab-item ln-highlight" : "ln-tab-item";
-      if (item.kind === "tool") row.classList.add("ln-tab-tool");
-      const label = document.createElement("span");
-      label.textContent = item.label;
-      // The short name the new node is named after (`hflip`), dimmed; the description and full reference on hover.
-      const name = document.createElement("span");
-      name.className = "ln-tab-ref";
-      name.textContent = item.name;
-      row.title = rowTitle(item);
-      if (options.nodeIcon !== undefined) row.append(iconSlot(item, options.nodeIcon));
-      row.append(label, name);
-      row.addEventListener("pointerdown", (event) => {
+    level.rows.forEach((row, rowIndex) => {
+      const element = row.kind === "submenu" ? submenuRow(row) : itemRow(row);
+      element.addEventListener("pointerdown", (event) => {
         event.preventDefault();
-        pick(item);
+        if (row.kind === "submenu") openSubmenu(index, rowIndex, false);
+        else pick(row);
       });
-      list.append(row);
+      element.addEventListener("pointerenter", () => hoverRow(index, rowIndex));
+      level.list.append(element);
     });
-    list.children[highlight]?.scrollIntoView({ block: "nearest" });
+  }
+
+  function itemRow(item: TabMenuItem): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "ln-tab-item";
+    if (item.kind === "tool") row.classList.add("ln-tab-tool");
+    const label = document.createElement("span");
+    label.textContent = item.label;
+    // The short name the new node is named after (`hflip`), dimmed; the description and full reference on hover.
+    const name = document.createElement("span");
+    name.className = "ln-tab-ref";
+    name.textContent = item.name;
+    row.title = rowTitle(item);
+    if (options.nodeIcon !== undefined) row.append(iconSlot(item, options.nodeIcon));
+    row.append(label, name);
+    return row;
+  }
+
+  function submenuRow(submenu: TabMenuSubmenu): HTMLElement {
+    const row = document.createElement("div");
+    row.className = "ln-tab-item ln-tab-submenu";
+    const label = document.createElement("span");
+    label.textContent = submenu.label;
+    const arrow = document.createElement("span");
+    arrow.className = "ln-tab-ref";
+    arrow.textContent = "▸";
+    // An empty icon slot, so its label lines up with the rows' labels.
+    if (options.nodeIcon !== undefined) row.append(emptyIconSlot());
+    row.append(label, arrow);
+    return row;
+  }
+
+  /** Marks each level's highlighted row and each open submenu's row, and keeps the focused one in sight. */
+  function paint(): void {
+    levels.forEach((level, index) => {
+      const next = levels[index + 1];
+      Array.from(level.list.children).forEach((element, rowIndex) => {
+        const row = level.rows[rowIndex];
+        element.classList.toggle("ln-highlight", rowIndex === level.highlight);
+        element.classList.toggle("ln-open", next !== undefined && row?.kind === "submenu" && samePath(row.path, next.path));
+      });
+    });
+    const focused = levels[focus];
+    focused?.list.children[focused.highlight]?.scrollIntoView({ block: "nearest" });
+  }
+
+  /** Closes the submenus deeper than level `index`. */
+  function closeAfter(index: number): void {
+    for (const level of levels.splice(index + 1)) level.panel.remove();
+  }
+
+  /**
+   * Opens the submenu at row `rowIndex` of level `index` in a panel beside it,
+   * closing any other open at that depth; with `enter`, the keys move into it.
+   */
+  function openSubmenu(index: number, rowIndex: number, enter: boolean): void {
+    cancelHover();
+    const level = levels[index];
+    const row = level?.rows[rowIndex];
+    if (level === undefined || row?.kind !== "submenu") return;
+    level.highlight = rowIndex;
+    const already = levels[index + 1];
+    if (already === undefined || !samePath(already.path, row.path)) {
+      closeAfter(index);
+      levels.push(submenuLevel(level, rowIndex, row));
+      fillList(index + 1);
+      placeLevel(index + 1);
+    }
+    const opened = levels[index + 1];
+    if (enter && opened !== undefined) {
+      focus = index + 1;
+      opened.highlight = opened.rows.length === 0 ? -1 : 0;
+    } else {
+      focus = index;
+    }
+    paint();
+  }
+
+  /** A submenu's panel, appended to the menu (a press inside it is a press inside the menu) and placed by `placeLevel`. */
+  function submenuLevel(parent: Level, rowIndex: number, submenu: TabMenuSubmenu): Level {
+    const panel = document.createElement("div");
+    panel.className = "ln-tab-panel";
+    const panelList = document.createElement("div");
+    panelList.className = "ln-tab-list";
+    panel.append(panelList);
+    panel.addEventListener("pointerenter", cancelHover);
+    menu.append(panel);
+    const rowElement = parent.list.children[rowIndex];
+    const rowTop = rowElement === undefined ? 0 : rowElement.getBoundingClientRect().top - parent.panel.getBoundingClientRect().top;
+    return {
+      path: submenu.path,
+      rows: tabMenuLevel(types, offered, submenu.path),
+      highlight: -1,
+      panel,
+      list: panelList,
+      // Where it opens from, until `placeLevel` measures it.
+      x: parent.x,
+      y: parent.y + rowTop - MENU_INSET,
+      side: parent.side,
+    };
+  }
+
+  /** Places level `index`'s panel beside its parent, now that its height is known. */
+  function placeLevel(index: number): void {
+    const level = levels[index];
+    const parent = levels[index - 1];
+    if (level === undefined || parent === undefined) return;
+    const place = submenuPlacement({
+      parent: { x: parent.x, y: parent.y, width: parent.panel.offsetWidth },
+      rowTop: level.y,
+      width: level.panel.offsetWidth,
+      height: level.panel.offsetHeight,
+      bounds: { width: container.clientWidth, height: container.clientHeight },
+      side: parent.side,
+    });
+    level.panel.style.left = `${place.x - x - MENU_BORDER}px`;
+    level.panel.style.top = `${place.y - y - MENU_BORDER}px`;
+    levels[index] = { ...level, x: place.x, y: place.y, side: place.side };
+  }
+
+  /**
+   * The pointer entered row `rowIndex` of level `index`: it is highlighted at
+   * once; after a short rest a submenu row opens and any other row closes the
+   * deeper submenus (`HOVER_DELAY_MS`).
+   */
+  function hoverRow(index: number, rowIndex: number): void {
+    cancelHover();
+    const level = levels[index];
+    const row = level?.rows[rowIndex];
+    if (level === undefined || row === undefined) return;
+    // Back on the row of the submenu that is open: it stays, and so does its highlight above.
+    for (let outer = 0; outer < index; outer++) keepOpenRowHighlighted(outer);
+    level.highlight = rowIndex;
+    focus = index;
+    const next = levels[index + 1];
+    if (row.kind === "submenu" && next !== undefined && samePath(row.path, next.path)) {
+      closeAfter(index + 1);
+      paint();
+      return;
+    }
+    paint();
+    if (row.kind !== "submenu" && next === undefined) return;
+    hoverTimer = setTimeout(() => {
+      hoverTimer = null;
+      if (!open) return;
+      if (row.kind === "submenu") openSubmenu(index, rowIndex, false);
+      else {
+        closeAfter(index);
+        paint();
+      }
+    }, HOVER_DELAY_MS);
+  }
+
+  /** Highlights, in level `index`, the row of the submenu open beside it. */
+  function keepOpenRowHighlighted(index: number): void {
+    const level = levels[index];
+    const next = levels[index + 1];
+    if (level === undefined || next === undefined) return;
+    const openRow = level.rows.findIndex((row) => row.kind === "submenu" && samePath(row.path, next.path));
+    if (openRow !== -1) level.highlight = openRow;
+  }
+
+  function cancelHover(): void {
+    if (hoverTimer !== null) clearTimeout(hoverTimer);
+    hoverTimer = null;
   }
 
   function close(): void {
     if (!open) return;
     open = false;
+    cancelHover();
     document.removeEventListener("pointerdown", onOutsidePointer, true);
     menu.remove();
     options.onClose();
@@ -174,6 +381,13 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     return slot;
   }
 
+  /** An icon slot holding no picture, for a submenu row. */
+  function emptyIconSlot(): HTMLElement {
+    const slot = document.createElement("span");
+    slot.className = "ln-tab-icon";
+    return slot;
+  }
+
   /** The hover text: the description, then the full reference (a tool's name). */
   function rowTitle(item: TabMenuItem): string {
     const description = item.kind === "type" ? types[item.nodeType]?.description : item.tool.description;
@@ -182,14 +396,29 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   }
 
   function onKeyDown(event: KeyboardEvent): void {
+    const level = levels[focus];
+    const row = level?.rows[level.highlight];
     if (event.key === "ArrowDown" || event.key === "ArrowUp") {
       event.preventDefault();
-      highlight = stepHighlight(highlight, event.key === "ArrowDown" ? 1 : -1, items.length);
-      fill();
+      cancelHover();
+      if (level !== undefined) {
+        level.highlight = stepHighlight(level.highlight, event.key === "ArrowDown" ? 1 : -1, level.rows.length);
+        closeAfter(focus);
+      }
+      paint();
+    } else if (event.key === "ArrowRight" && row?.kind === "submenu") {
+      event.preventDefault();
+      openSubmenu(focus, level?.highlight ?? 0, true);
+    } else if (event.key === "ArrowLeft" && focus > 0) {
+      event.preventDefault();
+      cancelHover();
+      closeAfter(focus - 1);
+      focus -= 1;
+      paint();
     } else if (event.key === "Enter") {
       event.preventDefault();
-      const item = items[highlight];
-      if (item !== undefined) pick(item);
+      if (row?.kind === "submenu") openSubmenu(focus, level?.highlight ?? 0, true);
+      else if (row !== undefined) pick(row);
     } else if (event.key === "Escape" || event.key === "Tab") {
       event.preventDefault();
       close();
@@ -204,7 +433,7 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   }
 
   search.addEventListener("input", () => {
-    highlight = 0;
+    if (levels[0] !== undefined) levels[0].highlight = 0;
     fill();
   });
   search.addEventListener("keydown", onKeyDown);
@@ -213,4 +442,8 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   fill();
   search.focus({ preventScroll: true });
   return { close };
+}
+
+function samePath(a: readonly string[], b: readonly string[]): boolean {
+  return a.length === b.length && a.every((level, index) => level === b[index]);
 }

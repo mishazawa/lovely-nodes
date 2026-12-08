@@ -285,6 +285,8 @@ export { openTabMenu } from "./tab-menu.js";
 export type { TabMenu, TabMenuOptions } from "./tab-menu.js";
 export { offersTools, stepHighlight, tabMenuItems } from "./tab-search.js";
 export type { TabMenuItem, TabMenuToolItem, TabMenuTypeItem } from "./tab-search.js";
+export { categoryPath, itemCategory, SUBMENU_OVERLAP, submenuPlacement, tabMenuLevel } from "./tab-tree.js";
+export type { SubmenuPlacementInput, SubmenuSide, TabMenuRow, TabMenuSubmenu } from "./tab-tree.js";
 export {
   FRAME_PADDING,
   MAX_FRAME_SCALE,
