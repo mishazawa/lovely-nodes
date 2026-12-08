@@ -3,7 +3,9 @@
 // and precision. A vector or matrix argument prints as `{a,b,c}`, each component
 // with the conversion (so `%g` of {1,2,3} is `{1,2,3}`). Values are what the
 // generated code holds: numbers, strings, arrays (of numbers, vectors, strings,
-// dicts) and dicts (`Map`s of tagged values).
+// dicts) and dicts (`Map`s of tagged values). A width past MAX_STRING_LENGTH stops
+// the run; a number's precision is cut to 100 digits (JS formats no more).
+import { MAX_STRING_LENGTH, runLimit } from "./runtime-limits.js";
 
 type Spec = {
   flags: string;
@@ -25,6 +27,7 @@ export function formatPrintf(format: string, args: readonly unknown[]): string {
       precision: precision === undefined ? undefined : Number(precision === "" ? "0" : precision),
       conversion,
     };
+    if ((spec.width ?? 0) > MAX_STRING_LENGTH) runLimit(`a printf width would grow past ${MAX_STRING_LENGTH} characters`);
     const value = args[next++];
     return formatValue(spec, value);
   });
@@ -63,7 +66,8 @@ function formatString(spec: Spec, value: string): string {
   return formatNumber(spec, Number(value) || 0);
 }
 
-function formatNumber(spec: Spec, value: number): string {
+function formatNumber(given: Spec, value: number): string {
+  const spec = given.precision === undefined || given.precision <= 100 ? given : { ...given, precision: 100 };
   switch (spec.conversion) {
     case "d":
     case "i":

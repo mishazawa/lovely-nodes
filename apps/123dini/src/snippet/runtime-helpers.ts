@@ -9,6 +9,31 @@ import { loopLimit } from "./runtime-limits.js";
 import { fit, fitv } from "./runtime-math.js";
 import { noise, vnoise } from "./runtime-noise.js";
 import { atof, atoi, cat, fmod, ftoa, ftoi, idiv, imod, match, printf, strlen } from "./runtime-scalar.js";
+import {
+  atoibase,
+  chr,
+  concat,
+  endswith,
+  isalpha,
+  isdigit,
+  itoa,
+  ord,
+  refind,
+  refindgroups,
+  rematch,
+  rereplace,
+  resplit,
+  sprintf,
+  startswith,
+  strfind,
+  strfindall,
+  strjoin,
+  strlower,
+  strreplace,
+  strsplit,
+  strstrip,
+  strupper,
+} from "./runtime-string.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
   add,
@@ -106,6 +131,29 @@ export const HELPERS = {
   vnoise,
   geoattrib,
   addpoint,
+  sprintf,
+  concat,
+  strsplit,
+  strjoin,
+  strstrip,
+  strupper,
+  strlower,
+  startswith,
+  endswith,
+  strfind,
+  strfindall,
+  strreplace,
+  rematch,
+  refind,
+  refindgroups,
+  rereplace,
+  resplit,
+  itoa,
+  atoibase,
+  isdigit,
+  isalpha,
+  chr,
+  ord,
 } as const;
 
 export type Helpers = typeof HELPERS;
