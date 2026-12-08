@@ -59,6 +59,18 @@ describe("nodeReferenceMarkdown", () => {
     expect(page).toContain("| note | `note` | string | (empty) |  |");
   });
 
+  it("lists a button with no default and says what pressing it does", () => {
+    const cache: NodeType = {
+      type: "demo::cache::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "save", label: "Save to Cache", type: "button", help: "Stores the incoming geometry." }],
+    };
+    expect(nodeReferenceMarkdown([cache], { title: "t" })).toContain(
+      "| Save to Cache | `save` | button | none | Stores the incoming geometry. A button: pressing it tells the host, which does the work. |",
+    );
+  });
+
   it("adds a port's help after its line", () => {
     const wrangle: NodeType = {
       type: "demo::wrangle::v1",

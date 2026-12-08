@@ -22,3 +22,6 @@ A node type was known only by its reference (`ffmpeg::hflip::v1`). The Tab menu 
 - Rewording a label or help text regenerates `docs/nodes/ffmpeg.md`: run `npx vitest run -u packages/adapter-ffmpeg/src/node-reference.test.ts`.
 - Labels are English only. Localization would come later as a lookup keyed by type reference and parm name, outside the node type.
 - Folders, visibility conditions and tuples remain future optional fields on parm templates.
+
+## Amendment (2026-12-08)
+Ports get `help` too (`InputPort`, `MultiInputPort`, `OutputPort`), so a port's `label` stays a short name (`Geometry`) and the explanation goes in `help`: the Parameter panel shows an input's help as its label's tooltip, and the reference page adds it to the port's line. A label longer than the panel's label column is cut with an ellipsis, its full text in the tooltip.

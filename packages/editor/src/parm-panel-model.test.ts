@@ -2,7 +2,7 @@ import { createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
 import { graphOf, node, subnet, subnetTypes, wire } from "./test/fixtures.js";
-import { blendGraph, knobsGraph, knobsParms, parmTypes } from "./test/parm-fixtures.js";
+import { blendGraph, cacheGraph, knobsGraph, knobsParms, parmTypes } from "./test/parm-fixtures.js";
 
 describe("parmPanelModel", () => {
   it("lists what feeds each input of a subnet, numbered from 1", () => {
@@ -197,6 +197,15 @@ describe("parmPanelModel", () => {
   it("shows an empty multi-input as one unconnected row", () => {
     expect(parmPanelModel(blendGraph(), parmTypes, "/m", [])?.inputs).toEqual([
       { index: 0, label: "Input 0", help: null, required: false, source: null, multi: true, canMoveUp: false, canMoveDown: false },
+    ]);
+  });
+
+  it("lists a button among the parms, holding nothing, with its help", () => {
+    const model = parmPanelModel(cacheGraph(), parmTypes, "/cache1", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.label, parm.kind, parm.value, parm.slider, parm.help])).toEqual([
+      ["file", "File", "string", "cache.bin", null, null],
+      ["save", "Save to Cache", "button", null, null, "Stores what comes in, in the host's memory."],
+      ["reload", "reload", "button", null, null, null],
     ]);
   });
 

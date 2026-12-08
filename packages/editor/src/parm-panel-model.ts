@@ -1,6 +1,7 @@
 import {
   baseNameOfType,
   getNodeType,
+  holdsValue,
   isExpression,
   isFixedParm,
   isSubnet,
@@ -12,7 +13,8 @@ import {
   type NodeTypeRegistry,
   type OutputRef,
   type ParmKind,
-  type ParmTemplate,
+  type ButtonParmTemplate,
+  type ValueParmTemplate,
   type ParmValue,
   type Path,
 } from "@lovely-nodes/core";
@@ -30,7 +32,8 @@ export type PanelParm = {
   readonly name: string;
   readonly label: string;
   readonly kind: ParmKind;
-  readonly value: ParmValue;
+  /** The value the node holds (the default when it holds none); null for a button, which holds nothing. */
+  readonly value: ParmValue | null;
   /**
    * The text of the expression the parm holds, shown read-only and marked as an
    * expression (ADR 0023); null for a plain value. Editing the field replaces the
@@ -147,7 +150,11 @@ export function parmPanelModel(
     for (const template of nodeType.parms) {
       const readOnly = isFixedParm(node.type, template.name);
       const severity = worstSeverity(ownProblems.filter((problem) => namesParm(problem, template.name)));
-      parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
+      if (holdsValue(template)) {
+        parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
+      } else {
+        parms.push(buttonParm(template, severity));
+      }
     }
   }
 
@@ -201,7 +208,24 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }));
 }
 
-function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
+/** A button: drawn as a button, holding nothing (ADR 0026). */
+function buttonParm(template: ButtonParmTemplate, severity: ProblemSeverity | null): PanelParm {
+  return {
+    name: template.name,
+    label: template.label ?? template.name,
+    kind: "button",
+    value: null,
+    expression: null,
+    multiline: false,
+    menu: [],
+    slider: null,
+    severity,
+    help: template.help ?? null,
+    readOnly: false,
+  };
+}
+
+function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
   const expression = isExpression(value) ? value.expr : null;
   return {
     name: template.name,
@@ -227,7 +251,7 @@ function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean, 
  * for a value typed outside it. An int steps by 1, a float by a hundredth of
  * the range.
  */
-export function sliderOf(template: ParmTemplate, value: ParmValue): PanelSlider | null {
+export function sliderOf(template: ValueParmTemplate, value: ParmValue): PanelSlider | null {
   if (template.type !== "int" && template.type !== "float") return null;
   let [min, max] = template.range ?? defaultRange(template.type, template.default);
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -249,7 +273,7 @@ function defaultRange(kind: "int" | "float", fallback: ParmValue): readonly [num
   return [Math.min(0, value * 2), Math.max(0, value * 2)];
 }
 
-function menuOptions(template: ParmTemplate, value: ParmValue): PanelMenuOption[] {
+function menuOptions(template: ValueParmTemplate, value: ParmValue): PanelMenuOption[] {
   const items = template.menuItems ?? [];
   const options: PanelMenuOption[] = [];
   items.forEach((token, index) => {

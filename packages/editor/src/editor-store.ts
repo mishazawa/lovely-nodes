@@ -36,6 +36,7 @@ import { intentStep, type StepResult } from "./intent-steps.js";
 import { isNavigationIntent, type Intent, type ParmDragIntent, type PointerIntent } from "./intents.js";
 import { parmDragStep } from "./parm-drag-steps.js";
 import { pointerStep } from "./pointer-steps.js";
+import { parmPressRefusal, type ParmPress, type ParmPressListener } from "./parm-press.js";
 import { reportRefusal, type RefusalListener, type RefusedAction } from "./refusal.js";
 import { scene, type PreviousScene, type Scene } from "./scene.js";
 import { DEFAULT_SHAKE, type ShakeOptions } from "./shake.js";
@@ -87,6 +88,12 @@ export type EditorStoreOptions = {
    * by their own step) are not reported here.
    */
   readonly onRefused?: RefusalListener;
+  /**
+   * Called for every press of a button parm (`parm/press`, ADR 0026) with
+   * which button on which node; the host does the work. Without it a press
+   * does nothing.
+   */
+  readonly onParmPress?: ParmPressListener;
 };
 
 export type EditorStore = {
@@ -367,10 +374,21 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
       case "parm/drag-step":
       case "parm/drag-end":
         return parmDrag(intent);
+      case "parm/press":
+        return parmPress({ path: intent.path, parm: intent.parm });
       default:
         if (gesture !== null && !isNavigationIntent(intent)) return refused(BUSY);
         return runOneShot(state, intentStep({ state, graph: store.getGraph(), types }, intent), intent);
     }
+  }
+
+  /** Tells the host of a button press; the graph, the state and the history stay, and nothing is notified. */
+  function parmPress(press: ParmPress): EditorDispatchResult {
+    if (gesture !== null) return refused(BUSY);
+    const refusal = parmPressRefusal(store.getGraph(), types, press);
+    if (refusal !== null) return refused(refusal);
+    options.onParmPress?.(press);
+    return { ok: true, message: null };
   }
 
   /**

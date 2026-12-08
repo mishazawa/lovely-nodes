@@ -11,6 +11,18 @@ export const parmTypes: NodeTypeRegistry = createRegistry([
     outputs: [{ type: "video" }],
     parms: [],
   },
+  // A button parm (ADR 0026) between two parms that hold values.
+  {
+    type: "test::cache::v1",
+    inputs: [{ accepts: ["video"] }],
+    outputs: [{ type: "video" }],
+    minInputs: 0,
+    parms: [
+      { name: "file", label: "File", type: "string", default: "cache.bin" },
+      { name: "save", label: "Save to Cache", type: "button", help: "Stores what comes in, in the host's memory." },
+      { name: "reload", type: "button" },
+    ],
+  },
   { type: "test::merge::v1", inputs: [], multiInput: { accepts: ["video"] }, outputs: [{ type: "video" }], parms: [] },
   {
     type: "test::knobs::v1",
@@ -63,4 +75,9 @@ export function blendGraph(): Graph {
     },
     wires: [wire("/a", 0), wire("/a", 1), wire("/b", 2), wire("/c", 3)],
   };
+}
+
+/** `/cache1`, a node with two buttons and a string parm, holding only the string. */
+export function cacheGraph(): Graph {
+  return { nodes: { "/cache1": { type: "test::cache::v1", parms: { file: "cache.bin" }, flags: { display: true } } }, wires: [] };
 }

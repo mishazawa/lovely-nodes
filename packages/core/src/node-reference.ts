@@ -1,6 +1,6 @@
 import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
-import type { InputPort, NodeType, ParmTemplate } from "./node-type.js";
+import { holdsValue, type InputPort, type NodeType, type ParmTemplate } from "./node-type.js";
 
 export type NodeReferenceOptions = {
   /** The page's heading, e.g. `ffmpeg nodes`. */
@@ -64,7 +64,7 @@ function typeSection(nodeType: NodeType): string[] {
   } else {
     lines.push("**Parms:**", "", "| Parm | Name | Kind | Default | What it does |", "|---|---|---|---|---|");
     for (const parm of nodeType.parms) {
-      lines.push(`| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${parm.type} | ${defaultText(parm.default)} | ${cell(parmHelp(parm))} |`);
+      lines.push(`| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${parm.type} | ${holdsValue(parm) ? defaultText(parm.default) : "none"} | ${cell(parmHelp(parm))} |`);
     }
     lines.push("");
   }
@@ -102,6 +102,7 @@ function acceptsText(port: InputPort): string {
 function parmHelp(parm: ParmTemplate): string {
   const parts: string[] = [];
   if (parm.help !== undefined) parts.push(parm.help);
+  if (parm.type === "button") parts.push("A button: pressing it tells the host, which does the work.");
   if (parm.type === "menu" && parm.menuItems !== undefined) {
     const choices = parm.menuItems.map((token, index) => {
       const label = parm.menuLabels?.[index];

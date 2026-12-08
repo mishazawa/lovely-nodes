@@ -4,6 +4,7 @@ import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
 import { mountNetworkView } from "./network-view.js";
 import { mountParmPanel } from "./parm-panel.js";
+import type { ParmPressListener } from "./parm-press.js";
 import type { RefusalListener } from "./refusal.js";
 import type { ShakeOptions } from "./shake.js";
 
@@ -26,6 +27,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly shake?: Partial<ShakeOptions>;
   /** Called for every transaction core refused; see `createEditorStore`. Without it refusals go to the console. */
   readonly onRefused?: RefusalListener;
+  /** Called for every press of a button parm; see `createEditorStore`. */
+  readonly onParmPress?: ParmPressListener;
 };
 
 export type MountedEditor = {
@@ -52,6 +55,7 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     data: options.data,
     shake: options.shake,
     onRefused: options.onRefused,
+    onParmPress: options.onParmPress,
   });
   const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap });
   const panel = mountParmPanel({ element: options.parms, editorStore });

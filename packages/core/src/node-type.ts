@@ -31,12 +31,19 @@ export type OutputPort = {
   readonly help?: string;
 };
 
-export type ParmKind = "int" | "float" | "string" | "toggle" | "menu";
+/** The kinds of parm: the five that hold a value, and `button`, which holds none. */
+export type ParmKind = ValueParmKind | "button";
 
-export type ParmTemplate = {
+/** The kinds of parm that hold a value in the graph. */
+export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu";
+
+/** A parm template: one that holds a value, or a button. */
+export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate;
+
+export type ValueParmTemplate = {
   readonly name: string;
   readonly label?: string;
-  readonly type: ParmKind;
+  readonly type: ValueParmKind;
   readonly default: ParmValue;
   /** Menu tokens; a menu value is stored as one of these. */
   readonly menuItems?: readonly string[];
@@ -56,6 +63,25 @@ export type ParmTemplate = {
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
 };
+
+/**
+ * A button (Houdini's Save to Disk, Reload): the Parameter panel draws it, and
+ * pressing it tells the host, which does the work (ADR 0026). It holds no value:
+ * nodes never store it, `parm/set` refuses it, and a press changes no graph.
+ */
+export type ButtonParmTemplate = {
+  readonly name: string;
+  /** The button's text; the name without one. */
+  readonly label?: string;
+  readonly type: "button";
+  /** One or two sentences for the editor's tooltip and the node reference: what pressing it does. */
+  readonly help?: string;
+};
+
+/** Whether the template holds a value (every kind but `button`). */
+export function holdsValue(template: ParmTemplate): template is ValueParmTemplate {
+  return template.type !== "button";
+}
 
 /** The schema an adapter registers for a kind of node. */
 export type NodeType = {
