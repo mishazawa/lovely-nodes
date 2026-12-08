@@ -35,7 +35,7 @@ describe("describeCompileProblem", () => {
   it("names the node for compiler problems and core problems alike", () => {
     expect(describeCompileProblem({ type: "no-target" })).toBe("no display node to compile");
     expect(describeCompileProblem({ type: "nothing-to-compile", path: "/hflip1" })).toBe(
-      "hflip1: bypassed with nothing to pass through",
+      "hflip1: nothing to compile: no input reaches it, or it is bypassed with nothing to pass through",
     );
     expect(describeCompileProblem({ type: "empty-input", path: "/hflip2", input: 0 })).toBe("hflip2: input 0 is empty");
   });

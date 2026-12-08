@@ -2,6 +2,14 @@
 
 `@lovely-nodes/core`, `@lovely-nodes/editor` and `@lovely-nodes/adapter-ffmpeg` are released together with one version ([ADR 0018](adr/0018-publishing-to-npm.md)).
 
+## Which version
+
+- **Major**: changes that break compatibility.
+- **Minor**: big features; they may break compatibility.
+- **Patch**: small changes that stay compatible (a fix, a small feature that only adds API).
+
+Pick the number from what is under `## Unreleased` in the changelog before running the script.
+
 ## A release
 
 1. On `develop`, set the version and update the lockfile:

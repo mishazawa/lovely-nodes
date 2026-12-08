@@ -1,6 +1,6 @@
 import { DOT_TYPE } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { displaySelectionCommands, toggleSelectionFlagCommands } from "./flag-selection.js";
+import { displaySelectionCommands, moveTemplateCommands, templateSelectionCommands, toggleSelectionFlagCommands } from "./flag-selection.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { selectNode, selectNodes } from "./selection.js";
 import { graphOf, node } from "./test/fixtures.js";
@@ -49,21 +49,49 @@ describe("toggleSelectionFlagCommands", () => {
 });
 
 describe("displaySelectionCommands", () => {
-  it("puts display on the current node", () => {
-    expect(displaySelectionCommands(graph, selectNodes(["/filter2", "/filter1"], "/filter2"))).toEqual([
+  it("puts display on the one selected node", () => {
+    expect(displaySelectionCommands(graph, selectNode("/filter2"))).toEqual([
       { type: "flag/set", path: "/filter2", flag: "display", value: true },
     ]);
   });
 
-  it("takes the last selected node that is not a dot when a dot is current", () => {
-    expect(displaySelectionCommands(graph, selectNodes(["/filter1", "/filter2", "/dot1"]))).toEqual([
-      { type: "flag/set", path: "/filter2", flag: "display", value: true },
-    ]);
+  it("is null with several nodes selected", () => {
+    expect(displaySelectionCommands(graph, selectNodes(["/filter2", "/filter1"], "/filter2"))).toBeNull();
   });
 
   it("is null when the node already has it, or nothing selected can hold it", () => {
     expect(displaySelectionCommands(graph, selectNode("/source1"))).toBeNull();
     expect(displaySelectionCommands(graph, selectNode("/dot1"))).toBeNull();
     expect(displaySelectionCommands(graph, EMPTY_SELECTION)).toBeNull();
+  });
+});
+
+describe("moveTemplateCommands and templateSelectionCommands", () => {
+  const templated = graphOf({
+    "/a": node("filter", { template: true }),
+    "/b": node("filter"),
+    "/c": node("filter", { template: true }),
+    "/sub/d": node("filter", { template: true }),
+    "/dot1": dot,
+  });
+
+  it("puts template on the node and takes it off its siblings, not off other networks", () => {
+    expect(moveTemplateCommands(templated, "/b")).toEqual([
+      { type: "flag/set", path: "/b", flag: "template", value: true },
+      { type: "flag/set", path: "/a", flag: "template", value: false },
+      { type: "flag/set", path: "/c", flag: "template", value: false },
+    ]);
+    expect(moveTemplateCommands(templated, "/a")).toEqual([{ type: "flag/set", path: "/c", flag: "template", value: false }]);
+  });
+
+  it("clears it on the only node that has it, and is null for a dot", () => {
+    expect(moveTemplateCommands(templated, "/sub/d")).toEqual([{ type: "flag/set", path: "/sub/d", flag: "template", value: false }]);
+    expect(moveTemplateCommands(templated, "/dot1")).toBeNull();
+  });
+
+  it("acts only on a selection of exactly one node", () => {
+    expect(templateSelectionCommands(templated, selectNode("/b"))?.[0]).toEqual({ type: "flag/set", path: "/b", flag: "template", value: true });
+    expect(templateSelectionCommands(templated, selectNodes(["/a", "/b"]))).toBeNull();
+    expect(templateSelectionCommands(templated, EMPTY_SELECTION)).toBeNull();
   });
 });

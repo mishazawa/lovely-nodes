@@ -259,8 +259,24 @@ describe("flag boxes", () => {
   it("toggles template and lock on their own strips, beside bypass and display", () => {
     const templated = play([down(at.template("/f")), up(at.template("/f"))]);
     expect(templated.transactions).toEqual([[{ type: "flag/set", path: "/f", flag: "template", value: true }]]);
+    const alone = graphOf({ ...graph.nodes, "/f": node("filter", { template: true }) }, [...graph.wires]);
+    expect(play([down(at.template("/f"))], IDLE, alone).transactions).toEqual([[{ type: "flag/set", path: "/f", flag: "template", value: false }]]);
     const locked = graphOf({ ...graph.nodes, "/f": node("filter", { lock: true }) }, [...graph.wires]);
     expect(play([down(at.lock("/f"))], IDLE, locked).transactions).toEqual([[{ type: "flag/set", path: "/f", flag: "lock", value: false }]]);
+  });
+
+  it("moves template like display on a plain click, and adds it with Shift", () => {
+    const templated = graphOf({ ...graph.nodes, "/o": node("filter", { template: true }) }, [...graph.wires]);
+    expect(play([down(at.template("/f"))], IDLE, templated).transactions).toEqual([
+      [
+        { type: "flag/set", path: "/f", flag: "template", value: true },
+        { type: "flag/set", path: "/o", flag: "template", value: false },
+      ],
+    ]);
+    const shift = { ...NO_MODIFIERS, shift: true };
+    expect(play([down(at.template("/f"), shift)], IDLE, templated).transactions).toEqual([
+      [{ type: "flag/set", path: "/f", flag: "template", value: true }],
+    ]);
   });
 
   it("moves display in one transaction, and does nothing on the current holder", () => {

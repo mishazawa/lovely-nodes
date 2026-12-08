@@ -1,4 +1,5 @@
-import type { Graph, NodeTypeRegistry } from "@lovely-nodes/core";
+import type { Graph, NodeTypeRegistry, Path } from "@lovely-nodes/core";
+import { nameRect } from "./draw-look.js";
 import { contextMenuPress } from "./context-menu.js";
 import { dotOnWire } from "./dot-on-wire.js";
 import { duplicateDrag } from "./duplicate-drag.js";
@@ -11,7 +12,7 @@ import type { PointerIntent, PointerMode, PointerModifiers } from "./intents.js"
 import type { HoldAction } from "./keymap.js";
 import { subnetUnder } from "./navigation.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
-import type { Point } from "./geometry.js";
+import { rectContains, type Point } from "./geometry.js";
 import type { Scene, WireDraft } from "./scene.js";
 import type { ShakeOptions } from "./shake.js";
 
@@ -91,8 +92,9 @@ function press(input: PointerStepInput, intent: Extract<PointerIntent, { type: "
 
 /**
  * The second press of a double-click: on a box's title bar or a note's body
- * it opens their in-place text editor (unless one is open), on a subnet's body
- * it enters the subnet; elsewhere nothing.
+ * it opens their in-place text editor (unless one is open), on a node's name
+ * (`nameRect`) the name editor, on a subnet's body it enters the subnet;
+ * elsewhere nothing.
  */
 function double(input: PointerStepInput, point: PointerIntent["point"]): PointerStepResult {
   const { state, graph, types, scene } = input;
@@ -101,9 +103,22 @@ function double(input: PointerStepInput, point: PointerIntent["point"]): Pointer
   if (hit !== null && hit.kind === "item" && (hit.item.type === "note" ? hit.part === "body" : hit.part === "title")) {
     return oneShot(intentStep({ state, graph, types }, { type: "overlay/text-editor", target: hit.item }));
   }
+  const named = hit === null && state.overlay?.type !== "text-editor" ? nameUnder(scene, point) : null;
+  if (named !== null) {
+    return oneShot(intentStep({ state, graph, types }, { type: "overlay/text-editor", target: { type: "node-name", path: named } }));
+  }
   const subnet = subnetUnder(graph, scene, point);
   if (subnet === null) return nothing(input);
   return oneShot(intentStep({ state, graph, types }, { type: "network/enter", path: subnet }));
+}
+
+/** The node whose name (beside its box, `nameRect`) is at `point`, the topmost drawn; null for none. */
+function nameUnder(scene: Scene, point: Point): Path | null {
+  for (let index = scene.nodes.length - 1; index >= 0; index--) {
+    const node = scene.nodes[index];
+    if (node !== undefined && node.shape === "box" && rectContains(nameRect(node), point)) return node.path;
+  }
+  return null;
 }
 
 /**

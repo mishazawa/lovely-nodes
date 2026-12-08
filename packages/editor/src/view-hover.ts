@@ -1,4 +1,4 @@
-import type { Path } from "@lovely-nodes/core";
+import type { FlagName, Path } from "@lovely-nodes/core";
 import { problemMark } from "./draw-look.js";
 import { rectContains, type Point } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
@@ -42,20 +42,29 @@ export function hoveredNode(hover: Hover): Path | null {
   return hover.path;
 }
 
+/** What a click on each flag strip does, its tooltip. */
+export const FLAG_TOOLTIPS: { readonly [flag in FlagName]: string } = {
+  display: "Display: click to show this node",
+  bypass: "Bypass: click to toggle",
+  template: "Template: click to move it here, Shift+click to add",
+  lock: "Lock: click to toggle",
+};
+
 /**
- * The tooltip at `point` (network space), or null: a flag's name, a port's
+ * The tooltip at `point` (network space), or null: what a flag does
+ * (`FLAG_TOOLTIPS`, none when `options.flags` is false), a port's
  * number (`input 1 (required)`, `output 0`), a multi-input bar's wires, and the
  * problems of a node over its problem mark or of a dot over its circle (the
  * kind of each, and the message of one the host supplied).
  */
-export function tooltipAt(scene: Scene, point: Point): string | null {
+export function tooltipAt(scene: Scene, point: Point, options: { readonly flags: boolean } = { flags: true }): string | null {
   const hit = hitTest(scene, point);
   if (hit === null || hit.kind === "wire" || hit.kind === "item") return null;
   const node = scene.nodes.find((candidate) => candidate.path === hit.path);
   if (node === undefined) return null;
   switch (hit.kind) {
     case "flag":
-      return hit.flag;
+      return options.flags ? FLAG_TOOLTIPS[hit.flag] : null;
     case "output":
       return `output ${hit.output}`;
     case "input": {

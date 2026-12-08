@@ -25,6 +25,7 @@ export type KeymapAction =
   | "stickyNote"
   | "bypass"
   | "template"
+  | "templateAdd"
   | "lock"
   | "display"
   | "knife"
@@ -93,6 +94,7 @@ export const DEFAULT_KEYMAP: Readonly<Record<KeymapAction, readonly string[]>> =
   stickyNote: ["Shift+P"],
   bypass: ["Q"],
   template: ["W"],
+  templateAdd: ["Shift+W"],
   lock: [],
   display: ["R"],
   knife: ["Y"],

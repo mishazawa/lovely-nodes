@@ -30,10 +30,12 @@ export type Intent =
   | { readonly type: "selection/duplicate" }
   /** Collapses the selected nodes into a new subnet, which becomes the selection. */
   | { readonly type: "selection/collapse" }
-  /** Toggles `flag` (bypass, template or lock) on the selected nodes: on all of them unless every one has it, then off. Dots are left out. */
+  /** Toggles `flag` (bypass, template or lock) on the selected nodes (Q, Shift+W): on all of them unless every one has it, then off. Dots are left out. */
   | { readonly type: "selection/toggle-flag"; readonly flag: ToggledFlag }
-  /** Puts the display flag on the current node (else the last selected node that is not a dot). */
+  /** Puts the display flag on the selected node; nothing unless exactly one node is selected. */
   | { readonly type: "selection/display" }
+  /** Moves the template flag to the selected node (off its siblings; off it when only it has it); nothing unless exactly one node is selected. */
+  | { readonly type: "selection/template" }
   /** Selects exactly `nodes` (paths in the current network; the last is current). Refused when one is missing or elsewhere. */
   | { readonly type: "selection/set"; readonly nodes: readonly Path[] }
   /** Pastes `fragment` into the current network, centred on `at`, and selects it. */

@@ -8,7 +8,7 @@ import { describePlanError } from "./describe-plan-error.js";
 import { duplicateSelection } from "./duplicate-selection.js";
 import { contextMenuSelection } from "./context-menu.js";
 import type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
-import { displaySelectionCommands, toggleSelectionFlagCommands } from "./flag-selection.js";
+import { displaySelectionCommands, templateSelectionCommands, toggleSelectionFlagCommands } from "./flag-selection.js";
 import { extractContents } from "./extract-contents.js";
 import type { Point } from "./geometry.js";
 import { restorePositions } from "./history.js";
@@ -75,6 +75,8 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
       return graphEdit(state, toggleSelectionFlagCommands(graph, state.selection, intent.flag));
     case "selection/display":
       return graphEdit(state, displaySelectionCommands(graph, state.selection));
+    case "selection/template":
+      return graphEdit(state, templateSelectionCommands(graph, state.selection));
     case "selection/set": {
       for (const path of intent.nodes) {
         if (graph.nodes[path] === undefined || parentOf(path) !== network) return refused(state, `${path} is not a node of ${network}`);
