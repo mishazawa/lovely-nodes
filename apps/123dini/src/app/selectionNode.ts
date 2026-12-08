@@ -4,7 +4,7 @@
 // the graph; only the node it makes is. Pure: core commands out, run by main.ts.
 import { childPath, type Command, type Graph, type Path } from "@lovely-nodes/core";
 import { nodeTypeRefOf } from "../adapter/index.js";
-import { numbersPattern } from "../geometry/index.js";
+import { edgesPattern, numbersPattern } from "../geometry/index.js";
 import type { ComponentSelection, SelectionCommand } from "../viewport/index.js";
 
 export type SelectionNode = {
@@ -23,15 +23,18 @@ export function freeName(graph: Graph, network: Path, base: string): string {
 }
 
 export function selectionNode(graph: Graph, network: Path, display: Path, command: SelectionCommand, selection: ComponentSelection): SelectionNode {
-  const pattern = numbersPattern(selection.elements);
+  // Edges are named by their point pairs (`p0-1 p3-7`, ADR 0015) and only grouped.
+  const isEdges = selection.type === "edge";
+  const pattern = isEdges ? edgesPattern(selection.pairs ?? []) : numbersPattern(selection.elements);
   const isPoints = selection.type === "point";
+  const groupType = isEdges ? "edges" : isPoints ? "points" : "prims";
   const base = command === "delete" ? "blast" : "group";
   const name = freeName(graph, network, base);
   const path = childPath(network, name);
   const parms: Readonly<Record<string, string>> =
     command === "delete"
       ? { group: pattern, grouptype: isPoints ? "points" : "prims" }
-      : { basegroup: pattern, grouptype: isPoints ? "points" : "prims", groupname: name };
+      : { basegroup: pattern, grouptype: groupType, groupname: name };
   return {
     path,
     commands: [

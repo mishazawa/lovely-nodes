@@ -157,3 +157,13 @@ describe("highlightBuffers", () => {
     expect(triples(highlight.linePositions)).toEqual([[0, 0, 0], [1, 0, 0], [1, 0, 0], [1, 1, 0]]);
   });
 });
+
+describe("highlightBuffers of edges", () => {
+  it("draws each picked edge as a line between its points", () => {
+    const cube = cubeFixture();
+    const highlight = highlightBuffers(cube, "edge", [0, 99]);
+    // Edge 0 is points 0 and 1.
+    expect(Array.from(highlight.linePositions)).toEqual([-0.5, -0.5, -0.5, 0.5, -0.5, -0.5]);
+    expect(highlight.trianglePositions).toHaveLength(0);
+  });
+});

@@ -2,6 +2,7 @@
 import { attributeFromRows, type Attribute, type AttributeValue } from "./attribute.js";
 import type { AttributeType } from "./attributeType.js";
 import type { GroupClass } from "./elementClass.js";
+import { normalizePairs } from "./edges.js";
 import { allClosed, type AttributeMap, type Geometry, type GroupMap } from "./geometry.js";
 
 /** One attribute given row by row: `values` has one entry per row of its table. */
@@ -21,6 +22,8 @@ export type GeometryArrays = {
   readonly polygons?: readonly (readonly number[])[];
   /** Indices into `polygons` of the ones that are open polylines (ADR 0014); the rest are closed. */
   readonly open?: readonly number[];
+  /** Edge groups by name: point pairs, flattened `a0 b0 a1 b1 …` (ADR 0015). */
+  readonly edgeGroups?: Readonly<Record<string, readonly number[]>>;
   readonly pointAttributes?: Readonly<Record<string, AttributeInput>>;
   /** One value per vertex, vertices numbered polygon by polygon, corner by corner. */
   readonly vertexAttributes?: Readonly<Record<string, AttributeInput>>;
@@ -89,6 +92,7 @@ export function geometryFromArrays(arrays: GeometryArrays): Geometry {
     vertexPoint,
     primStart,
     primClosed,
+    edgeGroups: new Map(Object.entries(arrays.edgeGroups ?? {}).map(([name, pairs]) => [name, normalizePairs(pairs)])),
   };
 }
 

@@ -16,6 +16,14 @@ export type AttributeMap = ReadonlyMap<string, Attribute>;
 /** A group: one 0/1 byte per row of its table. */
 export type GroupMap = ReadonlyMap<string, Uint8Array>;
 
+/**
+ * Edge groups (ADR 0015): per name, the edges in it as pairs of point numbers,
+ * flattened `a0 b0 a1 b1 …`, each with a < b, sorted and without repeats. As in
+ * Houdini an edge group is a set of point pairs, not tied to primitives; a pair is an
+ * edge of the geometry only while some primitive joins its points.
+ */
+export type EdgeGroupMap = ReadonlyMap<string, Int32Array>;
+
 /** The points, vertices or primitives table. */
 export type ElementTable = {
   readonly count: number;
@@ -44,6 +52,8 @@ export type Geometry = {
    * not an attribute: no snippet `@` reaches it. Length = primitives.count.
    */
   readonly primClosed: Uint8Array;
+  /** Edge groups, by name (ADR 0015). Operations that renumber points remap them. */
+  readonly edgeGroups: EdgeGroupMap;
 };
 
 /** A geometry with no elements: `P` with zero rows, one detail row, no primitives. */
@@ -56,6 +66,7 @@ export function emptyGeometry(): Geometry {
     vertexPoint: new Int32Array(0),
     primStart: new Int32Array(1),
     primClosed: new Uint8Array(0),
+    edgeGroups: new Map(),
   };
 }
 

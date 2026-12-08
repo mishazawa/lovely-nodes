@@ -1,6 +1,7 @@
 // Copies of one geometry, each moved by its own matrix: the work of Copy to Points.
 // And the matrices Houdini gives copies from a target point's attributes.
 import type { FloatAttribute } from "./attribute.js";
+import { mergeEdgeGroups } from "./edges.js";
 import type { ElementTable, Geometry } from "./geometry.js";
 import { gatherTable } from "./gatherRows.js";
 import {
@@ -52,7 +53,8 @@ export function copyGeometry(source: Geometry, matrices: readonly Matrix4[]): Ge
     }
   }
 
-  return { points, vertices, primitives, detail: source.detail, vertexPoint, primStart, primClosed };
+  const edgeGroups = mergeEdgeGroups(Array.from({ length: copies }, (_, c) => ({ groups: source.edgeGroups, offset: c * pointCount })));
+  return { points, vertices, primitives, detail: source.detail, vertexPoint, primStart, primClosed, edgeGroups };
 }
 
 function repeatTable(table: ElementTable, copies: number): ElementTable {

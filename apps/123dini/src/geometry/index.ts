@@ -2,6 +2,7 @@
 // detail), attributes, groups and pure helpers to build and read them.
 // Standard JS only: no DOM, no WebGL, no other layer. See docs/ARCHITECTURE.md.
 export { ATTRIBUTE_TYPES, attributeSize, isFloatAttributeType } from "./attributeType.js";
+export type { EdgeGroupMap } from "./geometry.js";
 export type { AttributeType, FloatAttributeType } from "./attributeType.js";
 export { ELEMENT_CLASSES } from "./elementClass.js";
 export type { ElementClass, GroupClass } from "./elementClass.js";
@@ -51,6 +52,9 @@ export { curveFrames, sectionsFromGeometry, sweepGeometry } from "./sweep.js";
 export type { CurveFrames, SweepOptions, SweepSection } from "./sweep.js";
 export type { FuseOptions, FuseResult } from "./fusePoints.js";
 export { globMatch } from "./glob.js";
+export { edgeLookup, edgesPattern, geometryEdges, maskedPairs, mergeEdgeGroups, normalizePairs, offsetEdgeGroups, remapEdgeGroups, withEdgeGroup } from "./edges.js";
+export { edgePatternMask } from "./edgePattern.js";
+export { edgeAngles } from "./edgeAngles.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";
 export { triangulate, triangulatePolygon } from "./triangulate.js";
 export {

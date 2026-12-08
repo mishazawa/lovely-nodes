@@ -68,3 +68,29 @@ describe("Group", () => {
     expect(result.problems[0]?.severity).toBe("error");
   });
 });
+
+describe("Group of edges", () => {
+  const pairs = (geometry: Geometry, name: string) => Array.from(geometry.edgeGroups.get(name) ?? []);
+
+  it("puts the pattern's edges in an edge group", () => {
+    const result = run(cubeFixture(), { grouptype: "edges", basegroup: "p0-1-3", groupname: "rim" });
+    expect(result.problems).toEqual([]);
+    expect(pairs(result.geometry, "rim")).toEqual([0, 1, 1, 3]);
+  });
+
+  it("keeps the edges inside a box and those between faces at an angle", () => {
+    const top = run(cubeFixture(), { grouptype: "edges", groupbounding: true, ty: 0.5, sizey: 0.2, groupname: "top" });
+    expect(pairs(top.geometry, "top")).toEqual([2, 3, 2, 6, 3, 7, 6, 7]);
+    const grid = gridFixture(3, 3);
+    const sharp = run(grid, { grouptype: "edges", groupedgeangle: true, minedgeangle: 1 });
+    expect(pairs(sharp.geometry, "group1")).toEqual([]);
+    expect(run(cubeFixture(), { grouptype: "edges", groupedgeangle: true }).geometry.edgeGroups.get("group1")?.length).toBe(24);
+  });
+
+  it("merges with an edge group of the same name and warns about tests that do not apply", () => {
+    const first = run(cubeFixture(), { grouptype: "edges", basegroup: "p0-1", groupname: "e" }).geometry;
+    const union = run(first, { grouptype: "edges", basegroup: "p0-2", groupname: "e", mergeop: "union" });
+    expect(pairs(union.geometry, "e")).toEqual([0, 1, 0, 2]);
+    expect(run(cubeFixture(), { grouptype: "edges", groupnormal: true }).problems[0]?.severity).toBe("warning");
+  });
+});

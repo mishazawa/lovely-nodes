@@ -38,5 +38,6 @@ export function polygonGeometry(
     vertexPoint,
     primStart,
     primClosed: primClosed ?? allClosed(primCount),
+    edgeGroups: new Map(),
   };
 }

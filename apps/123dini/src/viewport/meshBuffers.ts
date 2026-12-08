@@ -6,7 +6,7 @@
 // to are drawn as dots. A corner's normal is the vertex `N`, else the point `N`, else
 // the polygon's flat normal; its colour is `Cd` of the vertex, point, primitive or
 // detail, the first that has it, else the default.
-import { polygonNormal, positions, triangulate, triangulatePolygon, type Geometry } from "../geometry/index.js";
+import { geometryEdges, polygonNormal, positions, triangulate, triangulatePolygon, type Geometry } from "../geometry/index.js";
 import { cornerRow, cornerSource, type CornerSource } from "./cornerAttributes.js";
 
 /** The colour of a face with no `Cd`. */
@@ -181,8 +181,18 @@ export const NO_HIGHLIGHT: HighlightBuffers = {
 };
 
 /** The highlight of selected primitives (triangulated as drawn; polylines as lines) or points; numbers past the end are skipped. */
-export function highlightBuffers(geometry: Geometry, type: "point" | "primitive", selected: readonly number[]): HighlightBuffers {
+export function highlightBuffers(geometry: Geometry, type: "point" | "primitive" | "edge", selected: readonly number[]): HighlightBuffers {
   const p = positions(geometry).values;
+  if (type === "edge") {
+    const edges = geometryEdges(geometry);
+    const chosen = selected.filter((e) => e >= 0 && e * 2 < edges.length);
+    const out = new Float32Array(chosen.length * 6);
+    chosen.forEach((e, i) => {
+      copyRow(p, edges[e * 2] as number, out, i * 6);
+      copyRow(p, edges[e * 2 + 1] as number, out, i * 6 + 3);
+    });
+    return { ...NO_HIGHLIGHT, linePositions: out };
+  }
   if (type === "point") {
     const points = selected.filter((point) => point >= 0 && point < geometry.points.count);
     const out = new Float32Array(points.length * 3);

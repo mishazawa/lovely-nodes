@@ -1,9 +1,15 @@
-// Group: makes a point or primitive group from the elements that pass every enabled
-// test: a base pattern, a bounding box, a facing direction, a snippet expression.
+// Group: makes a point, primitive or edge group from the elements that pass every
+// enabled test: a base pattern, a bounding box, a facing direction, a snippet
+// expression; for edges (ADR 0015) a pattern, a box and the angle between faces.
 // Combines with a group of that name already there (replace, union, intersect,
 // subtract).
 import {
+  edgeAngles,
+  edgePatternMask,
   emptyGeometry,
+  geometryEdges,
+  maskedPairs,
+  withEdgeGroup,
   groupTableOf,
   isEveryElement,
   patternMask,
@@ -24,6 +30,8 @@ import {
   type Operation,
   type OperationDeclaration,
   type OperationProblem,
+  type OperationResult,
+  type Parms,
   type ParmDeclaration,
 } from "./declaration.js";
 
@@ -35,8 +43,9 @@ const typeParm: ParmDeclaration = {
   menu: [
     { token: "points", label: "Points" },
     { token: "prims", label: "Primitives" },
+    { token: "edges", label: "Edges" },
   ],
-  help: "Whether the new group holds points or primitives.",
+  help: "Whether the new group holds points, primitives or edges (pairs of points joined by a primitive).",
 };
 
 const mergeParm: ParmDeclaration = {
@@ -59,7 +68,7 @@ export const groupCreateDeclaration: OperationDeclaration = {
   name: "groupcreate",
   label: "Group",
   description:
-    "Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression.",
+    "Makes a point, primitive or edge group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression, the angle at an edge.",
   aliases: ["group", "group create", "select"],
   inputs: [{ label: "Geometry", required: true }],
   parms: [
@@ -72,7 +81,7 @@ export const groupCreateDeclaration: OperationDeclaration = {
       label: "Base Pattern",
       kind: "string",
       default: "",
-      help: "Group names, globs, numbers and ranges, `^` to exclude. Empty: every element.",
+      help: "Group names, globs, numbers and ranges, `^` to exclude; for edges `p3-7` and paths `p0-1-2`. Empty: every element.",
     },
     { name: "groupbounding", label: "Keep in Bounding Box", kind: "toggle", default: false, help: "Keep points inside the box, or primitives with every point inside." },
     ...vectorParms("size", "Box Size", 1, "The box's size along each axis.", [0, 10]),
@@ -82,6 +91,9 @@ export const groupCreateDeclaration: OperationDeclaration = {
       parm.name === "diry" ? { ...parm, default: 1 } : parm,
     ),
     { name: "angle", label: "Spread Angle", kind: "float", default: 20, range: [0, 180], help: "Degrees an element's normal may turn away from Direction." },
+    { name: "groupedgeangle", label: "Keep by Edge Angle", kind: "toggle", default: false, help: "Edges only: keep edges where the two faces sharing them meet at an angle in the range (0 where they lie flat)." },
+    { name: "minedgeangle", label: "Min Edge Angle", kind: "float", default: 20, range: [0, 180], help: "The smallest angle, in degrees, between the faces' normals." },
+    { name: "maxedgeangle", label: "Max Edge Angle", kind: "float", default: 180, range: [0, 180], help: "The largest angle, in degrees, between the faces' normals." },
     { name: "groupexpression", label: "Keep by Expression", kind: "toggle", default: false, help: "Keep elements for which the expression is non-zero." },
     {
       name: "expression",
@@ -104,6 +116,7 @@ export const groupCreate: Operation = {
     if (!NAME.test(name)) {
       return { geometry: input, problems: [{ severity: "error", message: `"${name}" is not a group name: use letters, digits and underscores, not starting with a digit` }], log: [] };
     }
+    if (menuToken(parms, typeParm) === "edges") return edgeGroup(input, name, parms);
     const elementClass = menuToken(parms, typeParm) === "points" ? "point" : "primitive";
     const count = groupTableOf(input, elementClass).count;
     const tests: Uint8Array[] = [];
@@ -133,6 +146,35 @@ export const groupCreate: Operation = {
     return { geometry: withGroup(input, elementClass, name, merged), problems: [], log: [] };
   },
 };
+
+/** The edge group: the edges passing the pattern, box and angle tests, merged with one of that name. */
+function edgeGroup(input: Geometry, name: string, parms: Parms): OperationResult {
+  const edges = geometryEdges(input);
+  const count = edges.length / 2;
+  const tests: Uint8Array[] = [];
+  const problems: OperationProblem[] = [];
+  if (toggleParm(parms, "groupbase", true)) {
+    const pattern = stringParm(parms, "basegroup", "");
+    if (!isEveryElement(pattern)) tests.push(edgePatternMask(input, pattern));
+  }
+  if (toggleParm(parms, "groupbounding", false)) {
+    const inside = insideBox(input, "point", vectorParm(parms, "t", 0), vectorParm(parms, "size", 1));
+    tests.push(Uint8Array.from({ length: count }, (_, e) => (inside[edges[e * 2] as number] === 1 && inside[edges[e * 2 + 1] as number] === 1 ? 1 : 0)));
+  }
+  if (toggleParm(parms, "groupedgeangle", false)) {
+    const angles = edgeAngles(input);
+    const low = numberParm(parms, "minedgeangle", 20) - 1e-6;
+    const high = numberParm(parms, "maxedgeangle", 180) + 1e-6;
+    tests.push(Uint8Array.from(angles, (angle) => (angle >= low && angle <= high ? 1 : 0)));
+  }
+  if (toggleParm(parms, "groupnormal", false)) problems.push({ severity: "warning", message: "Keep by Normal does not apply to edges" });
+  if (toggleParm(parms, "groupexpression", false)) problems.push({ severity: "warning", message: "Keep by Expression does not apply to edges" });
+  const membership = new Uint8Array(count).fill(1);
+  for (const test of tests) for (let e = 0; e < count; e++) if (test[e] !== 1) membership[e] = 0;
+  const existing = input.edgeGroups.has(name) ? edgePatternMask(input, name) : undefined;
+  const merged = mergeWith(existing, membership, menuToken(parms, mergeParm));
+  return { geometry: withEdgeGroup(input, name, maskedPairs(edges, merged)), problems, log: [] };
+}
 
 function mergeWith(existing: Uint8Array | undefined, created: Uint8Array, op: string): Uint8Array {
   if (existing === undefined || op === "replace") return created;

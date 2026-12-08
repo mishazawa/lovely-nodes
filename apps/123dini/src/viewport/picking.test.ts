@@ -4,6 +4,8 @@ import { DEFAULT_CAMERA, type Camera } from "./camera.js";
 import {
   applyPick,
   cameraRay,
+  edgesInRect,
+  pickEdge,
   pickModeFor,
   pickPoint,
   numberLabels,
@@ -146,5 +148,23 @@ describe("numberLabels", () => {
     const geometry = twoSquares();
     const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
     expect(numberLabels(geometry, "point", projected, W / 2, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3"]);
+  });
+});
+
+describe("pickEdge and edgesInRect", () => {
+  it("picks the edge passing nearest the pixel, by its number in geometryEdges", () => {
+    const geometry = twoSquares();
+    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    // The left square's right side (points 1 and 2) runs at x = -1; edges sort as 0-1, 0-3, 1-2, ….
+    const [x, y] = [projected[1 * 3] as number, H / 2];
+    expect(pickEdge(geometry, projected, x + 2, y, 8)).toBe(2);
+    expect(pickEdge(geometry, projected, W / 2, H / 2, 8)).toBe(-1);
+  });
+
+  it("takes the edges whose midpoints are in the box", () => {
+    const geometry = twoSquares();
+    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    // The right half of the view: the right square's four edges (4 to 7).
+    expect(edgesInRect(geometry, projected, { x0: W / 2, y0: 0, x1: W, y1: H })).toEqual([4, 5, 6, 7]);
   });
 });

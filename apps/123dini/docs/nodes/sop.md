@@ -15,7 +15,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
 | [Fuse](#fuse) | `fuse` |  | Merges points closer than a distance into one, at their average position, and cleans up what that leaves behind. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
-| [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
+| [Group](#group) | `groupcreate` |  | Makes a point, primitive or edge group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression, the angle at an edge. |
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Mirror](#mirror) | `mirror` |  | Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused. |
@@ -296,7 +296,7 @@ Creates a flat grid of points joined by four-sided polygons. With fewer than 2 r
 
 `sop::groupcreate::v1` · new nodes are named `groupcreate1`, `groupcreate2`, … · Tab finds it by `groupcreate`, `group`, `group create`, `select`
 
-Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression.
+Makes a point, primitive or edge group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression, the angle at an edge.
 
 **Inputs:**
 
@@ -311,10 +311,10 @@ Makes a point or primitive group from the elements that pass every enabled test:
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Group Name | `groupname` | string | `group1` | The group to make: letters, digits and underscores, not starting with a digit. |
-| Group Type | `grouptype` | menu | `prims` | Whether the new group holds points or primitives. One of `points` (Points), `prims` (Primitives). |
+| Group Type | `grouptype` | menu | `prims` | Whether the new group holds points, primitives or edges (pairs of points joined by a primitive). One of `points` (Points), `prims` (Primitives), `edges` (Edges). |
 | Initial Merge | `mergeop` | menu | `replace` | What to do with a group of the same name already on the input. One of `replace` (Replace Existing), `union` (Union with Existing), `intersect` (Intersect with Existing), `subtract` (Subtract from Existing). |
 | Base Group | `groupbase` | toggle | `true` | Test the elements against a pattern. |
-| Base Pattern | `basegroup` | string | (empty) | Group names, globs, numbers and ranges, `^` to exclude. Empty: every element. |
+| Base Pattern | `basegroup` | string | (empty) | Group names, globs, numbers and ranges, `^` to exclude; for edges `p3-7` and paths `p0-1-2`. Empty: every element. |
 | Keep in Bounding Box | `groupbounding` | toggle | `false` | Keep points inside the box, or primitives with every point inside. |
 | Box Size X | `sizex` | float | `1` | The box's size along each axis. |
 | Box Size Y | `sizey` | float | `1` | The box's size along each axis. |
@@ -327,6 +327,9 @@ Makes a point or primitive group from the elements that pass every enabled test:
 | Direction Y | `diry` | float | `1` | The direction elements should face. |
 | Direction Z | `dirz` | float | `0` | The direction elements should face. |
 | Spread Angle | `angle` | float | `20` | Degrees an element's normal may turn away from Direction. |
+| Keep by Edge Angle | `groupedgeangle` | toggle | `false` | Edges only: keep edges where the two faces sharing them meet at an angle in the range (0 where they lie flat). |
+| Min Edge Angle | `minedgeangle` | float | `20` | The smallest angle, in degrees, between the faces' normals. |
+| Max Edge Angle | `maxedgeangle` | float | `180` | The largest angle, in degrees, between the faces' normals. |
 | Keep by Expression | `groupexpression` | toggle | `false` | Keep elements for which the expression is non-zero. |
 | Expression | `expression` | string | `@P.y > 0` | A snippet expression evaluated for each element, as in an Attribute Wrangle running over the group's class (`@P`, `@ptnum`, `@primnum`, …). |
 
