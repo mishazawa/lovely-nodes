@@ -27,6 +27,7 @@ import {
 import type { NetworkPalette, PaletteColour } from "./draw-palette.js";
 import { drawRuns } from "./draw-runs.js";
 import { DOT_RADIUS, PORT_RADIUS, type Point, type Rect } from "./geometry.js";
+import { shapeOutline, type ShapeOutline } from "./node-shape.js";
 import { rectsMeet, visibleArea, visibleItems } from "./scene-cull.js";
 import type { Scene, SceneCurve, SceneNode, ScenePort } from "./scene.js";
 import { hoveredNode, type Hover } from "./view-hover.js";
@@ -245,7 +246,7 @@ function bodies(
         context.moveTo(centreX + DOT_RADIUS, centreY);
         context.arc(centreX, centreY, DOT_RADIUS, 0, 2 * Math.PI);
       } else {
-        roundRect(context, node.box, 4);
+        outlinePath(context, shapeOutline(node.outline, node.box));
       }
     }
     context.fillStyle = look.tint ?? palette[look.fill];
@@ -258,8 +259,29 @@ function bodies(
   }
 }
 
-/** The flag strips (bypass, lock, template, display): lit when on, lighter under the pointer when off. */
+/**
+ * The flag strips (bypass, lock, template, display): lit when on, lighter under
+ * the pointer when off. On a node of another shape than a rectangle they are
+ * cut to its outline (ADR 0034).
+ */
 function flags(context: CanvasRenderingContext2D, palette: NetworkPalette, nodes: readonly SceneNode[], hover: Hover): void {
+  const rectangles: SceneNode[] = [];
+  for (const node of nodes) {
+    if (node.outline === "rectangle") {
+      rectangles.push(node);
+      continue;
+    }
+    context.save();
+    context.beginPath();
+    outlinePath(context, shapeOutline(node.outline, node.box));
+    context.clip();
+    flagStrips(context, palette, [node], hover);
+    context.restore();
+  }
+  flagStrips(context, palette, rectangles, hover);
+}
+
+function flagStrips(context: CanvasRenderingContext2D, palette: NetworkPalette, nodes: readonly SceneNode[], hover: Hover): void {
   const byColour = new Map<PaletteColour, Rect[]>();
   const add = (name: PaletteColour, rect: Rect): void => {
     const list = byColour.get(name);
@@ -418,6 +440,12 @@ function fillPolygon(context: CanvasRenderingContext2D, points: readonly Point[]
   context.closePath();
   context.fillStyle = style;
   context.fill();
+}
+
+/** Adds a node's outline (ADR 0034) to the current path: polygon corners rounded by 3. */
+function outlinePath(context: CanvasRenderingContext2D, outline: ShapeOutline): void {
+  if (outline.kind === "round-rect") roundRect(context, outline.rect, outline.radius);
+  else roundedOutline(context, outline.points, 3);
 }
 
 /** Adds a rounded rectangle to the current path. */

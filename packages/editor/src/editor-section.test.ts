@@ -114,6 +114,23 @@ describe("parseEditorSection", () => {
     expect(result).toEqual({ ok: true, data: { ...EMPTY_EDITOR_DATA, appearance: { "/a1": { colour: "#35587f" } } } });
   });
 
+  it("reads node shapes, dropping one it does not know and keeping the entry's colour (ADR 0034)", () => {
+    const result = parseEditorSection({
+      version: EDITOR_SECTION_VERSION,
+      appearance: { "/a1": { shape: "pill" }, "/b1": { shape: "star" }, "/c1": { colour: "#35587f", shape: 2 }, "/d1": { colour: "#7a3b3b", shape: "arrow-down" } },
+    });
+    expect(result).toEqual({
+      ok: true,
+      data: { ...EMPTY_EDITOR_DATA, appearance: { "/a1": { shape: "pill" }, "/c1": { colour: "#35587f" }, "/d1": { colour: "#7a3b3b", shape: "arrow-down" } } },
+    });
+  });
+
+  it("writes an appearance's fields in a fixed order, colour then shape", () => {
+    const data = { ...sceneEditorData(), appearance: { "/src1": { shape: "pill" as const, colour: "#35587f" } } };
+    const section = saveEditorSection(data, sceneGraph());
+    expect(JSON.stringify(section.appearance)).toBe('{"/src1":{"colour":"#35587f","shape":"pill"}}');
+  });
+
   it("migrates version 3: no node colours", () => {
     const v3 = { version: 3, network: "/", views: {}, positions: { "/src1": { x: 3, y: 4 } }, boxes: {} };
     expect(parseEditorSection(v3)).toEqual({ ok: true, data: { ...EMPTY_EDITOR_DATA, layout: { "/src1": { x: 3, y: 4 } } } });

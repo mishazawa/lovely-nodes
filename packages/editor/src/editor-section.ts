@@ -3,18 +3,19 @@ import type { BoxesAndNotes, NetworkBox, NetworkBoxesAndNotes, StickyNote } from
 import type { Point, Rect } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import { fitAppearances, type Appearances, type NodeAppearance } from "./node-appearance.js";
+import { isNodeShape } from "./node-shape.js";
 import { START_NAVIGATION, isNetwork, nearestNetwork, type Navigation, type ViewTransform } from "./navigation.js";
 import { MAX_SCALE, MIN_SCALE } from "./view.js";
 
 /**
  * The editor's data for one graph (ADR 0015): node positions, network boxes and
- * sticky notes, node colours (ADR 0033), the current network and the view of every network seen. It is
+ * sticky notes, node colours and shapes (ADR 0033, ADR 0034), the current network and the view of every network seen. It is
  * the `editor` section of a scene file; core never reads it.
  */
 export type EditorData = {
   readonly layout: Layout;
   readonly boxes: BoxesAndNotes;
-  /** Node colours by path (ADR 0033); none when left out. */
+  /** Node colours and shapes by path (ADR 0033, ADR 0034); none when left out. */
   readonly appearance?: Appearances;
   readonly navigation: Navigation;
 };
@@ -25,7 +26,7 @@ export const EMPTY_EDITOR_DATA: EditorData = { layout: {}, boxes: {}, appearance
  * The editor section's own version, independent of core's format version.
  * 1 held one view; 2 added the current network and per-network views (both were
  * the playground's stored editor state); 3 added boxes and notes; 4 added node
- * appearances (colours, ADR 0033).
+ * appearances (colours, ADR 0033, and shapes, ADR 0034).
  */
 export const EDITOR_SECTION_VERSION = 4;
 
@@ -146,7 +147,10 @@ export function saveEditorSection(data: EditorData, graph: Graph): EditorSection
 
 /** One node's appearance as written: its fields in a fixed order. */
 function saveAppearance(appearance: NodeAppearance): NodeAppearance {
-  return appearance.colour === undefined ? {} : { colour: appearance.colour };
+  return {
+    ...(appearance.colour === undefined ? {} : { colour: appearance.colour }),
+    ...(appearance.shape === undefined ? {} : { shape: appearance.shape }),
+  };
 }
 
 function saveNetworkItems(items: NetworkBoxesAndNotes): NetworkItemsDocument {
@@ -242,7 +246,12 @@ function readAppearances(value: unknown): Appearances {
   for (const [path, stored] of Object.entries(value)) {
     if (!isPath(path) || !isRecord(stored)) continue;
     const colour = stored["colour"];
-    if (typeof colour === "string" && colour !== "") appearances[path] = { colour };
+    const shape = stored["shape"];
+    const appearance: NodeAppearance = {
+      ...(typeof colour === "string" && colour !== "" ? { colour } : {}),
+      ...(isNodeShape(shape) ? { shape } : {}),
+    };
+    if (Object.keys(appearance).length > 0) appearances[path] = appearance;
   }
   return appearances;
 }

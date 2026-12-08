@@ -142,6 +142,12 @@ export type BlockRole =
   | { readonly role: "begin" | "meta"; readonly link: string }
   | { readonly role: "end" };
 
+/**
+ * The outlines a node can be drawn with (ADR 0034), all inside its box, so
+ * ports and hit-testing stay the same: `rectangle` is the default.
+ */
+export type NodeShape = "rectangle" | "pill" | "hexagon" | "funnel-down" | "arrow-down";
+
 /** The schema an adapter registers for a kind of node. */
 export type NodeType = {
   readonly type: NodeTypeRef;
@@ -161,6 +167,12 @@ export type NodeType = {
    * the user shows its own instead. Display data like `label`: never saved in graphs.
    */
   readonly colour?: string;
+  /**
+   * The outline the editor draws this type's nodes with (ADR 0034), e.g.
+   * `funnel-down` for a network's output; a node given a shape by the user shows
+   * its own instead. Display data like `colour`: never saved in graphs.
+   */
+  readonly shape?: NodeShape;
   /** Fixed inputs, numbered from 0; each keeps its index. */
   readonly inputs: readonly InputPort[];
   /** At most one, always after the fixed inputs: its wires are inputs `inputs.length`, `inputs.length + 1`, … */

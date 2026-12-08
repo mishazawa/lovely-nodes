@@ -39,7 +39,7 @@ export function sceneEditorData(): EditorData {
         members: { "/sub1/f1": "box1" },
       },
     },
-    appearance: { "/src1": { colour: "#35587f" }, "/sub1/f1": { colour: "#7a3b3b" } },
+    appearance: { "/src1": { colour: "#35587f" }, "/sub1/f1": { colour: "#7a3b3b", shape: "hexagon" } },
     navigation: {
       network: "/sub1",
       views: { "/": { x: 120, y: -40, scale: 1.25 }, "/sub1": { x: 10, y: 20, scale: 0.5 } },

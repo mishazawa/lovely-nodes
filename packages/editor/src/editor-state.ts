@@ -26,7 +26,9 @@ export type Overlay =
   | { readonly type: "node-menu"; readonly path: Path; readonly at: Point }
   | { readonly type: "text-editor"; readonly target: TextEditorTarget }
   /** The node colour palette (ADR 0033), opened at `at` (network space); a pick colours the selected nodes. */
-  | { readonly type: "colour-palette"; readonly at: Point };
+  | { readonly type: "colour-palette"; readonly at: Point }
+  /** The node shape palette (ADR 0034), opened at `at` (network space); a pick shapes the selected nodes. */
+  | { readonly type: "shape-palette"; readonly at: Point };
 
 /**
  * Everything the editor holds about one graph besides the gesture and the

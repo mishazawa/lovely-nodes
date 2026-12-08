@@ -108,11 +108,12 @@ describe("contextMenuSelection", () => {
 describe("contextMenuItems", () => {
   it("lists the node items with their keys", () => {
     const { items } = menuFor("/f");
-    expect(items.map((entry) => entry.id)).toEqual(["display", "bypass", "template", "lock", "rename", "colour", "copy", "cut", "duplicate", "delete", "collapse", "networkBox", "layout"]);
-    expect(items.map((entry) => entry.key)).toEqual([null, null, null, null, null, "C", "Cmd+C", "Cmd+X", null, "Delete", "Shift+C", "Shift+O", "L"]);
+    expect(items.map((entry) => entry.id)).toEqual(["display", "bypass", "template", "lock", "rename", "colour", "shape", "copy", "cut", "duplicate", "delete", "collapse", "networkBox", "layout"]);
+    expect(items.map((entry) => entry.key)).toEqual([null, null, null, null, null, "C", "Shift+Z", "Cmd+C", "Cmd+X", null, "Delete", "Shift+C", "Shift+O", "L"]);
     expect(items.filter((entry) => !entry.enabled).map((entry) => entry.id)).toEqual(["layout"]);
     expect(item(items, "rename").label).toBe("Rename…");
     expect(item(items, "colour")).toMatchObject({ label: "Colour…", group: "node", action: { kind: "key", action: "colour" } });
+    expect(item(items, "shape")).toMatchObject({ label: "Shape…", key: "Shift+Z", group: "node", action: { kind: "key", action: "shape" } });
   });
 
   it("shows the flags' state, and greys Display on the node that holds it", () => {
@@ -123,7 +124,7 @@ describe("contextMenuItems", () => {
     expect(item(onHolder, "lock")).toMatchObject({ checked: false, enabled: true, label: "Lock" });
   });
 
-  it("leaves the flags out on a dot", () => {
+  it("leaves the flags and Shape… out on a dot", () => {
     const { items } = menuFor("/dot");
     expect(items.map((entry) => entry.id)).toEqual(["rename", "colour", "copy", "cut", "duplicate", "delete", "collapse", "networkBox", "layout"]);
   });

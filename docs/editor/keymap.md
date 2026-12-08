@@ -18,6 +18,7 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | `networkBox` | Shift+O | network box around the selection | `box/create` |
 | `layout` | L | lay out the selected nodes, or the whole network with none selected | `layout/arrange` |
 | `colour` | C | the node colour palette at the pointer, for the selected nodes (ADR 0033); a note with none selected | `overlay/colour-palette`, its pick `selection/colour` |
+| `shape` | Shift+Z | the node shape palette at the pointer, for the selected nodes but dots (ADR 0034); a note with none | `overlay/shape-palette`, its pick `selection/shape` |
 | `stickyNote` | Shift+P | sticky note at the pointer | `note/create` |
 | `bypass` | Q | toggle bypass on the selected nodes (on all unless every one has it, then off; dots skipped) | `selection/toggle-flag` `bypass` |
 | `template` | W | move template to the selected node, off its siblings (off it when only it has it); nothing unless exactly one node is selected | `selection/template` |

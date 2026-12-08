@@ -146,6 +146,7 @@ function sameOverlay(a: Overlay | null, b: Overlay | null): boolean {
   if (a.type === "node-menu" && b.type === "node-menu") return a.path === b.path && samePoint(a.at, b.at);
   if (a.type === "text-editor" && b.type === "text-editor") return sameTextTarget(a.target, b.target);
   if (a.type === "colour-palette" && b.type === "colour-palette") return samePoint(a.at, b.at);
+  if (a.type === "shape-palette" && b.type === "shape-palette") return samePoint(a.at, b.at);
   return false;
 }
 

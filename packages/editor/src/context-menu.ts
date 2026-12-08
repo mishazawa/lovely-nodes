@@ -65,6 +65,7 @@ export type ContextMenuItemId =
   | "lock"
   | "rename"
   | "colour"
+  | "shape"
   | "copy"
   | "cut"
   | "duplicate"
@@ -76,7 +77,7 @@ export type ContextMenuItemId =
   | "extract";
 
 /** The keymap actions a menu item runs exactly as its key does. */
-export type ContextMenuKeyAction = Extract<KeymapAction, "copy" | "cut" | "delete" | "collapse" | "networkBox" | "layout" | "enter" | "colour">;
+export type ContextMenuKeyAction = Extract<KeymapAction, "copy" | "cut" | "delete" | "collapse" | "networkBox" | "layout" | "enter" | "colour" | "shape">;
 
 /**
  * What picking an item does. Set actions act on the selection, node actions on
@@ -135,7 +136,7 @@ const FLAG_LABELS: { readonly [flag in FlagName]: string } = {
 
 /**
  * The node context menu's items, in order: Display, Bypass, Template and Lock (not on a dot),
- * Rename…, Colour… (the palette, for the selection); Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box
+ * Rename…, Colour… and Shape… (not on a dot; the palettes, for the selection); Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box
  * around selection, Layout (live for two selected nodes or more); and for a
  * subnet, Enter and Extract contents. Each shows its key from `keymap`. Empty
  * when the node is gone.
@@ -173,6 +174,18 @@ export function contextMenuItems(input: ContextMenuInput): readonly ContextMenuI
     group: "node",
     action: { kind: "key", action: "colour" },
   });
+  if (!isDot(node)) {
+    items.push({
+      id: "shape",
+      label: "Shape…",
+      key: keyLabel(keymap, "shape"),
+      enabled: true,
+      checked: null,
+      note: null,
+      group: "node",
+      action: { kind: "key", action: "shape" },
+    });
+  }
 
   items.push(keyItem("copy", "Copy", "set", input));
   items.push(keyItem("cut", "Cut", "set", input));
