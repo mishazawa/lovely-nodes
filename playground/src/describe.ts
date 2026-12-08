@@ -82,6 +82,12 @@ export function compileProblemText(problem: NodeCompileProblem): string {
       return "an output node only writes a file; it can't feed other nodes";
     case "stream-mismatch":
       return describeStreamMismatch(problem);
+    case "block-iterations":
+      return `${problem.parm} must be a whole number from 0 to ${String(problem.max)}`;
+    case "block-tap-without-iterations":
+      return `read outside its block, but ${nameOf(problem.end)} runs 0 iterations`;
+    case "blocks-overlap":
+      return `its block crosses the block of ${nameOf(problem.other)} instead of nesting`;
     default:
       return describeProblem(problem);
   }

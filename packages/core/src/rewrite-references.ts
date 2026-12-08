@@ -51,7 +51,7 @@ function rewrittenPath(path: string, { holderFrom, holderTo, moved }: ReferenceM
 }
 
 /** Where `path` is after the moves: under its deepest mapped ancestor-or-self, else unchanged. */
-function mappedPath(path: Path, moved: ReadonlyMap<Path, Path>): Path {
+export function mappedPath(path: Path, moved: ReadonlyMap<Path, Path>): Path {
   let ancestor = path;
   while (ancestor !== ROOT) {
     const to = moved.get(ancestor);

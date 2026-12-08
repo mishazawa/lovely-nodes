@@ -17,13 +17,14 @@ import {
   type RewritePass,
   type RewritePassesResult,
 } from "@lovely-nodes/core";
-import type { CompileResult, FilterSource, SourceMap } from "./compile-result.js";
+import type { CompileProblem, CompileResult, CompileWarning, FilterSource, SourceMap } from "./compile-result.js";
 import { concatCheck, type CompileCheck } from "./concat-check.js";
 import { emitCommand } from "./emit-command.js";
 import { ffmpegEmitters, type EmitTable } from "./emit.js";
 import { ffmpegRewritePasses } from "./rewrite-passes.js";
 import { separateSequentialBranches } from "./separate-branches.js";
 import { ffmpegStreamRules, inferStreams, type StreamRules } from "./stream-properties.js";
+import { unrollBlocks } from "./unroll-blocks.js";
 import { unsupportedExpressions } from "./unsupported-expressions.js";
 import { upstreamSubgraph } from "./upstream-subgraph.js";
 
@@ -83,21 +84,57 @@ export const ffmpegGeneratorTypes: ReadonlySet<NodeTypeRef> = new Set(["ffmpeg::
 /** The ffmpeg adapter's checks: concat segments must agree in size, pixel aspect and frame rate. */
 export const ffmpegChecks: readonly CompileCheck[] = [concatCheck(new Set(["ffmpeg::concat::v1"]))];
 
-/** The source map with each filter of a node a rewrite pass created naming every user node it replaces. */
-function withRewriteOrigins(sourceMap: SourceMap, origins: Readonly<Record<Path, readonly Path[]>>): SourceMap {
+/**
+ * The source map with each filter of a node a rewrite pass created naming every user node
+ * it replaces, once each in chain order (copies of a block's body name the node they copy).
+ */
+function withRewriteOrigins(
+  sourceMap: SourceMap,
+  origins: Readonly<Record<Path, readonly Path[]>>,
+  userPathOf: (path: Path) => Path,
+): SourceMap {
   const result: Record<string, FilterSource> = {};
   for (const [instance, source] of Object.entries(sourceMap)) {
     const replaced = Object.hasOwn(origins, source.node) ? origins[source.node] : undefined;
-    result[instance] = replaced === undefined ? source : { ...source, origins: replaced };
+    result[instance] = replaced === undefined ? source : { ...source, origins: [...new Set(replaced.map(userPathOf))] };
   }
   return result;
 }
 
+/** Copies of copies: a node `separateSequentialBranches` copied from a block copy leads to the user's node. */
+function composeOrigins(separated: Readonly<Record<Path, Path>>, unrolled: Readonly<Record<Path, Path>>): Record<Path, Path> {
+  const result: Record<Path, Path> = { ...unrolled };
+  for (const [copy, original] of Object.entries(separated)) result[copy] = unrolled[original] ?? original;
+  return result;
+}
+
+/** A problem found after unrolling blocks, naming the user's nodes instead of their copies. */
+function problemOnUserNodes(problem: CompileProblem, userPathOf: (path: Path) => Path): CompileProblem {
+  if (problem.type === "stream-mismatch") {
+    return {
+      ...problem,
+      path: userPathOf(problem.path),
+      source: userPathOf(problem.source),
+      reference: { ...problem.reference, source: userPathOf(problem.reference.source) },
+    };
+  }
+  if (problem.type === "no-emitter" || problem.type === "misplaced-output" || problem.type === "nothing-to-compile") {
+    return { ...problem, path: userPathOf(problem.path) };
+  }
+  return problem;
+}
+
+function warningOnUserNodes(warning: CompileWarning, userPathOf: (path: Path) => Path): CompileWarning {
+  return { ...warning, path: userPathOf(warning.path), sources: warning.sources.map(userPathOf) };
+}
+
 /**
  * A compiler over an emit table and rewrite passes. The pipeline: pick the target, take
- * it and everything upstream (across subnet boundaries), `validate` that subgraph and
+ * it and everything upstream (across subnet boundaries, whole blocks), `validate` that subgraph and
  * report every parm in it holding an expression (problems elsewhere don't block), flatten subnets and remove dots (a subnet or dot
- * target compiles what feeds its output; nested nodes keep their paths), run the rewrite passes until a round
+ * target compiles what feeds its output; nested nodes keep their paths), unroll blocks
+ * (ADR 0030: each body copied once per iteration, begins and ends removed; problems and
+ * the source map name the user's nodes, not the copies), run the rewrite passes until a round
  * changes nothing (skipped with `{ passes: false }`; a runaway pass is a
  * `rewrite-limit` problem; a fused target hands over to its stand-in),
  * infer stream properties and run the checks, give segments of sequential nodes their
@@ -114,7 +151,7 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     if (target === undefined) return { ok: false, problems: [{ type: "no-target" }] };
     if (graph.nodes[target] === undefined) return { ok: false, problems: [{ type: "path-not-found", path: target }] };
 
-    const upstream = upstreamSubgraph(graph, target);
+    const upstream = upstreamSubgraph(graph, target, types);
     if (!upstream.ok) return { ok: false, problems: [{ type: "loop", path: upstream.loop }] };
 
     // References out of the subgraph resolve against the whole graph (ADR 0023).
@@ -126,16 +163,23 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     if (compiledOutput === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
     const flat = flattenSubnets(upstream.graph, types).graph;
 
+    const unrolled = unrollBlocks(flat, types, compiledOutput);
+    if (!unrolled.ok) return { ok: false, problems: unrolled.problems };
+    if (unrolled.target === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
+    const userPathOf = (path: Path): Path => unrolled.origins[path] ?? path;
+
     const ran: RewritePassesResult =
-      compileOptions.passes === false ? { ok: true, rewrite: unchangedRewrite(flat) } : runRewritePasses(flat, types, passes);
+      compileOptions.passes === false
+        ? { ok: true, rewrite: unchangedRewrite(unrolled.graph) }
+        : runRewritePasses(unrolled.graph, types, passes);
     if (!ran.ok) return { ok: false, problems: [ran.error] };
     const rewritten = ran.rewrite.graph;
-    const rewrittenTarget = rewrittenPath(ran.rewrite, compiledOutput.node);
+    const rewrittenTarget = rewrittenPath(ran.rewrite, unrolled.target.node);
     if (rewrittenTarget === undefined) return { ok: false, problems: [{ type: "nothing-to-compile", path: target }] };
 
     const streams = inferStreams(rewritten, types, streamRules);
     const checked = checks.flatMap((check) => check(rewritten, types, streams));
-    if (checked.length > 0) return { ok: false, problems: checked };
+    if (checked.length > 0) return { ok: false, problems: checked.map((problem) => problemOnUserNodes(problem, userPathOf)) };
 
     const separated = separateSequentialBranches(rewritten, types, {
       sequential,
@@ -144,9 +188,14 @@ export function createCompiler(emitters: EmitTable, passes: readonly RewritePass
     });
     const emitStreams = separated.graph === rewritten ? streams : inferStreams(separated.graph, types, streamRules);
     const sink = compileOptions.sink ?? DEFAULT_SINK;
-    const emitted = emitCommand(separated.graph, types, emitters, rewrittenTarget, sink, emitStreams, separated.origins, compiledOutput.output);
-    if (!emitted.ok) return emitted;
-    return { ...emitted, sourceMap: withRewriteOrigins(emitted.sourceMap, ran.rewrite.origins), warnings: separated.warnings };
+    const origins = composeOrigins(separated.origins, unrolled.origins);
+    const emitted = emitCommand(separated.graph, types, emitters, rewrittenTarget, sink, emitStreams, origins, unrolled.target.output);
+    if (!emitted.ok) return { ok: false, problems: emitted.problems.map((problem) => problemOnUserNodes(problem, userPathOf)) };
+    return {
+      ...emitted,
+      sourceMap: withRewriteOrigins(emitted.sourceMap, ran.rewrite.origins, userPathOf),
+      warnings: separated.warnings.map((warning) => warningOnUserNodes(warning, userPathOf)),
+    };
   };
 }
 

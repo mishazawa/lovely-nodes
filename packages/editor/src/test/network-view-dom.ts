@@ -5,6 +5,7 @@ import { createEditorStore } from "../editor-store.js";
 import type { Point, Rect } from "../geometry.js";
 import type { Layout } from "../layout.js";
 import { mountNetworkView } from "../network-view.js";
+import type { NodeTool } from "../node-tool.js";
 import type { SceneNode } from "../scene.js";
 import { installNetworkViewStyles } from "../styles.js";
 import { toScreen } from "../view.js";
@@ -32,7 +33,7 @@ export function centreOf(rect: Rect): Point {
  * number of canvas pixels until a test pans or zooms. The pointer helpers
  * take network points and send real mouse input to the canvas.
  */
-export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes = {}) {
+export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes = {}, tools: readonly NodeTool[] = []) {
   installNetworkViewStyles(document);
   const element = document.createElement("div");
   element.style.cssText = "position: fixed; left: 0; top: 0; width: 800px; height: 500px;";
@@ -44,6 +45,7 @@ export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes
     store,
     types: subnetTypes,
     data: { layout, boxes, navigation: { network: "/", views: { "/": { x: 0, y: 0, scale: 1 } } } },
+    tools,
   });
   const messages: string[] = [];
   editorStore.subscribe((notification) => {

@@ -175,6 +175,15 @@ describe("parseParmInput", () => {
     expect(parseParmInput({ name: "n", type: "int", default: 0 }, "-4")).toBe(-4);
   });
 
+  it("reads a node parm's text as a path, backticks making it an expression as in a string field", () => {
+    const template = { name: "block", type: "node", default: "" } as const;
+    expect(parseParmInput(template, "../block_end1")).toBe("../block_end1");
+    expect(parseParmInput(template, "")).toBe("");
+    expect(parseParmInput(template, "`(ch ../a/path)`")).toEqual({ expr: "(ch ../a/path)" });
+    expect(parmFieldText("node", { expr: "(ch ../a/path)" })).toBe("`(ch ../a/path)`");
+    expect(parmFieldText("node", "/net/end1")).toBe("/net/end1");
+  });
+
   it("treats a menu without items as having no valid token: any text is an expression", () => {
     expect(parseParmInput({ name: "m", type: "menu", default: "a" }, "a")).toEqual({ expr: "a" });
   });

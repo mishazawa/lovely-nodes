@@ -49,6 +49,8 @@ export {
 } from "./boxes-notes.js";
 export { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
 export { followEvents } from "./follow-events.js";
+export { BLOCK_PADDING, BLOCK_RADIUS, blockAreas, convexHull } from "./block-areas.js";
+export type { SceneBlock } from "./block-areas.js";
 export { barInlet, barOutlet, itemHitRegions, sceneItems } from "./boxes-notes-scene.js";
 export type { ItemHit, ItemPart, SceneBox, SceneItems, SceneNote } from "./boxes-notes-scene.js";
 export { collapseSelection } from "./collapse-selection.js";
@@ -276,8 +278,8 @@ export { NO_TAB_FILTER, passesTabFilter, tabFilterOutputType, tabFilterThrough }
 export type { TabFilterInput, TabMenuFilter } from "./tab-filter.js";
 export { openTabMenu } from "./tab-menu.js";
 export type { TabMenu, TabMenuOptions } from "./tab-menu.js";
-export { stepHighlight, tabMenuItems } from "./tab-search.js";
-export type { TabMenuItem } from "./tab-search.js";
+export { offersTools, stepHighlight, tabMenuItems } from "./tab-search.js";
+export type { TabMenuItem, TabMenuToolItem, TabMenuTypeItem } from "./tab-search.js";
 export {
   FRAME_PADDING,
   MAX_FRAME_SCALE,

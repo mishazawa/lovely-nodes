@@ -24,9 +24,9 @@ export function applyCommand(graph: Graph, command: Command, types: NodeTypeRegi
     case "node/delete":
       return deleteNode(graph, command, types);
     case "node/rename":
-      return renameNode(graph, command);
+      return renameNode(graph, command, types);
     case "node/reparent":
-      return reparentNode(graph, command);
+      return reparentNode(graph, command, types);
     case "wire/connect":
       return connectWire(graph, command, types);
     case "wire/disconnect":

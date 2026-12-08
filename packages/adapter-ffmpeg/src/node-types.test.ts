@@ -145,8 +145,29 @@ describe("ffmpeg node types", () => {
     expect(nodeType?.parms).toEqual([]);
   });
 
+  it("registers block_begin as a block begin linked through its node parm `block`", () => {
+    const begin = getNodeType(ffmpegTypes, "ffmpeg::block_begin::v1");
+    expect(begin?.block).toEqual({ role: "begin", link: "block" });
+    expect(begin?.inputs.map((port) => port.accepts)).toEqual([["video", "audio"]]);
+    expect(begin?.outputs.map((port) => port.type)).toEqual(["*"]);
+    expect(begin?.minInputs).toBe(1);
+    expect(valueParm(begin?.parms[0])?.type).toBe("node");
+    expect(parmDefaults("ffmpeg::block_begin::v1")).toEqual([["block", ""]]);
+  });
+
+  it("registers block_end as a block end with an int `iterations`, default 1", () => {
+    const end = getNodeType(ffmpegTypes, "ffmpeg::block_end::v1");
+    expect(end?.block).toEqual({ role: "end" });
+    expect(end?.inputs.map((port) => port.accepts)).toEqual([["video", "audio"]]);
+    expect(end?.outputs.map((port) => port.type)).toEqual(["*"]);
+    expect(end?.minInputs).toBe(1);
+    expect(valueParm(end?.parms[0])?.type).toBe("int");
+    expect(valueParm(end?.parms[0])?.range).toEqual([0, 10]);
+    expect(parmDefaults("ffmpeg::block_end::v1")).toEqual([["iterations", 1]]);
+  });
+
   it("registers every listed node type", () => {
     expect(Object.keys(ffmpegTypes).sort()).toEqual(ffmpegNodeTypes.map((t) => t.type).sort());
-    expect(ffmpegNodeTypes).toHaveLength(17);
+    expect(ffmpegNodeTypes).toHaveLength(19);
   });
 });

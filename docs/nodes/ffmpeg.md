@@ -27,6 +27,8 @@ This page is generated from `packages/adapter-ffmpeg/src/node-types.ts`. Edit th
 | [Audio Mix](#audio-mix) | `amix` | `am` | Plays every audio stream wired into it at the same time, mixed into one (ffmpeg's `amix`). |
 | [Concatenate Video](#concatenate-video) | `concat` | `cv` | Plays the video streams wired into it one after another, in wire order (ffmpeg's `concat`). |
 | [Concatenate Audio](#concatenate-audio) | `aconcat` | `ca` | Plays the audio streams wired into it one after another, in wire order (ffmpeg's `concat` with `a=1`). |
+| [Block Begin](#block-begin) | `block_begin` | `bb` | Starts a block of nodes to repeat. |
+| [Block End](#block-end) | `block_end` | `be` | Ends a block started by a Block Begin and sets how many times the nodes between them run. |
 
 ## Test Pattern
 
@@ -361,3 +363,43 @@ Plays the audio streams wired into it one after another, in wire order (ffmpeg's
 - 0: audio
 
 **Parms:** none.
+
+## Block Begin
+
+`ffmpeg::block_begin::v1` · new nodes are named `block_begin1`, `block_begin2`, … · Tab finds it by `bb`, `block_begin`, `loop`, `repeat`, `for each`, `iterate`, `feedback`
+
+Starts a block of nodes to repeat. Wire the stream into it, the nodes to repeat after it, and their result into the Block End its Block End parm names. The compile writes those nodes out once per iteration, each pass reading the one before; the Block Begin itself makes no filter.
+
+**Inputs:**
+
+- 0: Input, video or audio, required — The video or audio stream the first iteration reads.
+
+**Outputs:**
+
+- 0: Iteration, * — What each iteration reads: the input on the first pass, the previous pass's result after that. Its type is the input's.
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Block End | `block` | node | (empty) | Path to the Block End that closes this block, e.g. `../block_end1`. Must name a Block End in the same network. |
+
+## Block End
+
+`ffmpeg::block_end::v1` · new nodes are named `block_end1`, `block_end2`, … · Tab finds it by `be`, `block_end`, `loop end`, `repeat`, `iterations`
+
+Ends a block started by a Block Begin and sets how many times the nodes between them run. Its output is the last iteration's result; with 0 iterations it passes the Block Begin's input through. Makes no filter of its own.
+
+**Inputs:**
+
+- 0: Result, video or audio, required — The result of one iteration: the last node of the repeated part.
+
+**Outputs:**
+
+- 0: Result, * — The last iteration's result. Its type is the input's.
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Iterations | `iterations` | int | `1` | How many times the block runs, each pass on the previous one's result. 0 passes the input through; at most 1000. |

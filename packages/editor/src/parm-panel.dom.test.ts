@@ -686,6 +686,55 @@ describe("Parameter panel: the parm context menu (#251)", () => {
   });
 });
 
+describe("Parameter panel: a node parm (ADR 0030)", () => {
+  const linkTypes: NodeTypeRegistry = createRegistry([
+    { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
+    {
+      type: "test::begin::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "block", label: "Block Path", type: "node", default: "" }],
+    },
+  ]);
+  const linkGraph: Graph = {
+    nodes: {
+      "/end1": { type: "test::end::v1", parms: {}, flags: {} },
+      "/begin1": { type: "test::begin::v1", parms: { block: "" }, flags: { display: true } },
+    },
+    wires: [],
+  };
+
+  it("is a text field holding the path, set as typed; backticks make it an expression", async () => {
+    const { field, node, editorStore } = mount(linkGraph, linkTypes, "/begin1");
+    expect(field("parm-block").type).toBe("text");
+    expect(field("parm-block").value).toBe("");
+
+    await typeInto(field("parm-block"), "../end1");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/begin1")?.parms["block"]).toBe("../end1");
+    await expect.poll(() => field("parm-block").value).toBe("../end1");
+
+    await typeInto(field("parm-block"), "`(ch ../end1/path)`");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/begin1")?.parms["block"]).toEqual({ expr: "(ch ../end1/path)" });
+    await expect.poll(() => field("parm-block").value).toBe("`(ch ../end1/path)`");
+
+    editorStore.undo();
+    expect(node("/begin1")?.parms["block"]).toBe("../end1");
+  });
+
+  it("shows the path a rename of its target rewrote", async () => {
+    const { field, node, editorStore } = mount(
+      { ...linkGraph, nodes: { ...linkGraph.nodes, "/begin1": { type: "test::begin::v1", parms: { block: "../end1" }, flags: { display: true } } } },
+      linkTypes,
+      "/begin1",
+    );
+    editorStore.dispatch({ type: "node/rename", path: "/end1", name: "loop_end" });
+    expect(node("/begin1")?.parms["block"]).toBe("../loop_end");
+    await expect.poll(() => field("parm-block").value).toBe("../loop_end");
+  });
+});
+
 describe("Parameter panel: tuples and multiparms (ADR 0029)", () => {
   it("draws a tuple as fields side by side, each set alone", async () => {
     const { field, node, element } = mount(addGraph(), addTypes, "/add1");

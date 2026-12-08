@@ -1,3 +1,4 @@
+import { blockSplitBy } from "./blocks.js";
 import type { Command } from "./command.js";
 import { displayHolder } from "./display.js";
 import type { Graph, OutputRef, Wire } from "./graph.js";
@@ -47,8 +48,9 @@ export type CollapseResult = PlanResult<{ readonly subnet: Path }>;
  * node feeding output 1, else to the first selected node by path.
  *
  * Refused (as a result) for an empty selection, a missing path, nodes of different
- * networks, a `subnet_input` / `subnet_output`, and a selection a node left outside both
- * reads from and feeds (the subnet would feed itself).
+ * networks, a `subnet_input` / `subnet_output`, a selection holding a block `begin` or
+ * `meta` without its `end` or the end without them (`splits-block`, ADR 0030), and a
+ * selection a node left outside both reads from and feeds (the subnet would feed itself).
  */
 export function collapseIntoSubnetCommands(
   graph: Graph,
@@ -69,6 +71,8 @@ export function collapseIntoSubnetCommands(
     return planFailed({ type: "different-networks", paths: selection });
   }
   const selected = new Set<Path>(selection);
+  const split = blockSplitBy(graph, types, network, selected);
+  if (split !== undefined) return planFailed({ type: "splits-block", ...split });
 
   const incoming: Wire[] = [];
   const internal: Wire[] = [];

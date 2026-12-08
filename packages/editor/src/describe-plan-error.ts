@@ -15,5 +15,7 @@ export function describePlanError(error: PlanError): string {
       return `Can't collapse: ${nameOf(error.path)} both reads from the selection and feeds it`;
     case "not-a-subnet":
       return `Can't extract ${nameOf(error.path)}: it is not a subnet`;
+    case "splits-block":
+      return `Can't do that: ${nameOf(error.path)} and its block end ${nameOf(error.end)} would be in different networks`;
   }
 }

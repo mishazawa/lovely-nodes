@@ -32,6 +32,25 @@ describe("describeProblem", () => {
     );
   });
 
+  it("describes node parm paths and blocks (ADR 0030)", () => {
+    expect(
+      describeProblem({ type: "broken-node-path", path: "/a", parm: "target", value: "../gone", target: "/gone", reason: "no-node" }),
+    ).toBe("target: ../gone names no node");
+    expect(
+      describeProblem({ type: "broken-node-path", path: "/a", parm: "target", value: "../../x", target: null, reason: "above-root" }),
+    ).toBe("target: ../../x climbs above the root");
+    const link = { type: "block-link", path: "/b", parm: "block" } as const;
+    expect(describeProblem({ ...link, target: null, reason: "expression" })).toBe("block: a block link must be a path, not an expression");
+    expect(describeProblem({ ...link, target: null, reason: "empty" })).toBe("block: names no block end");
+    expect(describeProblem({ ...link, target: "/gone", reason: "no-node" })).toBe("block: /gone names no node");
+    expect(describeProblem({ ...link, target: null, reason: "no-node" })).toBe("block: climbs above the root");
+    expect(describeProblem({ ...link, target: "/v", reason: "not-end" })).toBe("block: /v is not a block end");
+    expect(describeProblem({ ...link, target: "/net/e", reason: "other-network" })).toBe("block: block end /net/e is in another network");
+    expect(describeProblem({ type: "block-begin-count", path: "/e", count: 0 })).toBe("no block begin names this block end");
+    expect(describeProblem({ type: "block-begin-count", path: "/e", count: 2 })).toBe("2 block begins name this block end");
+    expect(describeProblem({ type: "block-order", path: "/b", end: "/net/e" })).toBe("does not reach its block end e along wires");
+  });
+
   it("shows an adapter's problem as the message the adapter wrote", () => {
     expect(describeProblem({ type: "adapter", path: "/a", severity: "error", message: "snippet, line 3: unexpected '}'", parm: "snippet" })).toBe(
       "snippet, line 3: unexpected '}'",
