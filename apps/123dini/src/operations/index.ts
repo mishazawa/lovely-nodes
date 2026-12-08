@@ -29,6 +29,7 @@ import { polyExtrudeOperation } from "./polyextrude.js";
 import { reverse } from "./reverse.js";
 import { testGeometry } from "./testgeometry.js";
 import { circle } from "./circle.js";
+import { scatter } from "./scatter.js";
 import { sort } from "./sort.js";
 import { sphere } from "./sphere.js";
 import { subdivide } from "./subdivide.js";
@@ -70,6 +71,7 @@ export { blast, blastDeclaration } from "./blast.js";
 export { bound, boundDeclaration } from "./bound.js";
 export { box, boxDeclaration } from "./box.js";
 export { measure, measureDeclaration } from "./measure.js";
+export { scatter, scatterDeclaration } from "./scatter.js";
 export { sort, sortDeclaration } from "./sort.js";
 export { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
 export { curve, curveDeclaration, parseCoords } from "./curve.js";
@@ -96,4 +98,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, bound, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, bound, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];

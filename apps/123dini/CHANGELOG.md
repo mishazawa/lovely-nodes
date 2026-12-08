@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Scatter. It spreads Total Count points over the input's polygons (or a group of them), evenly by area; the same Global Seed gives the same points.
 - New nodes: Bound (a box round the input or a group, with padding), Measure (each primitive's perimeter, or a polyline's length, or its area, as a primitive attribute) and Sort (renumbers points and primitives by vertex order, at random, along an axis or vector, by an attribute, or reversed).
 - New node: Attribute Transfer. It copies point attributes from its second input onto the nearest points of the first, within a distance, blending neighbours within Blend Width.
 - New node: Attribute Promote. It moves an attribute to another class (points to primitives, primitives to points, anything to the detail, …), combining values by Average, Minimum, Maximum, Sum, First or Last.

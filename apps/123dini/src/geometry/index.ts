@@ -32,6 +32,7 @@ export type { AttributeInput, GeometryArrays, GroupsInput } from "./geometryFrom
 export { withAttribute, withGroup, withoutAttribute } from "./withAttribute.js";
 export { setAttributeValue } from "./setAttributeValue.js";
 export { hashRandom } from "./random.js";
+export { scatterPoints, type ScatterOptions } from "./scatter.js";
 export { boxGeometry } from "./boxGeometry.js";
 export { pointBounds, primitiveAreas, primitivePerimeters } from "./measure.js";
 export { reorderPoints, reorderPrimitives, sortOrder } from "./reorder.js";

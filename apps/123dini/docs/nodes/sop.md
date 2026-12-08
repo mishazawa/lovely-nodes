@@ -30,6 +30,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [PolyBevel](#polybevel) | `polybevel` |  | Bevels edges: the faces move back from each edge and a strip of quads, round or flat, takes its place. |
 | [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
+| [Scatter](#scatter) | `scatter` |  | Creates points spread over the input's polygons, evenly by area. |
 | [Sort](#sort) | `sort` |  | Renumbers points and primitives: by vertex order, at random, along an axis or a vector, by an attribute, or reversed. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Subdivide](#subdivide) | `subdivide` |  | Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape. |
@@ -682,6 +683,29 @@ Reverses the vertex order of primitives: polygons face the other way, polylines 
 |---|---|---|---|---|
 | Group | `group` | string | (empty) | Primitives to reverse: a pattern, empty for all. |
 | Reverse Normals | `revnormals` | toggle | `true` | Also negate a vector N on the reversed primitives and their vertices, so it keeps matching their facing. Point N is left alone: a point may be shared. |
+
+## Scatter
+
+`sop::scatter::v1` · new nodes are named `scatter1`, `scatter2`, … · Tab finds it by `scatter`, `points`, `distribute`
+
+Creates points spread over the input's polygons, evenly by area. The same Global Seed gives the same points.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to scatter on: a pattern, empty for all. Open polylines get none. |
+| Total Count | `npts` | int | `1000` | How many points to make. |
+| Global Seed | `seed` | float | `0` | Another seed gives another spread. |
+| Output Source Primitive | `sourceprim` | toggle | `false` | Add a point attribute `sourceprim`: the primitive each point lies on. |
 
 ## Sort
 
