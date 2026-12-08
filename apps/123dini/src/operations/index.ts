@@ -7,6 +7,7 @@ import { box } from "./box.js";
 import { copyToPoints } from "./copytopoints.js";
 import { curve } from "./curve.js";
 import type { Operation } from "./declaration.js";
+import { divide } from "./divide.js";
 import { fileCache } from "./filecache.js";
 import { fuse } from "./fuse.js";
 import { grid } from "./grid.js";
@@ -45,6 +46,7 @@ export { blast, blastDeclaration } from "./blast.js";
 export { box, boxDeclaration } from "./box.js";
 export { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
 export { curve, curveDeclaration, parseCoords } from "./curve.js";
+export { divide, divideDeclaration } from "./divide.js";
 export { fileCache, fileCacheDeclaration } from "./filecache.js";
 export { fuse, fuseDeclaration } from "./fuse.js";
 export { grid, gridDeclaration } from "./grid.js";
@@ -61,4 +63,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, fileCache, fuse, grid, groupCreate, line, merge, normal, reverse, sphere, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, normal, reverse, sphere, testGeometry, torus, tube, xform];

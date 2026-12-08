@@ -33,6 +33,8 @@ export { appendPoints } from "./appendPoints.js";
 export { appendPrimitives } from "./appendPrimitives.js";
 export { removeElements } from "./removeElements.js";
 export { reversePrimitives } from "./reversePrimitives.js";
+export { dividePolygons } from "./dividePolygons.js";
+export type { DivideOptions } from "./dividePolygons.js";
 export { fusePoints } from "./fusePoints.js";
 export type { FuseOptions, FuseResult } from "./fusePoints.js";
 export { globMatch } from "./glob.js";
