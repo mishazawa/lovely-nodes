@@ -16,6 +16,10 @@ export type CommandError =
   | { readonly type: "parm-is-button"; readonly parm: string }
   /** A parm set only when the node is created, such as a subnet's `inputs` and `outputs`. */
   | { readonly type: "parm-fixed"; readonly path: Path; readonly parm: string }
+  /** `multiparm/insert` or `multiparm/remove` on a parm that is no multiparm of the node's type. */
+  | { readonly type: "not-a-multiparm"; readonly path: Path; readonly parm: string }
+  /** An instance number outside 1 to count (to count + 1 for an insert). */
+  | { readonly type: "instance-out-of-range"; readonly path: Path; readonly parm: string; readonly index: number; readonly count: number }
   | { readonly type: "port-out-of-range"; readonly path: Path; readonly port: "input" | "output"; readonly index: number }
   | { readonly type: "wire-across-networks"; readonly from: OutputRef; readonly to: InputRef }
   | { readonly type: "wire-loop"; readonly from: OutputRef; readonly to: InputRef }

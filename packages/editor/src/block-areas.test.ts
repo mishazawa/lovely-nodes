@@ -64,7 +64,7 @@ describe("convexHull", () => {
   });
 });
 
-describe("block areas in the scene (ADR 0029)", () => {
+describe("block areas in the scene (ADR 0030)", () => {
   it("draws one area around the begin, body and end, grown by the padding, and none around other nodes", () => {
     const built = scene(input(blockGraph()));
     expect(built.blocks).toHaveLength(1);

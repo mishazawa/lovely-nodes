@@ -25,7 +25,7 @@ describe("entry points (ADR 0019, Public API)", () => {
     ]);
   });
 
-  it("the main entry gives the types a host writes, the node tool among them (ADR 0029)", () => {
+  it("the main entry gives the types a host writes, the node tool among them (ADR 0030)", () => {
     // Types leave no runtime key: tsc checks this one resolves from the main entry.
     const tool: main.NodeTool = { name: "forloop", label: "For Loop", fragment: { graph: { nodes: {}, wires: [] }, positions: {} } };
     const fragment: main.Fragment = tool.fragment;

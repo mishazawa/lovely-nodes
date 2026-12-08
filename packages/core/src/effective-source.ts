@@ -33,7 +33,7 @@ export function sourceThroughSubnets(graph: Graph, ref: OutputRef): OutputRef | 
 /**
  * The output whose type a consumer of `ref` really receives: like `sourceThroughSubnets`,
  * but a bypassed node of any kind is passed through to what reaches its input 0 (ADR
- * 0016). With `types`, so is an output typed `*` of a block `begin` or `end` (ADR 0029),
+ * 0016). With `types`, so is an output typed `*` of a block `begin` or `end` (ADR 0030),
  * so one begin and end pair serves every port type. Undefined when that leads to nothing.
  */
 export function forwardedSource(graph: Graph, ref: OutputRef, types?: NodeTypeRegistry): OutputRef | undefined {

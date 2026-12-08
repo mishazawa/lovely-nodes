@@ -11,6 +11,7 @@ import {
   parmPanelModel,
   type PanelInput,
   type PanelParm,
+  type PanelRow,
   type PanelSlider,
   type ParmPanelModel,
 } from "./parm-panel-model.js";
@@ -359,15 +360,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
-    model.parms.forEach((parm, index) => {
-      // A button carries its label itself, as in Houdini; its label cell stays empty.
-      const parmRow = parm.kind === "button" ? row("", buttonField(model.path, parm)) : row(parm.label, parmField(model.path, parm));
-      if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, model.path, parm.name));
-      if (parm.severity !== null) parmRow.classList.add(parm.severity === "error" ? "ln-parm-error" : "ln-parm-warning");
-      if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
-      if (index === 0) parmRow.classList.add("ln-section");
-      if (parm.multiline) parmRow.classList.add("ln-multiline");
-      table.append(parmRow);
+    model.rows.forEach((panelRow, index) => {
+      const tableRow = parmTableRow(model.path, panelRow);
+      if (index === 0) tableRow.classList.add("ln-section");
+      table.append(tableRow);
     });
 
     const content: HTMLElement[] = [...header, table];
@@ -385,6 +381,126 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       content.push(problems);
     }
     return content;
+  }
+
+  /** One row of the parm table (ADR 0029): a parm, a tuple, a multiparm's count or an instance head. */
+  function parmTableRow(path: Path, panelRow: PanelRow): HTMLTableRowElement {
+    switch (panelRow.kind) {
+      case "parm":
+        return parmRow(path, panelRow.parm);
+      case "count": {
+        const countRow = parmRow(path, panelRow.parm);
+        countRow.classList.add("ln-multi-count");
+        countRow.cells[1]?.append(...countButtons(path, panelRow.parm));
+        return countRow;
+      }
+      case "instance":
+        return instanceRow(path, panelRow.multi, panelRow.index);
+      case "tuple":
+        return tupleRow(path, panelRow);
+    }
+  }
+
+  function parmRow(path: Path, parm: PanelParm): HTMLTableRowElement {
+    // A button carries its label itself, as in Houdini; its label cell stays empty.
+    const parmRow = parm.kind === "button" ? row("", buttonField(path, parm)) : row(parm.label, parmField(path, parm));
+    if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, path, parm.name));
+    markSeverity(parmRow, parm.severity);
+    if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
+    if (parm.multiline) parmRow.classList.add("ln-multiline");
+    return parmRow;
+  }
+
+  function markSeverity(tableRow: HTMLTableRowElement, severity: PanelParm["severity"]): void {
+    if (severity !== null) tableRow.classList.add(severity === "error" ? "ln-parm-error" : "ln-parm-warning");
+  }
+
+  /**
+   * A tuple (ADR 0029): one text field per component side by side, each its own
+   * parm (`tx`, `ty`, `tz`): typed into, laddered and right-clicked alone.
+   */
+  function tupleRow(path: Path, tuple: Extract<PanelRow, { kind: "tuple" }>): HTMLTableRowElement {
+    const fields = tuple.parms.map((parm) => tupleComponent(path, parm));
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-tuple";
+    wrapper.append(...fields);
+    const tupleRow = row(tuple.label, wrapper);
+    markSeverity(tupleRow, tuple.severity);
+    showHelp(tupleRow, tuple.label, tuple.help);
+    return tupleRow;
+  }
+
+  function tupleComponent(path: Path, parm: PanelParm): HTMLElement {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.className = parm.expression === null ? "ln-tuple-component" : "ln-tuple-component ln-expression";
+    input.value = fieldText(parm);
+    const field = editableField(path, parm, input);
+    input.addEventListener("contextmenu", (event) => {
+      event.stopPropagation();
+      openParmActions(event, path, parm.name);
+    });
+    if (parm.expression === null) {
+      input.addEventListener("pointerdown", (event) => onLadderPress(event, path, parm, [input]));
+      input.addEventListener("mousedown", preventMiddle);
+      input.addEventListener("auxclick", preventMiddle);
+    }
+    return field;
+  }
+
+  /**
+   * A multiparm count's + (one instance more, at the end), − (the last one
+   * less) and Clear (none): each one `parm/set` of the count, one undo entry.
+   */
+  function countButtons(path: Path, parm: PanelParm): HTMLElement[] {
+    const count = typeof parm.value === "number" ? parm.value : 0;
+    const buttons = [
+      { key: "add", text: "+", title: "Add an instance at the end", to: count + 1 },
+      { key: "remove", text: "−", title: "Remove the last instance", to: count - 1 },
+      { key: "clear", text: "Clear", title: "Remove every instance", to: 0 },
+    ];
+    return buttons.map(({ key, text, title, to }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-multi-button";
+      button.textContent = text;
+      button.title = title;
+      button.disabled = parm.readOnly || to < 0 || to === count;
+      button.dataset["field"] = `count-${key}-${parm.name}`;
+      button.addEventListener("click", () => setParm(pathNow(path), parm.name, to));
+      return button;
+    });
+  }
+
+  /**
+   * The head of a multiparm instance: its number, then insert (a new instance
+   * here, this one and the later ones moving up) and remove (`multiparm/insert`,
+   * `multiparm/remove`; references to the renumbered parms follow).
+   */
+  function instanceRow(path: Path, multi: string, index: number): HTMLTableRowElement {
+    const number = document.createElement("span");
+    number.className = "ln-instance-number";
+    number.textContent = String(index);
+    const actions = [
+      { key: "insert", text: "+", title: "Insert an instance before this one", type: "multiparm/insert" as const },
+      { key: "remove", text: "×", title: "Remove this instance", type: "multiparm/remove" as const },
+    ];
+    const buttons = actions.map(({ key, text, title, type }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-multi-button";
+      button.textContent = text;
+      button.title = title;
+      button.dataset["field"] = `instance-${key}-${multi}-${index}`;
+      button.addEventListener("click", () => {
+        editorStore.dispatch({ type: "graph/edit", commands: [{ type, path: pathNow(path), parm: multi, index }] });
+      });
+      return button;
+    });
+    const instanceRow = row("", number, ...buttons);
+    instanceRow.classList.add("ln-instance-head");
+    return instanceRow;
   }
 
   /** A subnet's "Extract contents" (`subnet/extract`): replaces it with its children (one undo entry). */
@@ -922,7 +1038,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       input.type = "checkbox";
       input.checked = parm.value === true;
     } else if (parm.kind === "string" || parm.kind === "node") {
-      // A node parm is its path as text (ADR 0029); a node picker comes later.
+      // A node parm is its path as text (ADR 0030); a node picker comes later.
       input.type = "text";
       input.spellcheck = false;
       input.value = String(parm.value);

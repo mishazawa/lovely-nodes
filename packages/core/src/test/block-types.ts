@@ -2,7 +2,7 @@ import type { Graph, GraphNode, ParmValue, Wire } from "../graph.js";
 import type { NodeType } from "../node-type.js";
 import { compareWires } from "../wires.js";
 
-// Block node types for tests (ADR 0029), shaped as an adapter would register them.
+// Block node types for tests (ADR 0030), shaped as an adapter would register them.
 
 export const BEGIN = "test::block_begin::v1";
 export const END = "test::block_end::v1";

@@ -16,7 +16,7 @@ export type PlanError =
   | { readonly type: "not-a-subnet"; readonly path: Path }
   /**
    * The plan would put the block `begin` or `meta` at `path` and its `end` in different
-   * networks (ADR 0029).
+   * networks (ADR 0030).
    */
   | { readonly type: "splits-block"; readonly path: Path; readonly end: Path };
 

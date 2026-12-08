@@ -13,7 +13,7 @@ function pasteTool(graph: Graph): Graph {
   return store.getGraph();
 }
 
-describe("the For Loop tool (ADR 0029)", () => {
+describe("the For Loop tool (ADR 0030)", () => {
   it("pastes a linked ffmpeg block, its begin following its end's new name", () => {
     const once = pasteTool({ nodes: {}, wires: [] });
     expect(blocksOf(once, "/", types)).toEqual([{ end: "/block_end1", begin: "/block_begin1", metas: [], body: [] }]);

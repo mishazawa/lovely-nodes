@@ -22,6 +22,7 @@ import {
   type ReferenceMoves,
   type Wire,
 } from "@lovely-nodes/core";
+import { declaredParms as declaredParmsOf } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
 import { topLevelCorner, type Fragment } from "./fragment.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
@@ -71,7 +72,7 @@ export type PasteResult = {
  * (`fragment.network`, else `network`) to where each node lands: a reference to
  * a pasted node follows it to its new name, any other keeps its target, its path
  * recomputed from the copy. A `node` parm's plain path is rewritten the same way
- * with `rewriteNodePath` (ADR 0029): a block's begin copied with its end points at
+ * with `rewriteNodePath` (ADR 0030): a block's begin copied with its end points at
  * the copied end, one copied alone keeps its end. Null when nothing is left to
  * paste or core would refuse the transaction.
  */
@@ -180,12 +181,14 @@ function createCommand(
  * (any kind may hold one, ADR 0023), except an expression on a parm fixed at creation.
  */
 function declaredParms(node: GraphNode, types: NodeTypeRegistry): Record<string, ParmValue> {
-  const templates = getNodeType(types, node.type)?.parms ?? [];
+  const nodeType = getNodeType(types, node.type);
   const parms: Record<string, ParmValue> = {};
-  for (const template of templates) {
+  if (nodeType === undefined) return parms;
+  // Tuple components and multiparm instances included (ADR 0029); a count takes no expression.
+  for (const { template, countOf } of declaredParmsOf(nodeType, node.parms)) {
     const value = node.parms[template.name];
     if (value === undefined) continue;
-    const fits = isExpression(value) ? !isFixedParm(node.type, template.name) : fitsTemplate(value, template);
+    const fits = isExpression(value) ? !isFixedParm(node.type, template.name) && countOf === null : fitsTemplate(value, template);
     if (fits) parms[template.name] = value;
   }
   return parms;
@@ -198,7 +201,7 @@ function underNetwork(network: Path, path: Path): Path {
 
 /**
  * `parms` with every expression's references (ADR 0023) and every plain path of a
- * `node` parm (`nodeParms`, ADR 0029) rewritten for the paste.
+ * `node` parm (`nodeParms`, ADR 0030) rewritten for the paste.
  */
 function withReferencesRewritten(
   parms: Readonly<Record<string, ParmValue>>,
@@ -217,7 +220,10 @@ function withReferencesRewritten(
 /** The names of the node's `node` parms, as its type declares them. */
 function nodeParmsOf(node: GraphNode, types: NodeTypeRegistry): ReadonlySet<string> {
   const names = new Set<string>();
-  for (const template of getNodeType(types, node.type)?.parms ?? []) {
+  const nodeType = getNodeType(types, node.type);
+  if (nodeType === undefined) return names;
+  // Every parm the node stores, multiparm instances included (`obj2`).
+  for (const { template } of declaredParmsOf(nodeType, node.parms)) {
     if (template.type === "node") names.add(template.name);
   }
   return names;
@@ -236,6 +242,7 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
     case "toggle":
       return typeof value === "boolean";
     case "button":
+    case "multi":
       return false;
   }
 }

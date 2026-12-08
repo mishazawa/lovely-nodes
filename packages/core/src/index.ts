@@ -6,7 +6,7 @@ export type { CollapseOptions, CollapseResult } from "./collapse-into-subnet.js"
 export { extractSubnetCommands } from "./extract-subnet.js";
 export type { ExtractResult } from "./extract-subnet.js";
 export type { PlanError, PlanResult } from "./plan-result.js";
-export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, NodeReparent, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
+export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, NodeReparent, MultiparmInsert, MultiparmRemove, ParmSet, WireConnect, WireDisconnect, WireReorder } from "./command.js";
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
 export type { GraphEvent, StoreEvent } from "./event.js";
@@ -34,6 +34,9 @@ export type {
   ValueParmKind,
   ValueParmTemplate,
   ButtonParmTemplate,
+  MultiParmTemplate,
+  BlockParmTemplate,
+  TupleSize,
   StringMenuMode,
   PortType,
 } from "./node-type.js";
@@ -51,6 +54,20 @@ export { nodePathsHeldBy, nodePathsInto } from "./node-path-index.js";
 export type { HeldNodePath, IncomingNodePath } from "./node-path-index.js";
 export { blockLinkOf, blockRoleOf, blocksOf } from "./blocks.js";
 export type { Block, BlockLink } from "./blocks.js";
+export {
+  TUPLE_COMPONENTS,
+  declaredParm,
+  declaredParms,
+  instanceIndex,
+  instanceOfName,
+  instanceParms,
+  isTuple,
+  isValidCount,
+  multiparmCount,
+  multiparmNamed,
+  renumberedName,
+} from "./declared-parms.js";
+export type { DeclaredParm } from "./declared-parms.js";
 export { referenceCycles } from "./reference-cycles.js";
 export type { ParmAddress, ReferenceCycles } from "./reference-cycles.js";
 export type { HeldReference, IncomingReference } from "./reference-index.js";

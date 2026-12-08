@@ -51,6 +51,8 @@ function commandNetworks(command: Command): Path[] {
     case "node/delete":
     case "node/rename":
     case "parm/set":
+    case "multiparm/insert":
+    case "multiparm/remove":
     case "flag/set":
       return [parentOf(command.path)];
     case "wire/connect":

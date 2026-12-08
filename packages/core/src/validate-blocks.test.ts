@@ -6,7 +6,7 @@ import { SUBNET_TYPE, coreNodeTypes } from "./subnet.js";
 import { BEGIN, END, FILTER, META, VIDEO, blockGraph, blockNode, blockTypes, blockWire } from "./test/block-types.js";
 import { validate } from "./validate.js";
 
-// `validate` on `node` parms and blocks (ADR 0029).
+// `validate` on `node` parms and blocks (ADR 0030).
 
 const LINKER = "test::linker::v1";
 const AUDIO = "test::audio::v1";

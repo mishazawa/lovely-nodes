@@ -1,4 +1,4 @@
-# 0029: Blocks (begin, end, meta) and `node` parms
+# 0030: Blocks (begin, end, meta) and `node` parms
 
 Status: accepted 2026-12-08; built 2026-12-08 (core, editor node tools and block areas, ffmpeg unrolling).
 

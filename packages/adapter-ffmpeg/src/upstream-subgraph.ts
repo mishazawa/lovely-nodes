@@ -67,7 +67,7 @@ function visitKey(graph: Graph, ref: OutputRef): string {
  * branches stay out of it. Reports the first node found on a loop instead of walking
  * forever.
  *
- * With `types`, a block is taken whole (ADR 0029): a begin or meta taken brings the end
+ * With `types`, a block is taken whole (ADR 0030): a begin or meta taken brings the end
  * its link names, and an end taken brings every begin and meta naming it, each with its
  * own upstream, until nothing more comes. So a read of a node inside a block (a tap, or
  * a target there) still sees the block's end and iterations, and `validate` sees the

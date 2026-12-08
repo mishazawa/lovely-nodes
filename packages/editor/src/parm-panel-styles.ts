@@ -51,6 +51,14 @@ export const parmPanelCss = `
 .ln-parm-panel tr.ln-parm-warning td.ln-parm-label { color: var(--ln-panel-warning); }
 .ln-parm-panel input.ln-ladder-active { border-color: var(--ln-panel-accent); }
 .ln-parm-panel .ln-field-error { border-color: var(--ln-panel-problem); }
+.ln-parm-panel .ln-tuple { display: flex; gap: 4px; }
+.ln-parm-panel .ln-tuple input.ln-tuple-component { flex: 1; min-width: 0; width: 0; }
+.ln-parm-panel input.ln-tuple-component.ln-expression { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-parm-panel button.ln-multi-button { flex: none; margin-left: 4px; padding: 2px 6px; line-height: 1.2; }
+.ln-parm-panel tr.ln-multi-count td:last-child { display: flex; align-items: center; }
+.ln-parm-panel tr.ln-multi-count .ln-slider-field { flex: 1; }
+.ln-parm-panel tr.ln-instance-head td { padding-top: 6px; border-top: 1px dashed var(--ln-panel-line); }
+.ln-parm-panel .ln-instance-number { color: var(--ln-panel-dim); font-weight: 600; margin-right: 4px; }
 .ln-parm-panel .ln-field-warning { border-color: var(--ln-panel-warning); }
 .ln-parm-panel .ln-expression-field { display: flex; align-items: center; gap: 6px; }
 .ln-parm-panel .ln-expression-mark {

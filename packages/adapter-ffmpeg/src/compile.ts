@@ -133,7 +133,7 @@ function warningOnUserNodes(warning: CompileWarning, userPathOf: (path: Path) =>
  * it and everything upstream (across subnet boundaries, whole blocks), `validate` that subgraph and
  * report every parm in it holding an expression (problems elsewhere don't block), flatten subnets and remove dots (a subnet or dot
  * target compiles what feeds its output; nested nodes keep their paths), unroll blocks
- * (ADR 0029: each body copied once per iteration, begins and ends removed; problems and
+ * (ADR 0030: each body copied once per iteration, begins and ends removed; problems and
  * the source map name the user's nodes, not the copies), run the rewrite passes until a round
  * changes nothing (skipped with `{ passes: false }`; a runaway pass is a
  * `rewrite-limit` problem; a fused target hands over to its stand-in),

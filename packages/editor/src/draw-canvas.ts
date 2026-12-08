@@ -165,7 +165,7 @@ function createPainter(context: CanvasRenderingContext2D, frame: DrawFrame, scal
       itemButtons(item, note, "rgba(0, 0, 0, 0.55)");
     },
 
-    /** Block areas (ADR 0029): each outline with rounded corners, filled on its own so nested blocks overlap visibly. */
+    /** Block areas (ADR 0030): each outline with rounded corners, filled on its own so nested blocks overlap visibly. */
     blocks(blocks: readonly SceneBlock[]): void {
       context.fillStyle = colour("block");
       for (const block of blocks) {

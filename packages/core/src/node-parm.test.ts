@@ -8,7 +8,7 @@ import { createRegistry, type NodeTypeRegistry } from "./node-type.js";
 import { saveGraph } from "./save-graph.js";
 import { SUBNET_TYPE, coreNodeTypes } from "./subnet.js";
 
-// `node` parms (ADR 0029): created, set, loaded and rewritten on rename and reparent.
+// `node` parms (ADR 0030): created, set, loaded and rewritten on rename and reparent.
 
 const LINKER = "test::linker::v1";
 
@@ -206,5 +206,37 @@ describe("node/reparent rewrites node parms", () => {
       { type: "node/reparent", path: "/sub/begin1", parent: "/", name: "begin1" },
       { type: "parm/set", path: "/begin1", parm: "target", value: "../end1" },
     ]);
+  });
+});
+
+describe("node parms inside a multiparm instance (ADR 0029, ADR 0030)", () => {
+  const MULTI = "test::multilinker::v1";
+  const multiTypes: NodeTypeRegistry = createRegistry([
+    ...coreNodeTypes,
+    { type: LINKER, inputs: [], outputs: [{ type: "video" }], parms: [{ name: "target", type: "node", default: "" }] },
+    {
+      type: MULTI,
+      inputs: [],
+      outputs: [{ type: "video" }],
+      parms: [{ name: "objects", type: "multi", default: 2, parms: [{ name: "obj#", type: "node", default: "" }] }],
+    },
+  ]);
+
+  it("rewrites an instance's path on rename of its target, and the inverse restores it", () => {
+    let graph = emptyGraph();
+    for (const command of [
+      { type: "node/create", nodeType: LINKER, parent: "/", name: "a" },
+      { type: "node/create", nodeType: MULTI, parent: "/", name: "m", parms: { obj2: "../a" } },
+    ] as const satisfies readonly Command[]) {
+      const created = applyCommand(graph, command, multiTypes);
+      if (!created.ok) throw new Error(created.error.type);
+      graph = created.graph;
+    }
+    const renamed = applyCommand(graph, { type: "node/rename", path: "/a", name: "b" }, multiTypes);
+    if (!renamed.ok) throw new Error(renamed.error.type);
+    expect(renamed.graph.nodes["/m"]?.parms["obj2"]).toBe("../b");
+    const back = applyTransaction(renamed.graph, renamed.inverse, multiTypes);
+    if (!back.ok) throw new Error(back.error.type);
+    expect(back.graph).toEqual(graph);
   });
 });

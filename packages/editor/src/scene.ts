@@ -244,7 +244,7 @@ export type Scene = {
   /** Sticky notes not hidden in a collapsed box, drawn over boxes and under wires. */
   readonly notes: readonly SceneNote[];
   /**
-   * The areas of the network's blocks (ADR 0029), drawn over boxes and under
+   * The areas of the network's blocks (ADR 0030), drawn over boxes and under
    * notes, wires and nodes; recomputed each scene (`blockAreas`), never hit regions.
    */
   readonly blocks: readonly SceneBlock[];

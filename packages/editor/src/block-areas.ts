@@ -2,7 +2,7 @@ import { blocksOf, type Graph, type NodeTypeRegistry, type Path } from "@lovely-
 import type { Point, Rect } from "./geometry.js";
 
 /**
- * The area drawn behind a block (ADR 0029, Houdini's blob): a convex outline
+ * The area drawn behind a block (ADR 0030, Houdini's blob): a convex outline
  * around the boxes of its begin, metas, body and end, each grown by
  * `BLOCK_PADDING`. The drawer rounds its corners (`BLOCK_RADIUS`) and fills it
  * in the block's colour (`--ln-block`). Never a hit region.

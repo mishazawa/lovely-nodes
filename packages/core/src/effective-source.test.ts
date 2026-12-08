@@ -56,7 +56,7 @@ describe("effectiveSource", () => {
   });
 });
 
-describe("forwardedSource through blocks (ADR 0029)", () => {
+describe("forwardedSource through blocks (ADR 0030)", () => {
   const types = createRegistry(blockTypes);
   const graph = blockGraph(
     { "/src": blockNode(VIDEO), "/begin": blockNode(BEGIN), "/end": blockNode(END), "/meta": blockNode(META), "/lonely": blockNode(END) },

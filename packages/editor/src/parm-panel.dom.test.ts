@@ -7,7 +7,7 @@ import { createEditorStore, type EditorStore } from "./editor-store.js";
 import { mountParmPanel } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
-import { cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 /** A node with a code snippet (a multi-line string parm) and a one-line one. */
 const wrangleTypes: NodeTypeRegistry = createRegistry([
@@ -686,7 +686,7 @@ describe("Parameter panel: the parm context menu (#251)", () => {
   });
 });
 
-describe("Parameter panel: a node parm (ADR 0029)", () => {
+describe("Parameter panel: a node parm (ADR 0030)", () => {
   const linkTypes: NodeTypeRegistry = createRegistry([
     { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
     {
@@ -732,5 +732,58 @@ describe("Parameter panel: a node parm (ADR 0029)", () => {
     editorStore.dispatch({ type: "node/rename", path: "/end1", name: "loop_end" });
     expect(node("/begin1")?.parms["block"]).toBe("../loop_end");
     await expect.poll(() => field("parm-block").value).toBe("../loop_end");
+  });
+});
+
+describe("Parameter panel: tuples and multiparms (ADR 0029)", () => {
+  it("draws a tuple as fields side by side, each set alone", async () => {
+    const { field, node, element } = mount(addGraph(), addTypes, "/add1");
+    const tuple = element.querySelector(".ln-tuple");
+    expect([...(tuple?.querySelectorAll("input") ?? [])].map((input) => input.dataset["field"])).toEqual(["parm-tx", "parm-ty", "parm-tz"]);
+    await typeInto(field("parm-ty"), "2.5");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/add1")?.parms["ty"]).toBe(2.5);
+    await typeInto(field("parm-pt1z"), "(ch ../ref1/tx)");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/add1")?.parms["pt1z"]).toEqual({ expr: "(ch ../ref1/tx)" });
+    await expect.poll(() => field("parm-pt1z").classList.contains("ln-expression")).toBe(true);
+  });
+
+  it("adds an instance with +, and removes the last with −, one undo entry each", async () => {
+    const { field, node, editorStore } = mount(addGraph(), addTypes, "/add1");
+    await userEvent.click(field("count-add-points"));
+    expect(node("/add1")?.parms).toMatchObject({ points: 3, usept3: true, pt3x: 0 });
+    await expect.poll(() => field("parm-pt3y").value).toBe("0");
+    await userEvent.click(field("count-remove-points"));
+    expect(node("/add1")?.parms["points"]).toBe(2);
+    editorStore.undo();
+    expect(node("/add1")?.parms["points"]).toBe(3);
+    editorStore.undo();
+    expect(node("/add1")?.parms).toEqual(addGraph().nodes["/add1"]?.parms);
+  });
+
+  it("removes an instance from its head, renumbering the later ones and the references to them", async () => {
+    const { field, node, element } = mount(addGraph(), addTypes, "/add1");
+    await userEvent.click(field("instance-remove-points-1"));
+    expect(node("/add1")?.parms).toMatchObject({ points: 1, usept1: false, pt1y: 2 });
+    expect(node("/ref1")?.parms["note"]).toEqual({ expr: "(ch ../add1/pt1y)" });
+    await expect.poll(() => element.querySelectorAll(".ln-instance-head").length).toBe(1);
+    expect(field("parm-pt1y").value).toBe("2");
+  });
+
+  it("inserts an instance before another from its head", async () => {
+    const { field, node } = mount(addGraph(), addTypes, "/add1");
+    await userEvent.click(field("instance-insert-points-2"));
+    expect(node("/add1")?.parms).toMatchObject({ points: 3, usept2: true, pt2y: 0, usept3: false, pt3y: 2 });
+    expect(node("/ref1")?.parms["note"]).toEqual({ expr: "(ch ../add1/pt3y)" });
+  });
+
+  it("copies a tuple component and pastes a reference to it", async () => {
+    const { field, node, editorStore, element } = mount(addGraph(), addTypes, "/add1");
+    await pickFromContextMenu(field("parm-pt2y"), "copy");
+    expect(editorStore.getCopiedParm()).toEqual({ node: "/add1", parm: "pt2y" });
+    await pickFromContextMenu(field("parm-tx"), "paste-relative");
+    expect(node("/add1")?.parms["tx"]).toEqual({ expr: "(ch pt2y)" });
+    await expect.poll(() => element.querySelector('[data-field="parm-tx"]')?.classList.contains("ln-expression")).toBe(true);
   });
 });

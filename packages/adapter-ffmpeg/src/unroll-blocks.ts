@@ -180,7 +180,7 @@ function unrollBlock(
 }
 
 /**
- * The graph with every block unrolled (ADR 0029), for the ffmpeg compile after
+ * The graph with every block unrolled (ADR 0030), for the ffmpeg compile after
  * `flattenSubnets` and before the rewrite passes. A block's body is copied once per
  * iteration of its end (`iterations`; 1 when the end is bypassed), in a chain: iteration
  * 1 reads the begin's input, each later one the previous result. Copies are named

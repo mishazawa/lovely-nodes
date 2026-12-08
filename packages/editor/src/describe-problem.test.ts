@@ -32,7 +32,7 @@ describe("describeProblem", () => {
     );
   });
 
-  it("describes node parm paths and blocks (ADR 0029)", () => {
+  it("describes node parm paths and blocks (ADR 0030)", () => {
     expect(
       describeProblem({ type: "broken-node-path", path: "/a", parm: "target", value: "../gone", target: "/gone", reason: "no-node" }),
     ).toBe("target: ../gone names no node");

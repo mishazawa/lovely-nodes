@@ -32,7 +32,7 @@ export type RewrittenReferences = {
  * After the node at `from` and its subtree moved to `to` (rename or reparent), rewrites
  * the parm references that the move affects (ADR 0023): every expression referring into
  * the moved subtree and every expression held inside it; and likewise the paths of
- * `node` parms (ADR 0029), plain values of parms `types` declares `node`. `oldNodes` is
+ * `node` parms (ADR 0030), plain values of parms `types` declares `node`. `oldNodes` is
  * the node table before the move, `rekeyed` the one after re-keying. Only parms whose
  * text changes are rewritten; the inverse sets the old text back rather than rewriting
  * back, so non-normalised paths return byte for byte.

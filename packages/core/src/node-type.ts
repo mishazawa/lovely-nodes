@@ -31,12 +31,15 @@ export type OutputPort = {
   readonly help?: string;
 };
 
-/** The kinds of parm: the six that hold a value, and `button`, which holds none. */
-export type ParmKind = ValueParmKind | "button";
+/**
+ * The kinds of parm: the six that hold a value, `button`, which holds none, and
+ * `multi`, a multiparm (ADR 0029), whose count is stored as an int.
+ */
+export type ParmKind = ValueParmKind | "button" | "multi";
 
 /**
  * The kinds of parm that hold a value in the graph. A `node` parm holds a path to a
- * node (ADR 0029), relative to the holder (`../end1`) or absolute (`/net/end1`), as a
+ * node (ADR 0030), relative to the holder (`../end1`) or absolute (`/net/end1`), as a
  * plain string; `""` names no node.
  */
 export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node";
@@ -44,8 +47,32 @@ export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "no
 /** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
 export type StringMenuMode = "replace" | "toggle";
 
-/** A parm template: one that holds a value, or a button. */
-export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate;
+/** A parm template: one that holds a value, a button, or a multiparm (ADR 0029). */
+export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate | MultiParmTemplate;
+
+/** A template a multiparm's block may hold: a value parm (a tuple too) or a button; no nested multiparm. */
+export type BlockParmTemplate = ValueParmTemplate | ButtonParmTemplate;
+
+/** How many components a tuple parm has (ADR 0029). */
+export type TupleSize = 2 | 3 | 4;
+
+/**
+ * A multiparm (ADR 0029, Houdini's): a variable number of instances of a block of
+ * parms. The count is stored as an int parm named `name`; each child's name holds
+ * one `#`, replaced by the instance number from 1 (`pt#` gives `pt1`, `pt2`, …),
+ * and each instance's parms are stored flat beside the others (`pt1x`, `usept1`).
+ */
+export type MultiParmTemplate = {
+  readonly name: string;
+  /** The count's label, e.g. `Number of Points`. */
+  readonly label?: string;
+  readonly type: "multi";
+  /** Instances a new node starts with; 0 without it. */
+  readonly default?: number;
+  /** The block repeated per instance. */
+  readonly parms: readonly BlockParmTemplate[];
+  readonly help?: string;
+};
 
 export type ValueParmTemplate = {
   readonly name: string;
@@ -77,6 +104,15 @@ export type ValueParmTemplate = {
   readonly menu?: StringMenuMode;
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
+  /**
+   * An `int` or `float` tuple (ADR 0029): 2 to 4 components stored flat as parms
+   * named `name` plus `x`, `y`, `z`, `w` (`t` gives `tx`, `ty`, `tz`), drawn in one
+   * row. Other kinds ignore it. Each component defaults to `default`, or to its
+   * entry of `defaults` when given.
+   */
+  readonly size?: TupleSize;
+  /** Per-component defaults of a tuple, e.g. `[1, 1, 1]`; `default` for a missing entry. */
+  readonly defaults?: readonly number[];
 };
 
 /**
@@ -93,13 +129,13 @@ export type ButtonParmTemplate = {
   readonly help?: string;
 };
 
-/** Whether the template holds a value (every kind but `button`). */
+/** Whether the template holds one value (every kind but `button` and `multi`). */
 export function holdsValue(template: ParmTemplate): template is ValueParmTemplate {
-  return template.type !== "button";
+  return template.type !== "button" && template.type !== "multi";
 }
 
 /**
- * A node type's role in a block (ADR 0029): a `begin` or `meta` names its block's
+ * A node type's role in a block (ADR 0030): a `begin` or `meta` names its block's
  * `end` through `link`, one of its own `node` parms.
  */
 export type BlockRole =
@@ -128,7 +164,7 @@ export type NodeType = {
   readonly minInputs?: number;
   readonly parms: readonly ParmTemplate[];
   /**
-   * The node's role in a block (ADR 0029), Houdini's Block Begin / Block End. Core
+   * The node's role in a block (ADR 0030), Houdini's Block Begin / Block End. Core
    * checks the structure (`validate`) and gives the members (`blocksOf`); what a block
    * means is the adapter's.
    */

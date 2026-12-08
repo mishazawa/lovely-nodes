@@ -213,7 +213,7 @@ describe("collapseIntoSubnetCommands", () => {
   });
 });
 
-describe("collapseIntoSubnetCommands and blocks (ADR 0029)", () => {
+describe("collapseIntoSubnetCommands and blocks (ADR 0030)", () => {
   const blockRegistry = createRegistry([...coreNodeTypes, ...blockTypes]);
   // src → begin → body → end → after; meta → body.
   const graph = blockGraph(

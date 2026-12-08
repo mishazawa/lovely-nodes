@@ -59,7 +59,7 @@ export type Problem =
   /** `parm` is in a parm-to-parm reference cycle, a self-reference included (`referenceCycles`). */
   | { readonly type: "reference-cycle"; readonly path: Path; readonly parm: string; readonly cycle: readonly ParmAddress[] }
   /**
-   * A `node` parm whose non-empty plain path names no node (ADR 0029): `value` is the path
+   * A `node` parm whose non-empty plain path names no node (ADR 0030): `value` is the path
    * as written, `target` the absolute node path it resolves to, null above the root.
    */
   | {
@@ -72,7 +72,7 @@ export type Problem =
     }
   /**
    * A block `begin` or `meta` whose link parm `parm` does not name an `end` of its own
-   * network (ADR 0029): an expression, empty, naming no node (or climbing above the
+   * network (ADR 0030): an expression, empty, naming no node (or climbing above the
    * root), naming a node that is not an end, or one in another network. `target` is the
    * absolute path the link resolves to, null for an expression, an empty link or one
    * above the root.

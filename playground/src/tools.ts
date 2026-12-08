@@ -1,7 +1,7 @@
 import type { NodeTool } from "@lovely-nodes/editor";
 
 /**
- * The node tools the playground's Tab menu offers beside the node types (ADR 0029).
+ * The node tools the playground's Tab menu offers beside the node types (ADR 0030).
  * "For Loop" is ffmpeg's block ready to use: a Block Begin wired into a Block End
  * that its Block End parm names; wire a stream into the begin and put the nodes to
  * repeat between the two. A paste renames them where the names are taken, and the

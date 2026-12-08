@@ -13,7 +13,7 @@ export type TabMenuTypeItem = {
   readonly name: string;
 };
 
-/** One node tool offered by the Tab menu (ADR 0029). */
+/** One node tool offered by the Tab menu (ADR 0030). */
 export type TabMenuToolItem = {
   readonly kind: "tool";
   readonly tool: NodeTool;

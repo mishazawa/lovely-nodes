@@ -1,4 +1,4 @@
-// Test-only: graphs with ffmpeg blocks (ADR 0029), built through core commands.
+// Test-only: graphs with ffmpeg blocks (ADR 0030), built through core commands.
 import type { Command, Graph, ParmValue } from "@lovely-nodes/core";
 import { buildGraph, create, display, wire } from "./build-graph.js";
 

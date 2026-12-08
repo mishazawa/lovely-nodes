@@ -1,7 +1,7 @@
 import type { Fragment } from "./fragment.js";
 
 /**
- * A node tool (ADR 0029): a ready-made piece of network the host offers in the
+ * A node tool (ADR 0030): a ready-made piece of network the host offers in the
  * Tab menu beside the node types, such as an adapter's block (begin and end,
  * wired and linked). Picking it pastes `fragment` centred where the menu
  * opened, as `fragment/paste` does: names suffixed where taken, parm references

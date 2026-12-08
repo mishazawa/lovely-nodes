@@ -1,4 +1,5 @@
 import { blockLinkOf, blockRoleOf } from "./blocks.js";
+import { declaredParm } from "./declared-parms.js";
 import { effectiveSource, forwardedSource } from "./effective-source.js";
 import { isExpression, type Graph, type GraphNode, type OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
@@ -71,7 +72,7 @@ function parmProblems(nodes: Readonly<Record<Path, GraphNode>>, path: Path, node
   // A block link is checked as one (`block-link`), not as a plain path.
   const link = nodeType.block !== undefined && nodeType.block.role !== "end" ? nodeType.block.link : undefined;
   for (const [parm, value] of Object.entries(node.parms)) {
-    const template = nodeType.parms.find((candidate) => candidate.name === parm);
+    const template = declaredParm(nodeType, node.parms, parm)?.template;
     if (template === undefined) {
       problems.push({ type: "undeclared-parm", path, parm });
       continue;
@@ -121,7 +122,7 @@ function referenceProblems(nodes: Readonly<Record<Path, GraphNode>>, path: Path)
 }
 
 /**
- * How many `begin`s of the graph name each `end` of their own network (ADR 0029), links
+ * How many `begin`s of the graph name each `end` of their own network (ADR 0030), links
  * read in `nodes`.
  */
 function countBegins(graph: Graph, types: NodeTypeRegistry, nodes: Readonly<Record<Path, GraphNode>>): Map<Path, number> {
@@ -135,7 +136,7 @@ function countBegins(graph: Graph, types: NodeTypeRegistry, nodes: Readonly<Reco
 }
 
 /**
- * The block problems of the node at `path` (ADR 0029): on an `end`, the number of
+ * The block problems of the node at `path` (ADR 0030): on an `end`, the number of
  * begins naming it when it is not one; on a `begin` or `meta`, a link that names no end
  * of its network, else an end it does not reach along wires. The order is checked only
  * against an end in `graph` itself: one only in `nodes` is outside the part validated.

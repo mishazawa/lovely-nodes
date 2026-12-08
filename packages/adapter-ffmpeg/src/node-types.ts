@@ -286,7 +286,7 @@ export const aconcat: NodeType = {
 };
 
 /**
- * Starts a block (ADR 0029): the nodes between it and the Block End its `block` parm
+ * Starts a block (ADR 0030): the nodes between it and the Block End its `block` parm
  * names are repeated by the compile. Emits nothing; the compile removes it.
  */
 export const blockBegin: NodeType = {
@@ -317,7 +317,7 @@ export const blockBegin: NodeType = {
 };
 
 /**
- * Ends a block (ADR 0029): its result is the last iteration's. Emits nothing; the
+ * Ends a block (ADR 0030): its result is the last iteration's. Emits nothing; the
  * compile unrolls the block and removes it.
  */
 export const blockEnd: NodeType = {

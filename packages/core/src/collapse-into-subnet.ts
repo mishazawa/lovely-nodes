@@ -49,7 +49,7 @@ export type CollapseResult = PlanResult<{ readonly subnet: Path }>;
  *
  * Refused (as a result) for an empty selection, a missing path, nodes of different
  * networks, a `subnet_input` / `subnet_output`, a selection holding a block `begin` or
- * `meta` without its `end` or the end without them (`splits-block`, ADR 0029), and a
+ * `meta` without its `end` or the end without them (`splits-block`, ADR 0030), and a
  * selection a node left outside both reads from and feeds (the subnet would feed itself).
  */
 export function collapseIntoSubnetCommands(

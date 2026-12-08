@@ -9,6 +9,7 @@ import { disconnectWire } from "./disconnect-wire.js";
 import { reorderWire } from "./reorder-wire.js";
 import { setFlag } from "./set-flag.js";
 import { setParm } from "./set-parm.js";
+import { insertInstance, removeInstance } from "./multiparm-commands.js";
 import type { Graph } from "./graph.js";
 import type { NodeTypeRegistry } from "./node-type.js";
 
@@ -34,6 +35,10 @@ export function applyCommand(graph: Graph, command: Command, types: NodeTypeRegi
       return reorderWire(graph, command, types);
     case "parm/set":
       return setParm(graph, command, types);
+    case "multiparm/insert":
+      return insertInstance(graph, command, types);
+    case "multiparm/remove":
+      return removeInstance(graph, command, types);
     case "flag/set":
       return setFlag(graph, command);
   }

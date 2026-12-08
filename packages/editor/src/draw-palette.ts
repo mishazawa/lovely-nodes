@@ -29,7 +29,7 @@ export type NetworkPalette = {
   readonly subnetOutput: string;
   readonly visited: string;
   readonly noteText: string;
-  /** The area behind a block (ADR 0029); translucent, as nested blocks overlap. */
+  /** The area behind a block (ADR 0030); translucent, as nested blocks overlap. */
   readonly block: string;
   /** A CSS font family list. */
   readonly font: string;

@@ -121,7 +121,7 @@ function withTools(query: string, filter: TabMenuFilter = { outputType: null, sh
   return tabMenuItems(labelled, query, filter, [forLoop]).map((item) => item.label);
 }
 
-describe("tabMenuItems with node tools (ADR 0029)", () => {
+describe("tabMenuItems with node tools (ADR 0030)", () => {
   it("lists tools among the types, by label", () => {
     expect(withTools("").slice(3)).toEqual(["Copy to Points", "Flip Horizontal", "Flip Vertical", "For Loop"]);
     expect(tabMenuItems(labelled, "for", NO_TAB_FILTER, [forLoop])[0]).toEqual({ kind: "tool", tool: forLoop, label: "For Loop", name: "forloop" });

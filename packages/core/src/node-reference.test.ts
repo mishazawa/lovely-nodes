@@ -103,3 +103,25 @@ describe("labelInitials", () => {
     expect(labelInitials("Rotate 90°")).toBe("r9");
   });
 });
+
+describe("nodeReferenceMarkdown: tuples and multiparms (ADR 0029)", () => {
+  it("lists a tuple with its size and a multiparm's block under its count", () => {
+    const text = nodeReferenceMarkdown(
+      [
+        {
+          type: "test::add::v1",
+          inputs: [],
+          outputs: [],
+          parms: [
+            { name: "t", label: "Translate", type: "float", size: 3, default: 0, defaults: [0, 1, 0] },
+            { name: "points", label: "Number of Points", type: "multi", default: 1, parms: [{ name: "pt#", label: "Point #", type: "float", size: 3, default: 0 }] },
+          ],
+        },
+      ],
+      { title: "Test" },
+    );
+    expect(text).toContain("| Translate | `t` | float×3 | `0`, `1`, `0` |");
+    expect(text).toContain("| Number of Points | `points` | multi | 1 | A multiparm");
+    expect(text).toContain("| Point # | `pt#` | float×3 | `0` |");
+  });
+});

@@ -1,4 +1,5 @@
 import {
+  declaredParm,
   getNodeType,
   isExpression,
   isValidName,
@@ -54,7 +55,8 @@ export function panelEditCommands(
       return [{ type: "flag/set", path, flag: edit.flag, value: node.flags[edit.flag] !== true }];
     }
     case "parm": {
-      const template = getNodeType(types, node.type)?.parms.find((parm) => parm.name === edit.parm);
+      const nodeType = getNodeType(types, node.type);
+      const template = nodeType === undefined ? undefined : declaredParm(nodeType, node.parms, edit.parm)?.template;
       if (template === undefined) return null;
       const value = parseParmInput(template, edit.input);
       if (value === null || sameParmValue(value, node.parms[edit.parm])) return null;
@@ -95,7 +97,7 @@ function hasWireInto(graph: Graph, path: Path, input: number): boolean {
  *   that value (`plainParmValue`); any other text is an expression `{ expr }`
  *   of the trimmed text, so `(ch ../box1/sizey) * 2` typed into a float field
  *   is stored as an expression. A toggle's box gives its checked state.
- * - `string` and `node` (a node path, ADR 0029): the text itself, except text wholly wrapped in backticks,
+ * - `string` and `node` (a node path, ADR 0030): the text itself, except text wholly wrapped in backticks,
  *   `` `(ch ../box1/name)` ``, which is the expression between them. A leading
  *   backslash escapes that: `` \`text` `` is the literal `` `text` `` (one
  *   backslash is removed, so `parmFieldText` can show any literal).
@@ -140,6 +142,7 @@ export function plainParmValue(template: ParmTemplate, text: string): ParmValue 
       return null;
     }
     case "button":
+    case "multi":
       return null;
   }
 }

@@ -96,7 +96,7 @@ export type EditorStoreOptions = {
    */
   readonly onParmPress?: ParmPressListener;
   /**
-   * Node tools (ADR 0029): ready-made pieces of network, such as an adapter's
+   * Node tools (ADR 0030): ready-made pieces of network, such as an adapter's
    * block, that the Tab menu lists beside the node types; a pick is
    * `fragment/paste` of the tool's fragment. None when left out.
    */

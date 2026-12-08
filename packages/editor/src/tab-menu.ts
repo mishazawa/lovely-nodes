@@ -25,7 +25,7 @@ export type TabMenuOptions = {
    */
   readonly onPick: (nodeType: NodeTypeRef) => void;
   /**
-   * The host's node tools (ADR 0029), listed among the types while the port
+   * The host's node tools (ADR 0030), listed among the types while the port
    * filter is off (see `tabMenuItems`). None when left out.
    */
   readonly tools?: readonly NodeTool[];

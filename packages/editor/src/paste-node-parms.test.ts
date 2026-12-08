@@ -6,7 +6,7 @@ import { pastedParmValue } from "./parm-paste.js";
 import { pasteFragment, type PasteResult } from "./paste-fragment.js";
 import { BEGIN, blockGraph, blockNode, blockTypes as types, END, subnetNode } from "./test/block-fixtures.js";
 
-// `node` parms follow copy, paste and duplicate as parm references do (ADR 0029).
+// `node` parms follow copy, paste and duplicate as parm references do (ADR 0030).
 
 function throughClipboard(graph: Graph, network: string, paths: readonly string[]): Fragment {
   const copied = copyFragment(graph, {}, network, paths);
@@ -32,7 +32,7 @@ function linkOf(graph: Graph, path: string): unknown {
   return graph.nodes[path]?.parms["block"];
 }
 
-describe("node parms on copy and paste (ADR 0029)", () => {
+describe("node parms on copy and paste (ADR 0030)", () => {
   it("points a begin copied with its end at the copied end", () => {
     const graph = blockGraph();
     const fragment = throughClipboard(graph, "/", ["/begin1", "/blur1", "/end1"]);
@@ -76,7 +76,7 @@ describe("node parms on copy and paste (ADR 0029)", () => {
   });
 });
 
-describe("Paste Value between node parms (ADR 0029)", () => {
+describe("Paste Value between node parms (ADR 0030)", () => {
   const graph: Graph = {
     nodes: {
       "/end1": blockNode(END),

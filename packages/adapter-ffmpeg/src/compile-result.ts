@@ -18,7 +18,7 @@ export type CompileProblem =
   /** The rewrite passes still changed the graph after `rounds` rounds; `pass` is the runaway (ADR 0011). */
   | { readonly type: "rewrite-limit"; readonly pass: string; readonly rounds: number }
   /**
-   * A block end's `iterations` is not a whole number from 0 to `max` (ADR 0029), so the
+   * A block end's `iterations` is not a whole number from 0 to `max` (ADR 0030), so the
    * compile cannot unroll the block. `value` is the parm as stored.
    */
   | { readonly type: "block-iterations"; readonly path: Path; readonly parm: string; readonly value: ParmValue | undefined; readonly max: number }

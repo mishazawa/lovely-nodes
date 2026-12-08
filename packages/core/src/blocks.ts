@@ -9,7 +9,7 @@ import { wiresFrom, wiresInto } from "./wires.js";
 type Nodes = Readonly<Record<Path, GraphNode>>;
 
 /**
- * A block (ADR 0029): one `end`, the one `begin` naming it and the `meta`s naming it,
+ * A block (ADR 0030): one `end`, the one `begin` naming it and the `meta`s naming it,
  * all in one network. The body is every node the begin or a meta reaches along wires
  * that reaches the end, the begin, metas and end themselves excluded (a nested block's
  * members are in it). `metas` and `body` are sorted by path.

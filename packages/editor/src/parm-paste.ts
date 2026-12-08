@@ -1,4 +1,5 @@
 import {
+  declaredParm,
   getNodeType,
   holdsValue,
   isExpression,
@@ -29,7 +30,8 @@ export type ParmPasteKind = "relative-reference" | "absolute-reference" | "value
 export function valueTemplateOf(graph: Graph, types: NodeTypeRegistry, path: Path, parm: string): ValueParmTemplate | null {
   const node = graph.nodes[path];
   if (node === undefined) return null;
-  const template = getNodeType(types, node.type)?.parms.find((each) => each.name === parm);
+  const nodeType = getNodeType(types, node.type);
+  const template = nodeType === undefined ? undefined : declaredParm(nodeType, node.parms, parm)?.template;
   return template !== undefined && holdsValue(template) ? template : null;
 }
 
@@ -48,7 +50,7 @@ export function parmValueOf(graph: Graph, types: NodeTypeRegistry, path: Path, p
  * `referencePathBetween` or `referenceTargetPath`. A value is the copied
  * parm's: an expression is pasted as it is, its references rewritten for the
  * new holder so each keeps its target (as a copy and paste of nodes does), and
- * so is the path of one `node` parm pasted into another (ADR 0029); a
+ * so is the path of one `node` parm pasted into another (ADR 0030); a
  * plain value is converted to the receiving parm's kind through its text
  * (`3` into a string parm is `"3"`), null when it is no value of that kind.
  */

@@ -185,7 +185,7 @@ describe("extractSubnetCommands", () => {
   });
 });
 
-describe("extractSubnetCommands and blocks (ADR 0029)", () => {
+describe("extractSubnetCommands and blocks (ADR 0030)", () => {
   it("extracts a subnet holding a whole block, its links still naming the end", () => {
     const blockRegistry = createRegistry([...coreNodeTypes, ...blockTypes]);
     const graph = blockGraph(

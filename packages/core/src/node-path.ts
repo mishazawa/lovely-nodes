@@ -2,7 +2,7 @@ import { ROOT, childPath, parentOf, type Path } from "./path.js";
 import { mappedPath, type ReferenceMoves } from "./rewrite-references.js";
 
 /**
- * The node a `node` parm's path names (ADR 0029), read from the node at `holder` that
+ * The node a `node` parm's path names (ADR 0030), read from the node at `holder` that
  * holds it. An absolute path starts at the root, a relative one at the holder itself,
  * so `../end1` is a sibling and `.` the holder; `..` climbs one level, `.` and empty
  * segments stay. Null for the empty path (it names no node) and for one that climbs
@@ -41,7 +41,7 @@ export function nodePathBetween(holder: Path, target: Path): string {
 
 /**
  * A `node` parm's path rewritten after nodes moved, by the rules of `rewriteReferences`
- * (ADR 0029, 0023): resolved from `holderFrom`, mapped through `moved` and written back
+ * (ADR 0030, 0023): resolved from `holderFrom`, mapped through `moved` and written back
  * from `holderTo`. The text is kept when, read from `holderTo`, it still names the
  * mapped target; otherwise an absolute path is written afresh as absolute, a relative
  * one as the shortest relative path. The empty path and one climbing above the root

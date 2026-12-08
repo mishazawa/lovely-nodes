@@ -1,9 +1,10 @@
+import { declaredParms } from "./declared-parms.js";
 import type { GraphNode } from "./graph.js";
 import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { resolveNodePath } from "./node-path.js";
 import { ROOT, parentOf, type Path } from "./path.js";
 
-/** A path one of a node's `node` parms holds (ADR 0029), and the node it names. */
+/** A path one of a node's `node` parms holds (ADR 0030), and the node it names. */
 export type HeldNodePath = {
   readonly parm: string;
   readonly value: string;
@@ -20,7 +21,7 @@ export type IncomingNodePath = {
 };
 
 /**
- * Which `node` parm names which node (ADR 0029), the sibling of the reference index
+ * Which `node` parm names which node (ADR 0030), the sibling of the reference index
  * (`reference-index.ts`). Only plain, non-empty values of parms the node's type declares
  * `node` are read: an expression's references are the reference index's, and a node of
  * unknown type has no declared kinds. Lists follow the table's order of nodes, then each
@@ -70,7 +71,8 @@ function buildNodePathIndex(nodes: Nodes, types: NodeTypeRegistry): NodePathInde
     const nodeType = getNodeType(types, node.type);
     if (nodeType === undefined) continue;
     const nodeParms = new Set<string>();
-    for (const template of nodeType.parms) {
+    // Every parm the node stores, multiparm instances included (`obj2`).
+    for (const { template } of declaredParms(nodeType, node.parms)) {
       if (template.type === "node") nodeParms.add(template.name);
     }
     if (nodeParms.size === 0) continue;

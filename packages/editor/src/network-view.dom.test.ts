@@ -552,7 +552,7 @@ describe("network view: the Tab menu", () => {
     expect(view.selected()).toEqual(["/src"]);
   });
 
-  it("lists a node tool and pastes its fragment at the spot on a pick, selected, as one undo entry (ADR 0029)", async () => {
+  it("lists a node tool and pastes its fragment at the spot on a pick, selected, as one undo entry (ADR 0030)", async () => {
     const view = mountTestView(sceneGraph(), sceneLayout, {}, [chainTool]);
     await view.moveTo(EMPTY);
     await userEvent.keyboard("{Tab}");
