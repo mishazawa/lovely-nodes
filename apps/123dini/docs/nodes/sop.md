@@ -10,6 +10,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Circle](#circle) | `circle` |  | Creates a circle as one polygon in a plane, or an arc of one as a polyline or a wedge. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [Curve](#curve) | `curve` |  | Creates one polyline through the points listed in Coordinates, open unless Close is on. |
+| [Divide](#divide) | `divide` |  | Splits polygons into convex pieces of at most a number of sides; with 3 it triangulates. |
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
 | [Fuse](#fuse) | `fuse` |  | Merges points closer than a distance into one, at their average position, and cleans up what that leaves behind. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
@@ -163,6 +164,28 @@ Creates one polyline through the points listed in Coordinates, open unless Close
 |---|---|---|---|---|
 | Coordinates | `coords` | string | `0,0,0 1,0,0 1,0,1` | The points, separated by spaces, each as x,y,z (missing components are 0), e.g. 0,0,0 1,0,0 1,1,0. |
 | Close | `close` | toggle | `false` | Join the last point back to the first: a closed polygon instead of an open polyline. |
+
+## Divide
+
+`sop::divide::v1` · new nodes are named `divide1`, `divide2`, … · Tab finds it by `divide`, `triangulate`
+
+Splits polygons into convex pieces of at most a number of sides; with 3 it triangulates.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry whose polygons are divided; open polylines pass through.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to divide: a pattern, empty for all. |
+| Convex Polygons | `convex` | toggle | `true` | Split polygons into convex pieces. Off: the geometry passes through. |
+| Maximum Edges | `numedges` | int | `3` | The most sides a piece may have, at least 3. A convex polygon with no more sides stays as it is. |
 
 ## File Cache
 

@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Divide. It splits polygons into convex pieces of at most Maximum Edges sides; with 3, the default, it triangulates, concave polygons included.
+
 - New nodes: Reverse (polygons face the other way, polylines run from their other end; their `N` is negated to match) and Fuse (points closer than Snap Distance become one, at their average; repeated vertices and the primitives left degenerate are removed).
 
 - New node: Normal. It adds `N` to vertices (edges sharper than the Cusp Angle stay hard, 180 smooths everything), points, primitives or the detail, weighting faces equally, by corner angle or by area. The viewport shades with it, so a low-poly sphere looks round.
