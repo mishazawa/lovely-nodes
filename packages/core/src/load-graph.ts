@@ -1,7 +1,7 @@
 import { declaredParms } from "./declared-parms.js";
 import { isDot } from "./dot.js";
-import { normalizeFlags } from "./flags.js";
-import type { Flags, Graph, GraphNode, ParmValue, Wire } from "./graph.js";
+import { isFlagName, normalizeFlags } from "./flags.js";
+import type { FlagName, Flags, Graph, GraphNode, ParmValue, Wire } from "./graph.js";
 import { FORMAT_MARKER, FORMAT_VERSION } from "./json-format.js";
 import type { LoadError } from "./load-error.js";
 import { migrateToLatest } from "./migrations.js";
@@ -170,10 +170,10 @@ function readFlags(value: unknown, at: string, errors: LoadError[]): Flags | und
     errors.push({ type: "malformed", at, expected: "object" });
     return undefined;
   }
-  const flags: { display?: true; bypass?: true } = {};
+  const flags: { -readonly [name in FlagName]?: true } = {};
   let valid = true;
   for (const [name, raw] of Object.entries(value)) {
-    if (name !== "display" && name !== "bypass") {
+    if (!isFlagName(name)) {
       errors.push({ type: "malformed", at: pointer(at, name), expected: "a known flag" });
       valid = false;
     } else if (typeof raw !== "boolean") {

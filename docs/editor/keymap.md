@@ -17,7 +17,9 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | `collapse` | Shift+C | collapse the selection into a subnet | `selection/collapse` |
 | `networkBox` | Shift+O | network box around the selection | `box/create` |
 | `stickyNote` | Shift+P | sticky note at the pointer | `note/create` |
-| `bypass` | Q | toggle bypass on the selected nodes (on all unless every one has it, then off; dots skipped) | `selection/bypass` |
+| `bypass` | Q | toggle bypass on the selected nodes (on all unless every one has it, then off; dots skipped) | `selection/toggle-flag` `bypass` |
+| `template` | W | toggle template on the selected nodes, the same way | `selection/toggle-flag` `template` |
+| `lock` | none | toggle lock on the selected nodes, the same way | `selection/toggle-flag` `lock` |
 | `display` | R | display flag on the current node (a dot current: the last selected node that is not a dot) | `selection/display` |
 | `knife` (hold) | Y | cut wires with a stroke | `mode: "knife"` of the next `pointer/down` |
 | `wireStroke` (hold) | J | wire many nodes in one stroke | `mode: "wire-stroke"` of the next `pointer/down` |

@@ -559,6 +559,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const flags: { flag: FlagName; label: string; on: boolean }[] = [
       { flag: "display", label: "Display", on: model.display },
       { flag: "bypass", label: "Bypass", on: model.bypass },
+      { flag: "template", label: "Template", on: model.template },
+      { flag: "lock", label: "Lock", on: model.lock },
     ];
     return flags.map(({ flag, label, on }) => {
       const button = document.createElement("button");

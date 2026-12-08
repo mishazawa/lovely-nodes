@@ -23,6 +23,8 @@ export type KeymapAction =
   | "networkBox"
   | "stickyNote"
   | "bypass"
+  | "template"
+  | "lock"
   | "display"
   | "knife"
   | "wireStroke"
@@ -88,6 +90,8 @@ export const DEFAULT_KEYMAP: Readonly<Record<KeymapAction, readonly string[]>> =
   networkBox: ["Shift+O"],
   stickyNote: ["Shift+P"],
   bypass: ["Q"],
+  template: ["W"],
+  lock: [],
   display: ["R"],
   knife: ["Y"],
   wireStroke: ["J"],

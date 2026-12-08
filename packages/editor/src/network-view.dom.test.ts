@@ -251,6 +251,9 @@ describe("network view: wires, flags and keys", () => {
     expect(view.store.getGraph().nodes["/flt"]?.flags.display).toBe(true);
     await view.click(centreOf(view.sceneNode("/flt").bypassFlag));
     expect(view.store.getGraph().nodes["/flt"]?.flags.bypass).not.toBe(true);
+    await view.click(centreOf(view.sceneNode("/flt").templateFlag));
+    await view.click(centreOf(view.sceneNode("/flt").lockFlag));
+    expect(view.store.getGraph().nodes["/flt"]?.flags).toEqual({ display: true, template: true, lock: true });
   });
 
   it("deletes the selection on Delete", async () => {

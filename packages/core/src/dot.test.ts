@@ -117,7 +117,7 @@ describe("validate through a dot", () => {
 describe("flags on a dot", () => {
   it("refuses flag/set on a dot, whatever the flag or value", () => {
     const graph = graphOf({ "/v": displayed(video), "/dot1": dot }, []);
-    for (const flag of ["display", "bypass"] as const) {
+    for (const flag of ["display", "bypass", "template", "lock"] as const) {
       for (const value of [true, false]) {
         const result = applyCommand(graph, { type: "flag/set", path: "/dot1", flag, value }, types);
         expect(result).toEqual({ ok: false, error: { type: "flag-on-dot", path: "/dot1", flag } });
@@ -132,7 +132,7 @@ describe("flags on a dot", () => {
 
   it("drops a dot's flags when loading", () => {
     const loaded = loadGraph(
-      { format: "lovely-nodes", version: 1, nodes: { "/dot1": { type: DOT_TYPE, flags: { display: true, bypass: true } } }, wires: [] },
+      { format: "lovely-nodes", version: 1, nodes: { "/dot1": { type: DOT_TYPE, flags: { display: true, bypass: true, template: true, lock: true } } }, wires: [] },
       types,
     );
     expect(loaded.ok && loaded.graph.nodes["/dot1"]).toEqual(dot);

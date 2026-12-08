@@ -8,7 +8,7 @@ import { describePlanError } from "./describe-plan-error.js";
 import { duplicateSelection } from "./duplicate-selection.js";
 import { contextMenuSelection } from "./context-menu.js";
 import type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
-import { bypassSelectionCommands, displaySelectionCommands } from "./flag-selection.js";
+import { displaySelectionCommands, toggleSelectionFlagCommands } from "./flag-selection.js";
 import { extractContents } from "./extract-contents.js";
 import type { Point } from "./geometry.js";
 import { restorePositions } from "./history.js";
@@ -71,8 +71,8 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
     }
     case "selection/collapse":
       return subnetEdit(state, collapseSelection({ graph, types, selection: state.selection, layout: state.layout }));
-    case "selection/bypass":
-      return graphEdit(state, bypassSelectionCommands(graph, state.selection));
+    case "selection/toggle-flag":
+      return graphEdit(state, toggleSelectionFlagCommands(graph, state.selection, intent.flag));
     case "selection/display":
       return graphEdit(state, displaySelectionCommands(graph, state.selection));
     case "selection/set": {

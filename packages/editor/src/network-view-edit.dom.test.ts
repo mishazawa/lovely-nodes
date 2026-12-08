@@ -257,7 +257,7 @@ describe("network view: box titles and notes edited in place", () => {
 });
 
 describe("network view: flag keys", () => {
-  it("Q toggles bypass on the selected nodes and R puts display on the current one, one undo entry each", async () => {
+  it("Q and W toggle bypass and template on the selected nodes and R puts display on the current one, one undo entry each", async () => {
     const view = mount();
     await view.moveTo(EMPTY);
     view.editorStore.dispatch({ type: "selection/set", nodes: ["/src", "/flt"] });
@@ -270,6 +270,10 @@ describe("network view: flag keys", () => {
     expect(flags("/far")?.display).toBeUndefined();
     await userEvent.keyboard("q");
     expect(flags("/src")?.bypass).toBeUndefined();
+    await userEvent.keyboard("w");
+    expect(flags("/src")?.template).toBe(true);
+    expect(flags("/flt")?.template).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
     expect(view.editorStore.undo()).toBe(true);
     expect(view.editorStore.undo()).toBe(true);
     expect(flags("/far")?.display).toBe(true);

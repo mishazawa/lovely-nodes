@@ -2,7 +2,7 @@ import { worstSeverity } from "./adapter-problem.js";
 import { BOX_TITLE_HEIGHT, ITEM_BUTTON_SIZE, NOTE_LINE_HEIGHT } from "./boxes-notes.js";
 import type { SceneBox, SceneNote } from "./boxes-notes-scene.js";
 import type { PaletteColour } from "./draw-palette.js";
-import { FLAG_WIDTH, NODE_WIDTH, type Point, type Rect } from "./geometry.js";
+import { FLAG_SIDE_WIDTH, NODE_WIDTH, type Point, type Rect } from "./geometry.js";
 import type { SceneNode, SceneWire } from "./scene.js";
 
 /**
@@ -115,11 +115,11 @@ export function nameAt(node: SceneNode): Point {
 export const SIDE_NOTE_GAP = 6;
 
 /**
- * The problem mark (`!`) inside a box, left of the display flag: `at` is its
+ * The problem mark (`!`) inside a box, left of the template flag: `at` is its
  * baseline, `rect` the area that shows the problems as a tooltip.
  */
 export function problemMark(node: SceneNode): { readonly at: Point; readonly rect: Rect } {
-  const x = node.box.x + NODE_WIDTH - FLAG_WIDTH - 14;
+  const x = node.box.x + NODE_WIDTH - FLAG_SIDE_WIDTH - 14;
   return { at: { x, y: node.box.y + 19 }, rect: { x: x - 2, y: node.box.y + 6, width: 10, height: 16 } };
 }
 

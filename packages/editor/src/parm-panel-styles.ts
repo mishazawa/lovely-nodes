@@ -6,6 +6,7 @@ export const parmPanelCss = `
 .ln-parm-panel {
   --ln-panel-text: #d8dbe0; --ln-panel-dim: #8b929c; --ln-panel-field: #33373d; --ln-panel-line: #41464e;
   --ln-panel-accent: #f0a640; --ln-panel-problem: #e5605a; --ln-panel-warning: #e8c33c; --ln-panel-display: #3f8be0; --ln-panel-bypass: #e3cf43;
+  --ln-panel-template: #c77dbf; --ln-panel-lock: #b5654a;
   --ln-panel-expression: #7fc6a4; --ln-panel-label-max: 160px;
   color: var(--ln-panel-text); font: 13px/1.4 system-ui, -apple-system, sans-serif;
 }
@@ -39,6 +40,8 @@ export const parmPanelCss = `
 .ln-parm-panel button { cursor: pointer; margin-right: 4px; }
 .ln-parm-panel button.ln-on.ln-display { background: var(--ln-panel-display); border-color: var(--ln-panel-display); color: #fff; }
 .ln-parm-panel button.ln-on.ln-bypass { background: var(--ln-panel-bypass); border-color: var(--ln-panel-bypass); color: #222; }
+.ln-parm-panel button.ln-on.ln-template { background: var(--ln-panel-template); border-color: var(--ln-panel-template); color: #fff; }
+.ln-parm-panel button.ln-on.ln-lock { background: var(--ln-panel-lock); border-color: var(--ln-panel-lock); color: #fff; }
 .ln-parm-panel .ln-unwired { color: var(--ln-panel-dim); }
 .ln-parm-panel button.ln-reorder { margin: 0 0 0 4px; padding: 0 5px; font-size: 10px; }
 .ln-parm-panel button.ln-reorder:disabled { opacity: 0.35; cursor: default; }

@@ -130,14 +130,14 @@ describe("one-shot intents through the editor store", () => {
     expect(t.graph().nodes["/src1"]).toBeUndefined();
   });
 
-  describe("selection/bypass and selection/display", () => {
+  describe("selection/toggle-flag and selection/display", () => {
     it("bypass toggles the selected nodes as one entry, then back", () => {
       const t = setup();
       t.select("/src", "/f");
-      expect(t.run({ type: "selection/bypass" })).toEqual({ ok: true, message: null });
+      expect(t.run({ type: "selection/toggle-flag", flag: "bypass" })).toEqual({ ok: true, message: null });
       expect(t.graph().nodes["/src"]?.flags.bypass).toBe(true);
       expect(t.graph().nodes["/f"]?.flags.bypass).toBe(true);
-      t.run({ type: "selection/bypass" });
+      t.run({ type: "selection/toggle-flag", flag: "bypass" });
       expect(t.graph().nodes["/src"]?.flags.bypass).toBeUndefined();
       t.editorStore.undo();
       expect(t.graph().nodes["/f"]?.flags.bypass).toBe(true);

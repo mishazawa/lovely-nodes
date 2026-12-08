@@ -1,20 +1,23 @@
-import { isDot, type Command, type Graph, type Path } from "@lovely-nodes/core";
+import { isDot, type Command, type FlagName, type Graph, type Path } from "@lovely-nodes/core";
 import type { Selection } from "./scene.js";
 
+/** The flags a key toggles on many nodes at once; display goes to one node only. */
+export type ToggledFlag = Exclude<FlagName, "display">;
+
 /**
- * The transaction that toggles bypass on the selected nodes (the `bypass`
- * key, Q), or null when no selected node can carry it. Dots have no flags and
- * are left out. When every one is bypassed the flag comes off all of them,
- * else it goes on all of them, as in Houdini: a mixed selection ends up
- * bypassed. Only the nodes whose flag changes get a `flag/set`.
+ * The transaction that toggles `flag` on the selected nodes (the `bypass`,
+ * `template` and `lock` keys), or null when no selected node can carry it.
+ * Dots have no flags and are left out. When every one has the flag it comes
+ * off all of them, else it goes on all of them, as in Houdini: a mixed
+ * selection ends up with it. Only the nodes whose flag changes get a `flag/set`.
  */
-export function bypassSelectionCommands(graph: Graph, selection: Selection): Command[] | null {
+export function toggleSelectionFlagCommands(graph: Graph, selection: Selection, flag: ToggledFlag): Command[] | null {
   const paths = flaggable(graph, selection.nodes);
   if (paths.length === 0) return null;
-  const value = !paths.every((path) => graph.nodes[path]?.flags.bypass === true);
+  const value = !paths.every((path) => graph.nodes[path]?.flags[flag] === true);
   const commands: Command[] = [];
   for (const path of paths) {
-    if ((graph.nodes[path]?.flags.bypass === true) !== value) commands.push({ type: "flag/set", path, flag: "bypass", value });
+    if ((graph.nodes[path]?.flags[flag] === true) !== value) commands.push({ type: "flag/set", path, flag, value });
   }
   return commands;
 }

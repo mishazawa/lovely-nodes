@@ -137,6 +137,8 @@ export type ParmPanelModel = {
   readonly known: boolean;
   readonly display: boolean;
   readonly bypass: boolean;
+  readonly template: boolean;
+  readonly lock: boolean;
   /** A subnet: the panel offers "Extract contents". */
   readonly extractable: boolean;
   readonly inputs: readonly PanelInput[];
@@ -218,6 +220,8 @@ export function parmPanelModel(
     known: nodeType !== undefined,
     display: node.flags.display === true,
     bypass: node.flags.bypass === true,
+    template: node.flags.template === true,
+    lock: node.flags.lock === true,
     extractable: isSubnet(node),
     inputs,
     parms,

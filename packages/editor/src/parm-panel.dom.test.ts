@@ -249,7 +249,7 @@ describe("Parameter panel: a multi-line string parm", () => {
     const { field } = mount(wrangleGraph("a"), wrangleTypes, "/w");
     await userEvent.click(field("parm-snippet"));
     await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
-    expect(focusedField()).toBe("flag-bypass");
+    expect(focusedField()).toBe("flag-lock");
     expect(field<HTMLTextAreaElement>("parm-snippet").value).toBe("a");
   });
 });

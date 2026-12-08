@@ -205,6 +205,14 @@ describe("loadGraph fills and tolerates", () => {
     expect(graph.nodes["/b"]?.flags).toEqual({ bypass: true });
   });
 
+  it("loads and saves template and lock", () => {
+    const graph = mustLoad(
+      doc({ "/a": { type: "test::filter::v1", parms: {}, flags: { lock: true, template: true, bypass: false } } }),
+    );
+    expect(graph.nodes["/a"]?.flags).toEqual({ template: true, lock: true });
+    expect(saveGraph(graph).nodes["/a"]?.flags).toEqual({ template: true, lock: true });
+  });
+
   it("treats a missing wires field as no wires", () => {
     const graph = mustLoad({ format: "lovely-nodes", version: 1, nodes: {} });
     expect(graph).toEqual(emptyGraph());
