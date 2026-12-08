@@ -30,6 +30,8 @@ describe("entry points (ADR 0019, Public API)", () => {
     const tool: main.NodeTool = { name: "forloop", label: "For Loop", fragment: { graph: { nodes: {}, wires: [] }, positions: {} } };
     const fragment: main.Fragment = tool.fragment;
     expect(fragment.positions).toEqual({});
+    const nodeIcon: main.NodeIcon = () => null;
+    expect(nodeIcon("flip")).toBeNull();
   });
 
   it("the planners, gesture steps, scene and drawing are only in /internals", () => {

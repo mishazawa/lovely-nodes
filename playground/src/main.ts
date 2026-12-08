@@ -8,6 +8,7 @@ import { commandSegments } from "./fused-filters.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { asksForSave, persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
 import { recomputeNow, type SliderUpdate } from "./recompute.js";
+import { playgroundNodeIcon } from "./icons.js";
 import { playgroundTools } from "./tools.js";
 import { playgroundTypes } from "./types.js";
 import { displayNodeOf, shownNodeCaption } from "./viewer.js";
@@ -57,6 +58,7 @@ const { store, editorStore } = mountEditor({
   types,
   data: restored.editor,
   tools: playgroundTools,
+  nodeIcon: playgroundNodeIcon,
   // A change core refused: the view shows its note; the status line names what was tried and why.
   onRefused: (refusal) => showStatus(`${refusal.message}: ${refusal.action} (${refusal.error.type}).`, true),
 });

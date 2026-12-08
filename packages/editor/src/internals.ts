@@ -71,13 +71,16 @@ export { deleteSelectionCommands } from "./delete-selection.js";
 export { dotOnWire } from "./dot-on-wire.js";
 export { createSceneDrawer, type DrawFrame, type SceneDrawer } from "./draw-canvas.js";
 export { drawRuns } from "./draw-runs.js";
+export { iconReady, readyIcon } from "./node-icon.js";
 export {
   DRAFT_LOOK,
+  ICON_SIZE,
   MIN_TEXT_SCALE,
   PLANNED_LOOK,
   bodyLook,
   boxLabel,
   collapseMark,
+  iconRect,
   lookKey,
   nameAt,
   nameRect,
