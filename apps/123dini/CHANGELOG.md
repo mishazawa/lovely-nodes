@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Dragging a parm slider cooks at most once per screen frame, with the latest value, so a drag over a heavy network no longer queues up cooks the screen never shows.
 - A File Cache node (Tab menu). Save to Cache stores the geometry arriving at its input under its Cache Name. With Load from Cache on, it outputs the stored geometry and nothing above it is cooked, so edits upstream no longer recook the nodes below. Off, it passes its input through. The cache is kept in memory and is lost when the page reloads.
 - The Attribute Wrangle's inputs are labelled Input 1 … Input 4. What each one is for shows as a tooltip on its label.
 - A 3D viewport shows the display node's geometry, shaded with its edges on top, over a ground grid; points without polygons show as dots. Left drag orbits, middle drag (or Shift + left) pans, right drag (or Ctrl/Cmd + left) and the wheel zoom, F frames the geometry.

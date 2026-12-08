@@ -14,6 +14,7 @@ import { mountViewport } from "../viewport/index.js";
 import { cookDisplay, type DisplayCook } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
+import { oncePerFrame } from "./oncePerFrame.js";
 import { pressButton } from "./pressButton.js";
 import { problemLines } from "./problemLines.js";
 import { spreadsheetTable } from "./spreadsheet.js";
@@ -151,6 +152,8 @@ function showProblems(): void {
   drawProblems();
 }
 
-// Parm slider drags set the parm on every step; cooking live is cheap for now.
-editorStore.subscribe(({ graph, state }) => update(graph, state.navigation.network));
+// Cook live, at most once a frame (ADR 0009): a parm slider drag sets the parm on every
+// pointer step, and only the latest graph is cooked.
+const requestCook = oncePerFrame((callback) => requestAnimationFrame(callback));
+editorStore.subscribe(() => requestCook(() => update(editorStore.getGraph(), editorStore.getState().navigation.network)));
 update(editorStore.getGraph(), editorStore.getState().navigation.network);
