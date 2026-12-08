@@ -11,6 +11,8 @@ export type ToolbarItem = {
   readonly icon: string;
   /** Whether the button shows as on, for options that toggle; omitted for actions. */
   readonly active?: (options: DisplayOptions) => boolean;
+  /** For a button that cycles a mode: the mode now, shown as `data-state` and after the title. */
+  readonly state?: (options: DisplayOptions) => string;
   readonly press: () => void;
 };
 
@@ -40,6 +42,11 @@ export function mountToolbar(container: HTMLElement, items: readonly ToolbarItem
   return {
     refresh(options) {
       for (const { item, button } of buttons) {
+        const state = item.state?.(options);
+        if (state !== undefined) {
+          button.dataset["state"] = state;
+          button.title = `${item.title}: ${state}`;
+        }
         const on = item.active?.(options);
         if (on === undefined) continue;
         button.classList.toggle("active", on);

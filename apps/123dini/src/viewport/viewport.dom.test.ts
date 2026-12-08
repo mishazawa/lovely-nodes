@@ -138,6 +138,24 @@ describe("mountViewport", () => {
     expect(drawn()).toBe("8");
   });
 
+  it("cycles shading with W and from the toolbar: wireframe, shaded, shaded + wire", async () => {
+    const view = mount({ storage: memoryStorage() });
+    view.show(cubeFixture());
+    const canvas = host?.querySelector("canvas");
+    if (canvas == null) throw new Error("no canvas");
+    canvas.focus();
+    expect(view.displayOptions().shading).toBe("shadedWire");
+    await userEvent.keyboard("w");
+    expect(view.displayOptions().shading).toBe("wireframe");
+    await userEvent.keyboard("w");
+    expect(view.displayOptions().shading).toBe("shaded");
+    const button = host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="shading"]');
+    expect(button?.dataset.state).toBe("shaded");
+    button?.click();
+    expect(view.displayOptions().shading).toBe("shadedWire");
+    expect(button?.title).toBe("Shading (W): shaded + wire");
+  });
+
   it("keeps a toolbar option across a remount", () => {
     const storage = memoryStorage();
     mount({ storage });
