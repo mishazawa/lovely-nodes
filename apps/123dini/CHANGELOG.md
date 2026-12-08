@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Attribute Transfer. It copies point attributes from its second input onto the nearest points of the first, within a distance, blending neighbours within Blend Width.
 - New node: Attribute Promote. It moves an attribute to another class (points to primitives, primitives to points, anything to the detail, …), combining values by Average, Minimum, Maximum, Sum, First or Last.
 - New node: Attribute Create. It adds an attribute (Float, Integer, Vector 2/3/4 or String) on points, vertices, primitives or the detail, set to Value on a group's elements and Default on the others; on an existing attribute of that type, only the group's elements change.
 - New nodes: Null (passes its input on, a named place in the network) and Switch (passes on the input Select Input picks; the other inputs are not computed at all).
