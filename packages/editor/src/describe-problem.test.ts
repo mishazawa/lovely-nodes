@@ -21,6 +21,8 @@ describe("describeProblem", () => {
       describeProblem({ type: "invalid-menu-token", path: "/a", parm: "dir", value: "up", menuItems: ["clock"] }),
     ).toBe('dir: "up" is not a menu item');
     expect(describeProblem({ type: "too-few-inputs", path: "/a", min: 2, count: 1 })).toBe("needs at least 2 inputs, has 1");
+    expect(describeProblem({ type: "parm-out-of-range", path: "/a", parm: "count", value: -1, min: 0 })).toBe("count: -1 is below 0");
+    expect(describeProblem({ type: "parm-out-of-range", path: "/a", parm: "mix", value: 2, min: 0, max: 1 })).toBe("mix: 2 is above 1");
     expect(describeProblem({ type: "parent-not-subnet", path: "/a/b", parent: "/a" })).toBe("inside /a, which is not a subnet");
     expect(describeProblem({ type: "outside-subnet", path: "/a" })).toBe("works only inside a subnet");
     expect(describeProblem({ type: "subnet-port-out-of-range", path: "/s/in", parm: "input", value: 7, count: 4 })).toBe(

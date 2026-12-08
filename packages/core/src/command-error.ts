@@ -10,8 +10,12 @@ export type CommandError =
   | { readonly type: "malformed-name"; readonly name: string }
   | { readonly type: "undeclared-parm"; readonly nodeType: NodeTypeRef; readonly parm: string }
   | { readonly type: "wrong-parm-kind"; readonly parm: string; readonly expected: ParmKind }
-  /** A subnet's `inputs` or `outputs` below its minimum. */
-  | { readonly type: "parm-out-of-range"; readonly parm: string; readonly value: number; readonly min: number }
+  /**
+   * A plain number past a locked end of the parm's range (ADR 0035): `min` and `max`
+   * are the locked ends, absent when soft. Also a subnet's `inputs` or `outputs`
+   * below its minimum and a negative multiparm count.
+   */
+  | { readonly type: "parm-out-of-range"; readonly parm: string; readonly value: number; readonly min?: number; readonly max?: number }
   /** A button parm (ADR 0026): it holds no value, so neither `node/create` nor `parm/set` gives it one. */
   | { readonly type: "parm-is-button"; readonly parm: string }
   /** A parm set only when the node is created, such as a subnet's `inputs` and `outputs`. */

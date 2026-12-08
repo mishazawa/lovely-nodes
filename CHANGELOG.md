@@ -5,6 +5,7 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 ## Unreleased
 
 - **editor: port tooltips name the port.** Hovering an input, an output or a multi-input bar in the network view now shows the port's `label` and, on the next line, its `help` from the node type, e.g. `Main (input 0, required)`; ports without a label keep the old text. Scene ports (`ScenePort`, `SceneMultiInput` in `/internals`) gained `label` and `help` fields. Nothing to change in your code.
+- **core, editor: lock either end of a number parm's range** ([ADR 0035](docs/adr/0035-locked-parm-range.md)). Set `lockMin: true` or `lockMax: true` beside `range` on an `int` or `float` parm (Houdini's locked min and max): `node/create` and `parm/set` refuse a plain number past a locked end with `parm-out-of-range`, `validate` reports one loaded from a file (new problem `parm-out-of-range`), tuples check each component, and the Parameter panel clamps what is typed or dragged. Expressions are not checked. `createRegistry` now throws on a lock without `range`. The `parm-out-of-range` error's `min` is optional now and it may carry `max`; if you switch over `Problem['type']` exhaustively, add the new case.
 
 ## 0.5.2 — 2026-12-08
 

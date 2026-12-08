@@ -120,13 +120,14 @@ export function renumberedName(multi: MultiParmTemplate, name: string, index: nu
   return null;
 }
 
-/** A multiparm's count as a one-value template: an int from 0, its default the multiparm's. */
+/** A multiparm's count as a one-value template: an int locked at 0 (ADR 0035), its default the multiparm's. */
 function countTemplate(multi: MultiParmTemplate): ValueParmTemplate {
   const template: { -readonly [K in keyof ValueParmTemplate]: ValueParmTemplate[K] } = {
     name: multi.name,
     type: "int",
     default: multi.default ?? 0,
     range: [0, 10],
+    lockMin: true,
   };
   if (multi.label !== undefined) template.label = multi.label;
   if (multi.help !== undefined) template.help = multi.help;

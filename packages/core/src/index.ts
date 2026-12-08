@@ -11,6 +11,7 @@ export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
 export type { GraphEvent, StoreEvent } from "./event.js";
 export { emptyGraph, isExpression } from "./graph.js";
+export { clampToHardRange, hardRangeOf, outOfHardRange, type HardRange } from "./hard-range.js";
 export { FLAG_NAMES, isFlagName } from "./flags.js";
 export type { Expression, FlagName, Flags, Graph, GraphNode, InputRef, OutputRef, ParmValue, Wire } from "./graph.js";
 export { FORMAT_MARKER, FORMAT_VERSION } from "./json-format.js";

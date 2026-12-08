@@ -89,6 +89,15 @@ export type ValueParmTemplate = {
    */
   readonly range?: readonly [number, number];
   /**
+   * Locks the low end of `range` (Houdini's strict min, ADR 0035): `node/create`
+   * and `parm/set` refuse a plain value below it (`parm-out-of-range`), `validate`
+   * reports one loaded from a file, and the editor clamps what is typed or dragged.
+   * An expression is not checked. A tuple applies it to each component. Needs `range`.
+   */
+  readonly lockMin?: boolean;
+  /** Locks the high end of `range`, as `lockMin` does the low end. */
+  readonly lockMax?: boolean;
+  /**
    * A `string` parm holding several lines (a code snippet): the editor draws
    * it as a multi-line text field. Only a hint for the editor: the value is
    * still one plain string, and other parm kinds ignore it.
@@ -174,15 +183,34 @@ export type NodeType = {
 /** Immutable lookup of node types by reference. */
 export type NodeTypeRegistry = Readonly<Record<NodeTypeRef, NodeType>>;
 
+/**
+ * The registry of `nodeTypes`. Throws on a mistake in the types themselves: a type
+ * registered twice, or a parm locking an end of a range it does not have (ADR 0035).
+ */
 export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry {
   const registry: Record<NodeTypeRef, NodeType> = {};
   for (const nodeType of nodeTypes) {
     if (Object.hasOwn(registry, nodeType.type)) {
       throw new Error(`node type ${nodeType.type} is registered twice`);
     }
+    checkLocks(nodeType);
     registry[nodeType.type] = nodeType;
   }
   return registry;
+}
+
+function checkLocks(nodeType: NodeType): void {
+  const templates: ParmTemplate[] = [];
+  for (const template of nodeType.parms) {
+    templates.push(template);
+    if (template.type === "multi") templates.push(...template.parms);
+  }
+  for (const template of templates) {
+    if (!holdsValue(template) || template.range !== undefined) continue;
+    for (const lock of ["lockMin", "lockMax"] as const) {
+      if (template[lock] === true) throw new Error(`parm ${template.name} of ${nodeType.type} sets ${lock} without a range`);
+    }
+  }
 }
 
 export function getNodeType(types: NodeTypeRegistry, ref: NodeTypeRef): NodeType | undefined {
