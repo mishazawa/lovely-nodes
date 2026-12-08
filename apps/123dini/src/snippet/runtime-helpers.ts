@@ -2,6 +2,30 @@
 // scalars and strings (runtime-scalar.ts), vectors and matrices
 // (runtime-vector.ts), arrays, dicts, UTF-8 strings, the run limits, and the library's families
 // (runtime-math.ts, runtime-noise.ts, runtime-geometry.ts).
+import {
+  aappend,
+  aargsort,
+  aavgf,
+  aavgv,
+  aextreme,
+  aextremev,
+  afind,
+  ainsert,
+  ainsertall,
+  apop,
+  apush,
+  aremoveindex,
+  aremovevalue,
+  areorder,
+  aresize,
+  areverse,
+  asort,
+  asumf,
+  asumi,
+  asumv,
+  avalid,
+} from "./runtime-array.js";
+import { dkeys, dremove, dvalid } from "./runtime-dict.js";
 import { aget, aset, aslice, aslot, copy, fromfloats, fromrows, tofloats, torows } from "./runtime-arrays.js";
 import { attrib, attribsize, attribtype, geocount, hasattrib, primvertexattrib } from "./runtime-attrib.js";
 import { dget, dset } from "./runtime-dicts.js";
@@ -336,6 +360,30 @@ export const HELPERS = {
   nearpoint,
   nearpoints,
   pcfind,
+  apush,
+  aappend,
+  apop,
+  aremoveindex,
+  aremovevalue,
+  ainsert,
+  ainsertall,
+  aresize,
+  areverse,
+  asort,
+  aargsort,
+  areorder,
+  afind,
+  avalid,
+  asumi,
+  asumf,
+  asumv,
+  aavgf,
+  aavgv,
+  aextreme,
+  aextremev,
+  dkeys,
+  dvalid,
+  dremove,
 } as const;
 
 export type Helpers = typeof HELPERS;

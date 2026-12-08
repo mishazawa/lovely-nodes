@@ -19,11 +19,15 @@
 //    overloads and wrap them in `withStringGeometry` (functions-geometry.ts); the
 //    helper takes `number | string` and resolves it with `inputGeometry`
 //    (runtime-geometry.ts). `functions-attrib.ts` is the worked example.
+//    One that changes an argument in place (`push(a, 1)`) marks it in
+//    `Overload.refs` (ADR 0005); it goes into the snippet table only.
 // 4. Tests in the same change (functions-<family>.test.ts): values on small
 //    inputs through a snippet, the overloads, the edge cases, and that inputs are
 //    unchanged. A behaviour the docs leave open is a test marked `// houdini-check`.
 // 5. A line in CHANGELOG.md.
+import { arrayEditFunctions, arrayFunctions } from "./functions-array.js";
 import { CORE_FUNCTIONS } from "./functions-core.js";
+import { dictEditFunctions, dictFunctions } from "./functions-dict.js";
 import { functionTable, type FunctionEntry, type FunctionTable } from "./functions.js";
 import { attribFunctions } from "./functions-attrib.js";
 import { geometryFunctions } from "./functions-geometry.js";
@@ -44,11 +48,15 @@ const PURE: readonly FunctionEntry[] = [
   ...noiseFunctions(),
   ...randomFunctions(),
   ...stringFunctions(),
+  ...arrayFunctions(),
+  ...dictFunctions(),
 ];
 
 /** Every function of a snippet. */
 export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([
   ...PURE,
+  ...arrayEditFunctions(),
+  ...dictEditFunctions(),
   ...geometryFunctions(),
   ...attribFunctions(),
   ...topologyFunctions(),
