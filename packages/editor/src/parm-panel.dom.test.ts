@@ -4,7 +4,7 @@ import { createRegistry, createStore, type Graph, type NodeTypeRegistry, type Pa
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
-import { mountParmPanel } from "./parm-panel.js";
+import { mountParmPanel, type ChooseFile, type FileChoiceRequest } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
@@ -44,14 +44,21 @@ afterEach(() => {
  * The panel over a fresh editor store, showing the node at `path`; `presses`
  * collects the button presses, `parmMenuItems` gives the host menus' choices.
  */
-function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = [], parmMenuItems?: ParmMenuItems): Mounted {
+function mount(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  path: Path,
+  presses: ParmPress[] = [],
+  parmMenuItems?: ParmMenuItems,
+  chooseFile?: ChooseFile,
+): Mounted {
   const element = document.createElement("div");
   element.style.width = "420px";
   document.body.append(element);
   const store = createStore({ graph, types });
   const editorStore = createEditorStore({ store, types, onParmPress: (press) => presses.push(press) });
   editorStore.dispatch({ type: "selection/set", nodes: [path] });
-  const panel = mountParmPanel({ element, editorStore, parmMenuItems });
+  const panel = mountParmPanel({ element, editorStore, parmMenuItems, chooseFile });
   cleanups.push(() => {
     panel.destroy();
     editorStore.destroy();
@@ -686,6 +693,37 @@ describe("Parameter panel: the parm context menu (#251)", () => {
   });
 });
 
+/** The node picker's rows as `[name, pickable]`. */
+function pickerRows(): [string, boolean][] {
+  return [...document.querySelectorAll<HTMLElement>(".ln-node-picker [data-path]")].map((row) => [
+    row.textContent ?? "",
+    !row.classList.contains("ln-disabled"),
+  ]);
+}
+
+const pickTypes: NodeTypeRegistry = createRegistry([
+  { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
+  { type: "test::end::v2", inputs: [], outputs: [], parms: [] },
+  { type: "core::subnet::v1", inputs: [], outputs: [], parms: [] },
+  { type: "test::other::v1", inputs: [], outputs: [], parms: [] },
+  {
+    type: "test::begin::v1",
+    inputs: [],
+    outputs: [],
+    parms: [{ name: "block", label: "Block End", type: "node", default: "", nodeTypes: ["test::end"] }],
+  },
+]);
+const pickGraph: Graph = {
+  nodes: {
+    "/begin1": { type: "test::begin::v1", parms: { block: "" }, flags: { display: true } },
+    "/end1": { type: "test::end::v1", parms: {}, flags: {} },
+    "/net": { type: "core::subnet::v1", parms: {}, flags: {} },
+    "/net/end2": { type: "test::end::v2", parms: {}, flags: { display: true } },
+    "/net/other1": { type: "test::other::v1", parms: {}, flags: {} },
+  },
+  wires: [],
+};
+
 describe("Parameter panel: a node parm (ADR 0030)", () => {
   const linkTypes: NodeTypeRegistry = createRegistry([
     { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
@@ -721,6 +759,53 @@ describe("Parameter panel: a node parm (ADR 0030)", () => {
 
     editorStore.undo();
     expect(node("/begin1")?.parms["block"]).toBe("../end1");
+  });
+
+  it("picks a node from the searchable tree, writing its path from the holder as one undo entry (ADR 0038)", async () => {
+    const { field, node, editorStore } = mount(pickGraph, pickTypes, "/begin1");
+    await userEvent.click(field("pick-block"));
+    // Only Block Ends are offered; the subnet leading to one is greyed.
+    expect(pickerRows()).toEqual([
+      ["end1", true],
+      ["net", false],
+      ["end2", true],
+    ]);
+    await userEvent.keyboard("end2");
+    expect(pickerRows()).toEqual([
+      ["net", false],
+      ["end2", true],
+    ]);
+    await userEvent.keyboard("{Enter}");
+    expect(document.querySelector(".ln-node-picker")).toBeNull();
+    expect(node("/begin1")?.parms["block"]).toBe("../net/end2");
+    await expect.poll(() => field("parm-block").value).toBe("../net/end2");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/begin1")?.parms["block"]).toBe("");
+  });
+
+  it("highlights the node the parm names, picks with a click and closes on Escape", async () => {
+    const { field, node } = mount(pickGraph, pickTypes, "/begin1");
+    await userEvent.click(field("pick-block"));
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".ln-node-picker")).toBeNull();
+    expect(node("/begin1")?.parms["block"]).toBe("");
+
+    await userEvent.click(field("pick-block"));
+    const row = document.querySelector<HTMLElement>('.ln-node-picker [data-path="/end1"]');
+    if (row === null) throw new Error("no row for /end1");
+    await userEvent.click(row);
+    expect(node("/begin1")?.parms["block"]).toBe("../end1");
+    await nextTasks();
+    await userEvent.click(field("pick-block"));
+    expect(document.querySelector('.ln-node-picker .ln-highlight')?.getAttribute("data-path")).toBe("/end1");
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("writes the path of a node dropped on the field from the network view", async () => {
+    const { field, node } = mount(pickGraph, pickTypes, "/begin1");
+    const target = field("parm-block").closest("[data-node-drop]");
+    target?.dispatchEvent(new CustomEvent("ln-node-drop", { bubbles: true, detail: { path: "/net/end2" } }));
+    expect(node("/begin1")?.parms["block"]).toBe("../net/end2");
   });
 
   it("shows the path a rename of its target rewrote", async () => {
@@ -785,5 +870,151 @@ describe("Parameter panel: tuples and multiparms (ADR 0029)", () => {
     await pickFromContextMenu(field("parm-tx"), "paste-relative");
     expect(node("/add1")?.parms["tx"]).toEqual({ expr: "(ch pt2y)" });
     await expect.poll(() => element.querySelector('[data-field="parm-tx"]')?.classList.contains("ln-expression")).toBe(true);
+  });
+});
+
+describe("Parameter panel: a locked range (ADR 0035)", () => {
+  const lockedTypes = createRegistry([
+    {
+      type: "test::locked::v1",
+      inputs: [],
+      outputs: [],
+      parms: [
+        { name: "copies", type: "int", default: 0, range: [0, 10], lockMin: true },
+        { name: "mix", type: "float", default: 0.5, range: [0, 1], lockMin: true, lockMax: true },
+      ],
+    },
+  ]);
+  const lockedGraph = (): Graph => ({
+    nodes: { "/l": { type: "test::locked::v1", parms: { copies: 0, mix: 0.5 }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("clamps a typed value to the locked end, leaving the soft end free", async () => {
+    const { field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    await typeInto(field("parm-copies"), "-4");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-copies").value).toBe("0");
+    expect(node("/l")?.parms["copies"]).toBe(0);
+
+    await typeInto(field("parm-copies"), "25");
+    await userEvent.tab();
+    await expect.poll(() => node("/l")?.parms["copies"]).toBe(25);
+
+    await typeInto(field("parm-mix"), "1.5");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-mix").value).toBe("1");
+    expect(node("/l")?.parms["mix"]).toBe(1);
+  });
+
+  it("stores an expression as typed, unchecked", async () => {
+    const { field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    await typeInto(field("parm-copies"), "-1 * 2");
+    await userEvent.tab();
+    await expect.poll(() => node("/l")?.parms["copies"]).toEqual({ expr: "-1 * 2" });
+  });
+
+  it("stops the slider at the locked end", async () => {
+    const { editorStore, field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    field("slider-copies").focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(node("/l")?.parms["copies"]).toBe(0);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("Parameter panel: a colour parm (ADR 0036)", () => {
+  const colourTypes = createRegistry([
+    {
+      type: "test::colour::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "cd", label: "Colour", type: "color", default: 1, size: 4 }],
+    },
+  ]);
+  const colourGraph = (): Graph => ({
+    nodes: { "/c": { type: "test::colour::v1", parms: { cdr: 1, cdg: 0.5, cdb: 0, cda: 1 }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("draws the components and a swatch of their colour", () => {
+    const { field, element } = mount(colourGraph(), colourTypes, "/c");
+    expect(["cdr", "cdg", "cdb", "cda"].map((name) => field(`parm-${name}`).value)).toEqual(["1", "0.5", "0", "1"]);
+    expect(field("swatch-cd").type).toBe("color");
+    expect(field("swatch-cd").value).toBe("#ff8000");
+    expect(element.textContent).toContain("Colour");
+  });
+
+  it("sets red, green and blue from a pick as one undo entry, and follows a typed component", async () => {
+    const { editorStore, field, node } = mount(colourGraph(), colourTypes, "/c");
+    const swatch = field("swatch-cd");
+    swatch.value = "#0000ff";
+    swatch.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(node("/c")?.parms).toEqual({ cdr: 0, cdg: 0, cdb: 1, cda: 1 });
+    await expect.poll(() => field("parm-cdr").value).toBe("0");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/c")?.parms).toEqual({ cdr: 1, cdg: 0.5, cdb: 0, cda: 1 });
+    expect(editorStore.canUndo()).toBe(false);
+
+    await typeInto(field("parm-cdb"), "1");
+    await userEvent.tab();
+    await expect.poll(() => field("swatch-cd").value).toBe("#ff80ff");
+  });
+
+  it("takes an expression in a component, as any tuple", async () => {
+    const { field, node } = mount(colourGraph(), colourTypes, "/c");
+    await typeInto(field("parm-cdg"), "(ch cdr) / 2");
+    await userEvent.tab();
+    await expect.poll(() => node("/c")?.parms["cdg"]).toEqual({ expr: "(ch cdr) / 2" });
+  });
+});
+
+describe("Parameter panel: a file parm (ADR 0037)", () => {
+  const fileTypes = createRegistry([
+    {
+      type: "test::file::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "file", label: "File", type: "string", default: "", file: true }],
+    },
+  ]);
+  const fileGraph = (file: string | { expr: string }): Graph => ({
+    nodes: { "/f": { type: "test::file::v1", parms: { file }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("asks the host's chooser with what the parm holds, and stores the pick as one undo entry", async () => {
+    const asked: FileChoiceRequest[] = [];
+    const chooseFile: ChooseFile = (request) => {
+      asked.push(request);
+      return Promise.resolve("/media/b.mp4");
+    };
+    const { editorStore, field, node } = mount(fileGraph("a.mp4"), fileTypes, "/f", [], undefined, chooseFile);
+    await userEvent.click(field("file-file"));
+    expect(asked).toEqual([{ path: "/f", parm: "file", current: "a.mp4" }]);
+    await expect.poll(() => node("/f")?.parms["file"]).toBe("/media/b.mp4");
+    await expect.poll(() => field("parm-file").value).toBe("/media/b.mp4");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/f")?.parms["file"]).toBe("a.mp4");
+    expect(editorStore.canUndo()).toBe(false);
+  });
+
+  it("changes nothing on a cancel, and stores a backticked pick as a literal path", async () => {
+    let answer: string | null = null;
+    const chooseFile: ChooseFile = () => Promise.resolve(answer);
+    const { editorStore, field, node } = mount(fileGraph({ expr: "(ch ../a/file)" }), fileTypes, "/f", [], undefined, chooseFile);
+    await userEvent.click(field("file-file"));
+    await nextTasks();
+    expect(editorStore.canUndo()).toBe(false);
+
+    answer = "`odd`.mp4`";
+    await userEvent.click(field("file-file"));
+    await expect.poll(() => node("/f")?.parms["file"]).toBe("`odd`.mp4`");
+  });
+
+  it("is a plain text field without the host's chooser", () => {
+    const { element, field } = mount(fileGraph("a.mp4"), fileTypes, "/f");
+    expect(field("parm-file").value).toBe("a.mp4");
+    expect(element.querySelector('[data-field="file-file"]')).toBeNull();
   });
 });

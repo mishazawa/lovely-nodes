@@ -71,13 +71,16 @@ export { deleteSelectionCommands } from "./delete-selection.js";
 export { dotOnWire } from "./dot-on-wire.js";
 export { createSceneDrawer, type DrawFrame, type SceneDrawer } from "./draw-canvas.js";
 export { drawRuns } from "./draw-runs.js";
+export { iconReady, readyIcon } from "./node-icon.js";
 export {
   DRAFT_LOOK,
+  ICON_SIZE,
   MIN_TEXT_SCALE,
   PLANNED_LOOK,
   bodyLook,
   boxLabel,
   collapseMark,
+  iconRect,
   lookKey,
   nameAt,
   nameRect,
@@ -234,6 +237,12 @@ export { parmMenuRows, pickParmMenuItem } from "./parm-menu.js";
 export type { ParmMenuRow } from "./parm-menu.js";
 export { NOTHING_TO_PICK, openParmMenu } from "./parm-menu-dom.js";
 export type { ParmMenu, ParmMenuOptions } from "./parm-menu-dom.js";
+export { droppedNodePath, nodePickerRows, nodeTypeMatches, pickedNodePath } from "./node-picker.js";
+export type { NodePickerRow } from "./node-picker.js";
+export { openNodePicker } from "./node-picker-dom.js";
+export type { NodePicker, NodePickerOptions } from "./node-picker-dom.js";
+export { NODE_DROP_DATA, NODE_DROP_EVENT, NODE_DROP_SELECTOR } from "./node-drop.js";
+export { colourPickCommands, hexComponents, swatchHex } from "./colour-swatch.js";
 export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";
@@ -282,6 +291,8 @@ export { openTabMenu } from "./tab-menu.js";
 export type { TabMenu, TabMenuOptions } from "./tab-menu.js";
 export { offersTools, stepHighlight, tabMenuItems } from "./tab-search.js";
 export type { TabMenuItem, TabMenuToolItem, TabMenuTypeItem } from "./tab-search.js";
+export { categoryPath, itemCategory, SUBMENU_OVERLAP, submenuPlacement, tabMenuLevel } from "./tab-tree.js";
+export type { SubmenuPlacementInput, SubmenuSide, TabMenuRow, TabMenuSubmenu } from "./tab-tree.js";
 export {
   FRAME_PADDING,
   MAX_FRAME_SCALE,

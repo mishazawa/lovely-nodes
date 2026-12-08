@@ -16,8 +16,11 @@ import type {
  */
 export type DeclaredParm = {
   readonly template: ValueParmTemplate | ButtonParmTemplate;
-  /** The tuple it is a component of, and which (0 for `x`); null for a parm that is no component. */
-  readonly tuple: { readonly name: string; readonly component: number } | null;
+  /**
+   * The tuple it is a component of, which (0 for `x` or `r`), and whether the tuple
+   * is a colour (ADR 0036); null for a parm that is no component.
+   */
+  readonly tuple: { readonly name: string; readonly component: number; readonly color: boolean } | null;
   /** The multiparm whose count it is; null for any other parm. */
   readonly countOf: MultiParmTemplate | null;
   /** The multiparm instance it belongs to; null outside a multiparm. */
@@ -26,6 +29,15 @@ export type DeclaredParm = {
 
 /** The suffixes of a tuple's components, in order. */
 export const TUPLE_COMPONENTS = ["x", "y", "z", "w"] as const;
+
+/** The suffixes of a colour's components, in order (ADR 0036). */
+export const COLOR_COMPONENTS = ["r", "g", "b", "a"] as const;
+
+/** The suffixes of a tuple template's components, in order: `x y z w` cut to its size, or `r g b (a)` for a colour. */
+export function tupleSuffixes(template: ValueParmTemplate): readonly string[] {
+  if (template.type === "color") return COLOR_COMPONENTS.slice(0, template.size === 4 ? 4 : 3);
+  return TUPLE_COMPONENTS.slice(0, template.size ?? 1);
+}
 
 /**
  * Every parm a node of `nodeType` holding `parms` stores or presses, in template
@@ -120,13 +132,14 @@ export function renumberedName(multi: MultiParmTemplate, name: string, index: nu
   return null;
 }
 
-/** A multiparm's count as a one-value template: an int from 0, its default the multiparm's. */
+/** A multiparm's count as a one-value template: an int locked at 0 (ADR 0035), its default the multiparm's. */
 function countTemplate(multi: MultiParmTemplate): ValueParmTemplate {
   const template: { -readonly [K in keyof ValueParmTemplate]: ValueParmTemplate[K] } = {
     name: multi.name,
     type: "int",
     default: multi.default ?? 0,
     range: [0, 10],
+    lockMin: true,
   };
   if (multi.label !== undefined) template.label = multi.label;
   if (multi.help !== undefined) template.help = multi.help;
@@ -150,22 +163,24 @@ function expandTuple(
     return [{ template: template.type === "button" ? template : withoutTuple(template), tuple: null, countOf: null, instance }];
   }
   const parms: DeclaredParm[] = [];
-  const size = template.size ?? 1;
-  for (let component = 0; component < size; component++) {
-    const suffix = TUPLE_COMPONENTS[component] ?? "";
+  const color = template.type === "color";
+  tupleSuffixes(template).forEach((suffix, component) => {
     const base = withoutTuple(template);
     const componentTemplate: ValueParmTemplate = {
       ...base,
+      // A colour's components are floats (ADR 0036).
+      type: color ? "float" : template.type,
       name: template.name + suffix,
       default: template.defaults?.[component] ?? template.default,
     };
-    parms.push({ template: componentTemplate, tuple: { name: template.name, component }, countOf: null, instance });
-  }
+    parms.push({ template: componentTemplate, tuple: { name: template.name, component, color }, countOf: null, instance });
+  });
   return parms;
 }
 
-/** Whether `template` is a tuple: an int or float with a `size`. */
-export function isTuple(template: ParmTemplate): template is ValueParmTemplate & { readonly size: 2 | 3 | 4 } {
+/** Whether `template` is a tuple: an int or float with a `size`, or a colour (ADR 0036). */
+export function isTuple(template: ParmTemplate): template is ValueParmTemplate {
+  if (template.type === "color") return true;
   return (template.type === "int" || template.type === "float") && template.size !== undefined;
 }
 
@@ -192,7 +207,7 @@ function nameParts(child: BlockParmTemplate, name: string): { before: string; in
   const digits = name.slice(before.length, end);
   if (digits === "" || (digits.length > 1 && digits.startsWith("0"))) return null;
   const after = name.slice(end);
-  const suffixes = child.type !== "button" && isTuple(child) ? TUPLE_COMPONENTS.slice(0, child.size).map((suffix) => rest + suffix) : [rest];
+  const suffixes = child.type !== "button" && isTuple(child) ? tupleSuffixes(child).map((suffix) => rest + suffix) : [rest];
   if (!suffixes.includes(after)) return null;
   return { before, index: Number(digits), after };
 }

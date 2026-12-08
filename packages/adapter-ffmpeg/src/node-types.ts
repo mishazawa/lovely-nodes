@@ -9,6 +9,7 @@ const AUDIO_OUT = { type: "audio" };
 export const testsrc: NodeType = {
   type: "ffmpeg::testsrc::v1",
   label: "Test Pattern",
+  category: "Generate",
   description:
     "Generates a moving test picture (ffmpeg's `testsrc2`): colour bars, a gradient and a running clock. Use it to try a graph without a media file. It is made inside the filter graph, so it needs no `-i`.",
   aliases: ["testsrc2", "generator", "color bars", "source"],
@@ -29,6 +30,7 @@ export const testsrc: NodeType = {
 export const input: NodeType = {
   type: "ffmpeg::input::v1",
   label: "File In",
+  category: "File",
   description:
     "Reads a video or audio file (`-i <file>`). Output 0 is its video stream, output 1 its audio stream; wire whichever you need. One `-i` per node, however many outputs are wired.",
   aliases: ["read", "load", "import", "media"],
@@ -44,6 +46,7 @@ export const input: NodeType = {
 export const transpose: NodeType = {
   type: "ffmpeg::transpose::v1",
   label: "Rotate 90°",
+  category: "Video/Transform",
   description:
     "Turns the picture a quarter turn (ffmpeg's `transpose`), optionally mirrored. Width and height swap.",
   aliases: ["rotate", "turn"],
@@ -66,6 +69,7 @@ export const transpose: NodeType = {
 export const hflip: NodeType = {
   type: "ffmpeg::hflip::v1",
   label: "Flip Horizontal",
+  category: "Video/Transform",
   description: "Mirrors the picture left to right (ffmpeg's `hflip`). Size and timing are unchanged.",
   aliases: ["mirror"],
   inputs: [VIDEO_IN],
@@ -77,6 +81,7 @@ export const hflip: NodeType = {
 export const vflip: NodeType = {
   type: "ffmpeg::vflip::v1",
   label: "Flip Vertical",
+  category: "Video/Transform",
   description: "Turns the picture upside down by mirroring it top to bottom (ffmpeg's `vflip`). Size and timing are unchanged.",
   aliases: ["upside down", "mirror"],
   inputs: [VIDEO_IN],
@@ -93,6 +98,7 @@ export const vflip: NodeType = {
 export const output: NodeType = {
   type: "ffmpeg::output::v1",
   label: "File Out",
+  category: "File",
   description:
     "Writes what is wired into it to a file: input 0 is the video, input 1 the audio (one `-map` each). Wire at least one. The container and codecs follow from the file extension.",
   aliases: ["write", "save", "export", "render"],
@@ -109,6 +115,7 @@ export const output: NodeType = {
 export const scale: NodeType = {
   type: "ffmpeg::scale::v1",
   label: "Resize",
+  category: "Video/Transform",
   description:
     "Changes the picture size (ffmpeg's `scale`). Width and height are expressions over the input size: `iw/2` is half the input width, `1280` a fixed size, `-2` keeps the aspect ratio with an even result.",
   aliases: ["resolution", "size"],
@@ -125,6 +132,7 @@ export const scale: NodeType = {
 export const crop: NodeType = {
   type: "ffmpeg::crop::v1",
   label: "Crop",
+  category: "Video/Transform",
   description:
     "Keeps a rectangle of the picture and drops the rest (ffmpeg's `crop`). All four values are expressions: `iw`/`ih` are the input size, `ow`/`oh` the cropped size. The defaults keep the centre half.",
   aliases: ["cut out", "region"],
@@ -143,6 +151,7 @@ export const crop: NodeType = {
 export const trim: NodeType = {
   type: "ffmpeg::trim::v1",
   label: "Trim",
+  category: "Video/Time",
   description:
     "Keeps a stretch of the video: `duration` seconds starting at `start` (ffmpeg's `trim`, then `setpts` so the kept part starts at time 0).",
   aliases: ["cut", "clip", "range"],
@@ -159,6 +168,7 @@ export const trim: NodeType = {
 export const fps: NodeType = {
   type: "ffmpeg::fps::v1",
   label: "Frame Rate",
+  category: "Video/Time",
   description: "Converts the video to a constant frame rate by dropping or repeating frames (ffmpeg's `fps`). Speed is unchanged.",
   aliases: ["retime"],
   inputs: [VIDEO_IN],
@@ -171,6 +181,7 @@ export const fps: NodeType = {
 export const overlay: NodeType = {
   type: "ffmpeg::overlay::v1",
   label: "Overlay",
+  category: "Video/Composite",
   description:
     "Draws the Overlay input on top of the Main input (ffmpeg's `overlay`): a logo, a picture in picture, a watermark. The result has the Main input's size.",
   aliases: ["composite", "picture in picture", "pip", "watermark", "layer"],
@@ -190,6 +201,7 @@ export const overlay: NodeType = {
 export const drawtext: NodeType = {
   type: "ffmpeg::drawtext::v1",
   label: "Draw Text",
+  category: "Video/Composite",
   description:
     "Writes a line of text over the picture (ffmpeg's `drawtext`) with the system's default font. The text is taken literally: no `%{…}` expansion.",
   aliases: ["text", "title", "caption", "label", "font"],
@@ -209,6 +221,7 @@ export const drawtext: NodeType = {
 export const sine: NodeType = {
   type: "ffmpeg::sine::v1",
   label: "Sine Tone",
+  category: "Generate",
   description:
     "Generates a pure tone (ffmpeg's `sine`). Use it to try audio without a media file. It is made inside the filter graph, so it needs no `-i`.",
   aliases: ["tone", "beep", "oscillator", "source"],
@@ -226,6 +239,7 @@ export const sine: NodeType = {
 export const volume: NodeType = {
   type: "ffmpeg::volume::v1",
   label: "Volume",
+  category: "Audio",
   description: "Makes the audio louder or quieter (ffmpeg's `volume`).",
   aliases: ["gain", "loudness", "level"],
   inputs: [AUDIO_IN],
@@ -241,6 +255,7 @@ export const volume: NodeType = {
 export const amix: NodeType = {
   type: "ffmpeg::amix::v1",
   label: "Audio Mix",
+  category: "Audio",
   description: "Plays every audio stream wired into it at the same time, mixed into one (ffmpeg's `amix`).",
   aliases: ["mix", "merge audio", "sum"],
   inputs: [],
@@ -264,6 +279,7 @@ export const amix: NodeType = {
 export const concat: NodeType = {
   type: "ffmpeg::concat::v1",
   label: "Concatenate Video",
+  category: "Video/Time",
   description:
     "Plays the video streams wired into it one after another, in wire order (ffmpeg's `concat`). Every piece must have the same size and pixel aspect; the compile reports a mismatch.",
   aliases: ["join", "append", "sequence", "splice"],
@@ -277,6 +293,7 @@ export const concat: NodeType = {
 export const aconcat: NodeType = {
   type: "ffmpeg::aconcat::v1",
   label: "Concatenate Audio",
+  category: "Audio",
   description: "Plays the audio streams wired into it one after another, in wire order (ffmpeg's `concat` with `a=1`).",
   aliases: ["join audio", "append audio", "sequence"],
   inputs: [],
@@ -292,6 +309,7 @@ export const aconcat: NodeType = {
 export const blockBegin: NodeType = {
   type: "ffmpeg::block_begin::v1",
   label: "Block Begin",
+  category: "Utility",
   description:
     "Starts a block of nodes to repeat. Wire the stream into it, the nodes to repeat after it, and their result into the Block End its Block End parm names. The compile writes those nodes out once per iteration, each pass reading the one before; the Block Begin itself makes no filter.",
   aliases: ["loop", "repeat", "for each", "iterate", "feedback"],
@@ -311,6 +329,7 @@ export const blockBegin: NodeType = {
       type: "node",
       default: "",
       help: "Path to the Block End that closes this block, e.g. `../block_end1`. Must name a Block End in the same network.",
+      nodeTypes: ["ffmpeg::block_end"],
     },
   ],
   block: { role: "begin", link: "block" },
@@ -323,6 +342,7 @@ export const blockBegin: NodeType = {
 export const blockEnd: NodeType = {
   type: "ffmpeg::block_end::v1",
   label: "Block End",
+  category: "Utility",
   description:
     "Ends a block started by a Block Begin and sets how many times the nodes between them run. Its output is the last iteration's result; with 0 iterations it passes the Block Begin's input through. Makes no filter of its own.",
   aliases: ["loop end", "repeat", "iterations"],

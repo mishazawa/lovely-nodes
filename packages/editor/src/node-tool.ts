@@ -16,6 +16,8 @@ export type NodeTool = {
   readonly description?: string;
   /** Other words the search finds it by, as a node type's `aliases`. */
   readonly aliases?: readonly string[];
+  /** The Tab submenu it is filed under while nothing is typed, as a node type's `category`, e.g. `Utility`. */
+  readonly category?: string;
   /** What a pick pastes: the clipboard fragment `fragment/paste` takes (e.g. from `parseFragment`). */
   readonly fragment: Fragment;
 };
