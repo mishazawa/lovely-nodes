@@ -1,7 +1,10 @@
 import {
   baseNameOfType,
-  declaredParms,
+  templateParms,
   type DeclaredParm,
+  type FolderParmTemplate,
+  type FolderStyle,
+  type ParmTemplate,
   getNodeType,
   holdsValue,
   isExpression,
@@ -85,7 +88,8 @@ export type PanelParm = {
 /**
  * One row of the panel's parm table, in template order (ADR 0029): a parm, a
  * tuple's components side by side, a multiparm's count (with +, − and Clear),
- * or the head of a multiparm instance (its number, with insert and remove).
+ * the head of a multiparm instance (its number, with insert and remove), a row
+ * of tabs or a collapsible or simple folder (ADR 0040), which hold rows of their own.
  */
 export type PanelRow =
   | { readonly kind: "parm"; readonly parm: PanelParm }
@@ -109,7 +113,41 @@ export type PanelRow =
       readonly multi: string;
       /** From 1. */
       readonly index: number;
-    };
+    }
+  | {
+      readonly kind: "tabs";
+      /** The row's first folder's name: what the panel remembers the open tab under. */
+      readonly key: string;
+      /** In template order; exactly one is open. */
+      readonly tabs: readonly PanelFolder[];
+    }
+  | { readonly kind: "folder"; readonly folder: PanelFolder };
+
+/** A folder (ADR 0040): a tab of a row of tabs, a collapsible heading or a simple frame. */
+export type PanelFolder = {
+  readonly name: string;
+  readonly label: string;
+  readonly style: FolderStyle;
+  readonly help: string | null;
+  /** The open tab, an open collapsible folder; a simple folder is always open. Only an open folder's rows are drawn. */
+  readonly open: boolean;
+  /** The worst problem of any parm inside, nested folders included, so a closed folder still shows it. */
+  readonly severity: ProblemSeverity | null;
+  readonly rows: readonly PanelRow[];
+};
+
+/**
+ * What the Parameter panel remembers of one node type's folders (ADR 0040), none
+ * of it saved or undone: per row of tabs (by its first folder's name) the name of
+ * the open tab, and per collapsible folder whether it is open. Missing entries take
+ * the defaults: the first tab, and open unless the template says `collapsed`.
+ */
+export type FolderMemory = {
+  readonly tabs: Readonly<Record<string, string>>;
+  readonly open: Readonly<Record<string, boolean>>;
+};
+
+const NO_MEMORY: FolderMemory = { tabs: {}, open: {} };
 
 /** Bounds and step of a parm's slider. */
 export type PanelSlider = {
@@ -166,13 +204,15 @@ export type ParmPanelModel = {
  * or null when there is no such node. Its inputs list what feeds each one; a
  * subnet's are numbered from 1. `problems` is what the editor store shows
  * (`editorStore.getProblems()`: `validate`'s output and the host's problems);
- * only the node's own problems are kept.
+ * only the node's own problems are kept. `folders` is what the panel remembers
+ * of the type's open tabs and folders (ADR 0040).
  */
 export function parmPanelModel(
   graph: Graph,
   types: NodeTypeRegistry,
   path: Path | null,
   problems: readonly EditorProblem[],
+  folders: FolderMemory = NO_MEMORY,
 ): ParmPanelModel | null {
   if (path === null) return null;
   const node = graph.nodes[path];
@@ -201,26 +241,10 @@ export function parmPanelModel(
     });
     if (ports.multiInput !== undefined) inputs.push(...multiInputRows(graph, path, ports.inputs.length, ports.multiInput));
   }
-  const rows: PanelRow[] = [];
+  let rows: PanelRow[] = [];
   if (nodeType !== undefined) {
-    let lastInstance: { multi: string; index: number } | null = null;
-    for (const declared of declaredParms(nodeType, node.parms)) {
-      const parm = panelParmOf(declared, node.type, node.parms, ownProblems);
-      parms.push(parm);
-      const instance = declared.instance;
-      const newInstance = instance !== null && (lastInstance === null || lastInstance.multi !== instance.multi.name || lastInstance.index !== instance.index);
-      if (instance !== null && newInstance) {
-        lastInstance = { multi: instance.multi.name, index: instance.index };
-        rows.push({ kind: "instance", multi: instance.multi.name, index: instance.index });
-      }
-      if (declared.countOf !== null) {
-        rows.push({ kind: "count", parm });
-      } else if (declared.tuple !== null) {
-        addComponent(rows, declared.tuple, parm);
-      } else {
-        rows.push({ kind: "parm", parm });
-      }
-    }
+    const context: RowsContext = { nodeType: node.type, held: node.parms, problems: ownProblems, folders, parms };
+    rows = rowsOf(nodeType.parms, context);
   }
 
   return {
@@ -240,6 +264,83 @@ export function parmPanelModel(
     rows,
     problems: ownProblems,
   };
+}
+
+/** What laying out the rows needs, and the flat list of parms they add to. */
+type RowsContext = {
+  readonly nodeType: NodeTypeRef;
+  readonly held: Readonly<Record<string, ParmValue>>;
+  readonly problems: readonly EditorProblem[];
+  readonly folders: FolderMemory;
+  readonly parms: PanelParm[];
+};
+
+/**
+ * The rows of `templates`, in order: each template's parms as rows, folders as
+ * `folder` rows and runs of `tabs` folders as one `tabs` row (ADR 0040), their
+ * own rows laid out the same way. Adds every parm to `context.parms`.
+ */
+function rowsOf(templates: readonly ParmTemplate[], context: RowsContext): PanelRow[] {
+  const rows: PanelRow[] = [];
+  for (const template of templates) {
+    if (template.type !== "folder") {
+      rows.push(...templateRows(template, context));
+      continue;
+    }
+    const last = rows[rows.length - 1];
+    if (template.style === "tabs" && last?.kind === "tabs") {
+      rows[rows.length - 1] = { ...last, tabs: [...last.tabs, folderOf(template, false, context)] };
+    } else if (template.style === "tabs") {
+      rows.push({ kind: "tabs", key: template.name, tabs: [folderOf(template, false, context)] });
+    } else {
+      const open = template.style === "simple" || (context.folders.open[template.name] ?? template.collapsed !== true);
+      rows.push({ kind: "folder", folder: folderOf(template, open, context) });
+    }
+  }
+  // Each row of tabs opens the remembered tab, else its first.
+  return rows.map((row) => (row.kind === "tabs" ? withOpenTab(row, context.folders.tabs[row.key]) : row));
+}
+
+function withOpenTab(row: Extract<PanelRow, { kind: "tabs" }>, remembered: string | undefined): PanelRow {
+  const open = row.tabs.some((tab) => tab.name === remembered) ? remembered : row.tabs[0]?.name;
+  return { ...row, tabs: row.tabs.map((tab) => ({ ...tab, open: tab.name === open })) };
+}
+
+function folderOf(template: FolderParmTemplate, open: boolean, context: RowsContext): PanelFolder {
+  const first = context.parms.length;
+  const rows = rowsOf(template.parms, context);
+  return {
+    name: template.name,
+    label: template.label,
+    style: template.style,
+    help: template.help ?? null,
+    open,
+    severity: worstOf(context.parms.slice(first)),
+    rows,
+  };
+}
+
+/** The rows of one template that is no folder: its parms, tuples grouped, a multiparm's count and instance heads added. */
+function templateRows(template: ParmTemplate, context: RowsContext): PanelRow[] {
+  const rows: PanelRow[] = [];
+  let lastInstance = 0;
+  for (const declared of templateParms(template, context.held)) {
+    const parm = panelParmOf(declared, context.nodeType, context.held, context.problems);
+    context.parms.push(parm);
+    const instance = declared.instance;
+    if (instance !== null && instance.index !== lastInstance) {
+      lastInstance = instance.index;
+      rows.push({ kind: "instance", multi: instance.multi.name, index: instance.index });
+    }
+    if (declared.countOf !== null) {
+      rows.push({ kind: "count", parm });
+    } else if (declared.tuple !== null) {
+      addComponent(rows, declared.tuple, parm);
+    } else {
+      rows.push({ kind: "parm", parm });
+    }
+  }
+  return rows;
 }
 
 /** The panel's view of one declared parm (a tuple component, a count and an instance parm included). */

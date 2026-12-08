@@ -1,4 +1,4 @@
-import { nameOf, referenceTargetPath, resolveNodePath, type FlagName, type ParmValue, type Path } from "@lovely-nodes/core";
+import { nameOf, referenceTargetPath, resolveNodePath, type FlagName, type NodeTypeRef, type ParmValue, type Path } from "@lovely-nodes/core";
 import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorStore } from "./editor-store.js";
@@ -13,6 +13,8 @@ import { openNodePicker } from "./node-picker-dom.js";
 import { parmSetCommands, pastedParmValue, valueTemplateOf, valueWithoutExpression } from "./parm-paste.js";
 import {
   parmPanelModel,
+  type FolderMemory,
+  type PanelFolder,
   type PanelInput,
   type PanelParm,
   type PanelRow,
@@ -177,6 +179,21 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * Expression): drawn as a text field until it commits, is left or Escape.
    */
   let expressionEditor: string | null = null;
+  /**
+   * The open tab of each row of tabs and the open or closed state of each
+   * collapsible folder, per node type (ADR 0040): kept while the panel lives,
+   * never saved or undone.
+   */
+  const folderMemories = new Map<NodeTypeRef, { tabs: Record<string, string>; open: Record<string, boolean> }>();
+
+  function folderMemoryOf(nodeType: NodeTypeRef): { tabs: Record<string, string>; open: Record<string, boolean> } {
+    let memory = folderMemories.get(nodeType);
+    if (memory === undefined) {
+      memory = { tabs: {}, open: {} };
+      folderMemories.set(nodeType, memory);
+    }
+    return memory;
+  }
 
   function render(): void {
     renderPending = false;
@@ -184,7 +201,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const focused = focusedField();
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
-    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
+    const shownType = selected.current === null ? undefined : graph.nodes[selected.current]?.type;
+    const folders: FolderMemory | undefined = shownType === undefined ? undefined : folderMemoryOf(shownType);
+    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems(), folders);
     const sameNode = model !== null && model.path === shownPath;
     // A host menu, a context menu and an expression being typed belong to the node they opened on.
     if (!sameNode) {
@@ -385,11 +404,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
-    model.rows.forEach((panelRow, index) => {
-      const tableRow = parmTableRow(model.path, panelRow);
-      if (index === 0) tableRow.classList.add("ln-section");
-      table.append(tableRow);
-    });
+    const parmRows = model.rows.flatMap((panelRow) => parmTableRows(model.path, model.nodeType, panelRow, 0));
+    parmRows[0]?.classList.add("ln-section");
+    table.append(...parmRows);
 
     const content: HTMLElement[] = [...header, table];
     if (model.extractable) content.push(extractButton(model.path));
@@ -408,8 +425,98 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return content;
   }
 
+  /**
+   * The table rows of one panel row, `depth` folders deep (ADR 0040): a row of
+   * tabs or a folder's head, then the rows of the open tab or of the folder when
+   * it is open, one level deeper; any other row is one table row.
+   */
+  function parmTableRows(path: Path, nodeType: NodeTypeRef, panelRow: PanelRow, depth: number): HTMLTableRowElement[] {
+    let head: HTMLTableRowElement;
+    let inside: readonly PanelRow[] = [];
+    if (panelRow.kind === "tabs") {
+      head = tabsRow(nodeType, panelRow);
+      inside = panelRow.tabs.find((tab) => tab.open)?.rows ?? [];
+    } else if (panelRow.kind === "folder") {
+      head = folderHead(nodeType, panelRow.folder);
+      if (panelRow.folder.open) inside = panelRow.folder.rows;
+    } else {
+      head = parmTableRow(path, panelRow);
+    }
+    if (depth > 0) {
+      head.classList.add("ln-in-folder");
+      head.style.setProperty("--ln-depth", String(depth));
+    }
+    return [head, ...inside.flatMap((inner) => parmTableRows(path, nodeType, inner, depth + 1))];
+  }
+
+  /** A row of tabs (ADR 0040): one button per folder; a click opens it and the panel remembers it for the node type. */
+  function tabsRow(nodeType: NodeTypeRef, panelRow: Extract<PanelRow, { kind: "tabs" }>): HTMLTableRowElement {
+    const bar = document.createElement("div");
+    bar.className = "ln-tabs";
+    bar.setAttribute("role", "tablist");
+    for (const tab of panelRow.tabs) {
+      const button = folderButton(tab, "ln-tab");
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-selected", String(tab.open));
+      if (tab.open) button.classList.add("ln-tab-open");
+      button.addEventListener("click", () => {
+        folderMemoryOf(nodeType).tabs[panelRow.key] = tab.name;
+        scheduleRender();
+      });
+      bar.append(button);
+    }
+    return wideRow(bar, "ln-tabs-row");
+  }
+
+  /** A folder's head (ADR 0040): a collapsible one's button opens or closes it, a simple one's title stays. */
+  function folderHead(nodeType: NodeTypeRef, folder: PanelFolder): HTMLTableRowElement {
+    if (folder.style !== "collapsible") {
+      const title = document.createElement("span");
+      title.className = "ln-folder-title";
+      title.textContent = folder.label;
+      if (folder.help !== null) title.title = folder.help;
+      markFolderSeverity(title, folder);
+      return wideRow(title, "ln-folder-head ln-folder-simple");
+    }
+    const button = folderButton(folder, "ln-folder-toggle");
+    button.textContent = `${folder.open ? "▾" : "▸"} ${folder.label}`;
+    button.setAttribute("aria-expanded", String(folder.open));
+    button.addEventListener("click", () => {
+      folderMemoryOf(nodeType).open[folder.name] = !folder.open;
+      scheduleRender();
+    });
+    return wideRow(button, "ln-folder-head");
+  }
+
+  function folderButton(folder: PanelFolder, className: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = folder.label;
+    button.dataset["field"] = `folder-${folder.name}`;
+    if (folder.help !== null) button.title = folder.help;
+    markFolderSeverity(button, folder);
+    return button;
+  }
+
+  /** A closed folder must not hide a problem: its tab or head takes the colour of the worst one inside. */
+  function markFolderSeverity(element: HTMLElement, folder: PanelFolder): void {
+    if (folder.severity !== null) element.classList.add(folder.severity === "error" ? "ln-folder-error" : "ln-folder-warning");
+  }
+
+  /** A row whose one cell spans the label and field columns. */
+  function wideRow(content: HTMLElement, className: string): HTMLTableRowElement {
+    const tr = document.createElement("tr");
+    tr.className = className;
+    const cell = document.createElement("td");
+    cell.colSpan = 2;
+    cell.append(content);
+    tr.append(cell);
+    return tr;
+  }
+
   /** One row of the parm table (ADR 0029): a parm, a tuple, a multiparm's count or an instance head. */
-  function parmTableRow(path: Path, panelRow: PanelRow): HTMLTableRowElement {
+  function parmTableRow(path: Path, panelRow: Exclude<PanelRow, { kind: "tabs" | "folder" }>): HTMLTableRowElement {
     switch (panelRow.kind) {
       case "parm":
         return parmRow(path, panelRow.parm);

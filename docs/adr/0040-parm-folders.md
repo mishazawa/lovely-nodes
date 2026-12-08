@@ -1,6 +1,6 @@
 # 0040: Parm folders: tabs, collapsible and simple
 
-Status: accepted 2026-12-08; to be built through [#280](https://github.com/mishazawa/lovely-nodes/issues/280).
+Status: accepted 2026-12-08; built through [#280](https://github.com/mishazawa/lovely-nodes/issues/280).
 
 ## Context
 

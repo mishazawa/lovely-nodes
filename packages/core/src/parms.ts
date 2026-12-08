@@ -22,6 +22,7 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
       return typeof value === "boolean";
     case "button":
     case "multi":
+    case "folder":
       return false;
   }
 }
