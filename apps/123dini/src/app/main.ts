@@ -64,6 +64,9 @@ let selecting: { readonly target: SelectorTarget; readonly geometry: Geometry; r
 const sheet = element("sheet");
 const problemsPanel = element("problems");
 
+/** How many scenes were opened (New, Open) since the page loaded: the worker drops locked geometry of the one before (ADR 0022). */
+let sceneCount = 0;
+
 /** What the app tells the user about the scene: autosave, Open, stash storage (ADR 0012). */
 let sceneNotices: readonly SceneNotice[] = [];
 
@@ -245,7 +248,7 @@ function update(graph: Graph, network: Path, selected: Path | null, { force = fa
   const fresh = freshNext;
   freshNext = false;
   cookWorker
-    .cook(graph, network, selected, fresh)
+    .cook(graph, network, selected, fresh, sceneCount)
     .then(showCook, cookFailed)
     .finally(() => {
       cooking = false;
@@ -278,6 +281,7 @@ function showCook(reply: CookReply): void {
     viewport.show(displayGeometry, reply.displayGeometry?.buffers);
     drawnKey = key;
   }
+  if (reply.templateLines !== undefined) viewport.showTemplate(reply.templateLines);
   drawSheet();
   showProblems();
 }
@@ -364,6 +368,9 @@ const requestCook = oncePerFrame((callback) => requestAnimationFrame(callback));
 editorStore.subscribe(() => requestCook(updateFromStore));
 mountSceneMenu({
   menu: element("menu"),
+  onReplaced: () => {
+    sceneCount++;
+  },
   editorStore,
   name: autosaved.name,
   edited: autosaved.edited,

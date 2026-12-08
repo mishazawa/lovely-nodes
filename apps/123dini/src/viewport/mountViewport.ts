@@ -98,6 +98,8 @@ export type Viewport = {
    * worker, ADR 0020); without them the viewport builds them.
    */
   show(geometry: Geometry | undefined, buffers?: MeshBuffers): void;
+  /** Draw the templated nodes' wire from now on (ADR 0022): segment ends from `templateLines`. Never picked. */
+  showTemplate(lines: Float32Array): void;
   /** Move the camera so the current geometry fills the view, keeping its angle. */
   frame(): void;
   /** The camera now, for tests and for saving a view later. */
@@ -137,6 +139,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     const none: ComponentSelection = { type: "primitive", elements: [] };
     return {
       show() {},
+      showTemplate() {},
       frame() {},
       camera: () => DEFAULT_CAMERA,
       selection: () => none,
@@ -623,6 +626,10 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
         framedOnce = true;
         camera = frameBounds(camera, geometryBounds(next), aspect());
       }
+      redraw();
+    },
+    showTemplate(lines) {
+      renderer.setTemplate(lines);
       redraw();
     },
     frame,

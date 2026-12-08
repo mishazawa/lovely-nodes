@@ -12,14 +12,14 @@ describe("cook worker", () => {
   it("cooks the display node off the main thread and sends its geometry and buffers", async () => {
     client = startCookWorker();
     const graph = initialGraph(nodeTypes);
-    const reply = await client.cook(graph, "/", INITIAL_SOURCE, false);
+    const reply = await client.cook(graph, "/", INITIAL_SOURCE, false, 0);
     expect(reply.display).toBe(INITIAL_WRANGLE);
     expect(reply.displayGeometry?.geometry?.points.count).toBe(9);
     expect(reply.displayGeometry?.buffers?.trianglePositions).toBeInstanceOf(Float32Array);
     expect(reply.sheet).toBe(INITIAL_SOURCE);
     expect(reply.problems).toEqual([]);
 
-    const again = await client.cook(graph, "/", INITIAL_SOURCE, false);
+    const again = await client.cook(graph, "/", INITIAL_SOURCE, false, 0);
     expect(again.displayGeometry).toEqual({ key: reply.displayGeometry?.key });
   });
 });

@@ -118,6 +118,8 @@ const BACK_TINT = [0.62, 0.43, 0.41];
 const EDGE = [0.08, 0.09, 0.1, 1];
 /** Edges in wireframe, light on the dark background. */
 const WIRE = [0.78, 0.8, 0.84, 1];
+/** Templated nodes' wire (ADR 0022): grey, a reference behind the display geometry. */
+const TEMPLATE = [0.42, 0.44, 0.48, 1];
 const POINT = [0.95, 0.85, 0.3, 1];
 const GRID = [0.26, 0.27, 0.3, 1];
 const AXES = [0.38, 0.4, 0.44, 1];
@@ -133,6 +135,8 @@ export type Renderer = {
   setMesh(buffers: MeshBuffers): void;
   /** Replace the highlight drawn over the selected elements. */
   setHighlight(buffers: HighlightBuffers): void;
+  /** Replace the templated nodes' wire (ADR 0022): segment ends, `xyz` each. */
+  setTemplate(lines: Float32Array): void;
   /** What to draw besides the mesh (ADR 0018): every point or only loose ones. */
   setDisplay(display: RendererDisplay): void;
   /** Draw one frame into the current drawing buffer. */
@@ -185,6 +189,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   let points: Drawable | undefined;
   let allPoints: Drawable | undefined;
   let display: RendererDisplay = { points: false, shading: "shadedWire" };
+  let template: Drawable | undefined;
   let highlightFaces: Drawable | undefined;
   let highlightLines: Drawable | undefined;
   let highlightPoints: Drawable | undefined;
@@ -238,6 +243,11 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       display = next;
     },
 
+    setTemplate(lines) {
+      if (template !== undefined) deleteDrawable(gl, template);
+      template = lineDrawable(gl, flat, lines);
+    },
+
     setHighlight(buffers) {
       for (const drawable of [highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       highlightFaces = lineDrawable(gl, flat, buffers.trianglePositions);
@@ -257,6 +267,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       gl.useProgram(flat.program);
       drawFlat(gl, flat, gridLines, viewProjection, GRID, gl.LINES);
       drawFlat(gl, flat, gridAxes, viewProjection, AXES, gl.LINES);
+      drawFlat(gl, flat, template, viewProjection, TEMPLATE, gl.LINES);
 
       const wireframe = display.shading === "wireframe";
       if (faces !== undefined && !wireframe) {
@@ -327,6 +338,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
 
     dispose() {
       release();
+      if (template !== undefined) deleteDrawable(gl, template);
       if (depthTarget !== undefined) {
         gl.deleteFramebuffer(depthTarget.framebuffer);
         gl.deleteTexture(depthTarget.texture);

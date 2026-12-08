@@ -38,9 +38,11 @@ export type SceneMenuOptions = {
   readonly edited: boolean;
   /** Called with what to tell the user after New, Open or a failed save. */
   readonly onNotices: (notices: readonly SceneNotice[]) => void;
+  /** Called when New or Open replaced the scene, before it is cooked. */
+  readonly onReplaced?: () => void;
 };
 
-export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices }: SceneMenuOptions): void {
+export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices, onReplaced = () => {} }: SceneMenuOptions): void {
   let name: string | undefined = startName ?? undefined;
   /** The scene text when it was last saved to a file or opened; differs once edited. */
   let fileText = startEdited ? "" : currentText();
@@ -109,6 +111,7 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
   function newScene(): void {
     if (!mayDiscard()) return;
     editorStore.replace(emptyGraph(), EMPTY_EDITOR_DATA);
+    onReplaced();
     name = undefined;
     fileText = currentText();
     autosave();
@@ -122,6 +125,7 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
     onNotices(opened.notices);
     if (!opened.ok) return;
     editorStore.replace(opened.graph, opened.editor);
+    onReplaced();
     name = file.name;
     fileText = currentText();
     autosave();

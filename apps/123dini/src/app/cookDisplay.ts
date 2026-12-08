@@ -16,6 +16,15 @@ export function cookDisplay(graph: Graph, network: Path, cache: CookCache, stash
   return { display, ...cook(graph, display, cache, operationOf, stash) };
 }
 
+/** The templated nodes of the network (ADR 0022) but its display node, which is drawn anyway: the viewport draws their wire. */
+export function templatedNodes(graph: Graph, network: Path, display: Path | undefined): Path[] {
+  const found: Path[] = [];
+  for (const [path, node] of Object.entries(graph.nodes)) {
+    if (node.flags.template === true && path !== display && parentOf(path) === network && operationOf(node.type) !== undefined) found.push(path);
+  }
+  return found.sort();
+}
+
 /**
  * The node the spreadsheet shows: the current selected node when it is a geometry
  * node of the current network, else the display node.

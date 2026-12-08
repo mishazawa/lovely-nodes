@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- The Template and Lock flags of lovely-nodes 0.5 work. A templated node shows its geometry in the viewport as a grey wire behind the display node, not pickable. A locked node keeps the geometry it had when locked: changes above it no longer reach it, its inputs are not cooked, and the lock survives a reload (not a scene file: opening one freezes locked nodes again from what they cook to).
 - For-Each loops, as in Houdini: Block Begin and Block End around a body, run once per primitive, point or named piece, a number of times, or feeding each result into the next; the results merged or the last one kept. Block Metadata gives the iteration (`detail(1, "iteration")` in a wrangle), and parm expressions read it with `detail("../foreach_count1", "iteration", 0)`. Tab offers ready-made loops (For-Each Primitive, For-Each Named Primitive, For-Each Point, For Loop, For Loop with Feedback), each with a Block Metadata beside it that may stay unwired.
 - Cooking runs in the background: the page stays responsive while a big network cooks (a million points no longer freezes it), and a wrangle may loop up to 100 million times instead of 10 million.
 - Faster on big meshes: Normal, the viewport's buffers and its edges take about a quarter of the time they did (a million points: Normal 1.4 s → 0.2 s, buffers 1.3 s → 0.3 s).

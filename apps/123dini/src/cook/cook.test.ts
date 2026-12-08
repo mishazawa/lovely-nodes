@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { cubeFixture, linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
 import { attribWrangle, fileCache, merge, switchOperation, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
 import { EMPTY_COOK_CACHE, cook, type CookCache, type GeometryStash } from "./cook.js";
+import { freezeLocked, lockedName } from "./lock.js";
 import { saveToStash } from "./saveToStash.js";
 
 /** Every operation run, as the `tag` parm of the node that ran. */
@@ -550,5 +551,70 @@ describe("cook: inputs an operation does not use (ADR 0017)", () => {
     const changed = cook(edit(switched(1), [setParm("/sw", "input", 7)]), "/sw", first.cache, operationOf);
     expect(calls).toEqual(["s2"]);
     expect(changed.geometry?.points.count).toBe(3);
+  });
+});
+
+describe("cook: a locked node (Lock flag)", () => {
+  /** /src → /a → /b (display), /a locked or not. */
+  function chain(locked: boolean): Graph {
+    return edit(emptyGraph(), [
+      create("src", "test::source::v1", { tag: "src" }),
+      create("a", "test::lift::v1", { tag: "a", dy: 1 }),
+      create("b", "test::lift::v1", { tag: "b", dy: 2 }),
+      wire("/src", "/a"),
+      wire("/a", "/b"),
+      { type: "flag/set", path: "/b", flag: "display", value: true },
+      ...(locked ? [{ type: "flag/set", path: "/a", flag: "lock", value: true } as const] : []),
+    ]);
+  }
+
+  it("with nothing frozen yet, cooks as usual", () => {
+    calls = [];
+    const result = cook(chain(true), "/b", EMPTY_COOK_CACHE, operationOf);
+    expect(calls).toEqual(["src", "a", "b"]);
+    expect(result.problems).toEqual([]);
+  });
+
+  it("freezing keeps what the node cooks to now, and the same stash when nothing changes", () => {
+    const graph = chain(true);
+    const first = cook(graph, "/a", EMPTY_COOK_CACHE, operationOf);
+    calls = [];
+    const frozen = freezeLocked(graph, first.cache, operationOf, new Map());
+    expect(calls).toEqual([]);
+    expect(frozen.stash.get(lockedName("/a"))).toBe(first.geometry);
+    expect(freezeLocked(graph, frozen.cache, operationOf, frozen.stash).stash).toBe(frozen.stash);
+  });
+
+  it("outputs the frozen geometry: a parm change above or on it recomputes nothing", () => {
+    const graph = chain(true);
+    const frozen = freezeLocked(graph, EMPTY_COOK_CACHE, operationOf, new Map());
+    const first = cook(graph, "/b", frozen.cache, operationOf, frozen.stash);
+    calls = [];
+    const edited = edit(graph, [setParm("/src", "n", 9), setParm("/a", "dy", 5)]);
+    const again = cook(edited, "/b", first.cache, operationOf, freezeLocked(edited, first.cache, operationOf, frozen.stash).stash);
+    expect(calls).toEqual([]);
+    expect(again.geometry).toBe(first.geometry);
+  });
+
+  it("unlocking drops the frozen geometry and the node follows its inputs again", () => {
+    const graph = chain(true);
+    const frozen = freezeLocked(graph, EMPTY_COOK_CACHE, operationOf, new Map());
+    const unlocked = edit(graph, [setParm("/src", "n", 9), { type: "flag/set", path: "/a", flag: "lock", value: false }]);
+    const thawed = freezeLocked(unlocked, frozen.cache, operationOf, frozen.stash);
+    expect(thawed.stash.has(lockedName("/a"))).toBe(false);
+    expect(cook(unlocked, "/b", thawed.cache, operationOf, thawed.stash).geometry?.points.count).toBe(9);
+  });
+
+  it("forgets every frozen geometry when another scene opens, and keeps other stash names", () => {
+    const graph = chain(true);
+    const stash = new Map([["frozen", cubeFixture()]]);
+    const frozen = freezeLocked(graph, EMPTY_COOK_CACHE, operationOf, stash);
+    const kept = frozen.stash.get(lockedName("/a"));
+    const opened = edit(graph, [setParm("/src", "n", 7)]);
+    const refrozen = freezeLocked(opened, frozen.cache, operationOf, frozen.stash, true);
+    expect(refrozen.stash.get(lockedName("/a"))).not.toBe(kept);
+    expect(refrozen.stash.get(lockedName("/a"))?.points.count).toBe(7);
+    expect(refrozen.stash.get("frozen")).toBe(stash.get("frozen"));
+    expect(stash.size).toBe(1);
   });
 });

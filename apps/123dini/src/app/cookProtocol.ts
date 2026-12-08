@@ -9,8 +9,20 @@ import type { ButtonPress } from "./pressButton.js";
 import type { SceneNotice } from "./sceneFile.js";
 
 export type CookRequest =
-  /** Cook the display node of `network` and the spreadsheet's node; `fresh` sends everything again, geometry and draw buffers. */
-  | { readonly type: "cook"; readonly id: number; readonly graph: Graph; readonly network: Path; readonly selected: Path | null; readonly fresh: boolean }
+  /**
+   * Cook the display node of `network` and the spreadsheet's node; `fresh` sends everything
+   * again, geometry and draw buffers. `scene` counts the scenes opened (New, Open): when it
+   * changes, the locked nodes' frozen geometry is the old scene's and is dropped (ADR 0022).
+   */
+  | {
+      readonly type: "cook";
+      readonly id: number;
+      readonly graph: Graph;
+      readonly network: Path;
+      readonly selected: Path | null;
+      readonly fresh: boolean;
+      readonly scene: number;
+    }
   /** Cook one node and send its geometry with its draw buffers (a selector shows its input). */
   | { readonly type: "geometry"; readonly id: number; readonly graph: Graph; readonly path: Path }
   /** A button parm was pressed (File Cache's Save to Cache). */
@@ -45,6 +57,8 @@ export type CookReply = {
   /** Problems and logs of both cooks together, each once. */
   readonly problems: readonly CookProblem[];
   readonly logs: readonly CookLog[];
+  /** The templated nodes' wire (ADR 0022), `templateLines` of their geometries; left out when it is what was sent last. */
+  readonly templateLines?: Float32Array;
   /** The group menus of the selected node, read when one opens. */
   readonly menus: NodeMenus | undefined;
 };

@@ -1,3 +1,4 @@
+import { applyTransaction } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { nodeTypes } from "../adapter/index.js";
 import { EMPTY_COOK_CACHE } from "../cook/index.js";
@@ -10,7 +11,7 @@ import {
   withGroup,
 } from "../geometry/index.js";
 import { DEFAULT_WRANGLE_SNIPPET } from "../operations/index.js";
-import { cookDisplay, cookSheet, sheetTarget } from "./cookDisplay.js";
+import { cookDisplay, cookSheet, sheetTarget, templatedNodes } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
 import { INITIAL_SOURCE, INITIAL_WRANGLE, initialGraph } from "./initialGraph.js";
 import { problemLines } from "./problemLines.js";
@@ -170,5 +171,24 @@ describe("the spreadsheet's node", () => {
     const graph = initialGraph(nodeTypes);
     const display = cookDisplay(graph, "/", EMPTY_COOK_CACHE);
     expect(cookSheet(graph, display, INITIAL_WRANGLE)).toBe(display);
+  });
+});
+
+describe("templatedNodes", () => {
+  it("lists the network's templated nodes but the display node", () => {
+    const graph = initialGraph(nodeTypes);
+    expect(templatedNodes(graph, "/", INITIAL_WRANGLE)).toEqual([]);
+    const result = applyTransaction(
+      graph,
+      [
+        { type: "flag/set", path: INITIAL_SOURCE, flag: "template", value: true },
+        { type: "flag/set", path: INITIAL_WRANGLE, flag: "template", value: true },
+      ],
+      nodeTypes,
+    );
+    if (!result.ok) throw new Error(JSON.stringify(result.error));
+    expect(templatedNodes(result.graph, "/", INITIAL_WRANGLE)).toEqual([INITIAL_SOURCE]);
+    expect(templatedNodes(result.graph, "/", undefined)).toEqual([INITIAL_SOURCE, INITIAL_WRANGLE].sort());
+    expect(templatedNodes(result.graph, "/elsewhere", undefined)).toEqual([]);
   });
 });
