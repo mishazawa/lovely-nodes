@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, layoutEveryNetwork } from "./auto-layout.js";
+import { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, arrangeNodes, autoLayout, layerNodes, layoutEveryNetwork } from "./auto-layout.js";
 import { NODE_WIDTH } from "./geometry.js";
 import { graphOf, node, wire } from "./test/fixtures.js";
 
@@ -39,6 +39,29 @@ describe("autoLayout", () => {
     });
   });
 
+  it("puts a node under its upstream nodes, so a chain beside a lone node stays straight", () => {
+    const graph = graphOf(
+      { "/a": node("source"), "/b": node("source"), "/f": node("filter"), "/over": node("overlay") },
+      [wire("/b", "/f"), wire("/a", "/over", 0), wire("/f", "/over", 1)],
+    );
+    const layout = autoLayout(graph, {}, "/");
+    expect(layout["/f"]?.x).toBe(layout["/b"]?.x);
+    // /over sits one layer below /f, between /a and /f.
+    const a = layout["/a"]?.x ?? 0;
+    const f = layout["/f"]?.x ?? 0;
+    expect(layout["/over"]?.x).toBe((a + f) / 2);
+  });
+
+  it("pushes nodes of one layer apart when they would overlap", () => {
+    const graph = graphOf(
+      { "/src": node("source"), "/f": node("filter"), "/g": node("filter") },
+      [wire("/src", "/f"), wire("/src", "/g")],
+    );
+    const layout = autoLayout(graph, {}, "/");
+    expect((layout["/g"]?.x ?? 0) - (layout["/f"]?.x ?? 0)).toBe(NODE_WIDTH + LAYOUT_GAP_X);
+    expect(layout["/f"]?.y).toBe(layout["/g"]?.y);
+  });
+
   it("never moves a positioned node and puts new ones right of it", () => {
     const graph = graphOf({ "/a": node("source"), "/b": node("source") });
     const layout = autoLayout(graph, { "/a": { x: 500, y: 300 } }, "/");
@@ -72,5 +95,42 @@ describe("layoutEveryNetwork", () => {
     const graph = graphOf({ "/src": node("source") });
     const layout = { "/src": { x: 0, y: 0 }, "/gone": { x: 1, y: 1 } };
     expect(layoutEveryNetwork(graph, layout)).toBe(layout);
+  });
+});
+
+describe("arrangeNodes", () => {
+  it("lays the nodes out in layers, keeping their top-left corner where it was", () => {
+    const graph = graphOf(
+      { "/src": node("source"), "/f": node("filter"), "/g": node("filter") },
+      [wire("/src", "/f"), wire("/src", "/g")],
+    );
+    const layout = { "/src": { x: 300, y: 500 }, "/f": { x: 100, y: 200 }, "/g": { x: 900, y: 50 } };
+    const step = NODE_WIDTH + LAYOUT_GAP_X;
+    expect(arrangeNodes(graph, layout, ["/src", "/f", "/g"])).toEqual({
+      "/src": { x: 100 + step / 2, y: 50 },
+      "/f": { x: 100, y: 50 + LAYOUT_LAYER_HEIGHT },
+      "/g": { x: 100 + step, y: 50 + LAYOUT_LAYER_HEIGHT },
+    });
+  });
+
+  it("gives only the nodes that move, and nothing for a tidy chain", () => {
+    const graph = graphOf({ "/src": node("source"), "/f": node("filter") }, [wire("/src", "/f")]);
+    const tidy = { "/src": { x: 0, y: 0 }, "/f": { x: 0, y: LAYOUT_LAYER_HEIGHT } };
+    expect(arrangeNodes(graph, tidy, ["/src", "/f"])).toEqual({});
+    const off = { "/src": { x: 0, y: 0 }, "/f": { x: 40, y: 400 } };
+    expect(arrangeNodes(graph, off, ["/src", "/f"])).toEqual({ "/f": { x: 0, y: LAYOUT_LAYER_HEIGHT } });
+  });
+
+  it("leaves out nodes that are not in the graph or have no position, and ignores wires to nodes outside", () => {
+    const graph = graphOf(
+      { "/src": node("source"), "/f": node("filter"), "/g": node("filter") },
+      [wire("/src", "/f"), wire("/f", "/g")],
+    );
+    const layout = { "/src": { x: 0, y: 0 }, "/f": { x: 0, y: 500 }, "/g": { x: 0, y: 100 } };
+    // Without /src, /f and /g form their own chain from the corner at y = 100.
+    expect(arrangeNodes(graph, layout, ["/f", "/g", "/missing"])).toEqual({
+      "/f": { x: 0, y: 100 },
+      "/g": { x: 0, y: 100 + LAYOUT_LAYER_HEIGHT },
+    });
   });
 });

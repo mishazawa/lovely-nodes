@@ -339,6 +339,31 @@ describe("one-shot intents through the editor store", () => {
       expect(t.run({ type: "layout/move", positions: { "/missing": { x: 0, y: 0 } } }).ok).toBe(false);
     });
 
+    it("layout/arrange lays out the selected nodes from their top-left corner, one entry; undo puts them back", () => {
+      const t = setup({ layout: { ...layout, "/src": { x: 40, y: 300 }, "/f": { x: 500, y: 20 } } });
+      t.select("/src", "/f");
+      t.run({ type: "layout/arrange" });
+      expect(t.state().layout["/src"]).toEqual({ x: 40, y: 20 });
+      expect(t.state().layout["/f"]?.x).toBe(40);
+      expect(t.state().layout["/f"]?.y).toBeGreaterThan(20);
+      expect(t.state().layout["/net"]).toEqual(layout["/net"]);
+      expect(t.seen.at(-1)?.events).toContainEqual({ type: "layout:changed", paths: ["/f", "/src"] });
+      t.editorStore.undo();
+      expect(t.state().layout["/src"]).toEqual({ x: 40, y: 300 });
+      expect(t.canUndo()).toBe(false);
+    });
+
+    it("layout/arrange with nothing selected lays out the whole current network; tidy nodes make no entry", () => {
+      const t = setup({ navigation: { network: "/net", views: {} }, layout: { ...layout, "/net/g": { x: 70, y: 400 } } });
+      t.run({ type: "layout/arrange" });
+      expect(t.state().layout["/net/g"]?.x).toBe(0);
+      expect(t.state().layout["/net/g"]?.y).toBeLessThan(400);
+      expect(t.canUndo()).toBe(true);
+      const before = t.state();
+      t.run({ type: "layout/arrange" });
+      expect(t.state()).toBe(before);
+    });
+
     it("probe: a move, a foreign rename, undo: the position goes back under the new path, no dead key", () => {
       const t = setup();
       t.run({ type: "layout/move", positions: { "/src": { x: 50, y: 0 } } });

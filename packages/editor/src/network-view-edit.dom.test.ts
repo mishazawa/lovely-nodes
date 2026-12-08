@@ -462,3 +462,30 @@ describe("network view: the clipboard", () => {
     await expect.poll(() => Object.keys(view.store.getGraph().nodes)).toHaveLength(4);
   });
 });
+
+describe("network view: layout", () => {
+  it("L lays out the whole network with nothing selected, keeping its top-left corner, one undo entry", async () => {
+    const view = mount();
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("l");
+    const layout = () => view.state().layout;
+    // /far and /src side by side in the top row from the old corner (100, 100), /flt under /src.
+    expect(layout()["/far"]).toEqual({ x: 100, y: 100 });
+    expect(layout()["/src"]?.y).toBe(100);
+    expect(layout()["/flt"]?.x).toBe(layout()["/src"]?.x);
+    expect(layout()["/flt"]?.y).toBeGreaterThan(100);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(layout()).toMatchObject(sceneLayout);
+    expect(view.editorStore.canUndo()).toBe(false);
+  });
+
+  it("Layout in the node menu lays out the selected nodes only", async () => {
+    const view = mount();
+    view.editorStore.dispatch({ type: "layout/move", positions: { "/flt": { x: 400, y: 500 } } });
+    view.editorStore.dispatch({ type: "selection/set", nodes: ["/src", "/flt"] });
+    await view.pickFromNodeMenu("/src", "Layout");
+    expect(view.state().layout["/flt"]?.x).toBe(100);
+    expect(view.state().layout["/flt"]?.y).toBeLessThan(500);
+    expect(view.state().layout["/far"]).toEqual(sceneLayout["/far"]);
+  });
+});

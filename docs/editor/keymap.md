@@ -16,6 +16,7 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | `frame` | H | frame the network | `view/frame` |
 | `collapse` | Shift+C | collapse the selection into a subnet | `selection/collapse` |
 | `networkBox` | Shift+O | network box around the selection | `box/create` |
+| `layout` | L | lay out the selected nodes, or the whole network with none selected | `layout/arrange` |
 | `stickyNote` | Shift+P | sticky note at the pointer | `note/create` |
 | `bypass` | Q | toggle bypass on the selected nodes (on all unless every one has it, then off; dots skipped) | `selection/toggle-flag` `bypass` |
 | `template` | W | toggle template on the selected nodes, the same way | `selection/toggle-flag` `template` |

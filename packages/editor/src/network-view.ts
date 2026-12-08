@@ -419,6 +419,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       case "networkBox":
         act({ type: "box/create", at: cursorPoint() });
         return;
+      case "layout":
+        act({ type: "layout/arrange" });
+        return;
       case "stickyNote":
         act({ type: "note/create", at: cursorPoint() });
         return;

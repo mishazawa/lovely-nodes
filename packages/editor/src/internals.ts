@@ -5,7 +5,7 @@
 // without a note in the changelog. What the main entry (`@lovely-nodes/editor`)
 // exports is not repeated here.
 
-export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, autoLayout, layerNodes, layoutEveryNetwork, nodesIn } from "./auto-layout.js";
+export { LAYOUT_GAP_X, LAYOUT_LAYER_HEIGHT, arrangeNodes, autoLayout, layerNodes, layoutEveryNetwork, nodesIn } from "./auto-layout.js";
 export { boxRect, boxSelection, nodesTouching } from "./box-select.js";
 export { createClipboardIO } from "./clipboard-io.js";
 export type { ClipboardIO, SystemClipboard } from "./clipboard-io.js";
