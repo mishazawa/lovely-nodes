@@ -2,6 +2,7 @@ import { createStore, type Graph, type NodeTypeRegistry, type Store } from "@lov
 import type { EditorData } from "./editor-section.js";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
+import type { NodeIcon } from "./node-icon.js";
 import type { NodeTool } from "./node-tool.js";
 import { mountNetworkView } from "./network-view.js";
 import { mountParmPanel, type EvaluateParm } from "./parm-panel.js";
@@ -27,6 +28,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly keymap?: Keymap;
   /** Tooltips over the flag strips of the network view; on unless false. */
   readonly flagTooltips?: boolean;
+  /** The host's picture for a node type's `icon` id, in the boxes and the Tab menu; see `mountNetworkView`. */
+  readonly nodeIcon?: NodeIcon;
   /** When dragging nodes counts as a shake; see `createEditorStore`. */
   readonly shake?: Partial<ShakeOptions>;
   /** Called for every transaction core refused; see `createEditorStore`. Without it refusals go to the console. */
@@ -68,7 +71,7 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     onParmPress: options.onParmPress,
     tools: options.tools,
   });
-  const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap, flagTooltips: options.flagTooltips });
+  const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap, flagTooltips: options.flagTooltips, nodeIcon: options.nodeIcon });
   const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems, evaluateParm: options.evaluateParm });
   return {
     store,

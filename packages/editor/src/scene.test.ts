@@ -1,4 +1,4 @@
-import { SUBNET_INPUT_TYPE, validate } from "@lovely-nodes/core";
+import { SUBNET_INPUT_TYPE, createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { FLAG_SIDE_WIDTH, FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
@@ -33,6 +33,18 @@ describe("scene", () => {
     expect(f?.lockFlag).toEqual({ x: FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
     expect(f?.templateFlag).toEqual({ x: NODE_WIDTH - 2 * FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
     expect(f?.displayFlag).toEqual({ x: NODE_WIDTH - FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
+  });
+
+  it("gives each node its type's icon id, and none to a type without one or an unknown type (ADR 0032)", () => {
+    const withIcon = createRegistry([...Object.values(types).map((each) => (each.type === "test::filter::v1" ? { ...each, icon: "funnel" } : each))]);
+    const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }), "/x": node("gone") }, [wire("/src", "/f")]);
+    const layout = { ...chainLayout, "/x": { x: 0, y: 200 } };
+    const result = scene(input({ graph, layout, types: withIcon, problems: [] }));
+    expect(result.nodes.map((n) => [n.path, n.icon])).toEqual([
+      ["/f", "funnel"],
+      ["/src", null],
+      ["/x", null],
+    ]);
   });
 
   it("puts inputs on the top edge and outputs on the bottom edge", () => {

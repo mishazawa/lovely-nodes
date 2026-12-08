@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **core, editor: node type icons** ([ADR 0032](docs/adr/0032-node-type-icons.md)). A node type may name a picture with the new optional `icon` id (display data, never saved in graphs). Pass `nodeIcon: (id) => CanvasImageSource | null` to `mountEditor` or `mountNetworkView` to turn ids into pictures (an `<img>`, a canvas, an `ImageBitmap`): the network view draws it inside the node's box, left of centre, and the Tab menu beside the type's label. The library ships no icon set; without `nodeIcon` nothing changes.
+
 ## 0.5.2 — 2026-12-08
 
 - **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.

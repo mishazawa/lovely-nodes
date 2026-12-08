@@ -1,4 +1,5 @@
-import type { NodeTypeRef, PortType } from "@lovely-nodes/core";
+import { createRegistry, type NodeTypeRef, type NodeTypeRegistry, type PortType } from "@lovely-nodes/core";
+import type { NodeIcon } from "./node-icon.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { installNetworkViewStyles } from "./styles.js";
@@ -19,7 +20,7 @@ afterEach(() => {
  * The Tab menu alone, opened in a container beside a button that stands for
  * "elsewhere". `picked` and `closed` record what its callbacks were given.
  */
-function open(options: { outputType?: PortType; through?: boolean } = {}) {
+function open(options: { outputType?: PortType; through?: boolean; types?: NodeTypeRegistry; nodeIcon?: NodeIcon } = {}) {
   installNetworkViewStyles(document);
   const container = document.createElement("div");
   container.style.cssText = "position: fixed; left: 0; top: 0; width: 600px; height: 400px;";
@@ -102,6 +103,28 @@ describe("Tab menu: search", () => {
     expect(menu.isOpen()).toBe(true);
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
     expect(menu.rows()).toHaveLength(Object.keys(types).length);
+  });
+});
+
+describe("Tab menu: icons (ADR 0032)", () => {
+  it("has no icon slots without the host's nodeIcon", () => {
+    const menu = open();
+    expect(menu.container.querySelector(".ln-tab-icon")).toBeNull();
+  });
+
+  it("lines the labels up after the icon slots, and paints a picture that loads after the menu opened", async () => {
+    const withIcon = createRegistry(Object.values(types).map((each) => ({ ...each, icon: "pic" })));
+    const image = new Image();
+    const menu = open({ types: withIcon, nodeIcon: () => image });
+    const canvases = Array.from(menu.container.querySelectorAll<HTMLCanvasElement>(".ln-tab-icon canvas"));
+    expect(canvases).toHaveLength(menu.rows().length);
+    const labels = menu.rows().map((row) => row.querySelector(".ln-tab-icon + span")!.getBoundingClientRect().left);
+    expect(new Set(labels).size).toBe(1);
+    const first = canvases[0]!;
+    const centre = () => Array.from(first.getContext("2d")!.getImageData(first.width / 2, first.height / 2, 1, 1).data);
+    expect(centre()).toEqual([0, 0, 0, 0]);
+    image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(0,0,255)"/></svg>')}`;
+    await expect.poll(centre).toEqual([0, 0, 255, 255]);
   });
 });
 

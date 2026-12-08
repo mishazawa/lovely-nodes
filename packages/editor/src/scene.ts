@@ -1,6 +1,7 @@
 import {
   SUBNET_INPUT_TYPE,
   SUBNET_OUTPUT_TYPE,
+  getNodeType,
   isDot,
   isExpression,
   isSubnet,
@@ -169,6 +170,8 @@ export type SceneNode = {
   readonly name: string;
   /** The node type's short name, e.g. `hflip` for `ffmpeg::hflip::v1`. */
   readonly typeLabel: string;
+  /** The node type's `icon` id (ADR 0032), drawn inside the box with the host's picture; null without one, and on a dot. */
+  readonly icon: string | null;
   readonly role: NodeRole;
   /**
    * Shown beside the node in place of the type label, or null: a `subnet_input`
@@ -594,6 +597,7 @@ function sceneNode(
     shape: "box",
     name: nameOf(path),
     typeLabel: shortTypeName(node.type),
+    icon: getNodeType(types, node.type)?.icon ?? null,
     role,
     caption: captionOf(graph, path, role),
     sideNote: sideNoteOf(nameOf(path), shortTypeName(node.type), captionOf(graph, path, role)),
@@ -678,6 +682,7 @@ function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMark
     shape: "dot",
     name: nameOf(path),
     typeLabel: node === undefined ? "" : shortTypeName(node.type),
+    icon: null,
     role: "node",
     caption: null,
     sideNote: null,

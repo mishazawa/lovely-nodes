@@ -11,6 +11,7 @@ import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { NODE_HEIGHT, type Point } from "./geometry.js";
 import { openItemTextEditor } from "./item-text-editor.js";
 import { nodeNameInput } from "./node-name-input.js";
+import { readyIcon, type NodeIcon } from "./node-icon.js";
 import type { Drag } from "./gesture.js";
 import { pointerDragOf } from "./gesture-phases.js";
 import type { Intent, PointerMode, PointerModifiers } from "./intents.js";
@@ -53,6 +54,12 @@ export type NetworkViewOptions = {
   readonly keymap?: Keymap;
   /** Tooltips over the flag strips, saying what a click does; on unless false. */
   readonly flagTooltips?: boolean;
+  /**
+   * The host's picture for a node type's `icon` id (ADR 0032), drawn inside the
+   * nodes' boxes and beside the type's label in the Tab menu; null for none. An
+   * `<img>` still loading is drawn once it loads. No icons without it.
+   */
+  readonly nodeIcon?: NodeIcon;
 };
 
 export type NetworkView = {
@@ -172,7 +179,24 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       pixelRatio: host.devicePixelRatio,
       palette: readPalette((variable) => style.getPropertyValue(variable)),
       hover,
+      icon: (id) => readyIcon(options.nodeIcon, id, drawWhenLoaded),
     });
+  }
+
+  /** Icon images already waited for, so each gets one load listener. */
+  const loadingIcons = new WeakSet<HTMLImageElement>();
+
+  /** An icon's image is still loading: draw again once it has (ADR 0032). */
+  function drawWhenLoaded(image: HTMLImageElement): void {
+    if (loadingIcons.has(image)) return;
+    loadingIcons.add(image);
+    image.addEventListener(
+      "load",
+      () => {
+        if (canvas.isConnected) requestDraw();
+      },
+      { once: true },
+    );
   }
 
   /** Follows the pointer over the scene: redraws when the highlight changes and sets the tooltip. */
@@ -580,6 +604,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act(wiredFrom === undefined ? { type: "node/add", nodeType, at } : { type: "node/add", nodeType, at, from: wiredFrom });
       },
       tools: editorStore.tools,
+      nodeIcon: options.nodeIcon,
       // A node tool is pasted centred where the menu opened, wired to nothing; the paste closes the menu.
       onPickTool: (tool) => act({ type: "fragment/paste", fragment: tool.fragment, at: toNetwork(currentView(state()), screen) }),
       onClose: () => widgetClosed(opened),

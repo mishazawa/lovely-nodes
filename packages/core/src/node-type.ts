@@ -155,6 +155,13 @@ export type NodeType = {
   readonly description?: string;
   /** More names the Tab menu finds the type by, e.g. `mirror` for a horizontal flip. */
   readonly aliases?: readonly string[];
+  /**
+   * The id of the picture drawn inside the node's box and beside its label in the
+   * Tab menu (ADR 0032), e.g. `flip-horizontal`. The host turns the id into a
+   * picture (the editor's `nodeIcon` option); the library ships none. Display data
+   * like `label`: never saved in graphs.
+   */
+  readonly icon?: string;
   /** Fixed inputs, numbered from 0; each keeps its index. */
   readonly inputs: readonly InputPort[];
   /** At most one, always after the fixed inputs: its wires are inputs `inputs.length`, `inputs.length + 1`, … */

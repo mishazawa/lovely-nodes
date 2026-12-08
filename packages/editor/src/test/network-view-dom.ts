@@ -1,10 +1,11 @@
-import { createStore, type Graph, type Path } from "@lovely-nodes/core";
+import { createStore, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import { userEvent } from "vitest/browser";
 import type { BoxesAndNotes } from "../boxes-notes.js";
 import { createEditorStore } from "../editor-store.js";
 import type { Point, Rect } from "../geometry.js";
 import type { Layout } from "../layout.js";
 import { mountNetworkView } from "../network-view.js";
+import type { NodeIcon } from "../node-icon.js";
 import type { NodeTool } from "../node-tool.js";
 import type { SceneNode } from "../scene.js";
 import { installNetworkViewStyles } from "../styles.js";
@@ -33,17 +34,24 @@ export function centreOf(rect: Rect): Point {
  * number of canvas pixels until a test pans or zooms. The pointer helpers
  * take network points and send real mouse input to the canvas.
  */
-export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes = {}, tools: readonly NodeTool[] = []) {
+export function mountTestView(
+  graph: Graph,
+  layout: Layout,
+  boxes: BoxesAndNotes = {},
+  tools: readonly NodeTool[] = [],
+  extra: { readonly types?: NodeTypeRegistry; readonly nodeIcon?: NodeIcon } = {},
+) {
+  const types = extra.types ?? subnetTypes;
   installNetworkViewStyles(document);
   const element = document.createElement("div");
   element.style.cssText = "position: fixed; left: 0; top: 0; width: 800px; height: 500px;";
   const outside = document.createElement("input");
   outside.style.cssText = "position: fixed; left: 820px; top: 20px; width: 120px;";
   document.body.append(element, outside);
-  const store = createStore({ graph, types: subnetTypes });
+  const store = createStore({ graph, types });
   const editorStore = createEditorStore({
     store,
-    types: subnetTypes,
+    types,
     data: { layout, boxes, navigation: { network: "/", views: { "/": { x: 0, y: 0, scale: 1 } } } },
     tools,
   });
@@ -51,7 +59,7 @@ export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes
   editorStore.subscribe((notification) => {
     if (notification.message !== null) messages.push(notification.message);
   });
-  const view = mountNetworkView({ element, editorStore });
+  const view = mountNetworkView({ element, editorStore, nodeIcon: extra.nodeIcon });
   cleanups.push(() => {
     view.destroy();
     editorStore.destroy();
@@ -126,6 +134,12 @@ export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes
     position: (path: Path) => editorStore.getState().layout[path],
     viewNow: () => editorStore.getScene().view,
     body: (path: Path) => centreOf(sceneNode(path).box),
+    /** The colour of the canvas's pixel at a network point, as `[r, g, b, a]`. */
+    pixel: (point: Point) => {
+      const at = onCanvas(point);
+      const ratio = canvas.width / canvas.clientWidth;
+      return Array.from(canvas.getContext("2d")!.getImageData(Math.round(at.x * ratio), Math.round(at.y * ratio), 1, 1).data);
+    },
     tabMenu: () => element.querySelector<HTMLElement>(".ln-tab-menu"),
     tabSearch: () => element.querySelector<HTMLInputElement>(".ln-tab-menu input[type=text]"),
     nodeMenu: () => element.querySelector<HTMLElement>(".ln-context-menu"),

@@ -6,6 +6,8 @@ import {
   bodyLook,
   boxLabel,
   collapseMark,
+  iconRect,
+  ICON_SIZE,
   lookKey,
   nameAt,
   nameRect,
@@ -17,7 +19,7 @@ import {
   showsText,
   wireLook,
 } from "./draw-look.js";
-import { NODE_WIDTH } from "./geometry.js";
+import { FLAG_SIDE_WIDTH, NODE_WIDTH } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, scene, type Scene, type SceneNode, type SceneWire } from "./scene.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
@@ -109,6 +111,16 @@ describe("text placement", () => {
     expect(mark.at.x).toBeLessThan(NODE_WIDTH);
     expect(mark.rect.x).toBeLessThanOrEqual(mark.at.x);
     expect(mark.rect.y).toBeLessThan(mark.at.y);
+  });
+
+  it("puts the icon inside the box, left of centre, past the left flags and clear of the problem mark (ADR 0032)", () => {
+    const icon = iconRect(plainNode);
+    expect(icon.width).toBe(ICON_SIZE);
+    expect(icon.height).toBe(ICON_SIZE);
+    expect(icon.x).toBeGreaterThanOrEqual(plainNode.box.x + FLAG_SIDE_WIDTH);
+    expect(icon.x + icon.width).toBeLessThan(plainNode.box.x + NODE_WIDTH / 2);
+    expect(icon.y - plainNode.box.y).toBe(plainNode.box.y + plainNode.box.height - (icon.y + icon.height));
+    expect(icon.x + icon.width).toBeLessThan(problemMark(plainNode).rect.x);
   });
 
   const rect = { x: 10, y: 20, width: 200, height: 100 };

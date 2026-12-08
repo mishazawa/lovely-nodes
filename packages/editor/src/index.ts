@@ -43,6 +43,7 @@ export type { EditorData, EditorSection, EditorSectionError, EditorSectionResult
 export { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 export type { Fragment } from "./fragment.js";
 export type { NodeTool } from "./node-tool.js";
+export type { NodeIcon } from "./node-icon.js";
 
 // Texts shown to the user
 export { describePlanError } from "./describe-plan-error.js";
