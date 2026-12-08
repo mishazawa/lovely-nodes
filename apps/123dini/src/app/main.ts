@@ -9,7 +9,7 @@
 // them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
 import { EMPTY_EDITOR_DATA, mountEditor } from "@lovely-nodes/editor";
-import { nodeTypes } from "../adapter/index.js";
+import { nodeTypes, operationOf } from "../adapter/index.js";
 import type { CookLog, CookProblem } from "../cook/index.js";
 import type { ElementClass, Geometry } from "../geometry/index.js";
 import { mountViewport, type ComponentSelection, type SelectionCommand } from "../viewport/index.js";
@@ -20,6 +20,7 @@ import { initialGraph } from "./initialGraph.js";
 import { LOOP_TOOLS } from "./loopTools.js";
 import { oncePerFrame } from "./oncePerFrame.js";
 import { opensFile } from "./pressButton.js";
+import { mountHelpDialog } from "./helpDialog.js";
 import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
@@ -64,6 +65,8 @@ const viewport = mountViewport(element("viewport"), {
 let selecting: { readonly target: SelectorTarget; readonly geometry: Geometry; readonly madeAfter?: Path } | undefined;
 const sheet = element("sheet");
 const problemsPanel = element("problems");
+
+const help = mountHelpDialog();
 
 /** How many scenes were opened (New, Open) since the page loaded: the worker drops locked geometry of the one before (ADR 0022). */
 let sceneCount = 0;
@@ -424,6 +427,11 @@ mountSceneMenu({
     if (how !== "new") frameViewportNext = true;
   },
   exportGeometry: () => shown?.displayGeometry,
+  onHelp: () => {
+    const current = editorStore.getState().selection.current;
+    const node = current === null ? undefined : editorStore.getGraph().nodes[current];
+    help.show(node === undefined ? undefined : operationOf(node.type)?.declaration);
+  },
   editorStore,
   name: autosaved.name,
   edited: autosaved.edited,
