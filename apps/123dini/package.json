@@ -10,8 +10,8 @@
     "typecheck": "tsc --noEmit && tsc --noEmit -p tsconfig.headless.json"
   },
   "dependencies": {
-    "@lovely-nodes/core": "file:../lovely-nodes/packages/core",
-    "@lovely-nodes/editor": "file:../lovely-nodes/packages/editor",
+    "@lovely-nodes/core": "^0.2.0",
+    "@lovely-nodes/editor": "^0.2.0",
     "gl-matrix": "^3.4.4",
     "twgl.js": "^7.0.5"
   },

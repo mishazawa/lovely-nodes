@@ -1,0 +1,22 @@
+# The gate CLAUDE.md names: the type-check and every test, Node and the browser (DOM) project.
+name: CI
+
+on:
+  push:
+    branches: [develop]
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      # Chromium for the *.dom.test.ts project (ADR 0007), with its system libraries.
+      - run: npx playwright install --with-deps chromium
+      - run: npm run typecheck
+      - run: npm test
