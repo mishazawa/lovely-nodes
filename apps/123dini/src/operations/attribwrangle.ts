@@ -60,10 +60,10 @@ export const attribWrangleDeclaration: OperationDeclaration = {
     "Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. Reads and writes attributes with `@name`.",
   aliases: ["wrangle", "snippet"],
   inputs: [
-    { label: "Geometry to process with the wrangle", required: true },
-    { label: "Second input, read with @opinput1_name", required: false },
-    { label: "Third input, read with @opinput2_name", required: false },
-    { label: "Fourth input, read with @opinput3_name", required: false },
+    { label: "Input 1", required: true, help: "The geometry the snippet runs over; `@name` reads and writes it." },
+    { label: "Input 2", required: false, help: "Read with `@opinput1_name`, or `point(1, …)` and the other geometry functions." },
+    { label: "Input 3", required: false, help: "Read with `@opinput2_name`, or `point(2, …)` and the other geometry functions." },
+    { label: "Input 4", required: false, help: "Read with `@opinput3_name`, or `point(3, …)` and the other geometry functions." },
   ],
   parms: [classParm, snippetParm],
 };

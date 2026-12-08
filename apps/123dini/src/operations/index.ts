@@ -13,6 +13,7 @@ import { xform } from "./xform.js";
 
 export { cleanResult, menuToken, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
 export type {
+  ButtonDeclaration,
   InputDeclaration,
   MultiInputDeclaration,
   MenuItem,
@@ -26,6 +27,7 @@ export type {
   ParmKind,
   Parms,
   PlainParmValue,
+  StashUse,
 } from "./declaration.js";
 export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from "./attribwrangle.js";
 export { box, boxDeclaration } from "./box.js";

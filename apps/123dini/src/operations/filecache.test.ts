@@ -20,16 +20,19 @@ describe("File Cache", () => {
     expect(result.problems).toEqual([]);
   });
 
-  it("names the stashed geometry only with Load from Cache on", () => {
-    expect(fileCache.stashName?.(parms(false))).toBeUndefined();
-    expect(fileCache.stashName?.(parms(true))).toBe("frozen");
-    expect(fileCache.stashName?.(parms(true, ""))).toBe("");
+  it("loads only with Load from Cache on, under its Cache Name, and saves with its button", () => {
+    const use = fileCache.stash;
+    expect(use?.loads(parms(false))).toBe(false);
+    expect(use?.loads(parms(true))).toBe(true);
+    expect(use?.name(parms(false, "a"))).toBe("a");
+    expect(use?.saveButton).toBe("savetocache");
+    expect(fileCache.declaration.buttons?.map((button) => button.name)).toEqual(["savetocache"]);
   });
 
   it("declares one optional input and its two parms", () => {
     const { declaration } = fileCache;
     expect(declaration.name).toBe("filecache");
-    expect(declaration.inputs).toEqual([{ label: "Geometry to cache", required: false }]);
+    expect(declaration.inputs).toMatchObject([{ label: "Geometry to cache", required: false }]);
     expect(declaration.parms.map((parm) => [parm.name, parm.kind, parm.default])).toEqual([
       ["loadfromcache", "toggle", false],
       ["cachename", "string", ""],

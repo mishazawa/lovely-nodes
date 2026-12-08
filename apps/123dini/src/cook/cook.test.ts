@@ -16,6 +16,7 @@ import { describe, expect, it } from "vitest";
 import { cubeFixture, linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
 import { attribWrangle, fileCache, merge, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
 import { EMPTY_COOK_CACHE, cook, type CookCache, type GeometryStash } from "./cook.js";
+import { saveToStash } from "./saveToStash.js";
 
 /** Every operation run, as the `tag` parm of the node that ran. */
 let calls: string[] = [];
@@ -345,6 +346,7 @@ describe("cook: a node loading from the stash (File Cache)", () => {
 
   const frozen = cubeFixture();
   const stash: GeometryStash = new Map([["frozen", frozen]]);
+  const EMPTY_STASH_FOR_TEST: GeometryStash = new Map();
 
   it("off: passes its input through and cooks what is above it", () => {
     const graph = cached(false);
@@ -410,6 +412,50 @@ describe("cook: a node loading from the stash (File Cache)", () => {
   it("on with an empty Cache Name: an error on the node", () => {
     const result = cookWith(cached(true, ""), EMPTY_COOK_CACHE, stash, "/fc");
     expect(result.problems).toEqual([{ path: "/fc", severity: "error", message: "Cache Name is empty" }]);
+  });
+
+  it("Save to Cache stores what reaches the input, reusing the cook cache, in a new stash", () => {
+    const graph = cached(false);
+    const first = cookWith(graph, EMPTY_COOK_CACHE, EMPTY_STASH_FOR_TEST);
+    calls = [];
+    const saved = saveToStash(graph, "/fc", first.cache, operationOf, EMPTY_STASH_FOR_TEST);
+    expect(calls).toEqual([]);
+    if (saved.type !== "saved") throw new Error(saved.problem.message);
+    expect(saved.name).toBe("frozen");
+    expect(EMPTY_STASH_FOR_TEST.size).toBe(0);
+    const a = cookWith(graph, saved.cache, saved.stash, "/a");
+    expect(saved.stash.get("frozen")).toBe(a.geometry);
+  });
+
+  it("after saving, loading gives the saved geometry and ignores later edits above", () => {
+    const graph = cached(false);
+    calls = [];
+    const saved = saveToStash(graph, "/fc", EMPTY_COOK_CACHE, operationOf, EMPTY_STASH_FOR_TEST);
+    if (saved.type !== "saved") throw new Error(saved.problem.message);
+    expect(calls).toEqual(["src", "a"]);
+    const loaded = edit(graph, [setParm("/fc", "loadfromcache", true), setParm("/src", "n", 9)]);
+    const result = cookWith(loaded, saved.cache, saved.stash, "/fc");
+    expect(calls).toEqual([]);
+    expect(result.geometry).toBe(saved.stash.get("frozen"));
+    expect(result.geometry?.points.count).toBe(3);
+  });
+
+  it("saving while loading cooks the input anyway and replaces the stored geometry", () => {
+    const graph = edit(cached(true), [setParm("/src", "n", 6)]);
+    calls = [];
+    const saved = saveToStash(graph, "/fc", EMPTY_COOK_CACHE, operationOf, stash);
+    if (saved.type !== "saved") throw new Error(saved.problem.message);
+    expect(calls).toEqual(["src", "a"]);
+    expect(saved.stash.get("frozen")?.points.count).toBe(6);
+    expect(stash.get("frozen")).toBe(frozen);
+  });
+
+  it("saving is a problem on the node with an empty name, no input, or a node that does not cache", () => {
+    const message = (result: ReturnType<typeof saveToStash>) => (result.type === "problem" ? result.problem.message : "saved");
+    expect(message(saveToStash(cached(false, ""), "/fc", EMPTY_COOK_CACHE, operationOf, stash))).toBe("Cache Name is empty");
+    const unwired = edit(cached(false), [{ type: "wire/disconnect", to: { node: "/fc", input: 0 } }]);
+    expect(message(saveToStash(unwired, "/fc", EMPTY_COOK_CACHE, operationOf, stash))).toBe("nothing to save: input 1 is not connected");
+    expect(message(saveToStash(cached(false), "/a", EMPTY_COOK_CACHE, operationOf, stash))).toBe("/a does not save to a cache");
   });
 
   it("without a stash, as the app passed none, loading is the missing-name error", () => {

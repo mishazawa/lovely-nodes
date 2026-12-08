@@ -11,9 +11,9 @@
 // expression may read another node's parm: changing that parm leaves this node's
 // object as it was, but changes its values.
 //
-// A node whose operation names stashed geometry (File Cache with Load from Cache
-// on) outputs that geometry and its inputs are not cooked at all (ADR 0008). The
-// stash is the app's, passed in like the cache; the cook only reads it.
+// A node that loads from the stash (File Cache with Load from Cache on) outputs the
+// stashed geometry and its inputs are not cooked at all (ADR 0008). The stash is the
+// app's, passed in like the cache; the cook only reads it (saving is saveToStash.ts).
 import { effectiveSource, forwardedSource, wiresInto, type Graph, type GraphNode, type Path } from "@lovely-nodes/core";
 import { emptyGeometry, type Geometry } from "../geometry/index.js";
 import type { Operation, OperationInputs, OperationProblem, OperationResult } from "../operations/index.js";
@@ -130,8 +130,8 @@ export function cook(
 
     // Parms first: they decide whether the inputs are needed at all.
     const parms = nodeParms(evaluator, path, operation.declaration);
-    const stashName = parms.type === "parms" ? operation.stashName?.(parms.parms) : undefined;
-    if (stashName !== undefined) return finish(path, loadStashed(stash, stashName));
+    const use = operation.stash;
+    if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(path, loadStashed(stash, use.name(parms.parms)));
 
     visiting.add(path);
     const inputs: (Geometry | undefined)[] = [];
