@@ -61,7 +61,7 @@ Settled in the map [Map: expressions and node references](https://github.com/mis
 ### Current consumers react minimally
 
 - ffmpeg compile reports a compile problem `expression-unsupported` on the parm and substitutes nothing.
-- The Parameter panel shows an expression's text read-only, marked as an expression; editing the field replaces it with a plain value through `parm/set`.
+- The Parameter panel shows an expression's text read-only, marked as an expression; editing the field replaces it with a plain value through `parm/set`. (Superseded by [ADR 0028](0028-typing-expressions-and-pasting-references.md): expressions are typed and edited in the panel.)
 - `describe-problem` gets texts for `broken-reference`, `reference-cycle` and `expression-unsupported`.
 
 ### Later: node references

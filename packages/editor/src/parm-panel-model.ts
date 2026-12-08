@@ -36,9 +36,10 @@ export type PanelParm = {
   /** The value the node holds (the default when it holds none); null for a button, which holds nothing. */
   readonly value: ParmValue | null;
   /**
-   * The text of the expression the parm holds, shown read-only and marked as an
-   * expression (ADR 0023); null for a plain value. Editing the field replaces the
-   * expression with a plain value through `parm/set`.
+   * The text of the expression the parm holds (ADR 0023), shown in a text field
+   * marked as an expression; null for a plain value. Text typed there that is a
+   * value of the parm's kind replaces the expression with that value; other text
+   * is the new expression (#251).
    */
   readonly expression: string | null;
   /**
@@ -61,6 +62,8 @@ export type PanelParm = {
    * adapter's problem with `parm`), so the panel can point at it; null for none.
    */
   readonly severity: ProblemSeverity | null;
+  /** Those problems themselves, for the field's tooltip; empty for none. */
+  readonly problems: readonly EditorProblem[];
   /** The template's `help`, shown on hover; null when it has none. */
   readonly help: string | null;
   /** Shown but not editable: a parm fixed at creation (a subnet's `inputs` / `outputs`), which `parm/set` refuses. */
@@ -156,11 +159,11 @@ export function parmPanelModel(
   if (nodeType !== undefined) {
     for (const template of nodeType.parms) {
       const readOnly = isFixedParm(node.type, template.name);
-      const severity = worstSeverity(ownProblems.filter((problem) => namesParm(problem, template.name)));
+      const parmProblems = ownProblems.filter((problem) => namesParm(problem, template.name));
       if (holdsValue(template)) {
-        parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
+        parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, parmProblems));
       } else {
-        parms.push(buttonParm(template, severity));
+        parms.push(buttonParm(template, parmProblems));
       }
     }
   }
@@ -216,7 +219,7 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
 }
 
 /** A button: drawn as a button, holding nothing (ADR 0026). */
-function buttonParm(template: ButtonParmTemplate, severity: ProblemSeverity | null): PanelParm {
+function buttonParm(template: ButtonParmTemplate, problems: readonly EditorProblem[]): PanelParm {
   return {
     name: template.name,
     label: template.label ?? template.name,
@@ -227,13 +230,14 @@ function buttonParm(template: ButtonParmTemplate, severity: ProblemSeverity | nu
     menu: [],
     hostMenu: null,
     slider: null,
-    severity,
+    severity: worstSeverity(problems),
+    problems,
     help: template.help ?? null,
     readOnly: false,
   };
 }
 
-function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
+function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: boolean, problems: readonly EditorProblem[]): PanelParm {
   const expression = isExpression(value) ? value.expr : null;
   return {
     name: template.name,
@@ -245,7 +249,8 @@ function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: bool
     menu: template.type === "menu" ? menuOptions(template, value) : [],
     hostMenu: template.type === "string" ? (template.menu ?? null) : null,
     slider: readOnly || expression !== null ? null : sliderOf(template, value),
-    severity,
+    severity: worstSeverity(problems),
+    problems,
     help: template.help ?? null,
     readOnly,
   };

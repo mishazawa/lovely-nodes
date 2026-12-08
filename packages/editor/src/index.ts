@@ -11,7 +11,7 @@ export type { EditorDispatchResult, EditorListener, EditorNotification, EditorSt
 export { mountNetworkView } from "./network-view.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { mountParmPanel } from "./parm-panel.js";
-export type { ParmPanel, ParmPanelOptions } from "./parm-panel.js";
+export type { EvaluateParm, ParmPanel, ParmPanelOptions } from "./parm-panel.js";
 
 // Options
 export { DEFAULT_KEYMAP } from "./keymap.js";

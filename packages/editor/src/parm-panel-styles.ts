@@ -50,6 +50,8 @@ export const parmPanelCss = `
 .ln-parm-panel tr.ln-parm-error td.ln-parm-label { color: var(--ln-panel-problem); }
 .ln-parm-panel tr.ln-parm-warning td.ln-parm-label { color: var(--ln-panel-warning); }
 .ln-parm-panel input.ln-ladder-active { border-color: var(--ln-panel-accent); }
+.ln-parm-panel .ln-field-error { border-color: var(--ln-panel-problem); }
+.ln-parm-panel .ln-field-warning { border-color: var(--ln-panel-warning); }
 .ln-parm-panel .ln-expression-field { display: flex; align-items: center; gap: 6px; }
 .ln-parm-panel .ln-expression-mark {
   padding: 0 4px; border-radius: 3px; background: var(--ln-panel-expression); color: #222;
@@ -69,6 +71,8 @@ export const parmPanelCss = `
 .ln-parm-menu .ln-parm-menu-item.ln-highlight { background: var(--ln-menu-accent); color: #222; }
 .ln-parm-menu .ln-parm-menu-item.ln-highlight .ln-parm-menu-check { color: #222; }
 .ln-parm-menu .ln-parm-menu-item.ln-disabled { color: var(--ln-menu-dim); font-style: italic; }
+.ln-parm-menu.ln-parm-context-menu .ln-parm-menu-item { padding: 2px 12px; }
+.ln-parm-menu.ln-parm-context-menu .ln-parm-menu-item.ln-disabled { font-style: normal; }
 .ln-parm-ladder {
   --ln-ladder-bg: #2a2d32ee; --ln-ladder-text: #d8dbe0; --ln-ladder-line: #41464e; --ln-ladder-accent: #f0a640;
   position: fixed; z-index: 1000; box-sizing: border-box; pointer-events: none; user-select: none;

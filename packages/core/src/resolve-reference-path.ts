@@ -32,3 +32,25 @@ export function resolveReferencePath(holder: Path, path: string): ReferenceTarge
 export function referenceTargetPath(target: ReferenceTarget): string {
   return target.node === ROOT ? `/${target.parm}` : `${target.node}/${target.parm}`;
 }
+
+/**
+ * The shortest relative reference path from the node `holder` to `target`
+ * (ADR 0023): `../` per level up to the common ancestor, then down, then the
+ * parm name. The holder's own parm is its bare name (`sizey`), a sibling's
+ * `../box1/sizey`. `resolveReferencePath(holder, …)` of the result is `target`.
+ */
+export function referencePathBetween(holder: Path, target: ReferenceTarget): string {
+  const from = segmentsOf(holder);
+  const to = segmentsOf(target.node);
+  let common = 0;
+  while (common < from.length && common < to.length && from[common] === to[common]) common++;
+  const parts: string[] = [];
+  for (let level = common; level < from.length; level++) parts.push("..");
+  for (const segment of to.slice(common)) parts.push(segment);
+  parts.push(target.parm);
+  return parts.join("/");
+}
+
+function segmentsOf(path: Path): string[] {
+  return path === ROOT ? [] : path.slice(1).split("/");
+}

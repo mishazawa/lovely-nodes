@@ -3,7 +3,7 @@ import type { EditorData } from "./editor-section.js";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
 import { mountNetworkView } from "./network-view.js";
-import { mountParmPanel } from "./parm-panel.js";
+import { mountParmPanel, type EvaluateParm } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPressListener } from "./parm-press.js";
 import type { RefusalListener } from "./refusal.js";
@@ -32,6 +32,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly onParmPress?: ParmPressListener;
   /** The host's choices for a string parm with a `menu`, asked for when its menu opens; see `mountParmPanel`. */
   readonly parmMenuItems?: ParmMenuItems;
+  /** The host's value of a parm's expression, kept when Delete Expression replaces it; see `mountParmPanel`. */
+  readonly evaluateParm?: EvaluateParm;
 };
 
 export type MountedEditor = {
@@ -61,7 +63,7 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     onParmPress: options.onParmPress,
   });
   const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap });
-  const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems });
+  const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems, evaluateParm: options.evaluateParm });
   return {
     store,
     editorStore,
