@@ -98,6 +98,8 @@ import {
   normalize,
   reflect,
   refract,
+  setcomp,
+  setcompm,
   vdistance,
   vdistance2,
   vlength,
@@ -129,6 +131,7 @@ import {
   ord,
   refind,
   refindgroups,
+  refindpositions,
   rematch,
   rereplace,
   resplit,
@@ -143,7 +146,7 @@ import {
   strstrip,
   strupper,
 } from "./runtime-string.js";
-import { nearpoint, nearpoints, pcfind } from "./runtime-spatial.js";
+import { nearpoint, nearpoints, pcfind, pcfinddistances } from "./runtime-spatial.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
   add,
@@ -289,6 +292,8 @@ export const HELPERS = {
   cross,
   getcomp,
   getcompm,
+  setcomp,
+  setcompm,
   compmin,
   compmax,
   compavg,
@@ -349,6 +354,7 @@ export const HELPERS = {
   rematch,
   refind,
   refindgroups,
+  refindpositions,
   rereplace,
   resplit,
   itoa,
@@ -360,6 +366,7 @@ export const HELPERS = {
   nearpoint,
   nearpoints,
   pcfind,
+  pcfinddistances,
   apush,
   aappend,
   apop,

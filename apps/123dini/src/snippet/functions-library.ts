@@ -36,9 +36,9 @@ import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
 import { randomFunctions } from "./functions-random.js";
 import { spatialFunctions } from "./functions-spatial.js";
-import { stringFunctions } from "./functions-string.js";
+import { stringEditFunctions, stringFunctions } from "./functions-string.js";
 import { topologyFunctions } from "./functions-topology.js";
-import { vectorFunctions } from "./functions-vector.js";
+import { vectorEditFunctions, vectorFunctions } from "./functions-vector.js";
 
 /** Functions that need nothing but their arguments. */
 const PURE: readonly FunctionEntry[] = [
@@ -55,6 +55,8 @@ const PURE: readonly FunctionEntry[] = [
 /** Every function of a snippet. */
 export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([
   ...PURE,
+  ...vectorEditFunctions(),
+  ...stringEditFunctions(),
   ...arrayEditFunctions(),
   ...dictEditFunctions(),
   ...geometryFunctions(),

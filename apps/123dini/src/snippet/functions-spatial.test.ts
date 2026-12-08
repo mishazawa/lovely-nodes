@@ -102,8 +102,26 @@ describe("pcfind", () => {
     expect(printed('printf("%d\\n", pcfind(1, "even", "P", {1, 0, 0}, 1.5, 10));', [linePointsFixture(1), line])).toEqual(["{0,2}"]);
   });
 
-  it("rejects the distances out-argument it does not support", () => {
-    expect(errorsOf('float d[]; int a[] = pcfind(0, "P", {0,0,0}, 1.0, 4, d);')[0]).toMatch(/^no version of pcfind\(\)/);
+  it("fills distances with the distance of each point found, in order", () => {
+    // houdini-check: plain distances, not squared.
+    const source = 'float d[] = {9, 9, 9, 9, 9}; int a[] = pcfind(1, "P", {2.2, 0, 0}, 1.5, 10, d); printf("%d %g\\n", a, d);';
+    expect(printed(source, [linePointsFixture(1), line])).toEqual(["{2,3,1} {0.2,0.8,1.2}"]);
+  });
+
+  it("fills distances with a ptgroup, on another channel, and empties them when nothing is found", () => {
+    const grouped = 'float d[]; int a[] = pcfind(1, "even", "P", {1, 0, 0}, 1.5, 10, d); printf("%d %g\\n", a, d);';
+    expect(printed(grouped, [linePointsFixture(1), line])).toEqual(["{0,2} {1,1}"]);
+    const cd = 'float d[]; int a[] = pcfind(1, "Cd", {0.2, 0, 0}, 1.5, 1, d); printf("%d %g\\n", a, d);';
+    expect(printed(cd, [linePointsFixture(1), line])).toEqual(["{4} {0.2}"]);
+    const none = 'float d[] = {1, 2}; int a[] = pcfind(1, "nothing", {0, 0, 0}, 9, 9, d); printf("%d %d\\n", len(a), len(d));';
+    expect(printed(none, [linePointsFixture(1), line])).toEqual(["0 0"]);
+  });
+
+  it("refuses distances that are not a writable float array", () => {
+    expect(errorsOf('int a[] = pcfind(0, "P", {0,0,0}, 1.0, 4, array(1.0));')[0]).toBe(
+      "pcfind() changes its argument 6: it must be a variable, attribute, element or member of type float[]",
+    );
+    expect(errorsOf('int d[]; int a[] = pcfind(0, "P", {0,0,0}, 1.0, 4, d);')[0]).toMatch(/^no version of pcfind\(\)/);
   });
 });
 
@@ -123,7 +141,7 @@ describe("the run's point search", () => {
 
   it("leaves the inputs unchanged", () => {
     const before = Array.from(line.points.attributes.get("P")?.type === "vector" ? (line.points.attributes.get("P") as { values: Float32Array }).values : []);
-    printed('printf("%d %d\\n", nearpoints(1, "even", {1, 0, 0}, 10), pcfind(1, "Cd", {0, 0, 0}, 9, 9));', [linePointsFixture(1), line]);
+    printed('float d[]; printf("%d %d %d\\n", nearpoints(1, "even", {1, 0, 0}, 10), pcfind(1, "Cd", {0, 0, 0}, 9, 9), pcfind(1, "P", {0, 0, 0}, 9, 9, d));', [linePointsFixture(1), line]);
     const p = line.points.attributes.get("P");
     expect(p?.type === "vector" ? Array.from(p.values) : []).toEqual(before);
     expect(Array.from(line.points.groups.get("even") ?? [])).toEqual([1, 0, 1, 0, 1]);

@@ -282,6 +282,42 @@ export function refindgroups(pattern: string, input: string, start?: number, end
 }
 
 /**
+ * `int re_find(int &start_pos[], int &end_pos[], regex, input, start, end)`: 1
+ * if there is a match, else 0. The arrays (the caller's, changed in place)
+ * become the byte offsets in `input` where the match and each of its groups
+ * start and end, as `refindgroups` lists them; an unmatched group is -1, -1;
+ * no match leaves them empty.
+ * // houdini-check: the docs say "each match"; we give the match and its groups, as the string[] form.
+ */
+export function refindpositions(
+  starts: number[],
+  ends: number[],
+  pattern: string,
+  input: string,
+  start?: number,
+  end?: number,
+): number {
+  starts.length = 0;
+  ends.length = 0;
+  const re = regex(pattern, "d");
+  if (re === null) return 0;
+  const [from, to] = byteRange(strlen(input), start, end);
+  const text = input.slice(indexOfByte(input, from), indexOfByte(input, to));
+  const found = re.exec(text);
+  if (found === null || found.indices === undefined) return 0;
+  for (const span of found.indices) {
+    if (span === undefined) {
+      starts.push(-1);
+      ends.push(-1);
+      continue;
+    }
+    starts.push(from + byteOffset(text, span[0]));
+    ends.push(from + byteOffset(text, span[1]));
+  }
+  return 1;
+}
+
+/**
  * `re_replace(regex, input, replacement, maxreplace)`: the first `maxreplace`
  * matches (0 or negative: all) replaced. In `replacement`, `$&` or `\0` is the
  * match, `$1` or `\1` a group (one digit), `$$` a dollar, `\\` a backslash.

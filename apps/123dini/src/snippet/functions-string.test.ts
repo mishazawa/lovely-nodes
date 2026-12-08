@@ -229,6 +229,28 @@ describe("regular expressions", () => {
     expect(shownInt("len(g)", 'string g[] = re_find("z", "abc");')).toBe("0");
   });
 
+  it("re_find fills start_pos and end_pos with the byte offsets of the match and its groups", () => {
+    // houdini-check: the docs say "each match"; these are the match and its groups, as the string[] form.
+    const positions = (call: string): string => shown('sprintf("%d %d %d", ok, s, e)', `int s[] = {7}; int e[]; int ok = ${call};`);
+    expect(positions('re_find(s, e, "(\\\\w)(\\\\d)(x)?", "--a1--")')).toBe("1 {2,2,3,-1} {4,3,4,-1}");
+    expect(positions('re_find(s, e, "\\\\d+", "ab12cd345", 4)')).toBe("1 {6} {9}");
+    expect(positions('re_find(s, e, "\\\\d+", "ab12cd345", 0, 3)')).toBe("1 {2} {3}");
+    expect(positions('re_find(s, e, "z", "abc")')).toBe("0 {} {}");
+    expect(positions("re_find(s, e, '(', 'a')")).toBe("0 {} {}");
+  });
+
+  it("re_find positions count UTF-8 bytes", () => {
+    expect(shown('sprintf("%d %d", s, e)', 'int s[]; int e[]; re_find(s, e, "b+", "äbb");')).toBe("{2} {4}");
+    expect(shown('sprintf("%d", s)', 'int s[]; int e[]; re_find(s, e, "b", "äbab", 3);')).toBe("{4}");
+  });
+
+  it("re_find refuses position arrays that are not writable int arrays", () => {
+    expect(errorsOf('int e[]; int ok = re_find(array(1), e, "a", "a");')[0]).toBe(
+      "re_find() changes its argument 1: it must be a variable, attribute, element or member of type int[]",
+    );
+    expect(errorsOf('float s[]; int e[]; int ok = re_find(s, e, "a", "a");')[0]).toMatch(/^no version of re_find\(\)/);
+  });
+
   it("re_replace replaces every match, or the first maxreplace", () => {
     expect(shown('re_replace("\\\\d", "a1b22", "#")')).toBe("a#b##");
     expect(shown('re_replace("\\\\d", "a1b22", "#", 2)')).toBe("a#b#2");

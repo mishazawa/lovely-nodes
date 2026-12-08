@@ -2,10 +2,10 @@
 // functions-library.ts for how to add a function. Component-by-component math
 // (`floor(@P)`, `lerp`, `min` of several vectors) is in functions-math.ts.
 //
-// `setcomp` is not here yet: it changes its first argument in place, as Houdini's
-// does, and waits for by-reference arguments of library functions.
+// `setcomp` changes its first argument in place, as Houdini's does (`Overload.refs`,
+// ADR 0005), so it is in `vectorEditFunctions`, which go into the snippet table only.
 import type { FunctionEntry, Overload } from "./functions.js";
-import { FLOAT, INT, MATRIX, MATRIX2, MATRIX3, VECTOR, VECTOR2, VECTOR4, matrixSize, type Type } from "./types.js";
+import { FLOAT, INT, MATRIX, MATRIX2, MATRIX3, VECTOR, VECTOR2, VECTOR4, VOID, matrixSize, type Type } from "./types.js";
 
 const VECTORS: readonly Type[] = [VECTOR2, VECTOR, VECTOR4];
 const MATRICES: readonly Type[] = [MATRIX2, MATRIX3, MATRIX];
@@ -52,6 +52,36 @@ function getcompEntry(): FunctionEntry {
     }),
   );
   return { name: "getcomp", overloads: [...vectors, ...matrices] };
+}
+
+/**
+ * `void setcomp(<vector> &v, float value, int index)` and
+ * `void setcomp(<matrix> &m, float value, int row, int column)`: the first
+ * argument is assigned a copy with that component set.
+ */
+function setcompEntry(): FunctionEntry {
+  const vectors = VECTORS.map(
+    (t): Overload => ({
+      params: [t, FLOAT, INT],
+      refs: [true, false, false],
+      returns: VOID,
+      emit: (a) => `(${a[0]} = h.setcomp(${a.join(", ")}))`,
+    }),
+  );
+  const matrices = MATRICES.map(
+    (t): Overload => ({
+      params: [t, FLOAT, INT, INT],
+      refs: [true, false, false, false],
+      returns: VOID,
+      emit: (a) => `(${a[0]} = h.setcompm(${a.join(", ")}, ${matrixSize(t)}))`,
+    }),
+  );
+  return { name: "setcomp", overloads: [...vectors, ...matrices] };
+}
+
+/** The vector functions that change an argument: snippets only. */
+export function vectorEditFunctions(): FunctionEntry[] {
+  return [setcompEntry()];
 }
 
 export function vectorFunctions(): FunctionEntry[] {

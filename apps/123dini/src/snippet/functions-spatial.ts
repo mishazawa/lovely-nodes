@@ -5,11 +5,12 @@
 //
 // A geometry argument is an input number, as for `point`; Houdini's string form
 // (`"opinput:1"`) is not supported here. `pcfind`'s overloads with
-// `float &distances[]` are not supported: a library entry cannot write an argument.
+// `float &distances[]` fill the caller's array (`Overload.refs`, ADR 0005).
 import type { FunctionEntry, Overload } from "./functions.js";
 import { arrayOf, FLOAT, INT, STRING, VECTOR, type Type } from "./types.js";
 
 const INT_ARRAY = arrayOf(INT);
+const FLOAT_ARRAY = arrayOf(FLOAT);
 
 /** The helpers' default for an argument a shorter overload leaves out. */
 const ALL_POINTS = '""';
@@ -57,13 +58,23 @@ function nearpointsEntry(): FunctionEntry {
   };
 }
 
-/** `int[] pcfind(geometry, [string ptgroup,] string channel, vector P, float radius, int maxpoints)`: nearest first. */
+/** The `pcfind` overload whose last parameter is `float &distances[]`, filled in place. */
+function withDistances(overload: Overload): Overload {
+  return { ...overload, refs: overload.params.map((_, i) => i === overload.params.length - 1) };
+}
+
+/**
+ * `int[] pcfind(geometry, [string ptgroup,] string channel, vector P, float radius, int maxpoints [, float &distances[]])`:
+ * nearest first; `distances` becomes the distance of each.
+ */
 function pcfindEntry(): FunctionEntry {
   return {
     name: "pcfind",
     overloads: [
       queryOverload("pcfind", [INT, STRING, VECTOR, FLOAT, INT], INT_ARRAY, [0, ALL_POINTS, 1, 2, 3, 4]),
       queryOverload("pcfind", [INT, STRING, STRING, VECTOR, FLOAT, INT], INT_ARRAY, [0, 1, 2, 3, 4, 5]),
+      withDistances(queryOverload("pcfinddistances", [INT, STRING, VECTOR, FLOAT, INT, FLOAT_ARRAY], INT_ARRAY, [0, ALL_POINTS, 1, 2, 3, 4, 5])),
+      withDistances(queryOverload("pcfinddistances", [INT, STRING, STRING, VECTOR, FLOAT, INT, FLOAT_ARRAY], INT_ARRAY, [0, 1, 2, 3, 4, 5, 6])),
     ],
   };
 }

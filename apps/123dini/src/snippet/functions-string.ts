@@ -60,13 +60,40 @@ function findEntry(): FunctionEntry {
   };
 }
 
-/** `re_find(regex, input[, start[, end]])`: the matching text as a string, or the match and its groups as a string[]. */
+/**
+ * `re_find(regex, input[, start[, end]])`: the matching text as a string, or the
+ * match and its groups as a string[]. `int re_find(int &start_pos[], int &end_pos[],
+ * regex, input[, start[, end]])` fills the caller's arrays with their byte offsets
+ * (`Overload.refs`, ADR 0005) and gives 1 on a match; those are in
+ * `stringEditFunctions`. Houdini's `int` forms without the arrays are left out: a
+ * third form differing by return type alone would make more calls ambiguous.
+ */
+const RE_FIND_FORMS: readonly (readonly Type[])[] = [[STRING, STRING], [STRING, STRING, INT], [STRING, STRING, INT, INT]];
+
 function reFindEntry(): FunctionEntry {
-  const forms: Type[][] = [[STRING, STRING], [STRING, STRING, INT], [STRING, STRING, INT, INT]];
   return {
     name: "re_find",
-    overloads: forms.flatMap((params) => [helper(params, STRING, "refind"), helper(params, STRINGS, "refindgroups")]),
+    overloads: RE_FIND_FORMS.flatMap((params) => [helper(params, STRING, "refind"), helper(params, STRINGS, "refindgroups")]),
   };
+}
+
+function reFindPositionsEntry(): FunctionEntry {
+  return {
+    name: "re_find",
+    overloads: RE_FIND_FORMS.map(
+      (params): Overload => ({
+        params: [INTS, INTS, ...params],
+        refs: [true, true, ...params.map(() => false)],
+        returns: INT,
+        emit: (args) => `h.refindpositions(${args.join(", ")})`,
+      }),
+    ),
+  };
+}
+
+/** The string functions that change an argument: snippets only. */
+export function stringEditFunctions(): FunctionEntry[] {
+  return [reFindPositionsEntry()];
 }
 
 export function stringFunctions(): FunctionEntry[] {

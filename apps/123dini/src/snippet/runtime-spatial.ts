@@ -134,3 +134,34 @@ export function pcfind(
 ): number[] {
   return query(search, inputs, input, group, channel, position, radius, maxPoints);
 }
+
+/**
+ * `pcfind(…, float &distances[])`: as `pcfind`, and `distances` (the caller's
+ * array, changed in place) becomes the distance of each point found, in the same
+ * order. Distances are plain, not squared.
+ * // houdini-check: whether Houdini's distances are squared.
+ */
+export function pcfinddistances(
+  search: PointSearch,
+  inputs: readonly (Geometry | undefined)[],
+  input: number,
+  group: string,
+  channel: string,
+  position: readonly number[],
+  radius: number,
+  maxPoints: number,
+  distances: number[],
+): number[] {
+  const found = query(search, inputs, input, group, channel, position, radius, maxPoints);
+  distances.length = 0;
+  const attribute = inputGeometry(inputs, input)?.points.attributes.get(channel);
+  if (attribute === undefined || attribute.type !== "vector") return found;
+  for (let i = 0; i < found.length; i++) {
+    const at = (found[i] as number) * 3;
+    const dx = (attribute.values[at] as number) - (position[0] as number);
+    const dy = (attribute.values[at + 1] as number) - (position[1] as number);
+    const dz = (attribute.values[at + 2] as number) - (position[2] as number);
+    distances.push(Math.sqrt(dx * dx + dy * dy + dz * dz));
+  }
+  return found;
+}

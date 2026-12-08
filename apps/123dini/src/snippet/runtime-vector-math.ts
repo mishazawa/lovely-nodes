@@ -61,6 +61,20 @@ export function getcompm(m: Vec, row: number, col: number, n: number): number {
   return m[clampi(row, n) * n + clampi(col, n)] as number;
 }
 
+/** `setcomp(v, value, i)`: a copy of `a` with component `i` set; an index out of range is clamped, as in `getcomp`. */
+export function setcomp(a: Vec, value: number, i: number): number[] {
+  const out = a.slice();
+  out[clampi(i, a.length)] = value;
+  return out;
+}
+
+/** `setcomp(m, value, row, col)` of an n×n matrix: a copy with that element set; indexes out of range are clamped. */
+export function setcompm(m: Vec, value: number, row: number, col: number, n: number): number[] {
+  const out = m.slice();
+  out[clampi(row, n) * n + clampi(col, n)] = value;
+  return out;
+}
+
 /** The smallest component. */
 export function compmin(a: Vec): number {
   let out = a[0] as number;

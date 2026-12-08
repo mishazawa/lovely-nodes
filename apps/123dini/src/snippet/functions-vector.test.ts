@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
 import { evaluateExpression } from "./expression.js";
 import { normalize, refract } from "./runtime-vector-math.js";
-import { errorsOf, pointValue, rounded, typeOfLast } from "./snippet.test-helpers.js";
+import { errorsOf, pointValue, printed, rounded, typeOfLast } from "./snippet.test-helpers.js";
 
 /** The value `expression` gives as float attribute `x`, rounded. */
 function float(expression: string): number {
@@ -74,6 +74,58 @@ describe("getcomp", () => {
     // houdini-check
     expect([float("getcomp({1, 2, 3}, 7)"), float("getcomp({1, 2, 3}, -1)")]).toEqual([3, 1]);
     expect(float("getcomp(matrix2(set(1, 2, 3, 4)), 5, 5)")).toBe(4);
+  });
+});
+
+describe("setcomp", () => {
+  /** What `printf("%g", expression)` prints after `setup`. */
+  function shown(setup: string, expression: string): string {
+    return printed(`${setup} printf("%g", ${expression});`)[0] ?? "";
+  }
+
+  it("sets a component of the vector it is given, of every size", () => {
+    expect(shown("vector v = {1, 2, 3}; setcomp(v, 9, 1);", "v")).toBe("{1,9,3}");
+    expect(shown("vector2 u = set(1, 2); setcomp(u, 7, 0);", "u")).toBe("{7,2}");
+    expect(shown("vector4 q = {1, 2, 3, 4}; setcomp(q, 0, 3);", "q")).toBe("{1,2,3,0}");
+  });
+
+  it("sets an element of the matrix it is given, of every size", () => {
+    // Matrices print row by row, flat.
+    expect(shown("matrix2 m = 1; setcomp(m, 5, 0, 1);", "m")).toBe("{1,5,0,1}");
+    expect(shown("matrix3 m = 1; setcomp(m, 5, 2, 0);", "m")).toBe("{1,0,0,0,1,0,5,0,1}");
+    expect(shown("matrix m = 1; setcomp(m, 5, 1, 3);", "m")).toBe("{1,0,0,0,0,1,0,5,0,0,1,0,0,0,0,1}");
+  });
+
+  it("takes an int value as a float, and an attribute binding as the place", () => {
+    expect(pointValue("setcomp(v@P, 4, 2);", "P")).toEqual([0, 0, 4]);
+  });
+
+  it("writes through a matrix row, an array element and a struct member", () => {
+    expect(shown("matrix3 m = 1; setcomp(m[1], 5, 0);", "m")).toBe("{1,0,0,5,1,0,0,0,1}");
+    expect(shown("vector a[] = {{1, 1, 1}, {2, 2, 2}}; int i = 0; setcomp(a[i++], 0, 1);", "a")).toBe("{{1,0,1},{2,2,2}}");
+    expect(shown("struct S { vector v; } S s = S({1, 2, 3}); setcomp(s.v, 0, 0);", "s.v")).toBe("{0,2,3}");
+  });
+
+  it("clamps an index out of range, as getcomp does", () => {
+    // houdini-check
+    expect(shown("vector v = {1, 2, 3}; setcomp(v, 9, 7); setcomp(v, 8, -1);", "v")).toBe("{8,2,9}");
+    expect(shown("matrix2 m = 1; setcomp(m, 5, 9, -3);", "m")).toBe("{1,0,5,1}");
+  });
+
+  it("leaves other variables holding the same vector unchanged", () => {
+    expect(shown("vector a = {1, 2, 3}; vector b = a; setcomp(b, 0, 0);", "a")).toBe("{1,2,3}");
+  });
+
+  it("refuses an argument that is not a writable vector of that size", () => {
+    expect(errorsOf("setcomp({1, 2, 3}, 0, 0);")[0]).toBe(
+      "setcomp() changes its argument 1: it must be a variable, attribute, element or member of type vector",
+    );
+    expect(errorsOf("const vector v = {1, 2, 3}; setcomp(v, 0, 0);")).not.toEqual([]);
+    expect(errorsOf("vector4 q = 0; setcomp(q, 0, 0, 0);")[0]).toMatch(/^no version of setcomp\(\)/);
+  });
+
+  it("is not in parm expressions", () => {
+    expect(evaluateExpression("setcomp({1, 2, 3}, 0, 0)").ok).toBe(false);
   });
 });
 
