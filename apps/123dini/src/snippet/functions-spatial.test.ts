@@ -38,10 +38,19 @@ describe("nearpoint", () => {
   });
 
   it("looks only at the points of ptgroup; an unknown group finds nothing", () => {
-    // houdini-check: group names and globs only, no point numbers or expressions.
     const source = `printf("%d %d %d %d %d\\n", nearpoint(1, "even", {1.1, 0, 0}), nearpoint(1, "even", {1.1, 0, 0}, 0.5),
       nearpoint(1, "last even", {0.2, 0, 0}), nearpoint(1, "l*", {0, 0, 0}), nearpoint(1, "nothing", {0, 0, 0}));`;
     expect(printed(source, [linePointsFixture(1), line])).toEqual(["2 -1 0 4 -1"]);
+  });
+
+  it("takes the ptgroup patterns of expandpointgroup: numbers, ranges, *, ^", () => {
+    // houdini-check: `*`, the leading `^` and the empty pattern, as in runtime-groups.ts.
+    const source = `printf("%d %d %d %d %d %d\\n", nearpoint(1, "3", {0, 0, 0}), nearpoint(1, "2-4:2", {0, 0, 0}),
+      nearpoint(1, "* ^0-1", {0, 0, 0}), nearpoint(1, "^even", {0, 0, 0}), nearpoint(1, "even ^0", {0, 0, 0}),
+      nearpoint(1, " ", {0, 0, 0}));`;
+    expect(printed(source, [linePointsFixture(1), line])).toEqual(["3 2 2 1 2 0"]);
+    expect(printed('printf("%d\\n", nearpoints(1, "0-1 last", {0, 0, 0}, 10));', [linePointsFixture(1), line])).toEqual(["{0,1,4}"]);
+    expect(printed('float d[]; printf("%d\\n", pcfind(1, "^1-3", "P", {2, 0, 0}, 10, 10, d));', [linePointsFixture(1), line])).toEqual(["{0,4}"]);
   });
 
   it("searches the run's own input as it came in", () => {
@@ -126,7 +135,7 @@ describe("pcfind", () => {
 });
 
 describe("the run's point search", () => {
-  it("builds one grid per input and channel, and one mask per group pattern", () => {
+  it("builds one grid per input and channel", () => {
     const search = pointSearch();
     const inputs = [linePointsFixture(3), line];
     expect(nearpoint(search, inputs, 1, "", [0, 0, 0], Infinity)).toBe(0);
@@ -136,7 +145,6 @@ describe("the run's point search", () => {
     expect(pcfind(search, inputs, 1, "", "Cd", [0, 0, 0], 0, 9)).toEqual([4]);
     expect([...search.grids.keys()]).toEqual(["1\u0000P", "0\u0000P", "1\u0000Cd"]);
     expect(search.grids.get("1\u0000P")).toBe(search.grids.get("1\u0000P"));
-    expect(search.masks.size).toBe(1);
   });
 
   it("leaves the inputs unchanged", () => {

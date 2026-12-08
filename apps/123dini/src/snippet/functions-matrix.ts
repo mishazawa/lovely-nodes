@@ -2,12 +2,12 @@
 // add a function, runtime-matrix.ts for the conventions (row vectors, v * M;
 // quaternions {x, y, z, w}; the XFORM_* orders of math.h).
 //
-// Not here yet: `translate`, `rotate`, `scale`, `pretranslate`, `prerotate`,
-// `prescale` and the by-reference forms of `cracktransform` change their
-// arguments in Houdini (`void rotate(matrix &m, …)`); they come with by-reference
-// parameters of library functions.
+// `translate`, `rotate`, `scale`, `pretranslate`, `prerotate`, `prescale` and the
+// void forms of `cracktransform` change their arguments, as Houdini's do
+// (`void rotate(matrix &m, …)`, `Overload.refs`, ADR 0005), so they are in
+// `matrixEditFunctions`, which go into the snippet table only.
 import type { FunctionEntry, Overload } from "./functions.js";
-import { FLOAT, INT, MATRIX, MATRIX2, MATRIX3, VECTOR, VECTOR4, type Type } from "./types.js";
+import { FLOAT, INT, MATRIX, MATRIX2, MATRIX3, VECTOR, VECTOR2, VECTOR4, VOID, type Type } from "./types.js";
 
 const MATRICES: readonly { readonly type: Type; readonly n: number }[] = [
   { type: MATRIX2, n: 2 },
@@ -121,6 +121,91 @@ function slerpEntry(): FunctionEntry {
       call([MATRIX, MATRIX, FLOAT], MATRIX, "mslerp", "4"),
     ],
   };
+}
+
+/**
+ * A void overload assigning its first argument (the matrix, by reference)
+ * `h.<helper>(args…, ...extra)`.
+ */
+function inPlace(params: readonly Type[], helper: string, ...extra: readonly string[]): Overload {
+  return {
+    params,
+    refs: params.map((_, i) => i === 0),
+    returns: VOID,
+    emit: (a) => `(${a[0]} = h.${helper}(${[...a, ...extra].join(", ")}))`,
+  };
+}
+
+/** `translate(matrix &m, vector|vector4 t)` and `pretranslate(matrix &m, vector t)`. */
+function translateEntries(): FunctionEntry[] {
+  return [
+    { name: "translate", overloads: [VECTOR, VECTOR4].map((t) => inPlace([MATRIX, t], "mtranslate", "false")) },
+    { name: "pretranslate", overloads: [inPlace([MATRIX, VECTOR], "mtranslate", "true")] },
+  ];
+}
+
+/** `scale(matrix2 &m, vector2 s)`, `scale(matrix3|matrix &m, vector s)`; `prescale` without the matrix2 form. */
+function scaleEntries(): FunctionEntry[] {
+  const forms = (pre: boolean): Overload[] =>
+    MATRICES.filter(({ n }) => !pre || n > 2).map(({ type, n }) =>
+      inPlace([type, n === 2 ? VECTOR2 : VECTOR], "mscale", String(n), String(pre)),
+    );
+  return [
+    { name: "scale", overloads: forms(false) },
+    { name: "prescale", overloads: forms(true) },
+  ];
+}
+
+/**
+ * `rotate`/`prerotate` of a matrix3 or matrix: by an angle about a vector axis,
+ * by euler angles in an order, or by an angle about XAXIS, YAXIS or ZAXIS (all
+ * radians). `rotate(matrix2 &m, float amount)` too, which has no pre form.
+ */
+function rotateEntries(): FunctionEntry[] {
+  const forms = (pre: boolean): Overload[] =>
+    MATRICES.filter(({ n }) => n > 2).flatMap(({ type, n }) => [
+      inPlace([type, FLOAT, VECTOR], "mrotateaxis", String(n), String(pre)),
+      inPlace([type, VECTOR, INT], "mrotateeuler", String(n), String(pre)),
+      inPlace([type, FLOAT, INT], "mrotateint", String(n), String(pre)),
+    ]);
+  return [
+    { name: "rotate", overloads: [inPlace([MATRIX2, FLOAT], "mrotate2"), ...forms(false)] },
+    { name: "prerotate", overloads: forms(true) },
+  ];
+}
+
+/**
+ * `void cracktransform(trs, xyz, pivot, pivot_rotate, xform, &t, &r, &s, &shears)`
+ * and `void cracktransform(trs, xyz, pivot, xform, &t, &r, &s)`: every part at
+ * once, r in degrees.
+ */
+function cracktransformAllEntry(): FunctionEntry {
+  const refs = (before: number, after: number): boolean[] => [
+    ...new Array<boolean>(before).fill(false),
+    ...new Array<boolean>(after).fill(true),
+  ];
+  return {
+    name: "cracktransform",
+    overloads: [
+      {
+        params: [INT, INT, VECTOR, VECTOR, MATRIX, VECTOR, VECTOR, VECTOR, VECTOR],
+        refs: refs(5, 4),
+        returns: VOID,
+        emit: (a) => `([${a[5]}, ${a[6]}, ${a[7]}, ${a[8]}] = h.cracktransformall(${a.slice(0, 5).join(", ")}))`,
+      },
+      {
+        params: [INT, INT, VECTOR, MATRIX, VECTOR, VECTOR, VECTOR],
+        refs: refs(4, 3),
+        returns: VOID,
+        emit: (a) => `([${a[4]}, ${a[5]}, ${a[6]}] = h.cracktransformall(${a[0]}, ${a[1]}, ${a[2]}, [0, 0, 0], ${a[3]}))`,
+      },
+    ],
+  };
+}
+
+/** The matrix functions that change an argument: snippets only. */
+export function matrixEditFunctions(): FunctionEntry[] {
+  return [...translateEntries(), ...scaleEntries(), ...rotateEntries(), cracktransformAllEntry()];
 }
 
 export function matrixFunctions(): FunctionEntry[] {

@@ -3,20 +3,20 @@
 //
 // Each query goes through a uniform grid of the input's points (pointGrid in the
 // geometry layer), built on the first query of a run against that input and
-// channel and kept in the run's context (`ctx.pointSearch`), together with the
-// point masks of the group patterns used. Like every geometry read, queries see
-// the inputs as they came in.
+// channel and kept in the run's context (`ctx.pointSearch`). A ptgroup is a
+// group pattern as `expandpointgroup` takes it, its mask cached by
+// runtime-groups.ts. Like every geometry read, queries see the inputs as they
+// came in.
 import { nearestPointsInGrid, pointGrid, type Geometry, type PointGrid } from "../geometry/index.js";
-import { globMatch } from "./glob.js";
+import { patternMask } from "./runtime-groups.js";
 
-/** What the spatial queries of one run have built so far, by input and channel or group pattern. */
+/** What the spatial queries of one run have built so far, by input and channel. */
 export type PointSearch = {
   readonly grids: Map<string, PointGrid | undefined>;
-  readonly masks: Map<string, Uint8Array | undefined>;
 };
 
 export function pointSearch(): PointSearch {
-  return { grids: new Map(), masks: new Map() };
+  return { grids: new Map() };
 }
 
 function inputGeometry(inputs: readonly (Geometry | undefined)[], input: number): Geometry | undefined {
@@ -40,25 +40,14 @@ function gridOf(search: PointSearch, inputs: readonly (Geometry | undefined)[], 
 }
 
 /**
- * The points a group pattern selects, as a mask; undefined for every point
- * (the empty pattern). A pattern is point group names separated by spaces, each
- * maybe a glob (`grp*`); a point in any of them is selected; a name that
- * matches no group selects nothing.
- * // houdini-check: Houdini's full group syntax (point numbers, ranges, `!`, `^`, `@attrib` tests) is not supported.
+ * The points a ptgroup pattern selects, as a mask; undefined for every point
+ * (the empty pattern). The pattern is that of `expandpointgroup`
+ * (runtime-groups.ts: names, globs, `*`, numbers and ranges, `^`), and its mask
+ * is cached there per input.
  */
-function maskOf(search: PointSearch, geometry: Geometry, input: number, pattern: string): Uint8Array | undefined {
-  const names = pattern.split(/\s+/).filter((name) => name !== "");
-  if (names.length === 0) return undefined;
-  const key = `${input}\u0000${pattern}`;
-  const known = search.masks.get(key);
-  if (known !== undefined) return known;
-  const mask = new Uint8Array(geometry.points.count);
-  for (const [group, members] of geometry.points.groups) {
-    if (!names.some((name) => globMatch(name, group))) continue;
-    for (let point = 0; point < mask.length; point++) if (members[point] !== 0) mask[point] = 1;
-  }
-  search.masks.set(key, mask);
-  return mask;
+function maskOf(geometry: Geometry, pattern: string): Uint8Array | undefined {
+  if (pattern.trim() === "") return undefined;
+  return patternMask(geometry.points, pattern);
 }
 
 function query(
@@ -80,7 +69,7 @@ function query(
     z: position[2] as number,
     maxDistance,
     maxPoints,
-    accept: maskOf(search, geometry, input, group),
+    accept: maskOf(geometry, group),
   });
 }
 

@@ -298,6 +298,115 @@ describe("quaternions", () => {
   });
 });
 
+describe("translate, rotate, scale and their pre forms (in place)", () => {
+  it("translate post-multiplies, pretranslate pre-multiplies", () => {
+    // houdini-check: translate is m · T, pretranslate T · m (row vectors).
+    expect(value("matrix m = 1; translate(m, {1, 2, 3}); 4@out = m;")).toEqual([1, 0, 0, 0, 0, 1, 0, 0, 0, 0, 1, 0, 1, 2, 3, 1]);
+    // Scale by 2, then move: the move is not scaled.
+    expect(value("matrix m = 1; scale(m, {2, 2, 2}); translate(m, {1, 0, 0}); v@out = {1, 0, 0} * m;")).toEqual([3, 0, 0]);
+    // Move first (pre), then the scale applies to the moved point.
+    expect(value("matrix m = 1; scale(m, {2, 2, 2}); pretranslate(m, {1, 0, 0}); v@out = {1, 0, 0} * m;")).toEqual([4, 0, 0]);
+    // houdini-check: a vector4's w is ignored.
+    expect(value("matrix m = 1; translate(m, {1, 2, 3, 9}); v@out = {0, 0, 0} * m;")).toEqual([1, 2, 3]);
+  });
+
+  it("scales every size, prescale on matrix3 and matrix", () => {
+    expect(value("matrix2 m = 1; scale(m, {2, 3}); 2@out = m;")).toEqual([2, 0, 0, 3]);
+    expect(value("matrix3 m = 1; scale(m, {2, 3, 4}); 3@out = m;")).toEqual([2, 0, 0, 0, 3, 0, 0, 0, 4]);
+    expect(value("matrix m = 1; translate(m, {1, 1, 1}); scale(m, {2, 3, 4}); v@out = {0, 0, 0} * m;")).toEqual([2, 3, 4]);
+    expect(value("matrix m = 1; translate(m, {1, 1, 1}); prescale(m, {2, 3, 4}); v@out = {0, 0, 0} * m;")).toEqual([1, 1, 1]);
+    expect(value("matrix3 m = 1; prescale(m, {2, 3, 4}); 3@out = m;")).toEqual([2, 0, 0, 0, 3, 0, 0, 0, 4]);
+    expect(errorsOf("matrix2 m = 1; prescale(m, {2, 3});")[0]).toMatch(/^no version of prescale\(\)/);
+  });
+
+  it("rotates by an angle about a vector axis (radians)", () => {
+    expect(value("matrix3 m = 1; rotate(m, M_PI_2, {0, 0, 1}); v@out = {1, 0, 0} * m;")).toEqual([0, 1, 0]);
+    expect(value("matrix m = 1; translate(m, {1, 0, 0}); rotate(m, M_PI_2, {0, 0, 1}); v@out = {0, 0, 0} * m;")).toEqual([0, 1, 0]);
+    expect(value("matrix m = 1; translate(m, {1, 0, 0}); prerotate(m, M_PI_2, {0, 0, 1}); v@out = {0, 0, 0} * m;")).toEqual([1, 0, 0]);
+    // houdini-check: the axis is normalized; a zero axis changes nothing.
+    expect(value("matrix3 m = 1; rotate(m, M_PI_2, {0, 0, 5}); v@out = {1, 0, 0} * m;")).toEqual([0, 1, 0]);
+    expect(value("matrix3 m = 1; rotate(m, 1, {0, 0, 0}); 3@out = m;")).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  });
+
+  it("rotates a matrix2 counterclockwise", () => {
+    expect(value("matrix2 m = 1; rotate(m, M_PI_2); 2@out = m;")).toEqual([0, 1, -1, 0]);
+    expect(value("matrix2 m = 1; scale(m, {2, 2}); rotate(m, M_PI_2); 2@out = m;")).toEqual([0, 2, -2, 0]);
+    expect(errorsOf("matrix2 m = 1; prerotate(m, 1.0);")[0]).toMatch(/^no version of prerotate\(\)/);
+  });
+
+  it("rotates by euler angles in an order, and about XAXIS, YAXIS, ZAXIS", () => {
+    expect(value("i@out = XAXIS + YAXIS * 10 + ZAXIS * 100;")).toEqual([421]);
+    expect(value("matrix3 m = 1; rotate(m, {M_PI_2, M_PI_2, 0}, XFORM_XYZ); v@out = {0, 1, 0} * m;")).toEqual([1, 0, 0]);
+    expect(value("matrix3 m = 1; prerotate(m, {M_PI_2, M_PI_2, 0}, XFORM_YXZ); v@out = {0, 1, 0} * m;")).toEqual([0, 0, 1]);
+    expect(value("matrix3 m = 1; rotate(m, M_PI_2, XAXIS); v@out = {0, 1, 0} * m;")).toEqual([0, 0, 1]);
+    expect(value("matrix m = 1; rotate(m, M_PI_2, YAXIS); v@out = {0, 0, 1} * m;")).toEqual([1, 0, 0]);
+    expect(value("matrix m = 1; prerotate(m, M_PI_2, ZAXIS); v@out = {1, 0, 0} * m;")).toEqual([0, 1, 0]);
+    // houdini-check: an axis other than 1, 2, 4 changes nothing.
+    expect(value("matrix3 m = 1; rotate(m, 1, 3); 3@out = m;")).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  });
+
+  it("scale, rotate, translate in turn build maketransform in the SRT order; the pre forms in reverse", () => {
+    const make = "4@want = maketransform(XFORM_SRT, XFORM_ZXY, {1, -2, 3}, {20, -35, 50}, {2, 0.5, 3});";
+    const post = "matrix m = 1; scale(m, {2, 0.5, 3}); rotate(m, radians({20, -35, 50}), XFORM_ZXY); translate(m, {1, -2, 3}); 4@out = m;";
+    const pre = "matrix m = 1; pretranslate(m, {1, -2, 3}); prerotate(m, radians({20, -35, 50}), XFORM_ZXY); prescale(m, {2, 0.5, 3}); 4@out = m;";
+    expect(value(post)).toEqual(value(make, "want"));
+    expect(value(pre)).toEqual(value(make, "want"));
+    const trs = "4@want = maketransform(XFORM_TRS, XFORM_XYZ, {1, -2, 3}, {20, -35, 50}, {2, 0.5, 3});";
+    expect(value("matrix m = 1; translate(m, {1, -2, 3}); rotate(m, radians({20, -35, 50}), XFORM_XYZ); scale(m, {2, 0.5, 3}); 4@out = m;")).toEqual(
+      value(trs, "want"),
+    );
+  });
+
+  it("writes through an attribute and a matrix of an array", () => {
+    expect(value("4@out = 1; translate(4@out, {0, 5, 0}); v@p = {0, 0, 0} * 4@out;", "p")).toEqual([0, 5, 0]);
+    expect(value("matrix3 a[] = {}; a[1] = 1; scale(a[1], {2, 2, 2}); 3@out = a[1];")).toEqual([2, 0, 0, 0, 2, 0, 0, 0, 2]);
+  });
+
+  it("leaves other variables holding the same matrix unchanged", () => {
+    expect(value("matrix3 a = 1; matrix3 b = a; scale(b, {2, 2, 2}); 3@out = a;")).toEqual([1, 0, 0, 0, 1, 0, 0, 0, 1]);
+  });
+
+  it("refuses an argument that is not a writable matrix of that type", () => {
+    expect(errorsOf("translate(matrix(1), {1, 0, 0});")[0]).toBe(
+      "translate() changes its argument 1: it must be a variable, attribute, element or member of type matrix",
+    );
+    expect(errorsOf("const matrix m = 1; rotate(m, 1.0, {0, 0, 1});")).not.toEqual([]);
+    expect(errorsOf("matrix3 m = 1; translate(m, {1, 0, 0});")[0]).toMatch(/^no version of translate\(\)/);
+  });
+
+  it("are not in parm expressions", () => {
+    expect(evaluateExpression("translate(matrix(1), {1, 0, 0})").ok).toBe(false);
+  });
+});
+
+describe("cracktransform by reference", () => {
+  it("fills t, r (degrees), s and shears with the pivot rotation form", () => {
+    const setup =
+      "matrix m = maketransform(XFORM_RTS, XFORM_YZX, {1, -2, 3}, {20, -35, 50}, {2, 0.5, 3}, {0.5, 1, -1}, {10, 20, -30}, {0.2, -0.3, 0.4});" +
+      " vector t, r, s, sh; cracktransform(XFORM_RTS, XFORM_YZX, {0.5, 1, -1}, {10, 20, -30}, m, t, r, s, sh);";
+    expect(value(`${setup} v@out = t;`)).toEqual([1, -2, 3]);
+    // houdini-check: r in degrees, as the c = 1 form.
+    expect(value(`${setup} v@out = r;`)).toEqual([20, -35, 50]);
+    expect(value(`${setup} v@out = s;`)).toEqual([2, 0.5, 3]);
+    expect(value(`${setup} v@out = sh;`)).toEqual([0.2, -0.3, 0.4]);
+  });
+
+  it("fills t, r and s without pivot rotation, matching the c forms", () => {
+    const setup =
+      "matrix m = maketransform(XFORM_SRT, XFORM_XYZ, {1, 2, 3}, {0, 90, 0}, {2, 3, 4}, {1, 0, 0});" +
+      " vector t = 7, r = 7, s = 7; cracktransform(XFORM_SRT, XFORM_XYZ, {1, 0, 0}, m, t, r, s);";
+    expect(value(`${setup} v@out = t;`)).toEqual([1, 2, 3]);
+    expect(value(`${setup} v@out = r;`)).toEqual([0, 90, 0]);
+    expect(value(`${setup} v@out = s;`)).toEqual(value(`${setup} v@out = cracktransform(XFORM_SRT, XFORM_XYZ, 2, {1, 0, 0}, m);`));
+  });
+
+  it("refuses outputs that are not writable vectors", () => {
+    expect(errorsOf("vector t, r; cracktransform(0, 0, {0, 0, 0}, matrix(1), t, r, {1, 1, 1});")[0]).toBe(
+      "cracktransform() changes its argument 7: it must be a variable, attribute, element or member of type vector",
+    );
+  });
+});
+
 describe("matrix functions in parm expressions", () => {
   it("are pure, so they work there", () => {
     expect(evaluateExpression("determinant(matrix3(2))")).toEqual({ ok: true, value: { type: "float", value: 8 }, problems: [] });

@@ -49,6 +49,10 @@ export const MATH_MACROS: Readonly<Record<string, string>> = {
   XFORM_YZX: "3",
   XFORM_ZXY: "4",
   XFORM_ZYX: "5",
+  // Axes of rotate/prerotate with an int axis.
+  XAXIS: "1",
+  YAXIS: "2",
+  ZAXIS: "4",
 };
 
 /** An object-like macro whose body is `bodyText`. */

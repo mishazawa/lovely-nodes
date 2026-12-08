@@ -364,17 +364,35 @@ function signed(s: number[], shears: number[], r: number[], l: Vec): Cracked {
  * gives the zero vector.
  */
 export function cracktransform(trs: number, xyz: number, c: number, p: Vec, prDeg: Vec, m: Vec): number[] {
+  const parts = crackParts(trs, xyz, p, prDeg, m);
+  const which = Math.trunc(c);
+  if (which === 0) return parts.t;
+  if (which === 1) return scale3(parts.rRad, DEGREES);
+  if (which === 2) return parts.s;
+  if (which === 3) return parts.shears;
+  if (which === 4) return parts.rRad;
+  return [0, 0, 0];
+}
+
+/**
+ * `void cracktransform(trs, xyz, p[, pr], m, &t, &r, &s[, &shears])`: every part
+ * at once, as [t, r in degrees, s, shears].
+ * // houdini-check: r in degrees, as the c = 1 form.
+ */
+export function cracktransformall(trs: number, xyz: number, p: Vec, prDeg: Vec, m: Vec): number[][] {
+  const parts = crackParts(trs, xyz, p, prDeg, m);
+  return [parts.t, scale3(parts.rRad, DEGREES), parts.s, parts.shears];
+}
+
+type CrackedParts = { t: number[]; rRad: number[]; s: number[]; shears: number[] };
+
+/** Translation, rotation (radians), scale and shears of `m`, as `maketransform` would build it. */
+function crackParts(trs: number, xyz: number, p: Vec, prDeg: Vec, m: Vec): CrackedParts {
   const { into, outOf } = pivotFrames(xyz, p, prDeg);
   const core = multiply(multiply(into, m, 4), outOf, 4);
   const letters = TRS_ORDERS[clampOrder(trs)] ?? "SRT";
   const l = linear(core);
   const cracked = letters.indexOf("S") < letters.indexOf("R") ? crackScaleThenRotate(l) : crackRotateThenScale(l);
-  const which = Math.trunc(c);
-  if (which === 1) return scale3(eulerAngles(cracked.r, xyz), DEGREES);
-  if (which === 4) return eulerAngles(cracked.r, xyz);
-  if (which === 2) return cracked.s;
-  if (which === 3) return cracked.shears;
-  if (which !== 0) return [0, 0, 0];
   // The translation row of `core` is t times the linear parts after T.
   let after = identity(3);
   for (const letter of letters.slice(letters.indexOf("T") + 1)) {
@@ -384,7 +402,67 @@ export function cracktransform(trs: number, xyz: number, c: number, p: Vec, prDe
   const x = at(core, 12);
   const y = at(core, 13);
   const z = at(core, 14);
-  return [0, 1, 2].map((j) => x * at(inv, j) + y * at(inv, 3 + j) + z * at(inv, 6 + j));
+  const t = [0, 1, 2].map((j) => x * at(inv, j) + y * at(inv, 3 + j) + z * at(inv, 6 + j));
+  return { t, rRad: eulerAngles(cracked.r, xyz), s: cracked.s, shears: cracked.shears };
+}
+
+// ── In-place transforms: translate, rotate, scale and their pre* forms ─────
+//
+// `m` is n×n (2, 3 or 4). Without pre the new transform applies after `m`
+// (m · X, row vectors); with pre, before it (X · m). Applying scale, rotate,
+// translate in turn to the identity gives maketransform(XFORM_SRT, …).
+// // houdini-check: which side translate/rotate/scale multiply on.
+
+/** A 3×3 linear part as an n×n matrix (n 3 or 4); for n 2 the upper-left 2×2. */
+function embed(l3: Vec, n: number): number[] {
+  if (n === 4) return affine(l3, ZERO3);
+  if (n === 3) return l3.slice(0, 9);
+  return [at(l3, 0), at(l3, 1), at(l3, 3), at(l3, 4)];
+}
+
+/** `m · x`, or `x · m` with `pre`. */
+function compose(m: Vec, x: Vec, n: number, pre: boolean): number[] {
+  return pre ? multiply(x, m, n) : multiply(m, x, n);
+}
+
+/** `translate(m, t)` / `pretranslate(m, t)` of a 4×4 matrix; a vector4's w is ignored. // houdini-check: the vector4 form. */
+export function mtranslate(m: Vec, t: Vec, pre: boolean): number[] {
+  return compose(m, affine(identity(3), t), 4, pre);
+}
+
+/** `scale(m, s)` / `prescale(m, s)`: `s` has n components for a matrix2, 3 otherwise. */
+export function mscale(m: Vec, s: Vec, n: number, pre: boolean): number[] {
+  const l = n === 2 ? [at(s, 0), 0, 0, 0, at(s, 1), 0, 0, 0, 1] : [at(s, 0), 0, 0, 0, at(s, 1), 0, 0, 0, at(s, 2)];
+  return compose(m, embed(l, n), n, pre);
+}
+
+/** `rotate(m2, amount)`: a matrix2 turned counterclockwise by `amount` radians. */
+export function mrotate2(m: Vec, angle: number): number[] {
+  return compose(m, embed(axisRotation(2, angle), 2), 2, false);
+}
+
+/**
+ * `rotate(m, amount, axis)` / `prerotate`: `amount` radians about `axis`. SideFX
+ * asks for a normalized axis; we normalize it, and a zero axis changes nothing.
+ * // houdini-check: normalization.
+ */
+export function mrotateaxis(m: Vec, angle: number, axis: Vec, n: number, pre: boolean): number[] {
+  return compose(m, embed(qtomatrix(qangleaxis(angle, axis)), n), n, pre);
+}
+
+/** `rotate(m, angles, xyz)` / `prerotate`: euler angles in radians, order `xyz`, as `maketransform` rotates. */
+export function mrotateeuler(m: Vec, angles: Vec, xyz: number, n: number, pre: boolean): number[] {
+  return compose(m, embed(eulerMatrix(angles, xyz), n), n, pre);
+}
+
+/**
+ * `rotate(m, angle, axis)` / `prerotate` with an int axis: XAXIS 1, YAXIS 2,
+ * ZAXIS 4. Any other value changes nothing. // houdini-check: other values.
+ */
+export function mrotateint(m: Vec, angle: number, axis: number, n: number, pre: boolean): number[] {
+  const index = axis === 1 ? 0 : axis === 2 ? 1 : axis === 4 ? 2 : -1;
+  if (index < 0) return m.slice(0, n * n);
+  return compose(m, embed(axisRotation(index, angle), n), n, pre);
 }
 
 // ── lookat ──────────────────────────────────────────────────────────────────
