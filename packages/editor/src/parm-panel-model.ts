@@ -15,8 +15,8 @@ import {
   type ParmTemplate,
   type ParmValue,
   type Path,
-  type Problem,
 } from "@lovely-nodes/core";
+import { worstSeverity, type EditorProblem, type ProblemSeverity } from "./adapter-problem.js";
 
 /** One entry of a menu parm's dropdown. */
 export type PanelMenuOption = {
@@ -46,6 +46,11 @@ export type PanelParm = {
   readonly menu: readonly PanelMenuOption[];
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
+  /**
+   * The worst of the node's problems that name this parm (a broken reference, an
+   * adapter's problem with `parm`), so the panel can point at it; null for none.
+   */
+  readonly severity: ProblemSeverity | null;
   /** The template's `help`, shown on hover; null when it has none. */
   readonly help: string | null;
   /** Shown but not editable: a parm fixed at creation (a subnet's `inputs` / `outputs`), which `parm/set` refuses. */
@@ -92,26 +97,29 @@ export type ParmPanelModel = {
   readonly extractable: boolean;
   readonly inputs: readonly PanelInput[];
   readonly parms: readonly PanelParm[];
-  readonly problems: readonly Problem[];
+  /** `validate`'s problems of the node, then the host's (ADR 0024). */
+  readonly problems: readonly EditorProblem[];
 };
 
 /**
  * The panel for the node at `path`, generated from its type's parm templates,
  * or null when there is no such node. Its inputs list what feeds each one; a
- * subnet's are numbered from 1. `problems` is `validate`'s output; only
- * the node's own problems are kept.
+ * subnet's are numbered from 1. `problems` is what the editor store shows
+ * (`editorStore.getProblems()`: `validate`'s output and the host's problems);
+ * only the node's own problems are kept.
  */
 export function parmPanelModel(
   graph: Graph,
   types: NodeTypeRegistry,
   path: Path | null,
-  problems: readonly Problem[],
+  problems: readonly EditorProblem[],
 ): ParmPanelModel | null {
   if (path === null) return null;
   const node = graph.nodes[path];
   if (node === undefined) return null;
   const nodeType = getNodeType(types, node.type);
   const ports = portsOf(node, types);
+  const ownProblems = problems.filter((problem) => problem.path === path);
 
   const inputs: PanelInput[] = [];
   const parms: PanelParm[] = [];
@@ -135,7 +143,8 @@ export function parmPanelModel(
   if (nodeType !== undefined) {
     for (const template of nodeType.parms) {
       const readOnly = isFixedParm(node.type, template.name);
-      parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly));
+      const severity = worstSeverity(ownProblems.filter((problem) => namesParm(problem, template.name)));
+      parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
     }
   }
 
@@ -151,8 +160,12 @@ export function parmPanelModel(
     extractable: isSubnet(node),
     inputs,
     parms,
-    problems: problems.filter((problem) => problem.path === path),
+    problems: ownProblems,
   };
+}
+
+function namesParm(problem: EditorProblem, parm: string): boolean {
+  return "parm" in problem && problem.parm === parm;
 }
 
 /**
@@ -183,7 +196,7 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }));
 }
 
-function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean): PanelParm {
+function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
   const expression = isExpression(value) ? value.expr : null;
   return {
     name: template.name,
@@ -194,6 +207,7 @@ function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean):
     multiline: template.type === "string" && template.multiline === true,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
     slider: readOnly || expression !== null ? null : sliderOf(template, value),
+    severity,
     help: template.help ?? null,
     readOnly,
   };

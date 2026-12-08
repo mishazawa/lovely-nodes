@@ -13,6 +13,7 @@ import {
   nameAt,
   noteText,
   portNumberAt,
+  problemColour,
   problemMark,
   resizeMark,
   showsText,
@@ -314,9 +315,10 @@ function nodeText(context: CanvasRenderingContext2D, palette: NetworkPalette, no
   const family = palette.font;
   context.textAlign = "left";
   context.font = `700 12px ${family}`;
-  context.fillStyle = palette.problem;
   for (const node of nodes) {
-    if (node.problems.length === 0) continue;
+    const colour = problemColour(node);
+    if (colour === null) continue;
+    context.fillStyle = palette[colour];
     const mark = problemMark(node).at;
     context.fillText("!", mark.x, mark.y);
   }

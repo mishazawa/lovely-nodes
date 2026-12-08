@@ -1,3 +1,4 @@
+import { worstSeverity } from "./adapter-problem.js";
 import { BOX_TITLE_HEIGHT, ITEM_BUTTON_SIZE, NOTE_LINE_HEIGHT } from "./boxes-notes.js";
 import type { SceneBox, SceneNote } from "./boxes-notes-scene.js";
 import type { PaletteColour } from "./draw-palette.js";
@@ -17,7 +18,8 @@ export type BodyLook = { readonly fill: PaletteColour; readonly edge: PaletteCol
  * The body of `node`; `visited` is a node the wire stroke has passed,
  * `hovered` one under the pointer. Later rules win, as they did in the
  * stylesheet: role, bypass and visit over hover for the fill; selection
- * over a problem for the edge, which the current node draws thicker.
+ * over a problem for the edge, which the current node draws thicker. A node
+ * whose problems are all warnings is edged in the warning colour.
  */
 export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): BodyLook {
   let fill: PaletteColour = hovered ? "nodeHover" : "node";
@@ -31,8 +33,9 @@ export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): B
   if (node.role === "subnet-input") fill = "subnetInput";
   if (node.role === "subnet-output") fill = "subnetOutput";
   if (node.bypass) fill = "nodeBypassed";
-  if (node.problems.length > 0) {
-    edge = "problem";
+  const problem = problemColour(node);
+  if (problem !== null) {
+    edge = problem;
     edgeWidth = 2;
   }
   if (node.selected) {
@@ -46,6 +49,16 @@ export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): B
     edgeWidth = 2;
   }
   return { fill, edge, edgeWidth };
+}
+
+/**
+ * The colour of a node's problem edge and of its `!` mark: `problem` when any
+ * of its problems is an error, `warning` when all are warnings, null for none.
+ */
+export function problemColour(node: SceneNode): PaletteColour | null {
+  const severity = worstSeverity(node.problems);
+  if (severity === null) return null;
+  return severity === "error" ? "problem" : "warning";
 }
 
 /** How a wire is stroked; `dash` is empty for a solid line. */

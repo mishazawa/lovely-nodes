@@ -1,4 +1,5 @@
 import { validate, type Command, type CommandError, type Graph, type NodeTypeRegistry, type Problem, type Store, type StoreBatch, type StoreEvent, type TransactionResult } from "@lovely-nodes/core";
+import { sameAdapterProblems, type AdapterProblem, type EditorProblem } from "./adapter-problem.js";
 import { layoutEveryNetwork } from "./auto-layout.js";
 import { diffEditorStates, type EditorEvent } from "./editor-diff.js";
 import { editorSceneInput } from "./editor-scene.js";
@@ -107,6 +108,24 @@ export type EditorStore = {
    */
   readonly getScene: () => Scene;
   /**
+   * What is wrong with the current graph, as the network view marks it and the
+   * Parameter panel lists it: `validate`'s problems, then the ones the host
+   * supplied with `setProblems`.
+   */
+  readonly getProblems: () => readonly EditorProblem[];
+  /**
+   * Replaces the host's own problems as a whole (ADR 0024): what an adapter
+   * found while cooking or compiling, shown on the nodes together with
+   * `validate`'s. Call it each time a cook finishes; an empty list clears
+   * them. Listeners get one notification with `problems:changed` (none when
+   * the list equals the one already held). The problems are the host's: not
+   * part of the graph or the editor state, never saved or undone, kept
+   * through every graph change (a loaded scene and a rename included) until
+   * the next call; one whose `path` names no node is not shown. Allowed
+   * while a gesture runs.
+   */
+  readonly setProblems: (problems: readonly AdapterProblem[]) => void;
+  /**
    * Runs an intent: its step, core's transaction, following core's events,
    * the step's state changes, the history entry, then one notification. A
    * one-shot intent is one entry (none for navigation and selection); a
@@ -142,6 +161,7 @@ export type EditorStore = {
 };
 
 const HISTORY_CHANGED: EditorEvent = { type: "history:changed" };
+const PROBLEMS_CHANGED: EditorEvent = { type: "problems:changed" };
 const REFUSED = "That change was refused";
 const BUSY = "Finish the drag first (Esc cancels it)";
 
@@ -165,9 +185,19 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   let published: Gesture | null = null;
   let history: History = EMPTY_HISTORY;
   /** The scene of the last state, drag and graph asked for, with what it was built from (`previous` of the next). */
-  let sceneMemo: { state: EditorState; drag: ReturnType<typeof pointerDragOf>; graph: Graph; built: PreviousScene } | null = null;
+  let sceneMemo: {
+    state: EditorState;
+    drag: ReturnType<typeof pointerDragOf>;
+    graph: Graph;
+    problems: readonly EditorProblem[];
+    built: PreviousScene;
+  } | null = null;
+  /** The problems the host supplied (`setProblems`): beside the state, never part of it. */
+  let hostProblems: readonly AdapterProblem[] = [];
   /** `validate` of the graph last asked for. */
-  let problemsMemo: { graph: Graph; problems: readonly Problem[] } | null = null;
+  let validateMemo: { graph: Graph; problems: readonly Problem[] } | null = null;
+  /** The list last handed out: `validate`'s problems of `graph`, then `host`. */
+  let problemsMemo: { graph: Graph; host: readonly AdapterProblem[]; problems: readonly EditorProblem[] } | null = null;
   const listeners = new Set<EditorListener>();
   const pending: EditorNotification[] = [];
   let delivering = false;
@@ -378,19 +408,39 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   function currentScene(): Scene {
     const graph = store.getGraph();
     const drag = pointerDragOf(gesture);
+    const problems = problemsOf(graph);
     const memo = sceneMemo;
-    if (memo !== null && memo.state === state && memo.drag === drag && memo.graph === graph) return memo.built.scene;
-    const input = editorSceneInput({ state, drag, graph, types, problems: problemsOf(graph) });
+    if (memo !== null && memo.state === state && memo.drag === drag && memo.graph === graph && memo.problems === problems) {
+      return memo.built.scene;
+    }
+    const input = editorSceneInput({ state, drag, graph, types, problems });
     const built = { input, scene: scene(input, memo?.built ?? null) };
-    sceneMemo = { state, drag, graph, built };
+    sceneMemo = { state, drag, graph, problems, built };
     return built.scene;
   }
 
-  function problemsOf(graph: Graph): readonly Problem[] {
-    if (problemsMemo !== null && problemsMemo.graph === graph) return problemsMemo.problems;
-    const problems = validate(graph, types);
-    problemsMemo = { graph, problems };
+  /** `validate`'s problems of `graph`, then the host's; one list per graph and host list. */
+  function problemsOf(graph: Graph): readonly EditorProblem[] {
+    if (problemsMemo !== null && problemsMemo.graph === graph && problemsMemo.host === hostProblems) return problemsMemo.problems;
+    const validated = validatedOf(graph);
+    const problems = hostProblems.length === 0 ? validated : [...validated, ...hostProblems];
+    problemsMemo = { graph, host: hostProblems, problems };
     return problems;
+  }
+
+  /** `validate` runs once per graph, however often the host's list changes. */
+  function validatedOf(graph: Graph): readonly Problem[] {
+    if (validateMemo !== null && validateMemo.graph === graph) return validateMemo.problems;
+    const problems = validate(graph, types);
+    validateMemo = { graph, problems };
+    return problems;
+  }
+
+  function setProblems(problems: readonly AdapterProblem[]): void {
+    if (sameAdapterProblems(hostProblems, problems)) return;
+    // A copy: the host may go on changing its own array.
+    hostProblems = [...problems];
+    notify({ state, gesture, graph: store.getGraph(), events: [PROBLEMS_CHANGED], message: null });
   }
 
   /**
@@ -640,6 +690,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     getGesture: () => gesture,
     getData: () => editorDataOf(state),
     getScene: currentScene,
+    getProblems: () => problemsOf(store.getGraph()),
+    setProblems,
     dispatch,
     undo,
     redo,

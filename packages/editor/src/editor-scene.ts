@@ -1,4 +1,5 @@
-import type { Graph, NodeTypeRegistry, Problem } from "@lovely-nodes/core";
+import type { Graph, NodeTypeRegistry } from "@lovely-nodes/core";
+import type { EditorProblem } from "./adapter-problem.js";
 import { boxRect } from "./box-select.js";
 import type { EditorState } from "./editor-state.js";
 import type { Drag } from "./gesture.js";
@@ -13,8 +14,8 @@ export type EditorSceneInput = {
   /** The store's graph. */
   readonly graph: Graph;
   readonly types: NodeTypeRegistry;
-  /** Usually `validate(graph, types)`; only marks, so hit regions are the same without them. */
-  readonly problems: readonly Problem[];
+  /** Usually `validate(graph, types)` and the host's problems; only marks, so hit regions are the same without them. */
+  readonly problems: readonly EditorProblem[];
 };
 
 /**
