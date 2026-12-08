@@ -637,7 +637,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const area = box !== undefined ? { ...box.rect, height: BOX_TITLE_HEIGHT } : note?.rect;
     if (area === undefined) return null;
     const view = currentView(state());
-    const corner = toScreen(view, { x: area.x, y: area.y });
+    const corner = inElement(toScreen(view, { x: area.x, y: area.y }));
     const editor = openItemTextEditor({
       container: element,
       rect: { x: corner.x, y: corner.y, width: area.width * view.scale, height: Math.max(BOX_TITLE_HEIGHT, area.height * view.scale) },
