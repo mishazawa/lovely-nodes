@@ -9,8 +9,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@lovely-nodes/adapter-ffmpeg": "0.1.0",
-    "@lovely-nodes/core": "0.1.0",
-    "@lovely-nodes/editor": "0.1.0"
+    "@lovely-nodes/adapter-ffmpeg": "0.2.0",
+    "@lovely-nodes/core": "0.2.0",
+    "@lovely-nodes/editor": "0.2.0"
   }
 }
