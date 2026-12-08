@@ -31,6 +31,7 @@ export { geometryFromArrays } from "./geometryFromArrays.js";
 export type { AttributeInput, GeometryArrays, GroupsInput } from "./geometryFromArrays.js";
 export { withAttribute, withGroup, withoutAttribute } from "./withAttribute.js";
 export { setAttributeValue } from "./setAttributeValue.js";
+export { gatheredRows, promoteAttribute, type PromoteMethod } from "./promoteAttribute.js";
 export { appendPoints } from "./appendPoints.js";
 export { appendPrimitives } from "./appendPrimitives.js";
 export { removeElements } from "./removeElements.js";
