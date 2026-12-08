@@ -241,6 +241,22 @@ describe("collapseIntoSubnetCommands and blocks (ADR 0030)", () => {
     expect(plan(["/begin", "/body", "/end"])).toEqual({ ok: false, error: { type: "splits-block", path: "/meta", end: "/end" } });
   });
 
+  it("keeps a meta that does not reach the end with its block", () => {
+    const unwired = blockGraph(
+      {
+        "/src": blockNode(VIDEO),
+        "/begin": blockNode(BEGIN, { block: "../end" }),
+        "/meta": blockNode(META, { block: "../end" }),
+        "/end": blockNode(END),
+      },
+      [blockWire("/src", "/begin"), blockWire("/begin", "/end")],
+    );
+    const plan = (paths: readonly Path[]) => collapseIntoSubnetCommands(unwired, blockRegistry, paths);
+    expect(plan(["/begin", "/end"])).toEqual({ ok: false, error: { type: "splits-block", path: "/meta", end: "/end" } });
+    expect(plan(["/meta"])).toEqual({ ok: false, error: { type: "splits-block", path: "/meta", end: "/end" } });
+    expect(plan(["/begin", "/meta", "/end"]).ok).toBe(true);
+  });
+
   it("collapses a whole block, or only its body, keeping the links valid", () => {
     for (const paths of [["/begin", "/meta", "/body", "/end"], ["/body"], ["/src"], ["/after"]]) {
       const plan = collapseIntoSubnetCommands(graph, blockRegistry, paths);
