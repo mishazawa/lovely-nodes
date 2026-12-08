@@ -63,7 +63,7 @@ function mixAttribute(attribute: Attribute, mix: RowMix, main: Int32Array): Attr
 }
 
 /** Builds a RowMix row by row. */
-export function rowMixBuilder(): { add(row: ReadonlyMap<number, number>): number; build(): RowMix } {
+export function rowMixBuilder(): { add(row: ReadonlyMap<number, number>): number; peek(row: number): Map<number, number>; build(): RowMix } {
   const offsets: number[] = [0];
   const sources: number[] = [];
   const weights: number[] = [];
@@ -75,6 +75,11 @@ export function rowMixBuilder(): { add(row: ReadonlyMap<number, number>): number
       }
       offsets.push(sources.length);
       return offsets.length - 2;
+    },
+    peek(row) {
+      const out = new Map<number, number>();
+      for (let k = offsets[row] as number; k < (offsets[row + 1] as number); k++) out.set(sources[k] as number, weights[k] as number);
+      return out;
     },
     build: () => ({ offsets: Int32Array.from(offsets), sources: Int32Array.from(sources), weights: Float64Array.from(weights) }),
   };
