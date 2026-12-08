@@ -1,7 +1,7 @@
 // What a key over the viewport does, decided from the key and the viewport's state. Pure,
 // so the key map is tested headless; viewportInput.ts listens and mountViewport.ts acts.
 // F frames the selection, else everything; H goes home; W cycles shading; O switches
-// perspective and orthographic; Space+2/3/4 look from the top, front, right, Space+1 goes
+// perspective and orthographic; U switches the 3D and UV views (ADR 0025); Space+2/3/4 look from the top, front, right, Space+1 goes
 // back; S enters select mode, 2 picks points, 3 edges, 4 primitives, Esc goes back to view
 // mode; Delete/Backspace and G send the selection (edges: only G, ADR 0015). Enter asks
 // the app for a selector (ADR 0016): while one is on, Enter accepts it and Esc cancels.
@@ -36,6 +36,7 @@ export type KeyAction =
   | { readonly type: "home" }
   | { readonly type: "toggleProjection" }
   | { readonly type: "cycleShading" }
+  | { readonly type: "toggleUvView" }
   | { readonly type: "selectMode"; readonly on: boolean }
   | { readonly type: "pickClass"; readonly component: ComponentType }
   | { readonly type: "askSelector" }
@@ -49,6 +50,7 @@ const PLAIN_KEYS: Readonly<Record<string, KeyAction>> = {
   h: { type: "home" },
   o: { type: "toggleProjection" },
   w: { type: "cycleShading" },
+  u: { type: "toggleUvView" },
   s: { type: "selectMode", on: true },
 };
 

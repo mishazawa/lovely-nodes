@@ -268,7 +268,17 @@ export type NumberLabel = { readonly text: string; readonly x: number; readonly 
  * primitive's centroid (ADR 0018), for the elements in front of the eye and inside
  * the viewport; at most `limit` of them.
  */
-export function numberLabels(geometry: Geometry, type: "point" | "primitive", projected: Float32Array, view: ScreenView, width: number, height: number, limit: number): NumberLabel[] {
+export function numberLabels(
+  geometry: Geometry,
+  type: "point" | "primitive",
+  projected: Float32Array,
+  view: ScreenView,
+  width: number,
+  height: number,
+  limit: number,
+  /** The number shown for each point, when it is not the point's own (the UV view shows the source points'). */
+  pointNumbers?: Int32Array,
+): NumberLabel[] {
   const labels: NumberLabel[] = [];
   const inside = (x: number, y: number) => x >= 0 && x <= width && y >= 0 && y <= height;
   if (type === "point") {
@@ -276,7 +286,7 @@ export function numberLabels(geometry: Geometry, type: "point" | "primitive", pr
       const x = projected[i * 3] as number;
       const y = projected[i * 3 + 1] as number;
       const depth = projected[i * 3 + 2] as number;
-      if (depth > 0 && inside(x, y)) labels.push({ text: String(i), x, y, depth });
+      if (depth > 0 && inside(x, y)) labels.push({ text: String(pointNumbers?.[i] ?? i), x, y, depth });
     }
     return labels;
   }

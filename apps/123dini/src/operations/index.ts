@@ -39,6 +39,8 @@ import { sweep, sweepDeclaration } from "./sweep.js";
 import { switchOperation, switchDeclaration } from "./switch.js";
 import { torus, torusDeclaration } from "./torus.js";
 import { tube, tubeDeclaration } from "./tube.js";
+import { uvProject, uvProjectDeclaration } from "./uvproject.js";
+import { uvTransform, uvTransformDeclaration } from "./uvtransform.js";
 import { xform, xformDeclaration } from "./xform.js";
 
 export { cleanResult, countParm, declaredParms, findParm, instanceName, menuToken, multiparmCount, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
@@ -116,6 +118,8 @@ export { subdivide, subdivideDeclaration } from "./subdivide.js";
 export { builtInSection, sweep, sweepDeclaration } from "./sweep.js";
 export { torus, torusDeclaration } from "./torus.js";
 export { tube, tubeDeclaration } from "./tube.js";
+export { uvProject, uvProjectDeclaration } from "./uvproject.js";
+export { uvTransform, uvTransformDeclaration } from "./uvtransform.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /**
@@ -124,7 +128,7 @@ export { xform, xformDeclaration } from "./xform.js";
  * bundler leaves the operations and the snippet compiler to the cook worker (ADR 0024).
  * Same order as OPERATIONS (checked by a test).
  */
-export const DECLARATIONS: readonly OperationDeclaration[] = [addDeclaration, attribCreateDeclaration, attribPromoteDeclaration, attribTransferDeclaration, attribWrangleDeclaration, blastDeclaration, blockBeginDeclaration, blockEndDeclaration, blockMetaDeclaration, boundDeclaration, boxDeclaration, circleDeclaration, clipDeclaration, copyToPointsDeclaration, curveDeclaration, divideDeclaration, fileDeclaration, fileCacheDeclaration, fuseDeclaration, gridDeclaration, groupCreateDeclaration, lineDeclaration, measureDeclaration, mergeDeclaration, mirrorDeclaration, normalDeclaration, nullDeclaration, polyBevelDeclaration, polyExtrudeDeclaration, reverseDeclaration, scatterDeclaration, sortDeclaration, sphereDeclaration, subdivideDeclaration, sweepDeclaration, switchDeclaration, testGeometryDeclaration, torusDeclaration, tubeDeclaration, xformDeclaration];
+export const DECLARATIONS: readonly OperationDeclaration[] = [addDeclaration, attribCreateDeclaration, attribPromoteDeclaration, attribTransferDeclaration, attribWrangleDeclaration, blastDeclaration, blockBeginDeclaration, blockEndDeclaration, blockMetaDeclaration, boundDeclaration, boxDeclaration, circleDeclaration, clipDeclaration, copyToPointsDeclaration, curveDeclaration, divideDeclaration, fileDeclaration, fileCacheDeclaration, fuseDeclaration, gridDeclaration, groupCreateDeclaration, lineDeclaration, measureDeclaration, mergeDeclaration, mirrorDeclaration, normalDeclaration, nullDeclaration, polyBevelDeclaration, polyExtrudeDeclaration, reverseDeclaration, scatterDeclaration, sortDeclaration, sphereDeclaration, subdivideDeclaration, sweepDeclaration, switchDeclaration, testGeometryDeclaration, torusDeclaration, tubeDeclaration, uvProjectDeclaration, uvTransformDeclaration, xformDeclaration];
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, blockBegin, blockEnd, blockMeta, bound, box, circle, clip, copyToPoints, curve, divide, file, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, blockBegin, blockEnd, blockMeta, bound, box, circle, clip, copyToPoints, curve, divide, file, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, uvProject, uvTransform, xform];

@@ -2,7 +2,7 @@
 // Camera math and buffers are tested headless beside their modules.
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
-import { cubeFixture, emptyGeometry } from "../geometry/index.js";
+import { cubeFixture, emptyGeometry, geometryFromArrays } from "../geometry/index.js";
 import { axisView, DEFAULT_CAMERA, frameBounds } from "./camera.js";
 import { gizmoLayout } from "./gizmo.js";
 import { geometryBounds } from "./bounds.js";
@@ -74,6 +74,39 @@ describe("mountViewport", () => {
     view.show(cubeFixture());
     expect(view.camera().target).toEqual([0, 0, 0]);
     expect(view.camera().distance).toBeLessThan(DEFAULT_CAMERA.distance);
+  });
+
+  it("switches to the UV view with U: its own camera that does not tumble, picks mapped to the geometry, no uv said", async () => {
+    const view = mount();
+    const square = geometryFromArrays({
+      points: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]],
+      polygons: [[0, 1, 2, 3]],
+      vertexAttributes: { uv: { type: "vector", values: [[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0]] } },
+    });
+    view.show(square);
+    const canvas = host?.querySelector("canvas");
+    if (canvas == null) throw new Error("no canvas");
+    const camera3d = view.camera();
+    canvas.focus();
+    await userEvent.keyboard("u");
+    expect(view.displayOptions().uvView).toBe(true);
+    expect(host?.classList.contains("uv-view")).toBe(true);
+    const uvCamera = view.camera();
+    expect([uvCamera.yaw, uvCamera.pitch, uvCamera.projection]).toEqual([0, 0, "orthographic"]);
+
+    await userEvent.dragAndDrop(canvas, canvas, { sourcePosition: { x: 100, y: 100 }, targetPosition: { x: 180, y: 100 } });
+    expect(view.camera().yaw).toBe(0);
+
+    view.setSelectMode(true);
+    await userEvent.keyboard("2");
+    await userEvent.click(canvas, { position: { x: 150, y: 100 } });
+    expect(view.selection().type).toBe("point");
+    for (const point of view.selection().elements) expect(point).toBeLessThan(4);
+
+    view.show(cubeFixture());
+    expect(host?.querySelector(".viewport-hud")?.textContent).toContain("no uv");
+    view.setDisplayOptions({ ...view.displayOptions(), uvView: false });
+    expect(view.camera()).toEqual(camera3d);
   });
 
   it("tumbles on a left drag and dollies on the wheel", async () => {

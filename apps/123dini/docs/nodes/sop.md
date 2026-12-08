@@ -43,6 +43,8 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
 | [Tube](#tube) | `tube` |  | Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone. |
+| [UV Project](#uv-project) | `uvproject` | `up` | Gives vertices a uv by projecting their points through a frame: planar, cylindrical, spherical or box. |
+| [UV Transform](#uv-transform) | `uvtransform` | `ut` | Moves, rotates and scales uv about a pivot, as Transform does positions. |
 | [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
 
 ## Add
@@ -953,6 +955,60 @@ Creates a tube of four-sided polygons around an axis, open or with end caps; dif
 | Rows | `rows` | int | `2` | Rings of points from bottom to top, at least 2. |
 | Columns | `cols` | int | `12` | Points around each ring, at least 3. |
 | End Caps | `cap` | toggle | `false` | Close each end with one polygon. |
+
+## UV Project
+
+`sop::uvproject::v1` · new nodes are named `uvproject1`, `uvproject2`, … · Tab finds it by `up`, `uvproject`, `uv`, `uvtexture`, `projection`, `texture`
+
+Gives vertices a uv by projecting their points through a frame: planar, cylindrical, spherical or box. Writes vertex uv; a point uv is removed.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry to give uv.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to project: a pattern, empty for all. The others keep the uv they had. |
+| Projection | `projection` | menu | `planar` | Planar looks down the frame's Z; Cylindrical and Spherical wrap around its Y; Box projects each polygon along the frame axis its normal is closest to. One of `planar` (Planar), `cylindrical` (Cylindrical), `spherical` (Spherical), `box` (Box). |
+| Translate | `t` | float×3 | `0`, `0`, `0` | The frame's centre: a point here lands on uv (0.5, 0.5). A tuple, stored as `tx`, `ty`… . |
+| Rotate Order | `rOrd` | menu | `xyz` | The order in which the frame's rotations about X, Y and Z apply. One of `xyz` (X Y Z), `xzy` (X Z Y), `yxz` (Y X Z), `yzx` (Y Z X), `zxy` (Z X Y), `zyx` (Z Y X). |
+| Rotate | `r` | float×3 | `0`, `0`, `0` | Degrees the frame turns about each axis. A tuple, stored as `rx`, `ry`… . |
+| Scale | `s` | float×3 | `1`, `1`, `1` | The size of the projection along the frame's X, Y and Z: one tile of uv spans this far. Zero counts as 1. A tuple, stored as `sx`, `sy`… . |
+| Fix Seams | `fixseams` | toggle | `true` | Cylindrical and Spherical: a polygon crossing the seam gets whole uv instead of stretching across the map. |
+
+## UV Transform
+
+`sop::uvtransform::v1` · new nodes are named `uvtransform1`, `uvtransform2`, … · Tab finds it by `ut`, `uvtransform`, `uv`, `uvxform`
+
+Moves, rotates and scales uv about a pivot, as Transform does positions. Works on the vertex uv, else the point uv.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — Geometry with a uv attribute (vertex or point).
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Which points or primitives' uv moves (the vertices on them). Empty: all. |
+| Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
+| Transform Order | `xOrd` | menu | `srt` | The order in which scale, rotate and translate apply. One of `srt` (Scale Rot Trans), `str` (Scale Trans Rot), `rst` (Rot Scale Trans), `rts` (Rot Trans Scale), `tsr` (Trans Scale Rot), `trs` (Trans Rot Scale). |
+| Rotate Order | `rOrd` | menu | `xyz` | The order in which the rotations about X, Y and Z apply; turning uv in its plane is Rotate Z. One of `xyz` (X Y Z), `xzy` (X Z Y), `yxz` (Y X Z), `yzx` (Y Z X), `zxy` (Z X Y), `zyx` (Z Y X). |
+| Translate | `t` | float×3 | `0`, `0`, `0` | How far to move in uv. A tuple, stored as `tx`, `ty`… . |
+| Rotate | `r` | float×3 | `0`, `0`, `0` | Degrees about each axis; Z turns uv in its plane. A tuple, stored as `rx`, `ry`… . |
+| Scale | `s` | float×3 | `1`, `1`, `1` | Scale along each axis; negative mirrors. A tuple, stored as `sx`, `sy`… . |
+| Pivot | `p` | float×3 | `0`, `0`, `0` | The uv rotation and scale happen about; (0.5, 0.5) is the middle of the 0..1 square. A tuple, stored as `px`, `py`… . |
+| Uniform Scale | `scale` | float | `1` | Multiplies the scale on every axis. |
 
 ## Transform
 

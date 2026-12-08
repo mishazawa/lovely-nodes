@@ -433,6 +433,11 @@ body {
   pointer-events: none;
 }
 
+/* The UV view (ADR 0025) looks straight down at uv: no axis gizmo. */
+.uv-view .viewport-gizmo {
+  display: none;
+}
+
 .viewport-gizmo {
   position: absolute;
   right: 40px;

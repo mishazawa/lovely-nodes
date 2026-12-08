@@ -76,6 +76,8 @@ export const ICONS = {
   shading: svg('<path d="M8 1.8 L14 5 L14 11 L8 14.2 L2 11 L2 5 Z"/><path d="M2 5 L8 8.2 L14 5 M8 8.2 L8 14.2"/>'),
   projection: svg('<path d="M2 4 L8 2 L14 4 L14 12 L8 14 L2 12 Z" stroke-dasharray="2 1.5"/><path d="M5 6.5 H11 V11 H5 Z"/>'),
   home: svg('<path d="M2.5 8 L8 3 L13.5 8"/><path d="M4.5 7 L4.5 13 L11.5 13 L11.5 7"/>'),
+  checker: svg('<rect x="2" y="2" width="12" height="12"/><path d="M2 2 H8 V8 H2 Z M8 8 H14 V14 H8 Z" fill="currentColor" stroke="none"/>'),
+  uvView: svg('<rect x="2" y="2" width="12" height="12" stroke-dasharray="2 1.5"/><text x="3.6" y="11" font-size="6.5" font-family="monospace" fill="currentColor" stroke="none">UV</text>'),
   frame: svg('<path d="M2 5.5 V2 H5.5 M10.5 2 H14 V5.5 M14 10.5 V14 H10.5 M5.5 14 H2 V10.5"/><rect x="5.5" y="5.5" width="5" height="5"/>'),
 } as const;
 

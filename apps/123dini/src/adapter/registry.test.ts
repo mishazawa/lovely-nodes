@@ -46,6 +46,8 @@ describe("node types from declarations", () => {
       "sop::testgeometry::v1",
       "sop::torus::v1",
       "sop::tube::v1",
+      "sop::uvproject::v1",
+      "sop::uvtransform::v1",
       "sop::xform::v1",
     ]);
   });
