@@ -5,7 +5,7 @@ import type { Graph, GraphNode, NodeTypeRef, ParmValue, Wire } from "@lovely-nod
 import { describe, expect, it } from "vitest";
 import { positions, type Geometry } from "../geometry/index.js";
 import { OPERATIONS, type Operation } from "../operations/index.js";
-import { EMPTY_COOK_CACHE, cook } from "./cook.js";
+import { EMPTY_COOK_CACHE, cook, cookCacheSize } from "./cook.js";
 
 const refOf = (name: string): NodeTypeRef => `t::${name}`;
 
@@ -32,6 +32,11 @@ function graphOf(nodes: Readonly<Record<string, NodeSpec>>, wires: readonly (rea
   for (const [name, [type, parms = {}]] of Object.entries(nodes)) built[`/${name}`] = { type: refOf(type), parms, flags: {} };
   const wired: Wire[] = wires.map(([from, to, input]) => ({ from: { node: `/${from}`, output: 0 }, to: { node: `/${to}`, input } }));
   return { nodes: built, wires: wired };
+}
+
+/** The graph with the node at `path` given new parms. */
+function withParms(graph: Graph, path: string, parms: Readonly<Record<string, ParmValue>>): Graph {
+  return { ...graph, nodes: { ...graph.nodes, [path]: { ...(graph.nodes[path] as GraphNode), parms } } };
 }
 
 function ys(geometry: Geometry | undefined): number[] {
@@ -94,19 +99,124 @@ describe("For-Each loops", () => {
     expect(cook(feedbackLoop(0), "/end", EMPTY_COOK_CACHE, operationOf).geometry?.points.count).toBe(8);
   });
 
-  it("cooks an unchanged loop from the cache, and only the new iteration when one is added", () => {
+  it("cooks an unchanged loop from the cache: one hit, the body does not run", () => {
     const three = feedbackLoop(3);
+    runs = [];
     const first = cook(three, "/end", EMPTY_COOK_CACHE, operationOf);
+    expect(runs.filter((name) => name === "xform")).toHaveLength(3);
     runs = [];
     const again = cook(three, "/end", first.cache, operationOf);
     expect(runs).toEqual([]);
     expect(again.geometry).toBe(first.geometry);
-    // The same nodes but the end, one iteration more: iterations 0 to 2 are hits, the fourth runs the body once.
-    const four: Graph = { ...three, nodes: { ...three.nodes, "/end": { ...(three.nodes["/end"] as GraphNode), parms: { itermethod: "count", method: "feedback", iterations: 4 } } } };
+  });
+
+  it("runs the body again when the loop changes, reusing only the first iteration's entry", () => {
+    const three = feedbackLoop(3);
+    const first = cook(three, "/end", EMPTY_COOK_CACHE, operationOf);
+    // One iteration more: iteration 0 is the kept first entry, the other three run.
     runs = [];
-    const added = cook(four, "/end", first.cache, operationOf);
-    expect(runs).toEqual(["xform"]);
+    const added = cook(withParms(three, "/end", { itermethod: "count", method: "feedback", iterations: 4 }), "/end", first.cache, operationOf);
+    expect(runs).toEqual(["xform", "xform", "xform"]);
     expect(Math.min(...xs(added.geometry))).toBe(3.5);
+    // A change inside the body runs every iteration.
+    runs = [];
+    const moved = cook(withParms(three, "/move", { tx: 2 }), "/end", first.cache, operationOf);
+    expect(runs).toEqual(["xform", "xform", "xform"]);
+    expect(Math.min(...xs(moved.geometry))).toBe(5.5);
+  });
+
+  it("does not run the body for a change below the loop", () => {
+    const graph = graphOf(
+      { box: ["box"], begin: ["block_begin", { blockpath: "../end", method: "feedback" }], move: ["xform", { tx: 1 }], end: ["block_end", { itermethod: "count", method: "feedback", iterations: 3 }], after: ["xform", { ty: 1 }] },
+      [
+        ["box", "begin", 0],
+        ["begin", "move", 0],
+        ["move", "end", 0],
+        ["end", "after", 0],
+      ],
+    );
+    const first = cook(graph, "/after", EMPTY_COOK_CACHE, operationOf);
+    runs = [];
+    cook(withParms(graph, "/after", { ty: 2 }), "/after", first.cache, operationOf);
+    expect(runs).toEqual(["xform"]);
+  });
+
+  it("runs the body again when what it reads from outside the block changes: a wire, a ch() reference, the stash", () => {
+    const graph = graphOf(
+      {
+        box: ["box"],
+        extra: ["box", { scale: 1 }],
+        stored: ["filecache", { loadfromcache: true, cachename: "piece" }],
+        begin: ["block_begin", { blockpath: "../end", method: "input" }],
+        move: ["xform", { ty: { expr: "(ch ../ctlmove/ty)" } }],
+        ctlmove: ["xform", { ty: 1 }],
+        join: ["merge"],
+        end: ["block_end", { itermethod: "count", method: "merge", iterations: 3 }],
+      },
+      [
+        ["box", "begin", 0],
+        ["begin", "move", 0],
+        ["move", "join", 0],
+        ["extra", "join", 1],
+        ["stored", "join", 2],
+        ["join", "end", 0],
+      ],
+    );
+    const stash = new Map([["piece", cook(graph, "/box", EMPTY_COOK_CACHE, operationOf).geometry as Geometry]]);
+    const first = cook(graph, "/end", EMPTY_COOK_CACHE, operationOf, stash);
+    expect(first.problems).toEqual([]);
+    runs = [];
+    const again = cook(graph, "/end", first.cache, operationOf, stash);
+    expect(runs).toEqual([]);
+    expect(again.geometry).toBe(first.geometry);
+
+    runs = [];
+    cook(withParms(graph, "/extra", { scale: 2 }), "/end", first.cache, operationOf, stash);
+    expect(runs.filter((name) => name === "merge")).toHaveLength(3);
+
+    runs = [];
+    cook(withParms(graph, "/ctlmove", { ty: 2 }), "/end", first.cache, operationOf, stash);
+    expect(runs.filter((name) => name === "xform")).toHaveLength(3);
+
+    runs = [];
+    const restashed = new Map([["piece", cook(graph, "/extra", EMPTY_COOK_CACHE, operationOf).geometry as Geometry]]);
+    runs = [];
+    cook(graph, "/end", first.cache, operationOf, restashed);
+    expect(runs.filter((name) => name === "merge")).toHaveLength(3);
+  });
+
+  it("gives the body's problems and printf lines again when the loop comes from the cache", () => {
+    const graph = graphOf(
+      {
+        box: ["box"],
+        begin: ["block_begin", { blockpath: "../end", method: "input" }],
+        meta: ["block_meta", { blockpath: "../end" }],
+        say: ["attribwrangle", { class: "detail", snippet: 'int i = detail(1, "iteration"); printf("%d\\n", i);' }],
+        bad: ["xform", { tx: { expr: "1 +" } }],
+        end: ["block_end", { itermethod: "count", method: "merge", iterations: 2 }],
+      },
+      [
+        ["box", "begin", 0],
+        ["begin", "say", 0],
+        ["meta", "say", 1],
+        ["say", "bad", 0],
+        ["bad", "end", 0],
+      ],
+    );
+    const first = cook(graph, "/end", EMPTY_COOK_CACHE, operationOf);
+    expect(first.problems.map((problem) => problem.path)).toEqual(["/bad"]);
+    expect(first.logs).toEqual([{ path: "/say", lines: ["0", "1"] }]);
+    const again = cook(graph, "/end", first.cache, operationOf);
+    expect(again.logs).toEqual(first.logs);
+    expect(again.problems).toEqual(first.problems);
+  });
+
+  it("keeps a cache that does not grow with the iteration count", () => {
+    const few = cook(feedbackLoop(3), "/end", EMPTY_COOK_CACHE, operationOf);
+    const many = cook(feedbackLoop(300), "/end", EMPTY_COOK_CACHE, operationOf);
+    expect(cookCacheSize(many.cache)).toBe(cookCacheSize(few.cache));
+    const graph = forEachPrimitive();
+    expect(cookCacheSize(cook(graph, "/end", EMPTY_COOK_CACHE, operationOf).cache)).toBeLessThanOrEqual(cookCacheSize(few.cache) + 2);
   });
 
   it("reads the metadata through a wire in a wrangle", () => {

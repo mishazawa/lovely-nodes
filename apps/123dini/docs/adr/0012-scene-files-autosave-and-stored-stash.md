@@ -20,3 +20,4 @@ The graph lived only in memory, and so did the stash (ADR 0008): a reload lost e
 - A binary geometry format is not needed yet. It comes when geometry leaves the browser (exporting the stash, OBJ/glTF in stage 7, or a worker if transfer costs show up in stage 6).
 - The stash in IndexedDB is never cleaned up: entries no File Cache names stay until overwritten. A way to list and clear it can come later.
 - Where IndexedDB is unavailable (some private modes), the stash stays in memory with a warning.
+- Amended (#108): a structured clone has the shape `Geometry` had when it was written, so each entry carries a format number beside the geometry (`{ format, geometry }`, `STASH_FORMAT` in `src/app/storedStash.ts`). On load an entry of another number, or of none (written before the number), is dropped and deleted, with a scene notice naming it, instead of being handed to the cook. The number goes up with any change to `Geometry` that a stored one would break.

@@ -21,10 +21,15 @@
 // For-Each loops (ADR 0021): a Block End runs the body between its Block Begin and
 // itself once per iteration. Inside an iteration the begin outputs that iteration's
 // geometry and each Block Metadata its numbers; the body's nodes are cooked in the
-// iteration's context, so each keeps one cache entry per iteration and an unchanged
-// loop is all cache hits. Nodes outside the block are cooked once, outside any
-// iteration. A begin or metadata cooked from outside its loop (the display flag on a
-// body node) shows the first iteration, or Single Pass's.
+// iteration's context. A body node keeps the entries of the first and the last
+// iteration only (contextSlots.ts), so the cache does not grow with the iteration
+// count. The Block End keeps its own result with what the loop depended on: its
+// block's nodes, their parms and wires, and every geometry and stash entry the body
+// read from outside the block. When all of that is unchanged the body does not run;
+// any change inside it runs every iteration again, as in Houdini. Nodes outside the
+// block are cooked once, outside any iteration. A begin or metadata cooked from
+// outside its loop (the display flag on a body node) shows the first iteration, or
+// Single Pass's.
 import { effectiveSource, forwardedSource, wiresInto, type Graph, type GraphNode, type Path } from "@lovely-nodes/core";
 import { emptyGeometry, type Geometry } from "../geometry/index.js";
 import {
@@ -40,6 +45,7 @@ import {
   type OperationResult,
 } from "../operations/index.js";
 import { blockOf, linkedEnd, type CookBlock } from "./blocks.js";
+import { emptySlots, slotCount, slotOf, withSlot, type ContextSlots } from "./contextSlots.js";
 import type { OperationLookup } from "./operationLookup.js";
 import { createParmEvaluator } from "./parmValues.js";
 import { nodeParms, sameNodeParms, type NodeParms } from "./parms.js";
@@ -53,27 +59,60 @@ type CacheEntry = {
   readonly result: OperationResult;
 };
 
-/** A loop's iterations, computed once per source geometry and end parms, with each iteration's metadata geometry made once. */
+/** A loop's iterations, computed once per source geometry and end parms, with the first iteration's metadata geometry made once. */
 type PlanEntry = {
   readonly source: Geometry;
   readonly parms: NodeParms;
   readonly plan: LoopPlan;
-  readonly metas: (Geometry | undefined)[];
+  readonly metas: { first?: Geometry };
+};
+
+/** A node of a block as a loop ran with it: the node object and its parms in the first iteration (none when nothing ran). */
+type BlockNodeState = { readonly path: Path; readonly node: GraphNode | undefined; readonly parms: NodeParms | undefined };
+
+/** What a loop read from outside its block while it ran: geometries by node, and stash entries by name. */
+type LoopReads = {
+  readonly geometries: Map<Path, Geometry | undefined>;
+  readonly stash: Map<string, Geometry | undefined>;
+};
+
+/** A Block End's result with everything it depended on; reused when all of that is unchanged. */
+type LoopEntry = {
+  readonly endParms: NodeParms;
+  readonly beginInput: Geometry;
+  readonly source: Geometry;
+  readonly method: ReturnType<typeof beginMethod>;
+  readonly wiring: string;
+  readonly nodes: readonly BlockNodeState[];
+  readonly reads: LoopReads;
+  readonly result: OperationResult;
+  /** The problems and logs of the block's nodes in every iteration, given again when the entry is reused. */
+  readonly problems: readonly CookProblem[];
+  readonly logs: readonly CookLog[];
 };
 
 /**
  * A node's last results by iteration context: "" outside any loop, else the loops and
- * iterations it ran in (`/foreach_end1:3`). A Block End's plans by the same key.
+ * iterations it ran in (`/foreach_end1:3`), only the first and the last kept. A Block
+ * End's plans and loop results by the same key.
  */
 type NodeCache = {
-  readonly results: ReadonlyMap<string, CacheEntry>;
-  readonly plans: ReadonlyMap<string, PlanEntry>;
+  readonly results: ContextSlots<CacheEntry>;
+  readonly plans: ContextSlots<PlanEntry>;
+  readonly loops: ContextSlots<LoopEntry>;
 };
 
 /** The last results of each node, with the inputs they were computed from. Opaque to callers. */
 export type CookCache = ReadonlyMap<GraphNode, NodeCache>;
 
 export const EMPTY_COOK_CACHE: CookCache = new Map();
+
+/** How many results, plans and loop results the cache keeps in all; bounded per node, whatever the iteration counts. */
+export function cookCacheSize(cache: CookCache): number {
+  let size = 0;
+  for (const entry of cache.values()) size += slotCount(entry.results) + slotCount(entry.plans) + slotCount(entry.loops);
+  return size;
+}
 
 /** Geometry stored by name, for nodes that load instead of computing (File Cache). Held by the app; the cook only reads it. */
 export type GeometryStash = ReadonlyMap<string, Geometry>;
@@ -130,13 +169,6 @@ function computeNode(operation: Operation, inputs: OperationInputs, parms: NodeP
   }
 }
 
-/** The stashed geometry under `name`, or why there is none. */
-function loadStashed(stash: GeometryStash, name: string, missing: string | undefined): OperationResult {
-  if (name === "") return failed("Cache Name is empty", NOTHING_STASHED);
-  const geometry = stash.get(name);
-  if (geometry === undefined) return failed(missing ?? `nothing is cached under '${name}' yet`, NOTHING_STASHED);
-  return { geometry, problems: [], log: [] };
-}
 
 /** One iteration of a loop being run: what its begin and metadata nodes output. */
 type Frame = {
@@ -146,6 +178,10 @@ type Frame = {
   readonly parent: Frame | undefined;
   /** The cache and memo key of the iteration: the enclosing loops' and this one's iterations. */
   readonly key: string;
+  /** Whether this is the first iteration of its loop and of every enclosing one: its entries go in the first slot. */
+  readonly first: boolean;
+  /** What the loop's run read from outside its block, shared by all its iterations. */
+  readonly reads: LoopReads;
 };
 
 /** What every iteration of a loop needs, worked out once per cook of its end. */
@@ -158,7 +194,7 @@ type LoopSetup = {
   readonly method: ReturnType<typeof beginMethod>;
 };
 
-type MutableNodeCache = { readonly results: Map<string, CacheEntry>; readonly plans: Map<string, PlanEntry> };
+type MutableNodeCache = { results: ContextSlots<CacheEntry>; plans: ContextSlots<PlanEntry>; loops: ContextSlots<LoopEntry> };
 
 export function cook(
   graph: Graph,
@@ -169,7 +205,7 @@ export function cook(
 ): CookResult {
   const next = new Map<GraphNode, MutableNodeCache>();
   const live = new Set(Object.values(graph.nodes));
-  for (const [node, entry] of cache) if (live.has(node)) next.set(node, { results: new Map(entry.results), plans: new Map(entry.plans) });
+  for (const [node, entry] of cache) if (live.has(node)) next.set(node, { ...entry });
 
   /** The iteration a parm expression's `detail()` reads in: the frame of the node whose parms are being evaluated. */
   let evaluating: Frame | undefined;
@@ -182,7 +218,7 @@ export function cook(
   function cacheOf(node: GraphNode): MutableNodeCache {
     let entry = next.get(node);
     if (entry === undefined) {
-      entry = { results: new Map(), plans: new Map() };
+      entry = { results: emptySlots(), plans: emptySlots(), loops: emptySlots() };
       next.set(node, entry);
     }
     return entry;
@@ -203,6 +239,13 @@ export function cook(
     return parms;
   }
 
+  /** The stash entry under `name`, noted as read by every loop running round `frame`. */
+  function stashed(name: string, frame: Frame | undefined): Geometry | undefined {
+    const geometry = stash.get(name);
+    for (let f = frame; f !== undefined; f = f.parent) f.reads.stash.set(name, geometry);
+    return geometry;
+  }
+
   /** The geometry wired into `input` of `path`, cooked; undefined when nothing is. */
   function inputOf(path: Path, input: number, frame: Frame | undefined): Geometry | undefined {
     const source = effectiveSource(graph, { node: path, input });
@@ -211,8 +254,20 @@ export function cook(
 
   function cookNode(path: Path, outer: Frame | undefined): OperationResult {
     // A node belongs to the innermost running iteration whose block holds it; outside every block, to none.
+    // The loops it lies outside of note its geometry as read from outside their block.
     let frame = outer;
-    while (frame !== undefined && !holds(frame.block, path)) frame = frame.parent;
+    const outside: Frame[] = [];
+    while (frame !== undefined && !holds(frame.block, path)) {
+      outside.push(frame);
+      frame = frame.parent;
+    }
+    const result = cookHeld(path, frame);
+    for (const skipped of outside) skipped.reads.geometries.set(path, result.geometry);
+    return result;
+  }
+
+  /** A node in the iteration `frame` (the innermost one whose block holds it), or outside every loop. */
+  function cookHeld(path: Path, frame: Frame | undefined): OperationResult {
     if (frame !== undefined && path === frame.block.begin) return cleanOf(frame.begin);
     if (frame !== undefined && frame.block.metas.has(path)) return cleanOf(frame.meta);
 
@@ -226,7 +281,7 @@ export function cook(
     if (operation === undefined) return finish(key, path, failed(`unknown node type ${node.type}`));
 
     if (node.flags.lock === true) {
-      const frozen = stash.get(LOCK_PREFIX + path);
+      const frozen = stashed(LOCK_PREFIX + path, frame);
       if (frozen !== undefined) return finish(key, path, cleanOf(frozen));
     }
 
@@ -241,7 +296,7 @@ export function cook(
     // Parms first: they decide whether the inputs are needed at all.
     const parms = parmsIn(path, operation.declaration, frame);
     const use = operation.stash;
-    if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(key, path, loadStashed(stash, use.name(parms.parms), use.missing?.(parms.parms)));
+    if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(key, path, loadStashed(use.name(parms.parms), use.missing?.(parms.parms), frame));
 
     visiting.add(key);
     // The multi-input's wires follow the fixed inputs, numbered on with no gaps.
@@ -253,12 +308,12 @@ export function cook(
     for (let i = 0; i < count; i++) inputs.push(used !== undefined && !used.has(i) ? undefined : inputOf(path, i, frame));
     visiting.delete(key);
 
-    const results = cacheOf(node).results;
+    const cached = cacheOf(node);
     const context = frame?.key ?? "";
-    const entry = results.get(context);
+    const entry = slotOf(cached.results, context);
     if (entry !== undefined && sameInputs(entry.inputs, inputs) && sameNodeParms(entry.parms, parms)) return finish(key, path, entry.result);
     const result = computeNode(operation, inputs, parms);
-    results.set(context, { inputs, parms, result });
+    cached.results = withSlot(cached.results, context, { inputs, parms, result }, frame?.first ?? true);
     return finish(key, path, result);
   }
 
@@ -276,12 +331,12 @@ export function cook(
     if (beginParms.type === "problem") return { problem: `${block.begin}: ${beginParms.message}` };
     const beginInput = inputOf(block.begin, 0, frame) ?? NOTHING_WIRED;
     const source = inputOf(end, 1, frame) ?? beginInput;
-    const plans = cacheOf(endNode).plans;
+    const cached = cacheOf(endNode);
     const context = frame?.key ?? "";
-    let planEntry = plans.get(context);
+    let planEntry = slotOf(cached.plans, context);
     if (planEntry === undefined || planEntry.source !== source || !sameNodeParms(planEntry.parms, endParms)) {
-      planEntry = { source, parms: endParms, plan: loopPlan(endParms.parms, source), metas: [] };
-      plans.set(context, planEntry);
+      planEntry = { source, parms: endParms, plan: loopPlan(endParms.parms, source), metas: {} };
+      cached.plans = withSlot(cached.plans, context, planEntry, frame?.first ?? true);
     }
     return { block, endParms, beginInput, source, planEntry, method: beginMethod(beginParms.parms) };
   }
@@ -297,14 +352,52 @@ export function cook(
     }
   }
 
+  /** An iteration's metadata geometry; the first iteration's is the same object from cook to cook, for what shows it. */
   function metaOutput(setup: LoopSetup, iteration: number): Geometry {
     const { plan, metas } = setup.planEntry;
-    let meta = metas[iteration];
-    if (meta === undefined) {
-      meta = metadataGeometry(iteration, plan.count, plan.values[iteration] ?? iteration);
-      metas[iteration] = meta;
-    }
-    return meta;
+    const make = () => metadataGeometry(iteration, plan.count, plan.values[iteration] ?? iteration);
+    if (iteration !== (plan.run[0] ?? 0)) return make();
+    metas.first ??= make();
+    return metas.first;
+  }
+
+  function frameOf(setup: LoopSetup, end: Path, parent: Frame | undefined, reads: LoopReads, iteration: number, previous: Geometry | undefined): Frame {
+    return {
+      block: setup.block,
+      begin: beginOutput(setup, iteration, previous),
+      meta: metaOutput(setup, iteration),
+      parent,
+      key: `${parent?.key ?? ""}/${end}:${iteration}`,
+      first: (parent?.first ?? true) && iteration === setup.planEntry.plan.run[0],
+      reads,
+    };
+  }
+
+  /** The block's nodes with their parms in the first iteration: what, with the wires and the reads, decides whether the loop changed. */
+  function blockNodes(block: CookBlock, first: Frame | undefined): BlockNodeState[] {
+    const paths = [block.begin, ...block.metas, ...block.body].sort();
+    return paths.map((path) => {
+      const node = graph.nodes[path];
+      const operation = node === undefined ? undefined : operationOf(node.type);
+      const parms = operation === undefined || first === undefined ? undefined : parmsIn(path, operation.declaration, first);
+      return { path, node, parms };
+    });
+  }
+
+  /** The wires into the block's nodes and its end, as one text. */
+  function wiringOf(block: CookBlock): string {
+    const paths = [block.begin, ...block.metas, ...block.body, block.end];
+    const wires = paths.flatMap((path) => wiresInto(graph.wires, path).map((w) => `${w.from.node}:${w.from.output}>${w.to.node}:${w.to.input}`));
+    return wires.sort().join("\n");
+  }
+
+  /** Whether a kept loop result still holds: the same setup, block, wires, and the same geometry and stash entries read from outside. */
+  function loopUnchanged(kept: LoopEntry, setup: LoopSetup, wiring: string, nodes: readonly BlockNodeState[], frame: Frame | undefined): boolean {
+    if (!sameNodeParms(kept.endParms, setup.endParms) || kept.beginInput !== setup.beginInput || kept.source !== setup.source) return false;
+    if (kept.method !== setup.method || kept.wiring !== wiring || !sameBlockNodes(kept.nodes, nodes)) return false;
+    for (const [path, geometry] of kept.reads.geometries) if (cookNode(path, frame).geometry !== geometry) return false;
+    for (const [name, geometry] of kept.reads.stash) if (stash.get(name) !== geometry) return false;
+    return true;
   }
 
   /** A Block End: the body once per iteration, the results gathered. */
@@ -313,27 +406,59 @@ export function cook(
     if ("problem" in setup) return failed(setup.problem);
     const body = effectiveSource(graph, { node: end, input: 0 });
     if (body === undefined) return failed("input 1 (Body) is not connected");
+    const { block } = setup;
+    const { run } = setup.planEntry.plan;
+    const reads: LoopReads = { geometries: new Map(), stash: new Map() };
+    const firstIteration = run[0];
+    const first = firstIteration === undefined ? undefined : frameOf(setup, end, frame, reads, firstIteration, undefined);
+    const marks = { problems: problems.length, logs: logs.length };
+    const nodes = blockNodes(block, first);
+    const wiring = wiringOf(block);
+    const cached = cacheOf(endNode);
+    const context = frame?.key ?? "";
+
+    const kept = slotOf(cached.loops, context);
+    if (kept !== undefined && loopUnchanged(kept, setup, wiring, nodes, frame)) {
+      // What the check cooked of the block is the first iteration's, which the kept problems and logs hold already.
+      removeFrom(problems, marks.problems, (problem) => holds(block, problem.path));
+      removeFrom(logs, marks.logs, (log) => holds(block, log.path));
+      problems.push(...kept.problems);
+      logs.push(...kept.logs);
+      for (let f = frame; f !== undefined; f = f.parent) for (const [name, geometry] of kept.reads.stash) f.reads.stash.set(name, geometry);
+      return kept.result;
+    }
+
     const results: Geometry[] = [];
     let previous: Geometry | undefined;
-    for (const iteration of setup.planEntry.plan.run) {
-      const inner: Frame = {
-        block: setup.block,
-        begin: beginOutput(setup, iteration, previous),
-        meta: metaOutput(setup, iteration),
-        parent: frame,
-        key: `${frame?.key ?? ""}/${end}:${iteration}`,
-      };
+    for (const iteration of run) {
+      const inner = first !== undefined && results.length === 0 ? first : frameOf(setup, end, frame, reads, iteration, previous);
       previous = cookNode(body.node, inner).geometry;
       results.push(previous);
     }
-    const cached = cacheOf(endNode).results;
-    const context = frame?.key ?? "";
-    const entry = cached.get(context);
-    if (entry !== undefined && sameInputs(entry.inputs, results) && sameNodeParms(entry.parms, setup.endParms)) return entry.result;
     const gathered = gatherResults(setup.endParms.parms, results, setup.beginInput);
     const result: OperationResult = { geometry: gathered.geometry, problems: [...setup.planEntry.plan.problems, ...gathered.problems], log: [] };
-    cached.set(context, { inputs: results, parms: setup.endParms, result });
+    const entry: LoopEntry = {
+      endParms: setup.endParms,
+      beginInput: setup.beginInput,
+      source: setup.source,
+      method: setup.method,
+      wiring,
+      nodes,
+      reads,
+      result,
+      problems: problems.slice(marks.problems).filter((problem) => holds(block, problem.path)),
+      logs: logs.slice(marks.logs).filter((log) => holds(block, log.path)),
+    };
+    cached.loops = withSlot(cached.loops, context, entry, frame?.first ?? true);
     return result;
+  }
+
+  /** The stashed geometry under `name`, or why there is none. */
+  function loadStashed(name: string, missing: string | undefined, frame: Frame | undefined): OperationResult {
+    if (name === "") return failed("Cache Name is empty", NOTHING_STASHED);
+    const geometry = stashed(name, frame);
+    if (geometry === undefined) return failed(missing ?? `nothing is cached under '${name}' yet`, NOTHING_STASHED);
+    return { geometry, problems: [], log: [] };
   }
 
   /** A Block Begin or Metadata cooked from outside its loop: the first iteration that runs. */
@@ -359,6 +484,24 @@ const NOTHING_WIRED: Geometry = emptyGeometry();
 
 function holds(block: CookBlock, path: Path): boolean {
   return block.body.has(path) || block.begin === path || block.metas.has(path);
+}
+
+function sameBlockNodes(a: readonly BlockNodeState[], b: readonly BlockNodeState[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let i = 0; i < a.length; i++) {
+    const x = a[i] as BlockNodeState;
+    const y = b[i] as BlockNodeState;
+    if (x.path !== y.path || x.node !== y.node) return false;
+    if (x.parms === undefined || y.parms === undefined ? x.parms !== y.parms : !sameNodeParms(x.parms, y.parms)) return false;
+  }
+  return true;
+}
+
+/** Removes the items from `start` on that match, keeping the order of the rest. */
+function removeFrom<T>(items: T[], start: number, matches: (item: T) => boolean): void {
+  const kept = items.slice(start).filter((item) => !matches(item));
+  items.length = start;
+  items.push(...kept);
 }
 
 function cleanOf(geometry: Geometry): OperationResult {
