@@ -45,11 +45,13 @@ export type SceneMenuOptions = {
   readonly onNotices: (notices: readonly SceneNotice[]) => void;
   /** Called when New, Open or an example replaced the scene, before it is cooked and before the scene counts as unedited. */
   readonly onReplaced?: (how: "new" | "open" | "example") => void;
+  /** Help in the menu bar (and F1): the selected node's help, or the index. */
+  readonly onHelp?: () => void;
   /** The geometry Export writes: the display node's of the current network, if there is one. */
   readonly exportGeometry?: () => Geometry | undefined;
 };
 
-export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices, onReplaced = () => {}, exportGeometry = () => undefined }: SceneMenuOptions): void {
+export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices, onReplaced = () => {}, onHelp = () => {}, exportGeometry = () => undefined }: SceneMenuOptions): void {
   let name: string | undefined = startName ?? undefined;
   /** The scene text when it was last saved to a file or opened; differs once edited. */
   let fileText = startEdited ? "" : currentText();
@@ -69,6 +71,7 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
     examplesMenu(openExample),
     button("Export OBJ", "Export the display node's geometry as a Wavefront OBJ file", () => exportAs("obj")),
     button("Export glTF", "Export the display node's geometry as a binary glTF file (.glb)", () => exportAs("glb")),
+    button("Help", "The selected node's help, or every node's (F1)", onHelp),
     title,
     fileInput,
   );
@@ -79,6 +82,11 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
     if (file !== undefined) void openFile(file);
   });
   window.addEventListener("keydown", (event) => {
+    if (event.key === "F1") {
+      event.preventDefault();
+      onHelp();
+      return;
+    }
     if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
     const key = event.key.toLowerCase();
     if (key === "s") {

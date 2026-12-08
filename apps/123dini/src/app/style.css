@@ -334,3 +334,113 @@ body {
   color: var(--text);
   background: var(--line);
 }
+
+/* The help window (helpDialog.ts). */
+.help-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 50;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  background: rgba(0, 0, 0, 0.45);
+}
+
+.help-backdrop[hidden] {
+  display: none;
+}
+
+.help-dialog {
+  width: min(720px, 92vw);
+  max-height: 84vh;
+  overflow: auto;
+  background: var(--panel);
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 10px 40px rgba(0, 0, 0, 0.5);
+}
+
+.help-bar {
+  position: sticky;
+  top: 0;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 8px 12px;
+  background: var(--panel);
+  border-bottom: 1px solid var(--line);
+}
+
+.help-bar h2 {
+  flex: 1;
+  margin: 0;
+  font-size: 15px;
+}
+
+.help-dialog button {
+  background: transparent;
+  color: var(--text);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 2px 8px;
+  font: inherit;
+  cursor: pointer;
+}
+
+.help-dialog button:hover {
+  background: var(--line);
+}
+
+.help-body {
+  padding: 4px 16px 16px;
+  line-height: 1.45;
+}
+
+.help-body h3 {
+  margin: 16px 0 6px;
+  font-size: 13px;
+}
+
+.help-type,
+.help-dim {
+  color: var(--dim);
+}
+
+.help-index {
+  display: flex;
+  flex-direction: column;
+  padding: 6px;
+}
+
+.help-dialog .help-entry {
+  display: flex;
+  gap: 12px;
+  text-align: left;
+  border-color: transparent;
+  padding: 5px 8px;
+}
+
+.help-entry strong {
+  flex: 0 0 140px;
+}
+
+.help-parms {
+  width: 100%;
+  border-collapse: collapse;
+}
+
+.help-parms td {
+  padding: 5px 6px;
+  vertical-align: top;
+  border-top: 1px solid var(--line);
+}
+
+.help-parms td:first-child {
+  width: 160px;
+}
+
+.help-dialog code {
+  font: 12px ui-monospace, Menlo, monospace;
+  color: var(--dim);
+}
