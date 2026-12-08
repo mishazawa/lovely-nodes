@@ -6,6 +6,7 @@ import { groupParm, groupPattern } from "./groupParms.js";
 
 export const divideDeclaration: OperationDeclaration = {
   name: "divide",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "Divide",
   description: "Splits polygons into convex pieces of at most a number of sides; with 3 it triangulates.",
   aliases: ["triangulate"],

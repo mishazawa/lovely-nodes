@@ -5,6 +5,7 @@ import { groupParm, groupPattern } from "./groupParms.js";
 
 export const fuseDeclaration: OperationDeclaration = {
   name: "fuse",
+  selector: { parm: "group", classes: ["point"] },
   label: "Fuse",
   description: "Merges points closer than a distance into one, at their average position, and cleans up what that leaves behind.",
   aliases: ["consolidate", "weld"],

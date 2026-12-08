@@ -12,6 +12,7 @@ const directionParms: ParmDeclaration[] = vectorParms("dir", "Direction", 0, "Th
 
 export const mirrorDeclaration: OperationDeclaration = {
   name: "mirror",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "Mirror",
   description: "Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused.",
   aliases: ["symmetry"],

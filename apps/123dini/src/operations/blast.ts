@@ -5,6 +5,7 @@ import { groupClass, groupParm, groupPattern, groupTypeParm } from "./groupParms
 
 export const blastDeclaration: OperationDeclaration = {
   name: "blast",
+  selector: { parm: "group", classes: ["primitive", "point"], typeParm: "grouptype" },
   label: "Blast",
   description:
     "Deletes the points or primitives Group names, or with Delete Non Selected everything else. A primitive left with no vertices goes too.",

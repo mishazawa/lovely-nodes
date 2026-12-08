@@ -1,11 +1,11 @@
 // The Group parm: which class it names, and Transform, Attribute Wrangle and Copy to
 // Points restricted by it. Inputs are unchanged afterwards.
 import { describe, expect, it } from "vitest";
-import { cubeFixture, geometryFromArrays, linePointsFixture, positions, quadFixture, withGroup, type Geometry } from "../geometry/index.js";
+import { cubeFixture, geometryFromArrays, linePointsFixture, positions, quadFixture, withEdgeGroup, withGroup, type Geometry } from "../geometry/index.js";
 import { attribWrangle } from "./attribwrangle.js";
 import { copyToPoints } from "./copytopoints.js";
 import type { Operation, Parms } from "./declaration.js";
-import { groupClass, groupSelection, guessGroupClass } from "./groupParms.js";
+import { groupClass, groupClassWithEdges, groupSelection, guessGroupClass, guessesEdges } from "./groupParms.js";
 import { xform } from "./xform.js";
 
 function parmsOf(operation: Operation, overrides: Parms = {}): Parms {
@@ -62,6 +62,31 @@ describe("Transform with a Group", () => {
     });
     const result = xform.run([two], parmsOf(xform, { group: "1", ty: 2 }));
     expect(ys(result.geometry)).toEqual([0, 0, 0, 2, 2, 2]);
+  });
+});
+
+describe("Transform with an edge Group", () => {
+  it("moves the points at the ends of the edges", () => {
+    const quad = quadFixture();
+    const result = xform.run([quad], parmsOf(xform, { group: "p1-2", grouptype: "edges", ty: 1 }));
+    expect(result.problems).toEqual([]);
+    expect(ys(result.geometry)).toEqual([0, 1, 1, 0]);
+    expect(ys(quad)).toEqual([0, 0, 0, 0]);
+  });
+
+  it("guesses edges from edge tokens and edge group names", () => {
+    const quad = withEdgeGroup(quadFixture(), "rim", [0, 1]);
+    expect(guessesEdges(quad, "p1-2")).toBe(true);
+    expect(guessesEdges(quad, "rim ^p0-1")).toBe(true);
+    expect(guessesEdges(quad, "rim 0")).toBe(false);
+    expect(guessesEdges(quad, "")).toBe(false);
+    expect(groupClassWithEdges(quad, { group: "rim", grouptype: "guess" })).toBe("edge");
+    const result = xform.run([quad], parmsOf(xform, { group: "rim", ty: 2 }));
+    expect(ys(result.geometry)).toEqual([2, 2, 0, 0]);
+  });
+
+  it("leaves Blast's Group Type without Edges", () => {
+    expect(groupClass(quadFixture(), { group: "p1-2", grouptype: "edges" })).toBe("primitive");
   });
 });
 

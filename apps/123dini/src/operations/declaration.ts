@@ -76,6 +76,22 @@ export type OperationDeclaration = {
   readonly parms: readonly ParmDeclaration[];
   /** Buttons, drawn after the parms. */
   readonly buttons?: readonly ButtonDeclaration[];
+  /** What the viewport selects for this node when Enter is pressed over it (ADR 0016). */
+  readonly selector?: SelectorDeclaration;
+};
+
+/** A class of elements the viewport picks for a node's group pattern. */
+export type SelectorClass = "point" | "primitive" | "edge";
+
+/**
+ * A node's selector, as Houdini's: the string parm the picked elements are written to
+ * as a pattern, the classes it may name (the first is the default), and the menu parm
+ * whose tokens `points`, `prims`, `edges` say which class it names.
+ */
+export type SelectorDeclaration = {
+  readonly parm: string;
+  readonly classes: readonly SelectorClass[];
+  readonly typeParm?: string;
 };
 
 /** Something an operation reports: plain data, never thrown. `range` points into a snippet parm's text. */

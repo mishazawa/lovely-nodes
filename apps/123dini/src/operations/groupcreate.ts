@@ -66,6 +66,7 @@ const NAME = /^[A-Za-z_][A-Za-z0-9_]*$/;
 
 export const groupCreateDeclaration: OperationDeclaration = {
   name: "groupcreate",
+  selector: { parm: "basegroup", classes: ["primitive", "point", "edge"], typeParm: "grouptype" },
   label: "Group",
   description:
     "Makes a point, primitive or edge group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression, the angle at an edge.",
