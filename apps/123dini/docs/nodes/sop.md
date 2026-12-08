@@ -11,11 +11,13 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [Curve](#curve) | `curve` |  | Creates one polyline through the points listed in Coordinates, open unless Close is on. |
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
+| [Fuse](#fuse) | `fuse` |  | Merges points closer than a distance into one, at their average position, and cleans up what that leaves behind. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
 | [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
+| [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
@@ -184,6 +186,28 @@ Freezes the geometry coming into it. Save to Cache stores the input; with Load f
 | Cache Name | `cachename` | string | (empty) | The name the geometry is stored under. File Cache nodes with the same name share it. The cache is kept in memory and is lost when the page reloads. |
 | Save to Cache | `savetocache` | button | none | Cooks the input and stores its geometry under Cache Name, replacing what was stored there. A button: pressing it tells the host, which does the work. |
 
+## Fuse
+
+`sop::fuse::v1` · new nodes are named `fuse1`, `fuse2`, … · Tab finds it by `fuse`, `consolidate`, `weld`
+
+Merges points closer than a distance into one, at their average position, and cleans up what that leaves behind.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry whose near points are fused.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Points that may fuse: a pattern, empty for all. |
+| Snap Distance | `dist` | float | `0.001` | Points this close or closer fuse, chains of them too. The kept point is the lowest-numbered one, with its attributes. |
+| Remove Degenerate Primitives | `deldegen` | toggle | `true` | Remove polygons left with fewer than 3 corners and polylines with fewer than 2. Repeated vertices are always removed. |
+
 ## Grid
 
 `sop::grid::v1` · new nodes are named `grid1`, `grid2`, … · Tab finds it by `grid`, `plane`
@@ -310,6 +334,27 @@ Computes the normal attribute N from the faces, on points, vertices, primitives 
 | Add Normals To | `type` | menu | `vertices` | Where N goes. Vertices keep edges sharper than the Cusp Angle hard; points are smooth everywhere. One of `points` (Points), `vertices` (Vertices), `primitives` (Primitives), `detail` (Detail). |
 | Cusp Angle | `cuspangle` | float | `60` | Vertices only: faces meeting at a sharper angle than this, in degrees, keep a hard edge. 180 smooths everything, 0 gives flat faces. |
 | Weighting Method | `method` | menu | `angle` | How much each face around a point counts: the same, by its corner's angle there, or by its area. One of `equal` (Each Vertex Equally), `angle` (By Vertex Angle), `area` (By Face Area). |
+
+## Reverse
+
+`sop::reverse::v1` · new nodes are named `reverse1`, `reverse2`, … · Tab finds it by `reverse`, `flip`
+
+Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry whose primitives are reversed.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to reverse: a pattern, empty for all. |
+| Reverse Normals | `revnormals` | toggle | `true` | Also negate a vector N on the reversed primitives and their vertices, so it keeps matching their facing. Point N is left alone: a point may be shared. |
 
 ## Sphere
 
