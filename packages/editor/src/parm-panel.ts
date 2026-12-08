@@ -79,6 +79,14 @@ const MULTILINE_ROWS = 6;
  * cancel or the window losing focus is `gesture/cancel`. While its own drag
  * runs the panel is not redrawn, so the slider under the pointer stays in
  * place.
+ *
+ * A redraw replaces the panel's elements, so one made while the user moves on
+ * from a field would take the element under the pointer or the Tab's target
+ * away: the click and the focus would be lost. A field commits on `change`,
+ * which fires just then, so redraws are put off (`scheduleRender`): to the
+ * next task, and while a pointer is pressed on the panel until after its
+ * release and click. The elements of that moment still work: they act on the
+ * node the panel shows, followed through a rename (`pathNow`).
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   const { element, editorStore } = options;
@@ -89,22 +97,85 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   element.classList.add("ln-parm-panel");
   /** The panel's slider or ladder drag, while the editor store's parm gesture runs. */
   let local: LocalDrag | null = null;
-  /** The node the panel shows, to tell a redraw of the same node from a new one. */
+  /** The path the panel's elements were built with: what their listeners hold. */
+  let builtPath: Path | null = null;
+  /** Where that node is now: `builtPath` followed through renames since the last redraw. */
   let shownPath: Path | null = null;
+  /** A redraw is due. */
+  let renderPending = false;
+  let renderTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A pointer is pressed on the panel: the redraw waits for its release and click. */
+  let pressed = false;
 
   function render(): void {
+    renderPending = false;
     const focused = focusedField();
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
     const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
-    const textareas = model !== null && model.path === shownPath ? textareaLooks() : [];
-    shownPath = model?.path ?? null;
+    const sameNode = model !== null && model.path === shownPath;
+    const textareas = sameNode ? textareaLooks() : [];
+    const caret = sameNode ? focusedCaret() : null;
+    builtPath = model?.path ?? null;
+    shownPath = builtPath;
     const content = model === null ? emptyContent() : nodeContent(model);
     const more = selected.nodes.length - 1;
     if (model !== null && more > 0) content.splice(2, 0, moreSelectedNote(more));
     element.replaceChildren(...content);
     for (const look of textareas) restoreTextarea(look);
-    if (focused !== null) element.querySelector<HTMLElement>(`[data-field="${focused}"]`)?.focus({ preventScroll: true });
+    if (focused === null) return;
+    const field = element.querySelector<HTMLElement>(`[data-field="${focused}"]`);
+    if (field === null) return;
+    field.focus({ preventScroll: true });
+    if (caret !== null && field instanceof HTMLInputElement && field.type === "text") field.setSelectionRange(caret[0], caret[1]);
+  }
+
+  /**
+   * Asks for a redraw, made in the next task, or after the release (and
+   * click) of a pointer pressed on the panel. By then a field being left has
+   * committed and the focus is where the user put it, so both survive.
+   */
+  function scheduleRender(): void {
+    renderPending = true;
+    if (pressed || renderTimer !== null) return;
+    renderTimer = setTimeout(flushRender, 0);
+  }
+
+  function flushRender(): void {
+    renderTimer = null;
+    // During its own drag the panel is not redrawn; `settle` redraws when it is over.
+    if (!renderPending || pressed || local !== null) return;
+    render();
+  }
+
+  /** A press on the panel holds redraws back. A menu is left out: its list is the browser's and may swallow the release. */
+  function onPanelPress(event: PointerEvent): void {
+    if (event.target instanceof HTMLSelectElement) return;
+    pressed = true;
+  }
+
+  /** The release, a pointer cancel or the window losing focus: a redraw held back is made after the click. */
+  function onPanelRelease(): void {
+    if (!pressed) return;
+    pressed = false;
+    if (renderPending) scheduleRender();
+  }
+
+  /**
+   * `path` as a listener of the panel's elements holds it, where that node is
+   * now: a rename since the last redraw (a name committed by the press on a
+   * button) has moved it.
+   */
+  function pathNow(path: Path): Path {
+    return path === builtPath && shownPath !== null ? shownPath : path;
+  }
+
+  /** The caret or selection of the focused one-line text field, which a redraw would lose. */
+  function focusedCaret(): readonly [number, number] | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement) || active.type !== "text" || !element.contains(active)) return null;
+    const { selectionStart, selectionEnd } = active;
+    return selectionStart === null || selectionEnd === null ? null : [selectionStart, selectionEnd];
   }
 
   /**
@@ -141,11 +212,12 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return active.dataset["field"] ?? null;
   }
 
-  function apply(path: Path, edit: PanelEdit): void {
+  function apply(builtFor: Path, edit: PanelEdit): void {
+    const path = pathNow(builtFor);
     const before = editorStore.getGraph();
     editorStore.dispatch(intentOf(path, edit));
     // Nothing changed (the same value, text that is not a value, a refusal): show the stored value again.
-    if (editorStore.getGraph() === before) render();
+    if (editorStore.getGraph() === before) scheduleRender();
   }
 
   function intentOf(path: Path, edit: PanelEdit): Intent {
@@ -248,7 +320,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     button.title = "Replace this subnet with the nodes inside it";
     button.dataset["field"] = "extract";
     button.addEventListener("click", () => {
-      editorStore.dispatch({ type: "subnet/extract", path });
+      editorStore.dispatch({ type: "subnet/extract", path: pathNow(path) });
     });
     return button;
   }
@@ -379,7 +451,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    */
   function startDrag(drag: LocalDrag, path: Path, parm: string): boolean {
     local = drag;
-    editorStore.dispatch({ type: "parm/drag-start", path, parm });
+    editorStore.dispatch({ type: "parm/drag-start", path: pathNow(path), parm });
     if (!parmGestureRuns()) {
       settle();
       return false;
@@ -594,20 +666,34 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   const unsubscribe = editorStore.subscribe((notification) => {
     const graphChanged = notification.graph !== shownGraph;
     shownGraph = notification.graph;
+    for (const event of notification.events) {
+      if (event.type !== "node:renamed") continue;
+      const renamed = event.renames.find((rename) => rename.from === shownPath);
+      if (renamed !== undefined) shownPath = renamed.to;
+    }
     if (local !== null) {
       settle();
       return;
     }
-    if (graphChanged || notification.events.some((event) => event.type === "selection:changed" || event.type === "problems:changed")) render();
+    if (graphChanged || notification.events.some((event) => event.type === "selection:changed" || event.type === "problems:changed")) scheduleRender();
   });
   // A drag released back on its start value fires no `change`.
   document.addEventListener("pointerup", endSlider);
+  element.addEventListener("pointerdown", onPanelPress, true);
+  document.addEventListener("pointerup", onPanelRelease, true);
+  document.addEventListener("pointercancel", onPanelRelease, true);
+  ownerWindow?.addEventListener("blur", onPanelRelease);
   render();
 
   return {
     destroy() {
       endDrag();
       document.removeEventListener("pointerup", endSlider);
+      element.removeEventListener("pointerdown", onPanelPress, true);
+      document.removeEventListener("pointerup", onPanelRelease, true);
+      document.removeEventListener("pointercancel", onPanelRelease, true);
+      ownerWindow?.removeEventListener("blur", onPanelRelease);
+      if (renderTimer !== null) clearTimeout(renderTimer);
       unsubscribe();
       element.replaceChildren();
       element.classList.remove("ln-parm-panel");
