@@ -17,6 +17,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
+| [Mirror](#mirror) | `mirror` |  | Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused. |
 | [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
 | [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
@@ -335,6 +336,38 @@ Combines the geometry of its inputs into one: the elements of the first wire, th
 - 0: Geometry, geometry
 
 **Parms:** none.
+
+## Mirror
+
+`sop::mirror::v1` · new nodes are named `mirror1`, `mirror2`, … · Tab finds it by `mirror`, `symmetry`
+
+Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry to mirror.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to mirror: a pattern, empty for all. The rest of the input is kept as it is. |
+| Origin X | `originx` | float | `0` | A point on the mirror plane. |
+| Origin Y | `originy` | float | `0` | A point on the mirror plane. |
+| Origin Z | `originz` | float | `0` | A point on the mirror plane. |
+| Direction X | `dirx` | float | `1` | The mirror plane's normal; only its direction counts, not its length. |
+| Direction Y | `diry` | float | `0` | The mirror plane's normal; only its direction counts, not its length. |
+| Direction Z | `dirz` | float | `0` | The mirror plane's normal; only its direction counts, not its length. |
+| Distance | `dist` | float | `0` | Moves the plane from the origin along the direction. |
+| Keep Original | `keepOriginal` | toggle | `true` | Keep the input and add the copy after it; off: only the copy. |
+| Consolidate Seam | `consolidatepts` | toggle | `true` | Fuse points of the original and the copy that meet on the plane. |
+| Seam Tolerance | `consolidatetol` | float | `0.001` | How close to the plane, and to each other, seam points must be to fuse. |
+| Create Output Group | `createoutputgroup` | toggle | `false` | Put the copy's primitives in a primitive group. |
+| Output Group | `outputgroup` | string | `mirrored` | The name of that group. |
 
 ## Normal
 

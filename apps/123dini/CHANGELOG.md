@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Mirror. It adds a mirrored copy of the geometry, or of a primitive group, across a plane; the copy faces out like the original, N is mirrored with it, and points meeting on the plane are fused.
 - New node: PolyExtrude. It pushes faces out along their normals, as connected pieces or one by one, with Inset, Twist and Divisions; open polylines become ribbons. The front, side walls and back go into the groups extrudeFront, extrudeSide and extrudeBack.
 - New node: Divide. It splits polygons into convex pieces of at most Maximum Edges sides; with 3, the default, it triangulates, concave polygons included.
 
