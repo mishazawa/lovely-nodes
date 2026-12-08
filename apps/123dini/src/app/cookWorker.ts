@@ -6,6 +6,7 @@ import type { CookRequest, WorkerMessage } from "./cookProtocol.js";
 import { createCookSession, type CookSession } from "./cookSession.js";
 import { hasChanges, stashChanges } from "./stashChanges.js";
 import { openStashStorage, type StashStorage } from "./stashStorage.js";
+import { droppedNotice } from "./storedStash.js";
 
 /** What this file uses of the worker's global scope (the app is type-checked with DOM types, not WebWorker's). */
 type WorkerScope = {
@@ -23,7 +24,10 @@ function notice(text: string): void {
 async function start(): Promise<CookSession> {
   const storage: StashStorage | undefined = await openStashStorage("123dini").catch(() => undefined);
   if (storage === undefined) notice("Browser storage is unavailable: File Cache contents will be lost on reload.");
-  const stash: GeometryStash = (await storage?.load().catch(() => undefined)) ?? EMPTY_STASH;
+  const read = await storage?.load().catch(() => undefined);
+  const dropped = droppedNotice(read?.dropped ?? []);
+  if (dropped !== undefined) notice(dropped);
+  const stash: GeometryStash = read?.stash ?? EMPTY_STASH;
   return createCookSession(stash, (before, after) => {
     const changes = stashChanges(before, after);
     if (storage === undefined || !hasChanges(changes)) return;
