@@ -33,8 +33,9 @@ describe("the SOP Demo tool", () => {
     const editorStore = createEditorStore({ store, types, tools: playgroundTools });
     expect(editorStore.dispatch({ type: "fragment/paste", fragment: tool.fragment, at: { x: 0, y: 0 } }).ok).toBe(true);
     const graph = store.getGraph();
-    expect(Object.keys(graph.nodes).sort()).toEqual(["/OUT", "/copy1", "/merge1", "/merge_in", "/mountain1", "/rock"]);
+    expect(Object.keys(graph.nodes).sort()).toEqual(["/OUT", "/copy1", "/merge1", "/merge_in", "/mountain1", "/remap1", "/rock"]);
     expect(validate(graph, types)).toEqual([]);
     expect(graph.nodes["/mountain1"]?.parms).toMatchObject({ height: 1, octaves: 3, lowr: 0.1 });
+    expect(graph.nodes["/remap1"]?.parms).toMatchObject({ remap: 3, remap2pos: 0.4, remap2value: 0.15, colormap: 4, colormap2cg: 0.6, colormap3interp: "constant" });
   });
 });

@@ -213,4 +213,57 @@ export const demoOutput: NodeType = {
   parms: [{ name: "index", label: "Output Index", type: "int", default: 0, range: [0, 9], lockMin: true, help: "Which output of the enclosing network this is." }],
 };
 
-export const demoNodeTypes: readonly NodeType[] = [demoFile, demoMountain, demoObjectMerge, demoCopyToPoints, demoMerge, demoOutput];
+/** Remaps an attribute through a curve, or colours points through a gradient: a float ramp and a colour ramp chosen by a menu. */
+export const demoRemap: NodeType = {
+  type: "demo::attribremap::v1",
+  label: "Attribute Remap",
+  description: "Reshapes a point attribute through a curve, or turns it into colour through a gradient. A demo node: shows a float ramp and a colour ramp, one hidden by a menu.",
+  aliases: ["remap", "ramp", "fit", "colour map", "color map"],
+  category: "Demo/Attributes",
+  icon: "wave",
+  colour: "#b5651d",
+  inputs: [{ accepts: ["geometry"], label: "Geometry", help: "The points whose attribute is remapped." }],
+  outputs: [{ type: "geometry", label: "Remapped", help: "The input with the attribute rewritten." }],
+  parms: [
+    { name: "attribute", label: "Attribute", type: "string", default: "height", help: "The float point attribute to read." },
+    {
+      name: "mode",
+      label: "Output",
+      type: "menu",
+      default: "curve",
+      menuItems: ["curve", "color"],
+      menuLabels: ["Remap Through Curve", "Colour Through Gradient"],
+      help: "Rewrite the attribute through the curve, or write a colour from the gradient.",
+    },
+    {
+      name: "remap",
+      label: "Remap",
+      type: "ramp",
+      ramp: "float",
+      hideWhen: "{ mode != curve }",
+      default: [
+        { pos: 0, value: 0, interp: "monotonecubic" },
+        { pos: 0.4, value: 0.15, interp: "monotonecubic" },
+        { pos: 1, value: 1, interp: "monotonecubic" },
+      ],
+      help: "The curve from the attribute (left, 0 to 1) to its new value (up). Drag a key, click to add one.",
+    },
+    {
+      name: "colormap",
+      label: "Gradient",
+      type: "ramp",
+      ramp: "color",
+      hideWhen: "{ mode != color }",
+      default: [
+        { pos: 0, value: [0.05, 0.1, 0.35] },
+        { pos: 0.5, value: [0.2, 0.6, 0.3], interp: "catmull-rom" },
+        { pos: 0.8, value: [0.55, 0.45, 0.3], interp: "constant" },
+        { pos: 1, value: [1, 1, 1] },
+      ],
+      help: "The colour for each attribute value, low on the left.",
+    },
+    { name: "clamp", label: "Clamp to 0–1", type: "toggle", default: true, help: "Clamps the attribute to 0–1 before the lookup." },
+  ],
+};
+
+export const demoNodeTypes: readonly NodeType[] = [demoFile, demoMountain, demoRemap, demoObjectMerge, demoCopyToPoints, demoMerge, demoOutput];
