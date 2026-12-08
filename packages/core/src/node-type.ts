@@ -226,6 +226,12 @@ export type NodeType = {
   /** More names the Tab menu finds the type by, e.g. `mirror` for a horizontal flip. */
   readonly aliases?: readonly string[];
   /**
+   * The colour the editor fills this type's nodes with (ADR 0033), a CSS colour,
+   * e.g. `#2f6b55`, Houdini's default node colour of an asset. A node coloured by
+   * the user shows its own instead. Display data like `label`: never saved in graphs.
+   */
+  readonly colour?: string;
+  /**
    * The id of the picture drawn inside the node's box and beside its label in the
    * Tab menu (ADR 0032), e.g. `flip-horizontal`. The host turns the id into a
    * picture (the editor's `nodeIcon` option); the library ships none. Display data

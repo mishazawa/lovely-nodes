@@ -10,6 +10,7 @@ const box: NetworkBox = { rect: { x: 0, y: 0, width: 300, height: 200 }, title: 
 const base: EditorState = {
   layout: { "/a": { x: 0, y: 0 }, "/b": { x: 100, y: 0 } },
   boxes: { "/": { boxes: { box1: box }, notes: {}, members: { "/a": "box1" } } },
+  appearance: {},
   navigation: { network: "/", views: { "/": { x: 0, y: 0, scale: 1 } } },
   selection: EMPTY_SELECTION,
   selectedItem: null,
@@ -18,7 +19,7 @@ const base: EditorState = {
 
 describe("diffEditorStates", () => {
   it("finds nothing between a state and itself, or an equal copy", () => {
-    expect(diffEditorStates(base, base)).toEqual({ positions: [], networks: [], events: [] });
+    expect(diffEditorStates(base, base)).toEqual({ positions: [], networks: [], appearance: [], events: [] });
     const copy: EditorState = { ...base, selection: { nodes: [], current: null, wire: null } };
     expect(diffEditorStates(base, copy).events).toEqual([]);
   });
@@ -28,6 +29,7 @@ describe("diffEditorStates", () => {
     expect(diffEditorStates(base, moved)).toEqual({
       positions: ["/b"],
       networks: [],
+      appearance: [],
       events: [{ type: "layout:changed", paths: ["/b"] }],
     });
   });
@@ -35,6 +37,13 @@ describe("diffEditorStates", () => {
   it("counts a position got or lost as a change", () => {
     const changed = { ...base, layout: { "/a": { x: 0, y: 0 }, "/c": { x: 0, y: 0 } } };
     expect(diffEditorStates(base, changed).positions).toEqual(["/b", "/c"]);
+  });
+
+  it("gives appearance:changed with the nodes whose colour changed (ADR 0033)", () => {
+    const coloured = { ...base, appearance: { "/a": { colour: "#7a3b3b" } } };
+    expect(diffEditorStates(base, coloured).events).toEqual([{ type: "appearance:changed", paths: ["/a"] }]);
+    const recoloured = { ...coloured, appearance: { "/b": { colour: "#7a3b3b" } } };
+    expect(diffEditorStates(coloured, recoloured).appearance).toEqual(["/a", "/b"]);
   });
 
   it("gives boxes:changed with the networks whose items changed", () => {

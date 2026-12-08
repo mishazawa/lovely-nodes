@@ -1,4 +1,5 @@
 import type { Command, Path } from "@lovely-nodes/core";
+import type { AppearanceChange } from "./node-appearance.js";
 import { itemsIn, type BoxesAndNotes, type NetworkBox, type NetworkBoxesAndNotes, type StickyNote } from "./boxes-notes.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
@@ -49,6 +50,8 @@ export type HistoryEntry = {
   readonly layout: LayoutChange | null;
   /** Absent when the entry leaves boxes and notes alone. */
   readonly boxes?: BoxesChange | null;
+  /** Node appearances (colours, ADR 0033) the entry touched; absent when it left them alone. */
+  readonly appearance?: AppearanceChange | null;
 };
 
 export type History = {
@@ -106,8 +109,7 @@ export function redone(history: History, inverse: readonly Command[] | null): Hi
 
 /** `entry` with its graph part swapped for `inverse`; the other parts carry over. */
 function withGraph(entry: HistoryEntry, inverse: readonly Command[] | null): HistoryEntry {
-  const moved: HistoryEntry = { graph: inverse, layout: entry.layout };
-  return entry.boxes === undefined || entry.boxes === null ? moved : { ...moved, boxes: entry.boxes };
+  return { ...entry, graph: inverse };
 }
 
 /**

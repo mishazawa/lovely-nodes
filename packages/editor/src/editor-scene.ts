@@ -51,6 +51,7 @@ export function editorSceneInput(input: EditorSceneInput): SceneInput {
     box: drag?.kind === "box" ? boxRect(drag.origin, drag.pointer) : null,
     boxes: state.boxes,
     selectedItem: state.selectedItem,
+    appearance: state.appearance,
     insertTarget: drag?.kind === "nodes" ? drag.insert : null,
     knife: drag?.kind === "knife" ? { stroke: drag.stroke, cut: drag.cut } : null,
     wireStroke: drag?.kind === "wireStroke" ? { stroke: drag.stroke, visited: drag.visited, wires: drag.wires } : null,

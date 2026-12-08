@@ -63,7 +63,7 @@ describe("loadSceneFile", () => {
     expect(loadSceneFile({ graph: saveGraph(sceneGraph()), editor: v2 }, subnetTypes)).toEqual({
       ok: true,
       graph: sceneGraph(),
-      editor: { layout: { "/src1": { x: 5, y: 6 } }, boxes: {}, navigation: { network: "/sub1", views: { "/": { x: 1, y: 2, scale: 1 } } } },
+      editor: { layout: { "/src1": { x: 5, y: 6 } }, boxes: {}, appearance: {}, navigation: { network: "/sub1", views: { "/": { x: 1, y: 2, scale: 1 } } } },
     });
   });
 

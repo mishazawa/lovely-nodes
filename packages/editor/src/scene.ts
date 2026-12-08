@@ -44,6 +44,7 @@ import {
   type Rect,
 } from "./geometry.js";
 import type { Layout } from "./layout.js";
+import type { Appearances } from "./node-appearance.js";
 import type { View } from "./view.js";
 
 /**
@@ -99,6 +100,8 @@ export type SceneInput = {
   readonly boxes?: BoxesAndNotes;
   /** The box or note selected in place of nodes, if any. */
   readonly selectedItem?: NetworkItemRef | null;
+  /** Node colours the user picked (editor data, ADR 0033); none when absent. */
+  readonly appearance?: Appearances;
   /** The knife stroke being drawn and the input ends of the wires it has crossed, if any. */
   readonly knife?: KnifeStroke | null;
   /** The wire stroke being drawn, the nodes it has visited and the wires it would make, if any. */
@@ -181,6 +184,11 @@ export type SceneNode = {
   readonly name: string;
   /** The node type's short name, e.g. `hflip` for `ffmpeg::hflip::v1`. */
   readonly typeLabel: string;
+  /**
+   * The colour the body is filled with (ADR 0033): the node's own (editor data),
+   * else its type's `colour`, else null for the palette's node colour.
+   */
+  readonly colour: string | null;
   /** The node type's `icon` id (ADR 0032), drawn inside the box with the host's picture; null without one, and on a dot. */
   readonly icon: string | null;
   readonly role: NodeRole;
@@ -318,6 +326,7 @@ export function scene(input: SceneInput, previous: PreviousScene | null = null):
   const selected = new Set(selection.nodes);
   const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
   const reuse = reuseFrom(input, previous);
+  const appearance = input.appearance ?? {};
 
   const nodes: SceneNode[] = [];
   const byPath = new Map<Path, SceneNode>();
@@ -326,9 +335,10 @@ export function scene(input: SceneInput, previous: PreviousScene | null = null):
     if (position === undefined || items.hidden.has(path)) continue;
     const marks = { selected: selected.has(path), current: selection.current === path };
     const nodeProblems = problemsByPath.get(path) ?? [];
+    const colour = nodeColour(graph, types, appearance, path);
     const built =
-      (reuse === null ? undefined : reusedNode(reuse, graph, path, position, marks, nodeProblems)) ??
-      sceneNode(graph, types, path, position, marks, nodeProblems);
+      (reuse === null ? undefined : reusedNode(reuse, graph, path, position, marks, nodeProblems, colour)) ??
+      sceneNode(graph, types, path, position, marks, nodeProblems, colour);
     nodes.push(built);
     byPath.set(path, built);
   }
@@ -370,7 +380,7 @@ export function scene(input: SceneInput, previous: PreviousScene | null = null):
     wires,
     boxes: items.boxes,
     notes: items.notes,
-    blocks: blockAreas(graph, types, view.network, (path) => byPath.get(path)?.box),
+    blocks: blockAreas(graph, types, view.network, (path) => byPath.get(path)?.box, (path) => nodeColour(graph, types, appearance, path)),
     hits: [...itemHitRegions(items), ...hitRegions(nodes, wires, wirePoints, reuse)],
     bounds: boundsOf([...nodes.map((node) => node.box), ...items.boxes.map((box) => box.rect), ...items.notes.map((note) => note.rect)]),
     draft: draftCurve(byPath, wireDraft),
@@ -446,9 +456,10 @@ function reusedNode(
   position: Point,
   marks: SelectionMarks,
   problems: readonly EditorProblem[],
+  colour: string | null,
 ): SceneNode | undefined {
   const old = reuse.nodes.get(path);
-  if (old === undefined || reuse.graph.nodes[path] !== graph.nodes[path]) return undefined;
+  if (old === undefined || reuse.graph.nodes[path] !== graph.nodes[path] || old.colour !== colour) return undefined;
   const was = reuse.layout[path];
   if (was === undefined || was.x !== position.x || was.y !== position.y) return undefined;
   if (old.selected !== marks.selected || old.current !== marks.current) return undefined;
@@ -550,10 +561,11 @@ function sceneNode(
   position: Point,
   marks: SelectionMarks,
   problems: readonly EditorProblem[],
+  colour: string | null,
 ): SceneNode {
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
-  if (isDot(node)) return dotNode(graph, path, position, marks, problems);
+  if (isDot(node)) return dotNode(graph, path, position, marks, problems, colour);
   const ports = portsOf(node, types);
   const counts = portCounts(graph, ports, path);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
@@ -612,6 +624,7 @@ function sceneNode(
     shape: "box",
     name: nameOf(path),
     typeLabel: shortTypeName(node.type),
+    colour,
     icon: getNodeType(types, node.type)?.icon ?? null,
     role,
     caption: captionOf(graph, path, role),
@@ -632,6 +645,14 @@ function sceneNode(
     outputs,
     multiInput,
   };
+}
+
+/** The colour a node is drawn in (ADR 0033): its own, else its type's, else null. */
+export function nodeColour(graph: Graph, types: NodeTypeRegistry, appearance: Appearances, path: Path): string | null {
+  const own = appearance[path]?.colour;
+  if (own !== undefined) return own;
+  const node = graph.nodes[path];
+  return (node === undefined ? undefined : getNodeType(types, node.type)?.colour) ?? null;
 }
 
 /** A boundary node counts as one only inside a subnet; at the root it is an ordinary (problem) node. */
@@ -687,7 +708,14 @@ function flagStrip(box: Rect, offset: number): Rect {
  * `position`, so layout and the Tab menu place it like any node. Input 0 on top,
  * output 0 at the bottom; no flags, never bypassed or displayed.
  */
-function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMarks, problems: readonly EditorProblem[]): SceneNode {
+function dotNode(
+  graph: Graph,
+  path: Path,
+  position: Point,
+  marks: SelectionMarks,
+  problems: readonly EditorProblem[],
+  colour: string | null,
+): SceneNode {
   const centre = { x: position.x + NODE_WIDTH / 2, y: position.y + NODE_HEIGHT / 2 };
   const box: Rect = { x: centre.x - DOT_RADIUS, y: centre.y - DOT_RADIUS, width: 2 * DOT_RADIUS, height: 2 * DOT_RADIUS };
   const noFlag: Rect = { x: box.x, y: box.y, width: 0, height: 0 };
@@ -697,6 +725,7 @@ function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMark
     shape: "dot",
     name: nameOf(path),
     typeLabel: node === undefined ? "" : shortTypeName(node.type),
+    colour,
     icon: null,
     role: "node",
     caption: null,

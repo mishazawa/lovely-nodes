@@ -11,8 +11,18 @@ import type { SceneNode, SceneWire } from "./scene.js";
  * dashes in network units, and where text goes. The drawer only applies them.
  */
 
-/** Fill and edge of a node's body (a box, or a dot's circle). */
-export type BodyLook = { readonly fill: PaletteColour; readonly edge: PaletteColour; readonly edgeWidth: number };
+/**
+ * Fill and edge of a node's body (a box, or a dot's circle). `tint`, when set,
+ * is the node's colour (ADR 0033), filled in place of `fill`; `lighten` lays a
+ * light veil over it for the pointer's hover.
+ */
+export type BodyLook = {
+  readonly fill: PaletteColour;
+  readonly edge: PaletteColour;
+  readonly edgeWidth: number;
+  readonly tint: string | null;
+  readonly lighten: boolean;
+};
 
 /**
  * The body of `node`; `visited` is a node the wire stroke has passed,
@@ -20,7 +30,9 @@ export type BodyLook = { readonly fill: PaletteColour; readonly edge: PaletteCol
  * stylesheet: role, bypass and visit over hover for the fill; selection
  * over a problem for the edge: light grey for a selected node, the accent
  * (orange), thicker, for the current one. A node
- * whose problems are all warnings is edged in the warning colour.
+ * whose problems are all warnings is edged in the warning colour. A node's
+ * colour (ADR 0033) tints the fill in place of the role's, lightened under
+ * the pointer; bypass and a visit still show in their own fill.
  */
 export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): BodyLook {
   let fill: PaletteColour = hovered ? "nodeHover" : "node";
@@ -52,7 +64,8 @@ export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): B
     edge = "accent";
     edgeWidth = 2;
   }
-  return { fill, edge, edgeWidth };
+  const tint = node.bypass || visited ? null : node.colour;
+  return { fill, edge, edgeWidth, tint, lighten: tint !== null && hovered };
 }
 
 /**
@@ -96,7 +109,7 @@ const CUT_DASH = [6, 4];
 
 /** One key per distinct look, so wires or bodies sharing a look are drawn as one path. */
 export function lookKey(look: BodyLook | WireLook): string {
-  if ("fill" in look) return `${look.fill} ${look.edge} ${look.edgeWidth}`;
+  if ("fill" in look) return `${look.fill} ${look.edge} ${look.edgeWidth} ${look.tint ?? ""} ${look.lighten ? "lit" : ""}`;
   return `${look.colour} ${look.width} ${look.dash.join(",")}`;
 }
 

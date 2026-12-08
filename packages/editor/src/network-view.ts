@@ -11,6 +11,8 @@ import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { NODE_HEIGHT, type Point } from "./geometry.js";
 import { openItemTextEditor } from "./item-text-editor.js";
 import { nodeNameInput } from "./node-name-input.js";
+import { openColourPalette } from "./colour-palette.js";
+import { NODE_COLOURS, sharedColour } from "./node-appearance.js";
 import { readyIcon, type NodeIcon } from "./node-icon.js";
 import type { Drag } from "./gesture.js";
 import { pointerDragOf } from "./gesture-phases.js";
@@ -56,6 +58,11 @@ export type NetworkViewOptions = {
   readonly keymap?: Keymap;
   /** Tooltips over the flag strips, saying what a click does; on unless false. */
   readonly flagTooltips?: boolean;
+  /**
+   * The swatches of the node colour palette (C, and Colour… in the node menu;
+   * ADR 0033), CSS colours in order; `NODE_COLOURS` without it.
+   */
+  readonly nodeColours?: readonly string[];
   /**
    * The host's picture for a node type's `icon` id (ADR 0032), drawn inside the
    * nodes' boxes and beside the type's label in the Tab menu; null for none. An
@@ -474,6 +481,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       case "layout":
         act({ type: "layout/arrange" });
         return;
+      case "colour":
+        act({ type: "overlay/colour-palette", at: cursorPoint() });
+        return;
       case "stickyNote":
         act({ type: "note/create", at: cursorPoint() });
         return;
@@ -585,6 +595,8 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         return openNodeMenu(opened, overlay.path, overlay.at);
       case "text-editor":
         return overlay.target.type === "node-name" ? openNameEditor(opened, overlay.target.path) : openItemEditor(opened, overlay.target);
+      case "colour-palette":
+        return openPalette(opened, overlay.at);
     }
   }
 
@@ -690,6 +702,21 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act({ type: "subnet/extract", path: action.path });
         return;
     }
+  }
+
+  /** The node colour palette (ADR 0033) at `at` (network space); a pick colours the selection as it is then. */
+  function openPalette(opened: ShownOverlay, at: Point): () => void {
+    const now = state();
+    const palette = openColourPalette({
+      container: element,
+      at: inElement(toScreen(currentView(now), at)),
+      colours: options.nodeColours ?? NODE_COLOURS,
+      current: sharedColour(now.appearance, now.selection.nodes),
+      onPick: (colour) => act({ type: "selection/colour", colour }),
+      isCancel: (key) => matchKey(keyPress(key), keymap) === "cancel",
+      onClose: () => widgetClosed(opened),
+    });
+    return palette.close;
   }
 
   /**

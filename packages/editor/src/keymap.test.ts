@@ -73,7 +73,8 @@ describe("matchKey", () => {
 
   it("needs exactly the combo's modifiers", () => {
     expect(matchKey(press("h", { alt: true }), mac)).toBeNull();
-    expect(matchKey(press("c"), mac)).toBeNull();
+    expect(matchKey(press("c"), mac)).toBe("colour");
+    expect(matchKey(press("c", { alt: true }), mac)).toBeNull();
     expect(matchKey(press("C", { shift: true, meta: true }), mac)).toBeNull();
     expect(matchKey(press("Tab", { shift: true }), mac)).toBeNull();
   });

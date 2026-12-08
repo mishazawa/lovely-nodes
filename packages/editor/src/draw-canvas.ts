@@ -95,6 +95,9 @@ export function createSceneDrawer(canvas: HTMLCanvasElement): SceneDrawer {
   };
 }
 
+/** How opaque a block area is in its end's colour; `--ln-block` carries its own alpha. */
+const BLOCK_TINT_ALPHA = 0.22;
+
 /** Draw calls for one frame: `frame` gives the colours and the hover, `scale` the view's zoom. */
 function createPainter(context: CanvasRenderingContext2D, frame: DrawFrame, scale: number) {
   const { palette, hover } = frame;
@@ -176,12 +179,15 @@ function createPainter(context: CanvasRenderingContext2D, frame: DrawFrame, scal
 
     /** Block areas (ADR 0030): each outline with rounded corners, filled on its own so nested blocks overlap visibly. */
     blocks(blocks: readonly SceneBlock[]): void {
-      context.fillStyle = colour("block");
       for (const block of blocks) {
         context.beginPath();
         roundedOutline(context, block.outline, BLOCK_RADIUS);
+        // A coloured end lends the area its colour, translucent like `--ln-block` (ADR 0033).
+        context.fillStyle = block.colour ?? colour("block");
+        context.globalAlpha = block.colour === null ? 1 : BLOCK_TINT_ALPHA;
         context.fill();
       }
+      context.globalAlpha = 1;
     },
 
     /** Wires sharing a look are stroked as one path. */
@@ -252,8 +258,12 @@ function bodies(
         roundRect(context, node.box, 4);
       }
     }
-    context.fillStyle = palette[look.fill];
+    context.fillStyle = look.tint ?? palette[look.fill];
     context.fill();
+    if (look.lighten) {
+      context.fillStyle = "rgba(255, 255, 255, 0.14)";
+      context.fill();
+    }
     strokeWith(context, palette[look.edge], look.edgeWidth, []);
   }
 }
