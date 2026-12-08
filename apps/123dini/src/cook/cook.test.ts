@@ -14,7 +14,7 @@ import {
 } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { cubeFixture, linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
-import { attribWrangle, fileCache, merge, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
+import { attribWrangle, fileCache, merge, switchOperation, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
 import { EMPTY_COOK_CACHE, cook, type CookCache, type GeometryStash } from "./cook.js";
 import { saveToStash } from "./saveToStash.js";
 
@@ -71,6 +71,7 @@ const OPERATIONS: Readonly<Record<NodeTypeRef, Operation>> = {
   "sop::testgeometry::v1": testGeometry,
   "sop::filecache::v1": fileCache,
   "sop::merge::v1": merge,
+  "sop::switch::v1": switchOperation,
 };
 
 const operationOf = (ref: NodeTypeRef): Operation | undefined => OPERATIONS[ref];
@@ -517,5 +518,37 @@ describe("cook: a multi-input", () => {
     expect(second.result.geometry).toBe(first.result.geometry);
     expect(calls).toEqual([]);
     expect(runLengths(edit(emptyGraph(), [create("m", "sop::merge::v1")])).result.geometry?.points.count).toBe(0);
+  });
+});
+
+describe("cook: inputs an operation does not use (ADR 0017)", () => {
+  /** Three sources of 1, 2 and 3 points into a Switch with Select Input `index`. */
+  function switched(index: number): Graph {
+    return edit(emptyGraph(), [
+      create("s0", "test::source::v1", { tag: "s0", n: 1 }),
+      create("s1", "test::source::v1", { tag: "s1", n: 2 }),
+      create("s2", "test::source::v1", { tag: "s2", n: 3 }),
+      create("sw", "sop::switch::v1", { input: index }),
+      wire("/s0", "/sw", 0),
+      wire("/s1", "/sw", 1),
+      wire("/s2", "/sw", 2),
+      { type: "flag/set", path: "/sw", flag: "display", value: true },
+    ]);
+  }
+
+  it("cooks only the input the Switch passes on", () => {
+    calls = [];
+    const result = cook(switched(1), "/sw", EMPTY_COOK_CACHE, operationOf);
+    expect(calls).toEqual(["s1"]);
+    expect(result.geometry?.points.count).toBe(2);
+    expect(result.problems).toEqual([]);
+  });
+
+  it("cooks the newly chosen input when Select Input changes, and clamps past the last wire", () => {
+    const first = cook(switched(1), "/sw", EMPTY_COOK_CACHE, operationOf);
+    calls = [];
+    const changed = cook(edit(switched(1), [setParm("/sw", "input", 7)]), "/sw", first.cache, operationOf);
+    expect(calls).toEqual(["s2"]);
+    expect(changed.geometry?.points.count).toBe(3);
   });
 });

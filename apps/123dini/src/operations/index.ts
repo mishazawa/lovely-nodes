@@ -18,6 +18,7 @@ import { merge } from "./merge.js";
 import { clip } from "./clip.js";
 import { mirror } from "./mirror.js";
 import { normal } from "./normal.js";
+import { nullOperation } from "./null.js";
 import { polyBevelOperation } from "./polybevel.js";
 import { polyExtrudeOperation } from "./polyextrude.js";
 import { reverse } from "./reverse.js";
@@ -26,6 +27,7 @@ import { circle } from "./circle.js";
 import { sphere } from "./sphere.js";
 import { subdivide } from "./subdivide.js";
 import { sweep } from "./sweep.js";
+import { switchOperation } from "./switch.js";
 import { torus } from "./torus.js";
 import { tube } from "./tube.js";
 import { xform } from "./xform.js";
@@ -52,6 +54,8 @@ export type {
 } from "./declaration.js";
 export { CLASS_TOKEN, selectorClass, selectorElements } from "./selector.js";
 export { add, addDeclaration, keepPoints } from "./add.js";
+export { nullDeclaration, nullOperation } from "./null.js";
+export { switchDeclaration, switchIndex, switchOperation } from "./switch.js";
 export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from "./attribwrangle.js";
 export { blast, blastDeclaration } from "./blast.js";
 export { box, boxDeclaration } from "./box.js";
@@ -80,4 +84,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [add, attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];

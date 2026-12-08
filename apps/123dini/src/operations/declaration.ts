@@ -124,6 +124,11 @@ export type Operation = {
   readonly run: OperationRun;
   /** Set only on an operation that stores and loads geometry in the stash (File Cache). */
   readonly stash?: StashUse;
+  /**
+   * Which of its `count` wired inputs the operation reads with these parms (ADR 0017);
+   * the cook cooks only those and passes undefined for the rest. Unset: every input.
+   */
+  readonly inputsUsed?: (parms: Parms, count: number) => readonly number[];
 };
 
 /**

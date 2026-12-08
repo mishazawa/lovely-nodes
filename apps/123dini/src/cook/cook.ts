@@ -134,19 +134,15 @@ export function cook(
     if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(path, loadStashed(stash, use.name(parms.parms)));
 
     visiting.add(path);
+    // The multi-input's wires follow the fixed inputs, numbered on with no gaps.
+    const first = operation.declaration.inputs.length;
+    const count = first + (operation.declaration.multiInput === undefined ? 0 : wiresInto(graph.wires, path).filter((wire) => wire.to.input >= first).length);
+    // An operation may read only some inputs (Switch, ADR 0017): the others are not cooked.
+    const used = operation.inputsUsed !== undefined && parms.type === "parms" ? new Set(operation.inputsUsed(parms.parms, count)) : undefined;
     const inputs: (Geometry | undefined)[] = [];
-    for (let i = 0; i < operation.declaration.inputs.length; i++) {
-      const source = effectiveSource(graph, { node: path, input: i });
+    for (let i = 0; i < count; i++) {
+      const source = used !== undefined && !used.has(i) ? undefined : effectiveSource(graph, { node: path, input: i });
       inputs.push(source === undefined ? undefined : cookNode(source.node).geometry);
-    }
-    if (operation.declaration.multiInput !== undefined) {
-      // The multi-input's wires follow the fixed inputs, numbered on with no gaps.
-      const first = operation.declaration.inputs.length;
-      const count = wiresInto(graph.wires, path).filter((wire) => wire.to.input >= first).length;
-      for (let i = first; i < first + count; i++) {
-        const source = effectiveSource(graph, { node: path, input: i });
-        inputs.push(source === undefined ? undefined : cookNode(source.node).geometry);
-      }
     }
     visiting.delete(path);
 
