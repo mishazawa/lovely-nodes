@@ -4,6 +4,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 
 | Node | Name | Tab | What it does |
 |---|---|---|---|
+| [Add](#add) | `add` |  | Adds points at the positions listed in Points, after the input's points. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
@@ -30,6 +31,28 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
 | [Tube](#tube) | `tube` |  | Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone. |
 | [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
+
+## Add
+
+`sop::add::v1` · new nodes are named `add1`, `add2`, … · Tab finds it by `add`, `point`, `points`
+
+Adds points at the positions listed in Points, after the input's points. Can delete the input's primitives and keep its points, and remove points no primitive uses.
+
+**Inputs:**
+
+- 0: Geometry, geometry, optional
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Delete Geometry But Keep Points | `keep` | toggle | `false` | Remove every primitive of the input (and its vertices); its points stay, with their attributes and groups. |
+| Remove Unused Points | `remove` | toggle | `false` | Remove the input's points that no primitive uses. Points added here are kept. |
+| Points | `points` | string | (empty) | Points to add, separated by spaces, each as x,y,z (missing components are 0), e.g. 0,0,0 1,0,0 0,1,0. |
 
 ## Attribute Wrangle
 
