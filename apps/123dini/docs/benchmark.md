@@ -8,14 +8,16 @@ Stage 6 of the roadmap (#29): a million points cook and draw without freezing th
 
 Apple M1 Pro, Node 26. Times vary by machine; compare runs on one machine.
 
-| Step | Baseline (2026-12-08) |
-|---|---:|
-| Grid | 25 |
-| Transform | 8 |
-| Attribute Wrangle | 62 |
-| Normal | 1378 |
-| viewport buffers | 1270 |
-| edges | 467 |
+| Step | Baseline (2026-12-08) | Faster buffers (2026-12-08) |
+|---|---:|---:|
+| Grid | 25 | 28 |
+| Transform | 8 | 8 |
+| Attribute Wrangle | 62 | 65 |
+| Normal | 1378 | 221 |
+| viewport buffers | 1270 | 332 |
+| edges | 467 | 73 |
+
+Faster buffers: edges sorted by a counting sort instead of a Set of keys, quads split without the general ear clipping, polygon normals and vertex weights computed once per Normal, plain loops in place of `Math.hypot` and per-item lists. Viewport buffers stay above 250 ms: most of what is left is writing three floats per corner for positions, normals and colours; moving them off the main thread is the worker's part.
 
 ## To hold
 

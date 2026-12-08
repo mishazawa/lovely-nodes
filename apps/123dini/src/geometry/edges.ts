@@ -10,37 +10,80 @@ export function geometryEdges(geometry: Geometry): Int32Array {
   const cached = EDGES.get(geometry);
   if (cached !== undefined) return cached;
   const { primStart, vertexPoint, primClosed } = geometry;
-  const pairs: number[] = [];
+  // At most one pair per vertex.
+  const pairs = new Int32Array(vertexPoint.length * 2);
+  let n = 0;
   for (let prim = 0; prim < geometry.primitives.count; prim++) {
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
     const last = primClosed[prim] === 1 && end - start > 2 ? end : end - 1;
-    for (let v = start; v < last; v++) pairs.push(vertexPoint[v] as number, vertexPoint[v + 1 < end ? v + 1 : start] as number);
+    for (let v = start; v < last; v++) {
+      pairs[n++] = vertexPoint[v] as number;
+      pairs[n++] = vertexPoint[v + 1 < end ? v + 1 : start] as number;
+    }
   }
-  const edges = normalizePairs(pairs);
+  const edges = normalizePairs(pairs.subarray(0, n));
   EDGES.set(geometry, edges);
   return edges;
 }
 
 const EDGES = new WeakMap<Geometry, Int32Array>();
 
-/** Pairs made into the stored form: each with a < b, sorted, without repeats or pairs of one point. */
+/**
+ * Pairs made into the stored form: each with a < b, sorted, without repeats or pairs of
+ * one point. A counting sort on a, then each a's few b sorted in place: linear in the
+ * pairs, typed arrays only.
+ */
 export function normalizePairs(pairs: ArrayLike<number>): Int32Array {
-  const list: [number, number][] = [];
-  for (let i = 0; i + 1 < pairs.length; i += 2) {
-    const a = pairs[i] as number;
-    const b = pairs[i + 1] as number;
+  const count = Math.floor(pairs.length / 2);
+  let maxPoint = -1;
+  for (let i = 0; i < count * 2; i++) {
+    const p = pairs[i] as number;
+    if (p > maxPoint) maxPoint = p;
+  }
+  if (maxPoint < 0) return new Int32Array(0);
+  // Per low point, how many pairs start there; then where its run begins.
+  const start = new Int32Array(maxPoint + 2);
+  for (let i = 0; i < count; i++) {
+    const a = pairs[i * 2] as number;
+    const b = pairs[i * 2 + 1] as number;
     if (a === b || a < 0 || b < 0) continue;
-    list.push(a < b ? [a, b] : [b, a]);
+    const low = a < b ? a : b;
+    start[low + 1] = (start[low + 1] as number) + 1;
   }
-  list.sort((x, y) => x[0] - y[0] || x[1] - y[1]);
-  const out: number[] = [];
-  for (let i = 0; i < list.length; i++) {
-    const [a, b] = list[i] as [number, number];
-    if (i > 0 && (list[i - 1] as [number, number])[0] === a && (list[i - 1] as [number, number])[1] === b) continue;
-    out.push(a, b);
+  for (let p = 0; p <= maxPoint; p++) start[p + 1] = (start[p + 1] as number) + (start[p] as number);
+  const highs = new Int32Array(start[maxPoint + 1] as number);
+  const fill = start.slice(0, maxPoint + 1);
+  for (let i = 0; i < count; i++) {
+    const a = pairs[i * 2] as number;
+    const b = pairs[i * 2 + 1] as number;
+    if (a === b || a < 0 || b < 0) continue;
+    const low = a < b ? a : b;
+    highs[fill[low] as number] = a < b ? b : a;
+    fill[low] = (fill[low] as number) + 1;
   }
-  return Int32Array.from(out);
+  // Sort each run (insertion sort: runs are a handful long) and drop repeats.
+  const out = new Int32Array(highs.length * 2);
+  let n = 0;
+  for (let low = 0; low <= maxPoint; low++) {
+    const from = start[low] as number;
+    const to = start[low + 1] as number;
+    for (let i = from + 1; i < to; i++) {
+      const value = highs[i] as number;
+      let j = i - 1;
+      while (j >= from && (highs[j] as number) > value) {
+        highs[j + 1] = highs[j] as number;
+        j--;
+      }
+      highs[j + 1] = value;
+    }
+    for (let i = from; i < to; i++) {
+      if (i > from && highs[i] === highs[i - 1]) continue;
+      out[n++] = low;
+      out[n++] = highs[i] as number;
+    }
+  }
+  return out.slice(0, n);
 }
 
 /** A lookup from a pair (either order) to its index in `edges`, -1 when it is not there. */
