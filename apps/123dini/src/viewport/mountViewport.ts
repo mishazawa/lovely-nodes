@@ -32,7 +32,7 @@ import {
 import { applyGesture, gestureFor, selectModeGestureFor, type CameraGesture, type PressGesture } from "./pointerGesture.js";
 import { visibleLabels } from "./hiddenLabels.js";
 import { createRenderer } from "./renderer.js";
-import { loadDisplayOptions, saveDisplayOptions, type DisplayOptions, type OptionStorage } from "./displayOptions.js";
+import { loadDisplayOptions, nextShading, saveDisplayOptions, type DisplayOptions, type OptionStorage } from "./displayOptions.js";
 import { ICONS, mountToolbar } from "./toolbar.js";
 
 /**
@@ -77,6 +77,7 @@ const CLICK_SLOP = 4;
 const POINT_RADIUS = 8;
 /** Most element numbers drawn at once; past it the screen is unreadable anyway. */
 const MAX_LABELS = 2000;
+const SHADING_NAMES = { wireframe: "wireframe", shaded: "shaded", shadedWire: "shaded + wire" } as const;
 const LABEL_COLORS = { point: "#ffd180", primitive: "#80d8ff" } as const;
 
 const EMPTY = emptyGeometry();
@@ -161,19 +162,24 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     { id: "points", title: "Points", icon: ICONS.points, active: (o) => o.points, press: () => setDisplayOptions({ ...display, points: !display.points }) },
     { id: "pointNumbers", title: "Point numbers", icon: ICONS.pointNumbers, active: (o) => o.pointNumbers, press: () => setDisplayOptions({ ...display, pointNumbers: !display.pointNumbers }) },
     { id: "primitiveNumbers", title: "Primitive numbers", icon: ICONS.primitiveNumbers, active: (o) => o.primitiveNumbers, press: () => setDisplayOptions({ ...display, primitiveNumbers: !display.primitiveNumbers }) },
+    { id: "shading", title: "Shading (W)", icon: ICONS.shading, state: (o) => SHADING_NAMES[o.shading], press: cycleShading },
   ]);
   toolbar.refresh(display);
-  renderer.setDisplay({ points: display.points });
+  renderer.setDisplay({ points: display.points, shading: display.shading });
 
   function setDisplayOptions(next: DisplayOptions): void {
     display = next;
     saveDisplayOptions(storage, display);
     toolbar.refresh(display);
-    renderer.setDisplay({ points: display.points });
+    renderer.setDisplay({ points: display.points, shading: display.shading });
     redraw();
   }
 
   /** Point and primitive numbers on the 2D overlay; those behind the mesh are left out unless shading is wireframe. */
+  function cycleShading(): void {
+    setDisplayOptions({ ...display, shading: nextShading(display.shading) });
+  }
+
   function drawLabels(width: number, height: number, ratio: number): void {
     if (labels.width !== width || labels.height !== height) {
       labels.width = width;
@@ -342,6 +348,9 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     if (key === "f") {
       event.preventDefault();
       frame();
+    } else if (key === "w") {
+      event.preventDefault();
+      cycleShading();
     } else if (key === "s") {
       event.preventDefault();
       setSelectMode(true);

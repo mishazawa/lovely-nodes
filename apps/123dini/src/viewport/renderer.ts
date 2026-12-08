@@ -1,12 +1,13 @@
 // The WebGL2 edge: uploads MeshBuffers and draws them with a camera. Shaded faces
 // (their corners' normals and colours, light from the eye, back faces tinted), edges
-// on top, open polylines in their colours, loose points as dots, and the ground grid. Every decision about what to draw is in meshBuffers,
+// on top (faces alone in shaded, edges alone and through the mesh in wireframe), open polylines in their colours, loose points as dots, and the ground grid. Every decision about what to draw is in meshBuffers,
 // groundGrid and camera; this file only talks to WebGL through twgl.
 import * as twgl from "twgl.js";
 import { mat4 } from "gl-matrix";
 import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 import { groundGrid } from "./groundGrid.js";
 import type { HighlightBuffers, MeshBuffers } from "./meshBuffers.js";
+import type { Shading } from "./displayOptions.js";
 import type { DepthMap } from "./hiddenLabels.js";
 
 const SHADED_VS = `#version 300 es
@@ -113,6 +114,8 @@ const BACKGROUND = [0.16, 0.17, 0.19, 1] as const;
 /** Back faces: their colour times this reddish tint. */
 const BACK_TINT = [0.62, 0.43, 0.41];
 const EDGE = [0.08, 0.09, 0.1, 1];
+/** Edges in wireframe, light on the dark background. */
+const WIRE = [0.78, 0.8, 0.84, 1];
 const POINT = [0.95, 0.85, 0.3, 1];
 const GRID = [0.26, 0.27, 0.3, 1];
 const AXES = [0.38, 0.4, 0.44, 1];
@@ -120,7 +123,8 @@ const SELECTED_FACE = [1, 0.55, 0.1, 0.55];
 const SELECTED_POINT = [1, 0.55, 0.1, 1];
 
 /** The display options the renderer acts on. */
-export type RendererDisplay = { readonly points: boolean };
+/** What the renderer draws besides the mesh's edges: every point, and faces by shading (ADR 0018). */
+export type RendererDisplay = { readonly points: boolean; readonly shading: Shading };
 
 export type Renderer = {
   /** Replace what is drawn. */
@@ -178,7 +182,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   let curves: Drawable | undefined;
   let points: Drawable | undefined;
   let allPoints: Drawable | undefined;
-  let display: RendererDisplay = { points: false };
+  let display: RendererDisplay = { points: false, shading: "shadedWire" };
   let highlightFaces: Drawable | undefined;
   let highlightLines: Drawable | undefined;
   let highlightPoints: Drawable | undefined;
@@ -252,7 +256,8 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       drawFlat(gl, flat, gridLines, viewProjection, GRID, gl.LINES);
       drawFlat(gl, flat, gridAxes, viewProjection, AXES, gl.LINES);
 
-      if (faces !== undefined) {
+      const wireframe = display.shading === "wireframe";
+      if (faces !== undefined && !wireframe) {
         // Push faces back a little so their edges draw on top without z-fighting.
         gl.enable(gl.POLYGON_OFFSET_FILL);
         gl.polygonOffset(1, 1);
@@ -265,7 +270,9 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       }
 
       gl.useProgram(flat.program);
-      drawFlat(gl, flat, edges, viewProjection, EDGE, gl.LINES);
+      // Wireframe: every edge and curve, seen through the mesh.
+      if (wireframe) gl.disable(gl.DEPTH_TEST);
+      if (display.shading !== "shaded" || faces === undefined) drawFlat(gl, flat, edges, viewProjection, wireframe ? WIRE : EDGE, gl.LINES);
       if (curves !== undefined) {
         gl.useProgram(colored.program);
         twgl.setBuffersAndAttributes(gl, colored, curves.info);
@@ -275,6 +282,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         gl.useProgram(flat.program);
       }
       drawFlat(gl, flat, display.points ? allPoints : points, viewProjection, POINT, gl.POINTS);
+      gl.enable(gl.DEPTH_TEST);
 
       // The selection, over the mesh: pulled towards the eye so it wins the depth test.
       gl.enable(gl.BLEND);

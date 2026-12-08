@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Wireframe in the viewport: W (or the toolbar's shading button) cycles wireframe, shaded, and shaded with edges. Wireframe shows every edge through the mesh, and every number.
 - Point and primitive numbers hide behind the mesh, as in Houdini; a primitive's number sits at its centre in 3D.
 - The viewport toolbar's Points button draws every point as a dot, not only the ones no primitive uses.
 - The viewport has a toolbar of icons along its right edge in place of the `#pt` / `#prim` buttons; what it shows (point and primitive numbers so far) is remembered across reloads.
