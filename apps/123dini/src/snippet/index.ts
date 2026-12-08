@@ -2,7 +2,7 @@
 // (preprocessor, parser, checker, code generator, runtime, function table).
 // May import: geometry. Standard JS only. See docs/ARCHITECTURE.md and ADR 0002.
 export { lex, type LexOptions, type LexResult } from "./lex.js";
-export { parse, type ParseOptions, type ParseResult } from "./parse.js";
+export { parse, parseExpressionText, type ExpressionParseResult, type ParseOptions, type ParseResult } from "./parse.js";
 export type { SnippetProblem, SourcePosition, SourceRange } from "./problems.js";
 export type { BindingPrefix, Keyword, Punctuator, Token, TypeKeyword } from "./tokens.js";
 export type * from "./ast.js";
@@ -14,6 +14,7 @@ export {
   type Pragma,
 } from "./preprocess.js";
 export { compileSnippet, type CompileOptions, type CompileResult, type SnippetProgram } from "./compile.js";
+export { evaluateExpression, type ExpressionResult, type ExpressionValue } from "./expression.js";
 export { DEFAULT_LOOP_LIMIT, runSnippet, type RunOptions, type RunResult } from "./run.js";
 export type { ParmValue } from "./run-parms.js";
 export { check, type CheckResult } from "./check.js";

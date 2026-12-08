@@ -6,25 +6,23 @@
 // with structural sharing, so an unchanged node is the same object from one graph
 // to the next, and a renamed node keeps its object (and its entry). An entry is
 // reused when the input geometries it was computed from are the same objects as
-// now; any upstream recompute makes a new geometry, so it ripples downstream.
-import {
-  effectiveSource,
-  forwardedSource,
-  type Graph,
-  type GraphNode,
-  type NodeTypeRef,
-  type Path,
-} from "@lovely-nodes/core";
+// now and its parm values are the same; any upstream recompute makes a new
+// geometry, so it ripples downstream. The parm values are compared because an
+// expression may read another node's parm: changing that parm leaves this node's
+// object as it was, but changes its values.
+import { effectiveSource, forwardedSource, type Graph, type GraphNode, type Path } from "@lovely-nodes/core";
 import { emptyGeometry, type Geometry } from "../geometry/index.js";
 import type { Operation, OperationInputs, OperationProblem, OperationResult } from "../operations/index.js";
-import { nodeParms } from "./parms.js";
+import type { OperationLookup } from "./operationLookup.js";
+import { createParmEvaluator } from "./parmValues.js";
+import { nodeParms, sameNodeParms, type NodeParms } from "./parms.js";
 import type { CookLog, CookProblem } from "./problems.js";
 
-/** What the cook needs from the adapter: the operation behind a node type. */
-export type OperationLookup = (ref: NodeTypeRef) => Operation | undefined;
+export type { OperationLookup } from "./operationLookup.js";
 
 type CacheEntry = {
   readonly inputs: OperationInputs;
+  readonly parms: NodeParms;
   readonly result: OperationResult;
 };
 
@@ -55,8 +53,8 @@ function sameInputs(a: OperationInputs, b: OperationInputs): boolean {
   return true;
 }
 
-/** Runs one node's operation on its input geometries, or says why it cannot. Never throws. */
-function computeNode(node: GraphNode, operation: Operation, inputs: OperationInputs): OperationResult {
+/** Runs one node's operation on its input geometries and parm values, or says why it cannot. Never throws. */
+function computeNode(operation: Operation, inputs: OperationInputs, parms: NodeParms): OperationResult {
   const { declaration } = operation;
   for (let i = 0; i < declaration.inputs.length; i++) {
     const input = declaration.inputs[i];
@@ -64,7 +62,6 @@ function computeNode(node: GraphNode, operation: Operation, inputs: OperationInp
       return failed(`input ${i + 1} (${input.label}) is not connected`);
     }
   }
-  const parms = nodeParms(node, declaration);
   if (parms.type === "problem") return failed(parms.message, inputs[0] ?? emptyGeometry());
   try {
     return operation.run(inputs, parms.parms);
@@ -79,6 +76,7 @@ export function cook(graph: Graph, target: Path, cache: CookCache, operationOf: 
   const live = new Set(Object.values(graph.nodes));
   for (const [node, entry] of cache) if (live.has(node)) next.set(node, entry);
 
+  const evaluator = createParmEvaluator(graph, operationOf);
   const done = new Map<Path, OperationResult>();
   const visiting = new Set<Path>();
   const problems: CookProblem[] = [];
@@ -108,10 +106,11 @@ export function cook(graph: Graph, target: Path, cache: CookCache, operationOf: 
     }
     visiting.delete(path);
 
+    const parms = nodeParms(evaluator, path, operation.declaration);
     const entry = next.get(node);
-    if (entry !== undefined && sameInputs(entry.inputs, inputs)) return finish(path, entry.result);
-    const result = computeNode(node, operation, inputs);
-    next.set(node, { inputs, result });
+    if (entry !== undefined && sameInputs(entry.inputs, inputs) && sameNodeParms(entry.parms, parms)) return finish(path, entry.result);
+    const result = computeNode(operation, inputs, parms);
+    next.set(node, { inputs, parms, result });
     return finish(path, result);
   }
 

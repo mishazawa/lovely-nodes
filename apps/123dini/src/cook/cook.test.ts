@@ -227,15 +227,13 @@ describe("cook: problems", () => {
     expect(result.geometry?.points.count).toBe(0);
   });
 
-  it("a parm expression is a problem: expressions are not supported yet", () => {
-    const graph = chain();
-    const a = graph.nodes["/a"];
-    if (a === undefined) throw new Error("no /a");
-    const expression = { expr: "1 + 1" } as unknown as ParmValue;
-    const withExpression: Graph = { ...graph, nodes: { ...graph.nodes, "/a": { ...a, parms: { ...a.parms, dy: expression } } } };
-    const result = cookAgain(withExpression, EMPTY_COOK_CACHE);
+  it("a parm expression that does not evaluate is a problem on the node; its input passes through", () => {
+    const graph = edit(chain(), [setParm("/a", "dy", { expr: "1 +" })]);
+    const result = cookAgain(graph, EMPTY_COOK_CACHE);
     expect(calls).toEqual(["src", "b"]);
-    expect(result.problems).toEqual([{ path: "/a", severity: "error", message: "parm 'dy': expressions are not supported yet" }]);
+    expect(result.problems).toHaveLength(1);
+    expect(result.problems[0]?.path).toBe("/a");
+    expect(result.problems[0]?.message).toMatch(/^parm 'dy': expression "1 \+": /);
   });
 
   it("an unknown node type is a problem on the node", () => {
@@ -268,5 +266,56 @@ describe("cook: problems", () => {
     expect(first.logs).toEqual([{ path: "/wrangle", lines: ["8 points"] }]);
     const second = cook(graph, "/wrangle", first.cache, operationOf);
     expect(second.logs).toEqual(first.logs);
+  });
+});
+
+/** The `lift` detail value of a cooked geometry. */
+function liftOf(result: ReturnType<typeof cookAgain>): number | undefined {
+  const attribute = result.geometry?.detail.attributes.get("lift");
+  return attribute === undefined || attribute.type !== "float" ? undefined : attribute.values[0];
+}
+
+describe("cook: parm expressions", () => {
+  /** chain(), with /a's lift reading /other's count. */
+  function referencing(): Graph {
+    return edit(chain(), [setParm("/a", "dy", { expr: "(ch ../other/n) * 2 + 0.5" })]);
+  }
+
+  it("evaluates (ch path) to the referenced parm's value", () => {
+    const result = cookAgain(referencing(), EMPTY_COOK_CACHE);
+    expect(result.problems).toEqual([]);
+    expect(liftOf(result)).toBe(2); // /b lifts by its own 2; /a's 6.5 is below it
+    const a = cook(referencing(), "/a", EMPTY_COOK_CACHE, operationOf);
+    expect(liftOf(a)).toBe(6.5);
+  });
+
+  it("a change to the referenced parm recomputes the referencing node and what is downstream, though neither changed", () => {
+    const graph = referencing();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    cookAgain(edit(graph, [setParm("/other", "n", 5)]), first.cache);
+    expect(calls).toEqual(["a", "b"]);
+  });
+
+  it("a change elsewhere, even on the referenced node, recomputes nothing", () => {
+    const graph = referencing();
+    const first = cookAgain(graph, EMPTY_COOK_CACHE);
+    cookAgain(edit(graph, [setParm("/other", "tag", "renamed tag")]), first.cache);
+    expect(calls).toEqual([]);
+  });
+
+  it("a rename of the referenced node keeps the reference working (lovely-nodes rewrites the path)", () => {
+    const graph = edit(referencing(), [{ type: "node/rename", path: "/other", name: "counts" }]);
+    expect(graph.nodes["/a"]?.parms["dy"]).toEqual({ expr: "(ch ../counts/n) * 2 + 0.5" });
+    const a = cook(graph, "/a", EMPTY_COOK_CACHE, operationOf);
+    expect(a.problems).toEqual([]);
+    expect(liftOf(a)).toBe(6.5);
+  });
+
+  it("a deleted referenced node is a problem on the referencing node", () => {
+    const graph = edit(referencing(), [{ type: "node/delete", path: "/other" }]);
+    const result = cookAgain(graph, EMPTY_COOK_CACHE);
+    expect(result.problems).toEqual([
+      { path: "/a", severity: "error", message: "parm 'dy': (ch ../other/n): there is no node /other" },
+    ]);
   });
 });

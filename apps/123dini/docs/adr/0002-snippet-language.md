@@ -1,6 +1,6 @@
 # 0002: The snippet language and parm expressions
 
-Status: accepted, 2026-12-07. The language and the wrangle are built; parm expressions are not yet. The build order is in [docs/plans/vex-core.md](../plans/vex-core.md).
+Status: accepted, 2026-12-07. The language, the wrangle and parm expressions are built. The build order is in [docs/plans/vex-core.md](../plans/vex-core.md).
 
 ## Context
 
@@ -44,6 +44,7 @@ We pick one behaviour, write it as a test, and mark the test for checking in Hou
 - **Inside a snippet, `ch("name")`, `chf`, `chi`, `chv`, `chu`, `chp`, `chs` read the wrangle's own parms**, by name. The operation receives them as plain values like any other operation; it never sees the graph. A path inside snippet text (`ch("../box1/sizey")`) is not supported: lovely-nodes could not see or rewrite it on rename.
 - **References to other nodes' parms are parm expressions**: a parm of the wrangle (or of any node) holds `{ expr: "(ch ../box1/sizey) * 2" }`. lovely-nodes core keeps the path right on rename, reparent, copy and paste; our adapter supplies the meaning.
 - **The cook evaluates expressions before an operation runs**: for every `{ expr }` parm value it substitutes each `(ch path)` (core's substitution helper) with the referenced parm's value, evaluated the same way, then evaluates the text as a snippet-language expression and coerces the result to the parm's kind. Operations keep receiving plain values. A broken reference or a cycle is a problem on the node (core's `validate` already reports both).
+- A reference is substituted as a literal: a number as a float (Houdini's `ch()` gives a float), a toggle as 0.0 or 1.0, a string or menu token as a string literal. An expression is one expression of the language giving an int, a float or a string; `@` attributes and `ch()` are compile errors in it (there is no geometry, and `(ch name)` reads the node's own parm). The result converts to the parm's kind: an int truncates (`// houdini-check`), a toggle is on for non-zero, a string takes a number's digits, a menu takes one of its tokens or an item index.
 - Parms created from the snippet (Houdini's "create spare parameters" button) need per-node parms in lovely-nodes. That is a request to lovely-nodes, raised when the wrangle is in use; until then the wrangle reads the parms its node type declares.
 
 ### A Test Geometry node

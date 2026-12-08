@@ -28,7 +28,7 @@
 import { functionReturn, generateStatements, BODY_LABEL, LOOP_BUDGET } from "./generate-statement.js";
 import { generateExpression, outName, structFactory, structLiteral, type GenerateState } from "./generate-expression.js";
 import type { Helpers } from "./runtime-helpers.js";
-import type { BindingInfo, BuiltinName, TFunction, TStruct, TypedProgram } from "./typed.js";
+import type { BindingInfo, BuiltinName, TExpr, TFunction, TStruct, TypedProgram } from "./typed.js";
 import { componentCount, type Type } from "./types.js";
 
 /** Which element number picks a column's row. */
@@ -82,6 +82,9 @@ export type ElementFunction = (elemnum: number, ptnum: number, primnum: number, 
 /** What `new Function("ctx", source)` gives. */
 export type ProgramFactory = (ctx: ProgramContext) => ElementFunction;
 
+/** A parm expression's built function: its value, from a context with no columns and no parms. */
+export type ExpressionFactory = (ctx: ProgramContext) => () => unknown;
+
 const RUN_VALUES: readonly [BuiltinName, keyof ProgramContext][] = [
   ["numpt", "numpt"],
   ["numprim", "numprim"],
@@ -112,6 +115,25 @@ export function generateProgram(program: TypedProgram): string {
     ...body,
     "  }",
     ...program.bindings.flatMap((binding, i) => store(binding, i)),
+    "};",
+  ].join("\n");
+}
+
+/**
+ * The JS body of a parm expression's factory: `return function value() { return <expr>; }`.
+ * The expression has no bindings, parms, functions or structs (the checker's
+ * "expression" context refuses them), so the setup is only the helpers.
+ */
+export function generateExpressionProgram(expression: TExpr): string {
+  const g: GenerateState = { temps: 0, outs: [] };
+  const value = generateExpression(g, expression);
+  const temps = Array.from({ length: g.temps }, (_, i) => `t${i}`);
+  return [
+    '"use strict";',
+    "const h = ctx.h;",
+    "return function value() {",
+    ...(temps.length > 0 ? [`  let ${temps.join(", ")};`] : []),
+    `  return ${value};`,
     "};",
   ].join("\n");
 }

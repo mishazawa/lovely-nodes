@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Parm values can be expressions in the snippet language (`{ "expr": "(ch ../box1/size) * 2" }` in a saved graph): `(ch path)` reads another node's parm, the expression is evaluated when the node cooks, and the node recooks when the parm it reads changes. A broken reference, a cycle or an expression that does not compile is shown as a problem on the node.
 - A snippet can no longer freeze or crash the page: nesting deeper than 256 levels is a compile problem, and a run that grows an array or dict past 10 million entries or a string past 64M characters stops with a problem; `printf` output is cut after 10,000 calls or lines.
 - Fixed: `f(a[i++])` with a by-reference parameter stepped `i` twice and wrote to the wrong element; a function named like another function's helper (`bump_out`) or a struct method (`S__get`) no longer breaks the snippet.
 - Snippets run over points, vertices, primitives or detail (the Run Over menu); `@ptnum`, `@vtxnum`, `@primnum`, `@numpt` and friends give the current element's numbers.

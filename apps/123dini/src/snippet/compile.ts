@@ -44,16 +44,36 @@ export function compileSnippet(source: string, options: CompileOptions = {}): Co
   }
 }
 
-function compileStages(source: string, options: CompileOptions): CompileResult {
+/** Preprocessed source, with the lexer's setting from its pragmas and how to map ranges back to the source. */
+export type Preprocessed = {
+  readonly text: string;
+  readonly cppRawStrings: boolean | undefined;
+  /** Preprocessor problems, in the source's ranges. */
+  readonly problems: readonly SnippetProblem[];
+  /** A range in `text` → the same range in the source the user wrote. */
+  readonly mapRange: (range: SourceRange) => SourceRange;
+};
+
+/** The first stage shared by snippets and parm expressions: `#define`, `#if`, the math.h macros, pragmas. */
+export function preprocessSource(source: string, options: CompileOptions): Preprocessed {
   const lineStarts = lineStartsOf(source);
   const pre = preprocess(source, options.defines === undefined ? {} : { defines: options.defines });
-  const problems: SnippetProblem[] = pre.problems.map((p) => preprocessProblem(p, lineStarts, source.length));
-  const cppRawStrings = rawStringsPragma(pre.pragmas);
-  const parsed = parse(pre.text, cppRawStrings === undefined ? {} : { cppRawStrings });
-  const mapRange = (range: SourceRange): SourceRange => ({
-    start: mapPosition(range.start, pre.lineMap, lineStarts, source.length),
-    end: mapPosition(range.end, pre.lineMap, lineStarts, source.length),
-  });
+  return {
+    text: pre.text,
+    cppRawStrings: rawStringsPragma(pre.pragmas),
+    problems: pre.problems.map((p) => preprocessProblem(p, lineStarts, source.length)),
+    mapRange: (range) => ({
+      start: mapPosition(range.start, pre.lineMap, lineStarts, source.length),
+      end: mapPosition(range.end, pre.lineMap, lineStarts, source.length),
+    }),
+  };
+}
+
+function compileStages(source: string, options: CompileOptions): CompileResult {
+  const pre = preprocessSource(source, options);
+  const problems: SnippetProblem[] = [...pre.problems];
+  const parsed = parse(pre.text, pre.cppRawStrings === undefined ? {} : { cppRawStrings: pre.cppRawStrings });
+  const mapRange = pre.mapRange;
   problems.push(...parsed.problems.map((p) => ({ ...p, range: mapRange(p.range) })));
   if (hasErrors(problems)) return { ok: false, problems };
 
@@ -68,7 +88,7 @@ function compileStages(source: string, options: CompileOptions): CompileResult {
   return { ok: true, program: { bindings, parms, js, factory }, problems };
 }
 
-function hasErrors(problems: readonly SnippetProblem[]): boolean {
+export function hasErrors(problems: readonly SnippetProblem[]): boolean {
   return problems.some((p) => p.severity === "error");
 }
 

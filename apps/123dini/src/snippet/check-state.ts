@@ -49,7 +49,11 @@ export type BindingSlot = {
   readonly range: SourceRange;
 };
 
+/** What is being checked: a wrangle's snippet, or a parm expression (no attributes, no `ch()`). */
+export type CheckContext = "snippet" | "expression";
+
 export type CheckState = {
+  readonly context: CheckContext;
   readonly problems: SnippetProblem[];
   readonly functions: FunctionTable;
   /** Innermost last. */
@@ -76,8 +80,9 @@ export type CheckState = {
   readonly structOrder: TStruct[];
 };
 
-export function createCheckState(functions: FunctionTable): CheckState {
+export function createCheckState(functions: FunctionTable, context: CheckContext = "snippet"): CheckState {
   return {
+    context,
     problems: [],
     functions,
     scopes: [new Map()],

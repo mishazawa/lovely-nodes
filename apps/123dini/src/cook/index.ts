@@ -3,4 +3,5 @@
 // snippet, @lovely-nodes/core. Standard JS only. See docs/ARCHITECTURE.md.
 export { cook, EMPTY_COOK_CACHE, type CookCache, type CookResult, type OperationLookup } from "./cook.js";
 export { nodeParms, type NodeParms } from "./parms.js";
+export { coerce, createParmEvaluator, literalOf, type ParmEvaluator, type ParmValueResult } from "./parmValues.js";
 export type { CookLog, CookProblem } from "./problems.js";

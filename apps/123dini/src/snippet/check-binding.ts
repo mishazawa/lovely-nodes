@@ -107,7 +107,11 @@ export type BindingUse = { read: boolean; write: boolean };
 /** Functions are compiled outside the snippet's element loop: they cannot bind attributes (`// houdini-check`). */
 export const BINDING_IN_FUNCTION = "attributes (@name) cannot be used inside functions; pass them as arguments";
 
+/** A parm expression has no geometry to read: it runs once, not per element. */
+export const BINDING_IN_EXPRESSION = "attributes (@name) cannot be used in a parm expression";
+
 export function useBinding(state: CheckState, node: Binding, use: BindingUse): TExpr {
+  if (state.context === "expression") return errorExpression(state, BINDING_IN_EXPRESSION, node.range);
   if (state.functionStack.length > 0) return errorExpression(state, BINDING_IN_FUNCTION, node.range);
   const slot = slotOf(state, node.name);
   const declared = slot !== undefined && slot.declared !== null ? slot.valueType : undefined;

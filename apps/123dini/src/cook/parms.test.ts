@@ -1,7 +1,8 @@
-import type { GraphNode } from "@lovely-nodes/core";
+import type { Graph, GraphNode, ParmValue } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import type { OperationDeclaration } from "../operations/index.js";
-import { nodeParms } from "./parms.js";
+import type { Operation, OperationDeclaration } from "../operations/index.js";
+import { createParmEvaluator } from "./parmValues.js";
+import { nodeParms, sameNodeParms } from "./parms.js";
 
 const declaration: OperationDeclaration = {
   name: "probe",
@@ -16,34 +17,46 @@ const declaration: OperationDeclaration = {
   ],
 };
 
-/** A node with stored parm values of any shape (a newer lovely-nodes stores `{ expr }`). */
-function nodeWith(parms: Record<string, unknown>): GraphNode {
-  return { type: "sop::probe::v1", parms, flags: {} } as unknown as GraphNode;
+const probe: Operation = { declaration, run: () => { throw new Error("not run here"); } };
+
+function parmsOf(parms: Record<string, ParmValue>) {
+  const node: GraphNode = { type: "sop::probe::v1", parms, flags: {} };
+  const graph = { nodes: { "/p": node }, wires: [] } as unknown as Graph;
+  return nodeParms(createParmEvaluator(graph, () => probe), "/p", declaration);
 }
 
 describe("nodeParms", () => {
   it("fills a missing parm from its default", () => {
-    expect(nodeParms(nodeWith({ count: 7 }), declaration)).toEqual({
-      type: "parms",
-      parms: { count: 7, scale: 1.5, label: "a", on: false },
-    });
+    expect(parmsOf({ count: 7 })).toEqual({ type: "parms", parms: { count: 7, scale: 1.5, label: "a", on: false } });
   });
 
   it("passes plain values through unchanged", () => {
     const stored = { count: 0, scale: -2.25, label: "", on: true };
-    expect(nodeParms(nodeWith(stored), declaration)).toEqual({ type: "parms", parms: stored });
+    expect(parmsOf(stored)).toEqual({ type: "parms", parms: stored });
   });
 
-  it("reports a non-plain value (a parm expression) as a problem naming the parm", () => {
-    const result = nodeParms(nodeWith({ scale: { expr: "(ch ../box1/sx) * 2" } }), declaration);
-    expect(result.type).toBe("problem");
-    expect(result.type === "problem" && result.message).toContain("'scale'");
+  it("evaluates expressions, converted to the parm's kind", () => {
+    expect(parmsOf({ count: { expr: "(ch scale) * 3" }, label: { expr: '"n" + string(2)' } })).toEqual({
+      type: "parms",
+      parms: { count: 4, scale: 1.5, label: "n2", on: false },
+    });
   });
 
-  it("ignores inherited keys and undeclared parms", () => {
-    const stored = Object.create({ count: 99, label: "inherited" }) as Record<string, unknown>;
-    stored["extra"] = "not declared";
-    const result = nodeParms(nodeWith(stored), declaration);
-    expect(result).toEqual({ type: "parms", parms: { count: 3, scale: 1.5, label: "a", on: false } });
+  it("reports the first parm that cannot be evaluated, by name", () => {
+    const result = parmsOf({ scale: { expr: "(ch ../box1/sx) * 2" } });
+    expect(result).toEqual({ type: "problem", message: "parm 'scale': (ch ../box1/sx): there is no node /box1" });
+  });
+
+  it("ignores undeclared parms", () => {
+    expect(parmsOf({ extra: "not declared" })).toEqual({ type: "parms", parms: { count: 3, scale: 1.5, label: "a", on: false } });
+  });
+});
+
+describe("sameNodeParms", () => {
+  it("compares values, not objects", () => {
+    expect(sameNodeParms({ type: "parms", parms: { a: 1, b: "x" } }, { type: "parms", parms: { b: "x", a: 1 } })).toBe(true);
+    expect(sameNodeParms({ type: "parms", parms: { a: 1 } }, { type: "parms", parms: { a: 2 } })).toBe(false);
+    expect(sameNodeParms({ type: "problem", message: "m" }, { type: "problem", message: "m" })).toBe(true);
+    expect(sameNodeParms({ type: "problem", message: "m" }, { type: "parms", parms: {} })).toBe(false);
   });
 });

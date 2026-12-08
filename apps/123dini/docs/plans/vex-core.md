@@ -17,10 +17,10 @@ Sources: SideFX docs `vex/lang`, `statement`, `arrays`, `dicts`, `strings`, `sni
 | Layer | Holds |
 |---|---|
 | `geometry` | the four tables, attribute columns of every ADR 0003 type, groups; `geometryFromArrays` and readers; fixtures (quad, cube, line of points, grid) shared by tests and the Test Geometry node |
-| `snippet` | `preprocess`, `lex`, `parse`, `check`, `generate`, the runtime, the function table; public: `compileSnippet(source, options) → { ok: true, program, problems } \| { ok: false, problems }`, `runSnippet(program, { inputs, runOver, parms }) → { geometry, problems, log }`, and later `evaluateExpression` |
+| `snippet` | `preprocess`, `lex`, `parse`, `check`, `generate`, the runtime, the function table; public: `compileSnippet(source, options) → { ok: true, program, problems } \| { ok: false, problems }`, `runSnippet(program, { inputs, runOver, parms }) → { geometry, problems, log }`, `evaluateExpression(text) → { ok: true, value } \| { ok: false, problems }` |
 | `operations` | `attribwrangle` (inputs: up to 4, first required; parms: `snippet` string, `class` menu points/vertices/primitives/detail) and `testgeometry` (parm `shape` menu) |
 | `adapter` | node types for these, the registry |
-| `cook` | the minimal cook of `ARCHITECTURE.md` (parm expressions come after lovely-nodes' checkout is on a `develop` with ADR 0023) |
+| `cook` | the minimal cook of `ARCHITECTURE.md`, with parm expressions (`(ch path)` substitution, `src/cook/parmValues.ts`) |
 | `app` | the editor and a plain spreadsheet of the display node's geometry |
 
 ## Pipeline (in `snippet`)
@@ -52,7 +52,8 @@ Each step is test-first and ends with `npm test` and `npm run typecheck` green a
 | 3 | **Bindings in full**: run over vertices/primitives/detail, `@opinputN_`, `@group_`, attribute declarations, `ch*` | `src/snippet/**` | done |
 | 4 | **Rest of the core** (4a: arrays, slices, `foreach`, strings by byte, dicts; 4b: user functions, structs): vector2/4, matrices, arrays (+ `i[]@`-style array attributes deferred, see ADR 0003), slices, `foreach`, ternary, compound assignment, `++/--`, user functions by reference, overloading, structs with methods, strings, dicts, `printf`, `len` | `src/snippet/**` | done (4a, 4b) |
 | 5 | **Wrangle in the app**: `attribwrangle`, `testgeometry`, adapter, minimal cook, spreadsheet, compile problems on the node | `operations`, `adapter`, `cook`, `app` | done |
-| 6 | Review against this plan and the ADRs, fixes | all |  |
+| 6 | Review against this plan and the ADRs, fixes | all | done |
+| 7 | **Parm expressions**: `evaluateExpression`, `(ch path)` substitution and coercion in the cook, values in the cook cache | `snippet`, `cook` | done |
 
 ## Verification
 
@@ -68,8 +69,8 @@ Each step is test-first and ends with `npm test` and `npm run typecheck` green a
 
 ## Later
 
-The function library in batches; parm expressions in the cook (`evaluateExpression`, `(ch path)` substitution); half-edge indexes in `geometry`; array and dict attributes; per-node parms from the snippet (a request to lovely-nodes); scalarized vectors if measurements ask.
+The function library in batches; entering an expression in the Parameter panel (lovely-nodes' panel shows one but cannot make one); half-edge indexes in `geometry`; array and dict attributes; per-node parms from the snippet (a request to lovely-nodes); scalarized vectors if measurements ask.
 
 ## To check in Houdini
 
-Rules marked `// houdini-check` in the tests, plus: `-7 % 3`; `int(1e20)` wrap; `f@x == 0.1` with float32 storage; `i@a` then `@a = 2.5`; `@P` read in a primitive wrangle (points are not in the primitive lookup here); reading `@group_g` after writing 5; multi-component swizzle writes; the comma operator in `for`; octal escapes; `\xE9` as one raw byte; a dict read of a stored vector2 as `int[]`.
+Rules marked `// houdini-check` in the tests, plus: `-7 % 3`; `int(1e20)` wrap; `f@x == 0.1` with float32 storage; `i@a` then `@a = 2.5`; `@P` read in a primitive wrangle (points are not in the primitive lookup here); reading `@group_g` after writing 5; multi-component swizzle writes; the comma operator in `for`; octal escapes; `\xE9` as one raw byte; a dict read of a stored vector2 as `int[]`; an int parm given a float by an expression (truncated here).
