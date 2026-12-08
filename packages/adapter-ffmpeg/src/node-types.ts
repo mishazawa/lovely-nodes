@@ -285,6 +285,63 @@ export const aconcat: NodeType = {
   parms: [],
 };
 
+/**
+ * Starts a block (ADR 0029): the nodes between it and the Block End its `block` parm
+ * names are repeated by the compile. Emits nothing; the compile removes it.
+ */
+export const blockBegin: NodeType = {
+  type: "ffmpeg::block_begin::v1",
+  label: "Block Begin",
+  description:
+    "Starts a block of nodes to repeat. Wire the stream into it, the nodes to repeat after it, and their result into the Block End its Block End parm names. The compile writes those nodes out once per iteration, each pass reading the one before; the Block Begin itself makes no filter.",
+  aliases: ["loop", "repeat", "for each", "iterate", "feedback"],
+  inputs: [{ accepts: ["video", "audio"], label: "Input", help: "The video or audio stream the first iteration reads." }],
+  outputs: [
+    {
+      type: "*",
+      label: "Iteration",
+      help: "What each iteration reads: the input on the first pass, the previous pass's result after that. Its type is the input's.",
+    },
+  ],
+  minInputs: 1,
+  parms: [
+    {
+      name: "block",
+      label: "Block End",
+      type: "node",
+      default: "",
+      help: "Path to the Block End that closes this block, e.g. `../block_end1`. Must name a Block End in the same network.",
+    },
+  ],
+  block: { role: "begin", link: "block" },
+};
+
+/**
+ * Ends a block (ADR 0029): its result is the last iteration's. Emits nothing; the
+ * compile unrolls the block and removes it.
+ */
+export const blockEnd: NodeType = {
+  type: "ffmpeg::block_end::v1",
+  label: "Block End",
+  description:
+    "Ends a block started by a Block Begin and sets how many times the nodes between them run. Its output is the last iteration's result; with 0 iterations it passes the Block Begin's input through. Makes no filter of its own.",
+  aliases: ["loop end", "repeat", "iterations"],
+  inputs: [{ accepts: ["video", "audio"], label: "Result", help: "The result of one iteration: the last node of the repeated part." }],
+  outputs: [{ type: "*", label: "Result", help: "The last iteration's result. Its type is the input's." }],
+  minInputs: 1,
+  parms: [
+    {
+      name: "iterations",
+      label: "Iterations",
+      type: "int",
+      default: 1,
+      range: [0, 10],
+      help: "How many times the block runs, each pass on the previous one's result. 0 passes the input through; at most 1000.",
+    },
+  ],
+  block: { role: "end" },
+};
+
 export const ffmpegNodeTypes: readonly NodeType[] = [
   testsrc,
   input,
@@ -303,6 +360,8 @@ export const ffmpegNodeTypes: readonly NodeType[] = [
   amix,
   concat,
   aconcat,
+  blockBegin,
+  blockEnd,
 ];
 
 export const ffmpegTypes = createRegistry(ffmpegNodeTypes);

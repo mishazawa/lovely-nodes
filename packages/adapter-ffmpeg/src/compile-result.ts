@@ -1,4 +1,4 @@
-import type { NodeTypeRef, Path, Problem } from "@lovely-nodes/core";
+import type { NodeTypeRef, ParmValue, Path, Problem } from "@lovely-nodes/core";
 import type { StreamProperties } from "./stream-properties.js";
 
 /** Why a compile failed: a core `validate` problem upstream of the target, or one of the compiler's own. */
@@ -17,6 +17,22 @@ export type CompileProblem =
   | { readonly type: "nothing-to-compile"; readonly path: Path }
   /** The rewrite passes still changed the graph after `rounds` rounds; `pass` is the runaway (ADR 0011). */
   | { readonly type: "rewrite-limit"; readonly pass: string; readonly rounds: number }
+  /**
+   * A block end's `iterations` is not a whole number from 0 to `max` (ADR 0029), so the
+   * compile cannot unroll the block. `value` is the parm as stored.
+   */
+  | { readonly type: "block-iterations"; readonly path: Path; readonly parm: string; readonly value: ParmValue | undefined; readonly max: number }
+  /**
+   * A node inside a block whose end runs 0 iterations is read from outside the block (or
+   * is the target): with no iteration, there is no result to read. `end` is the block's end.
+   */
+  | { readonly type: "block-tap-without-iterations"; readonly path: Path; readonly end: Path }
+  /**
+   * Two blocks cross (each holds a begin or end of the other) instead of nesting, so
+   * neither can be unrolled first. `path` is one block's end, `other` the member of the
+   * other block inside it.
+   */
+  | { readonly type: "blocks-overlap"; readonly path: Path; readonly other: Path }
   /** A file writer that is not the target; it has no output to feed anything with. */
   | { readonly type: "misplaced-output"; readonly path: Path }
   /**

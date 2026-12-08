@@ -102,8 +102,10 @@ describe("emitNode with the ffmpeg table", () => {
     expect(textOf(emitNode(ffmpegEmitters, "ffmpeg::aconcat::v1", {}, { multiInputs: 2 }))).toBe("concat=n=2:v=0:a=1");
   });
 
-  it("has an emitter for every ffmpeg node type", () => {
-    for (const nodeType of ffmpegNodeTypes) expect(Object.hasOwn(ffmpegEmitters, nodeType.type)).toBe(true);
+  it("has an emitter for every ffmpeg node type but the block's, which the compile unrolls away", () => {
+    for (const nodeType of ffmpegNodeTypes) {
+      expect(Object.hasOwn(ffmpegEmitters, nodeType.type), nodeType.type).toBe(nodeType.block === undefined);
+    }
   });
 
   it("returns undefined for a type without an emitter", () => {

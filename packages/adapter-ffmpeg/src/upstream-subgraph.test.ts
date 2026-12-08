@@ -1,5 +1,8 @@
 import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE, type Graph, type GraphNode } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
+import { ffmpegTypes } from "./node-types.js";
+import { create, wire } from "./test/build-graph.js";
+import { loopGraph } from "./test/block-graphs.js";
 import { upstreamSubgraph } from "./upstream-subgraph.js";
 
 const flip: GraphNode = { type: "ffmpeg::hflip::v1", parms: {}, flags: {} };
@@ -120,6 +123,46 @@ describe("upstreamSubgraph", () => {
         wires: [w("/sub", "/b"), w("/b", "/sub"), w("/sub/in1", "/sub/a"), w("/sub/a", "/sub/out1")],
       };
       expect(upstreamSubgraph(graph, "/b")).toEqual({ ok: false, loop: "/b" });
+    });
+  });
+
+  describe("with node types, blocks are taken whole", () => {
+    // testsrc1 → block_begin1 → hflip1 → vflip1 → block_end1, and hflip1 → scale1 outside.
+    const tapped = (): Graph =>
+      loopGraph(["ffmpeg::hflip::v1", "ffmpeg::vflip::v1"], 2, [create("ffmpeg::scale::v1"), wire("/hflip1", "/scale1")]);
+
+    it("takes the end and the rest of the body for a tap from inside the block", () => {
+      const result = upstreamSubgraph(tapped(), "/scale1", ffmpegTypes);
+      expect(result.ok && Object.keys(result.graph.nodes).sort()).toEqual([
+        "/block_begin1",
+        "/block_end1",
+        "/hflip1",
+        "/scale1",
+        "/testsrc1",
+        "/vflip1",
+      ]);
+    });
+
+    it("takes only what is upstream without node types", () => {
+      const result = upstreamSubgraph(tapped(), "/scale1");
+      expect(result.ok && Object.keys(result.graph.nodes).sort()).toEqual(["/block_begin1", "/hflip1", "/scale1", "/testsrc1"]);
+    });
+
+    it("takes every begin naming a taken end, with its upstream", () => {
+      const graph = loopGraph(["ffmpeg::hflip::v1"], 2, [
+        create("ffmpeg::testsrc::v1"),
+        create("ffmpeg::block_begin::v1", { block: "../block_end1" }),
+        wire("/testsrc2", "/block_begin2"),
+      ]);
+      const result = upstreamSubgraph(graph, "/block_end1", ffmpegTypes);
+      expect(result.ok && Object.keys(result.graph.nodes).sort()).toEqual([
+        "/block_begin1",
+        "/block_begin2",
+        "/block_end1",
+        "/hflip1",
+        "/testsrc1",
+        "/testsrc2",
+      ]);
     });
   });
 });

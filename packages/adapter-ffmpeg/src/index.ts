@@ -25,6 +25,8 @@ export { formatCommand, shellQuote } from "./format-command.js";
 export {
   aconcat,
   amix,
+  blockBegin,
+  blockEnd,
   concat,
   crop,
   drawtext,
@@ -48,3 +50,5 @@ export { d4FusionPass } from "./d4-fusion.js";
 export { ffmpegRewritePasses } from "./rewrite-passes.js";
 export { separateSequentialBranches } from "./separate-branches.js";
 export type { BranchOptions, BranchSeparation } from "./separate-branches.js";
+export { MAX_BLOCK_ITERATIONS, unrollBlocks } from "./unroll-blocks.js";
+export type { UnrolledBlocks } from "./unroll-blocks.js";
