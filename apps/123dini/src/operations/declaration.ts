@@ -84,11 +84,76 @@ export type OperationDeclaration = {
    */
   readonly multiInput?: MultiInputDeclaration;
   readonly parms: readonly ParmDeclaration[];
+  /** Multiparms, drawn after the parms: a variable number of instances of a block of parms. */
+  readonly multiparms?: readonly MultiParmDeclaration[];
   /** Buttons, drawn after the parms. */
   readonly buttons?: readonly ButtonDeclaration[];
   /** What the viewport selects for this node when Enter is pressed over it (ADR 0016). */
   readonly selector?: SelectorDeclaration;
 };
+
+/**
+ * A multiparm, as Houdini's (lovely-nodes 0.3): its count is an int parm `name`; each
+ * block parm's name holds one `#`, the instance number from 1 (`pt#x` → `pt1x`, `pt2x`).
+ */
+export type MultiParmDeclaration = {
+  readonly name: string;
+  /** The count's label, e.g. `Number of Points`. */
+  readonly label: string;
+  /** Instances a new node starts with. */
+  readonly default: number;
+  readonly help: string;
+  readonly parms: readonly ParmDeclaration[];
+};
+
+/** A block parm's name for instance `index`: its `#` replaced by the number. */
+export function instanceName(blockName: string, index: number): string {
+  return blockName.replace("#", String(index));
+}
+
+/** How many instances a node holding `parms` has: a whole number from 0, else 0. */
+export function multiparmCount(parms: Parms, multi: MultiParmDeclaration): number {
+  const value = parms[multi.name];
+  return typeof value === "number" && Number.isFinite(value) && value > 0 ? Math.floor(value) : 0;
+}
+
+/** The count of a multiparm as a parm declaration (an int). */
+export function countParm(multi: MultiParmDeclaration): ParmDeclaration {
+  return { name: multi.name, label: multi.label, kind: "int", default: multi.default, help: multi.help };
+}
+
+/**
+ * The declaration of the parm a node stores as `name`: a plain parm, a multiparm's
+ * count, or a block parm of any instance (`pt3y` matches `pt#y`), renamed to `name`.
+ */
+export function findParm(declaration: OperationDeclaration, name: string): ParmDeclaration | undefined {
+  const plain = declaration.parms.find((parm) => parm.name === name);
+  if (plain !== undefined) return plain;
+  for (const multi of declaration.multiparms ?? []) {
+    if (multi.name === name) return countParm(multi);
+    for (const parm of multi.parms) {
+      const [before, after] = parm.name.split("#") as [string, string | undefined];
+      if (after === undefined || !name.startsWith(before) || !name.endsWith(after)) continue;
+      const number = name.slice(before.length, name.length - after.length);
+      if (/^[1-9]\d*$/.test(number)) return { ...parm, name };
+    }
+  }
+  return undefined;
+}
+
+/**
+ * Every parm a node holding `parms` has, as the cook fills them: the plain parms, then
+ * per multiparm its count and each instance's block parms, renamed.
+ */
+export function declaredParms(declaration: OperationDeclaration, parms: Parms): ParmDeclaration[] {
+  const out: ParmDeclaration[] = [...declaration.parms];
+  for (const multi of declaration.multiparms ?? []) {
+    out.push(countParm(multi));
+    const count = multiparmCount(parms, multi);
+    for (let index = 1; index <= count; index++) for (const parm of multi.parms) out.push({ ...parm, name: instanceName(parm.name, index) });
+  }
+  return out;
+}
 
 /** A class of elements the viewport picks for a node's group pattern. */
 export type SelectorClass = "point" | "primitive" | "edge";
@@ -196,8 +261,9 @@ export function vectorParms(
   fallback: number,
   help: string,
   range: readonly [number, number] = [-10, 10],
+  size: 2 | 3 | 4 = 3,
 ): ParmDeclaration[] {
-  return (["x", "y", "z"] as const).map((axis) => ({
+  return (["x", "y", "z", "w"] as const).slice(0, size).map((axis) => ({
     name: `${prefix}${axis}`,
     label: `${label} ${axis.toUpperCase()}`,
     kind: "float",

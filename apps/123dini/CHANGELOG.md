@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Add takes its points one by one (Number of Points, then Use Point and Position for each), and Attribute Create makes several attributes in one node (Number of Attributes), as in Houdini. Breaking: an Add or Attribute Create saved before loses its points or attribute settings; set them again.
 - Group parms have a ▾ menu listing the groups of the node's input (of the class Group Type names); a pick adds the group to the pattern, or takes it out.
 - Vector parms (Size, Center, Translate, …) are one row of three fields in the Parameter panel. Scenes load as before.
 - lovely-nodes 0.3: type an expression straight into a number field (`(ch ../box1/sizey) * 2`), and right-click a parm to copy it or paste a reference.

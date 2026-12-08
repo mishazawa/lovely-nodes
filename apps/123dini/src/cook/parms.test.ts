@@ -60,3 +60,42 @@ describe("sameNodeParms", () => {
     expect(sameNodeParms({ type: "problem", message: "m" }, { type: "parms", parms: {} })).toBe(false);
   });
 });
+
+describe("nodeParms with a multiparm", () => {
+  const multi: OperationDeclaration = {
+    ...declaration,
+    parms: [{ name: "on", label: "On", kind: "toggle", default: false, help: "A toggle." }],
+    multiparms: [
+      {
+        name: "points",
+        label: "Points",
+        default: 1,
+        help: "A count.",
+        parms: [
+          { name: "use#", label: "Use", kind: "toggle", default: true, help: "Per instance." },
+          { name: "pt#x", label: "X", kind: "float", default: 0.5, help: "Per instance.", tuple: { name: "pt#", label: "P" } },
+        ],
+      },
+    ],
+  };
+  const multiProbe: Operation = { declaration: multi, run: () => { throw new Error("not run here"); } };
+
+  function multiParmsOf(parms: Record<string, ParmValue>) {
+    const node: GraphNode = { type: "sop::probe::v1", parms, flags: {} };
+    const graph = { nodes: { "/p": node }, wires: [] } as unknown as Graph;
+    return nodeParms(createParmEvaluator(graph, () => multiProbe), "/p", multi);
+  }
+
+  it("fills the count's default and each instance's block from its defaults", () => {
+    expect(multiParmsOf({})).toEqual({ type: "parms", parms: { on: false, points: 1, use1: true, pt1x: 0.5 } });
+    expect(multiParmsOf({ points: 2, pt2x: 4 })).toEqual({ type: "parms", parms: { on: false, points: 2, use1: true, pt1x: 0.5, use2: true, pt2x: 4 } });
+  });
+
+  it("evaluates an instance's expression, and one referring to an instance parm", () => {
+    expect(multiParmsOf({ points: 2, pt1x: { expr: "1 + 1" }, pt2x: { expr: "(ch pt1x) * 2" } })).toMatchObject({ type: "parms", parms: { pt1x: 2, pt2x: 4 } });
+  });
+
+  it("leaves out instances past the count", () => {
+    expect(multiParmsOf({ points: 0, use1: false })).toEqual({ type: "parms", parms: { on: false, points: 0 } });
+  });
+});

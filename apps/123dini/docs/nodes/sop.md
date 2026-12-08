@@ -4,8 +4,8 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 
 | Node | Name | Tab | What it does |
 |---|---|---|---|
-| [Add](#add) | `add` |  | Adds points at the positions listed in Points, after the input's points. |
-| [Attribute Create](#attribute-create) | `attribcreate` | `ac` | Adds an attribute, or sets an existing one, to a value on the elements of a group. |
+| [Add](#add) | `add` |  | Adds the points listed under Number of Points, after the input's points. |
+| [Attribute Create](#attribute-create) | `attribcreate` | `ac` | Adds attributes, or sets existing ones, to a value on the elements of a group. |
 | [Attribute Promote](#attribute-promote) | `attribpromote` | `ap` | Moves an attribute from one class to another, combining the values each new element gathers by Average, Minimum, Maximum, Sum, First or Last. |
 | [Attribute Transfer](#attribute-transfer) | `attribtransfer` | `at` | Copies point attributes from the second input onto the nearest points of the first, blending neighbours within Blend Width. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
@@ -45,7 +45,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 
 `sop::add::v1` · new nodes are named `add1`, `add2`, … · Tab finds it by `add`, `point`, `points`
 
-Adds points at the positions listed in Points, after the input's points. Can delete the input's primitives and keep its points, and remove points no primitive uses.
+Adds the points listed under Number of Points, after the input's points. Can delete the input's primitives and keep its points, and remove points no primitive uses.
 
 **Inputs:**
 
@@ -61,13 +61,15 @@ Adds points at the positions listed in Points, after the input's points. Can del
 |---|---|---|---|---|
 | Delete Geometry But Keep Points | `keep` | toggle | `false` | Remove every primitive of the input (and its vertices); its points stay, with their attributes and groups. |
 | Remove Unused Points | `remove` | toggle | `false` | Remove the input's points that no primitive uses. Points added here are kept. |
-| Points | `points` | string | (empty) | Points to add, separated by spaces, each as x,y,z (missing components are 0), e.g. 0,0,0 1,0,0 0,1,0. |
+| Number of Points | `points` | multi | 0 | How many points to add, each with its own Use Point and Position. A multiparm: its count, then the block below once per instance, `#` standing for the instance number from 1. |
+| Point # | `usept#` | toggle | `true` | Add this point; off leaves it out. |
+| Position | `pt#` | float×3 | `0`, `0`, `0` | Where the point is. A tuple, stored as `pt#x`, `pt#y`… . |
 
 ## Attribute Create
 
 `sop::attribcreate::v1` · new nodes are named `attribcreate1`, `attribcreate2`, … · Tab finds it by `ac`, `attribcreate`, `attribute`, `attributecreate`, `attrib`
 
-Adds an attribute, or sets an existing one, to a value on the elements of a group. Elements outside the group keep their value, or get Default on a new attribute.
+Adds attributes, or sets existing ones, to a value on the elements of a group. Elements outside the group keep their value, or get Default on a new attribute.
 
 **Inputs:**
 
@@ -81,19 +83,14 @@ Adds an attribute, or sets an existing one, to a value on the elements of a grou
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
-| Group | `group` | string | (empty) | Which elements of the Class to set: names, globs, numbers and ranges, `^` to exclude. Empty: every one. Not used for Detail. |
-| Name | `name` | string | `attribute1` | The attribute's name: letters, digits and _, not starting with a digit. |
-| Class | `class` | menu | `point` | Which elements get the attribute. One of `detail` (Detail), `primitive` (Primitive), `point` (Point), `vertex` (Vertex). |
-| Type | `type` | menu | `float` | The attribute's type: as many components of Value as it has, or String. One of `float` (Float), `int` (Integer), `vector2` (Vector 2), `vector` (Vector 3), `vector4` (Vector 4), `string` (String). |
-| Value | `value1` | float | `0` | Component 1 of the value (used by types with 1 or more components). |
-| Value 2 | `value2` | float | `0` | Component 2 of the value (used by types with 2 or more components). |
-| Value 3 | `value3` | float | `0` | Component 3 of the value (used by types with 3 or more components). |
-| Value 4 | `value4` | float | `0` | Component 4 of the value (used by types with 4 or more components). |
-| Default | `default1` | float | `0` | Component 1 of the value elements outside the group get when the attribute is new. |
-| Default 2 | `default2` | float | `0` | Component 2 of the value elements outside the group get when the attribute is new. |
-| Default 3 | `default3` | float | `0` | Component 3 of the value elements outside the group get when the attribute is new. |
-| Default 4 | `default4` | float | `0` | Component 4 of the value elements outside the group get when the attribute is new. |
-| String | `string` | string | (empty) | The value of a String attribute. |
+| Group | `group` | string | (empty) | Which elements of each attribute's Class to set: names, globs, numbers and ranges, `^` to exclude. Empty: every one. Not used for Detail. |
+| Number of Attributes | `numattr` | multi | 1 | How many attributes to create, applied in order. A multiparm: its count, then the block below once per instance, `#` standing for the instance number from 1. |
+| Name | `name#` | string | `attribute1` | The attribute's name: letters, digits and _, not starting with a digit. Empty: this entry does nothing. |
+| Class | `class#` | menu | `point` | Which elements get the attribute. One of `detail` (Detail), `primitive` (Primitive), `point` (Point), `vertex` (Vertex). |
+| Type | `type#` | menu | `float` | The attribute's type: as many components of Value as it has, or String. One of `float` (Float), `int` (Integer), `vector2` (Vector 2), `vector` (Vector 3), `vector4` (Vector 4), `string` (String). |
+| Value | `value#` | float×4 | `0`, `0`, `0`, `0` | The value, as many components as the type has. A tuple, stored as `value#x`, `value#y`… . |
+| Default | `default#` | float×4 | `0`, `0`, `0`, `0` | What elements outside the group get when the attribute is new. A tuple, stored as `default#x`, `default#y`… . |
+| String | `string#` | string | (empty) | The value of a String attribute. |
 
 ## Attribute Promote
 
