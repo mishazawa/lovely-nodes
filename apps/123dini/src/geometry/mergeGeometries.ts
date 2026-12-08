@@ -4,6 +4,7 @@
 // default or is out of the group. The detail takes each attribute from the first
 // geometry that has it.
 import { createAttribute, type Attribute } from "./attribute.js";
+import { mergeEdgeGroups } from "./edges.js";
 import { emptyGeometry, type AttributeMap, type ElementTable, type Geometry, type GroupMap } from "./geometry.js";
 import { createStringInterner } from "./stringTable.js";
 
@@ -32,9 +33,11 @@ export function mergeGeometries(geometries: readonly Geometry[]): MergeResult {
   const primStart = new Int32Array(primCount + 1);
   const primClosed = new Uint8Array(primCount);
   let pointBase = 0;
+  const pointOffsets: number[] = [];
   let vertexBase = 0;
   let primBase = 0;
   for (const geometry of geometries) {
+    pointOffsets.push(pointBase);
     for (let v = 0; v < geometry.vertices.count; v++) vertexPoint[vertexBase + v] = (geometry.vertexPoint[v] as number) + pointBase;
     for (let prim = 1; prim <= geometry.primitives.count; prim++) {
       primStart[primBase + prim] = (geometry.primStart[prim] as number) + vertexBase;
@@ -54,6 +57,7 @@ export function mergeGeometries(geometries: readonly Geometry[]): MergeResult {
       vertexPoint,
       primStart,
       primClosed,
+      edgeGroups: mergeEdgeGroups(geometries.map((g, i) => ({ groups: g.edgeGroups, offset: pointOffsets[i] as number }))),
     },
     conflicts,
   };

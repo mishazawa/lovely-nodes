@@ -29,6 +29,16 @@ describe("selectionNode", () => {
     expect(group === undefined ? undefined : [...group].flatMap((m, i) => (m === 1 ? [i] : []))).toEqual([4]);
   });
 
+  it("makes an edge Group named by the picked edges' point pairs", () => {
+    const graph = initialGraph(nodeTypes);
+    const made = selectionNode(graph, "/", INITIAL_WRANGLE, "group", { type: "edge", elements: [0, 1], pairs: [0, 1, 0, 3] });
+    const applied = applyTransaction(graph, made.commands, nodeTypes);
+    if (!applied.ok) return expect.fail(JSON.stringify(applied.error));
+    expect(applied.graph.nodes["/group1"]?.parms).toMatchObject({ basegroup: "p0-1 p0-3", grouptype: "edges" });
+    const pairs = cookDisplay(applied.graph, "/", EMPTY_COOK_CACHE).geometry?.edgeGroups.get("group1");
+    expect(pairs === undefined ? undefined : Array.from(pairs)).toEqual([0, 1, 0, 3]);
+  });
+
   it("picks a name no node has", () => {
     const graph = initialGraph(nodeTypes);
     const once = applyTransaction(graph, selectionNode(graph, "/", INITIAL_WRANGLE, "delete", { type: "primitive", elements: [0] }).commands, nodeTypes);

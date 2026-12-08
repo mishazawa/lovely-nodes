@@ -29,6 +29,9 @@ A named, typed column on one table: `float`, `vector2`, `vector` (three floats),
 **Group**
 A named boolean column on points, vertices or primitives: which elements belong to the group. Groups are not attributes and have their own names per table.
 
+**Edge** / **Edge group**
+An edge is an unordered pair of points that some primitive joins as consecutive corners. An edge group is a named set of such pairs kept on the geometry (ADR 0015), not a column of a table; a pair whose points are no longer joined stays in the group but selects nothing. Edge patterns name edges as `p3-7`.
+
 **Group pattern**
 Text naming elements of one table: group names and globs (`left*`), numbers and ranges (`0-10:2`), `*` for all, `^` to exclude. An empty pattern is every element. Every node's Group parm takes one.
 

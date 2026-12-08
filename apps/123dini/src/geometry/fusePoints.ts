@@ -6,6 +6,7 @@
 import { createAttribute } from "./attribute.js";
 import { positions, type Geometry } from "./geometry.js";
 import { nearestPointsInGrid, pointGrid } from "./pointGrid.js";
+import { remapEdgeGroups } from "./edges.js";
 import { removeElements } from "./removeElements.js";
 import { withAttribute } from "./withAttribute.js";
 
@@ -81,7 +82,7 @@ export function fusePoints(geometry: Geometry, options: FuseOptions): FuseResult
   }
   const vertexPoint = new Int32Array(geometry.vertexPoint.length);
   for (let v = 0; v < vertexPoint.length; v++) vertexPoint[v] = root[geometry.vertexPoint[v] as number] as number;
-  const rewired = withAttribute({ ...geometry, vertexPoint }, "point", "P", { ...createAttribute("vector", 0), values: moved });
+  const rewired = withAttribute({ ...geometry, vertexPoint, edgeGroups: remapEdgeGroups(geometry.edgeGroups, root) }, "point", "P", { ...createAttribute("vector", 0), values: moved });
 
   // Repeated vertices: the same point as the one before (round the end, for a closed polygon).
   const { primStart, primClosed } = geometry;

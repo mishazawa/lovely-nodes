@@ -279,6 +279,8 @@ function assemble(geometry: Geometry, built: readonly Built[], newSources: reado
     vertexPoint,
     primStart,
     primClosed,
+    // The input's points keep their numbers; new ones come after them.
+    edgeGroups: geometry.edgeGroups,
   };
   result = withAttribute(result, "point", "P", { ...createAttribute("vector", 0), values: moved });
   // A group for each part that is output and named.

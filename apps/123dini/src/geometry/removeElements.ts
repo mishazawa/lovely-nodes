@@ -5,6 +5,7 @@
 // removed point (a vertex cannot refer to nothing). A primitive left with no
 // vertices or too few stays; removing it is the caller's choice.
 import type { ElementTable, Geometry } from "./geometry.js";
+import { remapEdgeGroups } from "./edges.js";
 import { gatherTable } from "./gatherRows.js";
 
 /** Which elements to remove: one byte per row, non-zero to remove. A missing mask removes none of that class. */
@@ -70,6 +71,7 @@ export function removeElements(geometry: Geometry, masks: RemovalMasks): Geometr
     vertexPoint,
     primStart,
     primClosed: primSources.length === primitives.count ? geometry.primClosed : primClosed,
+    edgeGroups: pointSources.length === points.count ? geometry.edgeGroups : remapEdgeGroups(geometry.edgeGroups, newPoint),
   };
 }
 

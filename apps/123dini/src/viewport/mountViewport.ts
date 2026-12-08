@@ -3,17 +3,20 @@
 // something changed. It draws the geometry it is given and knows nothing about the
 // graph: what a selection is used for (Delete makes a Blast) is the app's, through
 // `onSelectionCommand`.
-// Keys over the viewport: F frames; S enters select mode, 2 picks points, 4 picks
-// primitives, Esc goes back to view mode; Delete/Backspace and G send the selection.
+// Keys over the viewport: F frames; S enters select mode, 2 picks points, 3 edges, 4
+// primitives, Esc goes back to view mode; Delete/Backspace and G send the selection
+// (edges: only G, ADR 0015).
 // Two buttons in the corner show point and primitive numbers.
-import { emptyGeometry, type Geometry } from "../geometry/index.js";
+import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.js";
 import { geometryBounds } from "./bounds.js";
 import { DEFAULT_CAMERA, dolly, frameBounds, type Camera } from "./camera.js";
 import { highlightBuffers, meshBuffers, NO_HIGHLIGHT } from "./meshBuffers.js";
 import {
   applyPick,
   cameraRay,
+  edgesInRect,
   numberLabels,
+  pickEdge,
   pickModeFor,
   pickPoint,
   pickPrimitive,
@@ -27,8 +30,11 @@ import {
 import { applyGesture, gestureFor, selectModeGestureFor, type CameraGesture, type PressGesture } from "./pointerGesture.js";
 import { createRenderer } from "./renderer.js";
 
-/** The picked elements: their class and numbers, ascending. */
-export type ComponentSelection = { readonly type: ComponentType; readonly elements: readonly number[] };
+/**
+ * The picked elements: their class and numbers, ascending. Edges are numbered as in
+ * `geometryEdges`; a command's selection also carries their point pairs, flattened.
+ */
+export type ComponentSelection = { readonly type: ComponentType; readonly elements: readonly number[]; readonly pairs?: readonly number[] };
 
 /** What the user asked to do with the selection: delete it, or make a group of it. */
 export type SelectionCommand = "delete" | "group";
@@ -136,12 +142,13 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   }
 
   function showHud(): void {
-    const what = selection.type === "point" ? "points" : "primitives";
+    const what = selection.type === "point" ? "points" : selection.type === "edge" ? "edges" : "primitives";
     const count = selection.elements.length;
+    const commands = selection.type === "edge" ? "G group" : "Del blast · G group";
     hud.textContent = selectMode
-      ? `Select ${what} · ${count} selected · 2 points · 4 primitives · Alt+drag tumbles · Del blast · G group · Esc view`
+      ? `Select ${what} · ${count} selected · 2 points · 3 edges · 4 primitives · Alt+drag tumbles · ${commands} · Esc view`
       : count > 0
-        ? `${count} ${what} selected · S select · Del blast · G group`
+        ? `${count} ${what} selected · S select · ${commands}`
         : "S to select";
   }
 
@@ -233,11 +240,18 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       const hit =
         selection.type === "point"
           ? pickPoint(projected, x1, y1, POINT_RADIUS)
-          : pickPrimitive(geometry, cameraRay(camera, width, height, x1, y1), { projected, x: x1, y: y1, radius: POINT_RADIUS });
+          : selection.type === "edge"
+            ? pickEdge(geometry, projected, x1, y1, POINT_RADIUS)
+            : pickPrimitive(geometry, cameraRay(camera, width, height, x1, y1), { projected, x: x1, y: y1, radius: POINT_RADIUS });
       picked = hit < 0 ? [] : [hit];
     } else {
       const rect: PixelRect = { x0, y0, x1, y1 };
-      picked = selection.type === "point" ? pointsInRect(projected, rect) : primitivesInRect(geometry, projected, rect);
+      picked =
+        selection.type === "point"
+          ? pointsInRect(projected, rect)
+          : selection.type === "edge"
+            ? edgesInRect(geometry, projected, rect)
+            : primitivesInRect(geometry, projected, rect);
     }
     setSelection({ type: selection.type, elements: applyPick(selection.elements, picked, mode) });
   }
@@ -262,15 +276,26 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     } else if (key === "escape") {
       event.preventDefault();
       setSelectMode(false);
-    } else if (key === "2" || key === "4") {
+    } else if (key === "2" || key === "3" || key === "4") {
       event.preventDefault();
-      const type: ComponentType = key === "2" ? "point" : "primitive";
+      const type: ComponentType = key === "2" ? "point" : key === "3" ? "edge" : "primitive";
       setSelectMode(true);
       if (type !== selection.type) setSelection({ type, elements: [] });
     } else if ((key === "delete" || key === "backspace" || key === "g") && selection.elements.length > 0) {
+      // Edges can be grouped, not deleted (Blast works on points and primitives).
+      if (selection.type === "edge" && key !== "g") return;
       event.preventDefault();
-      options.onSelectionCommand?.(key === "g" ? "group" : "delete", selection);
+      options.onSelectionCommand?.(key === "g" ? "group" : "delete", withPairs(selection));
     }
+  }
+
+  /** An edge selection with its point pairs, for the app to name; others as they are. */
+  function withPairs(chosen: ComponentSelection): ComponentSelection {
+    if (chosen.type !== "edge" || geometry === undefined) return chosen;
+    const edges = geometryEdges(geometry);
+    const pairs: number[] = [];
+    for (const e of chosen.elements) if (e * 2 < edges.length) pairs.push(edges[e * 2] as number, edges[e * 2 + 1] as number);
+    return { ...chosen, pairs };
   }
 
   function setSelectMode(on: boolean): void {
@@ -303,7 +328,8 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
         before !== undefined &&
         next !== undefined &&
         before.points.count === next.points.count &&
-        before.primitives.count === next.primitives.count;
+        before.primitives.count === next.primitives.count &&
+        (selection.type !== "edge" || geometryEdges(before).length === geometryEdges(next).length);
       setSelection(kept ? selection : { type: selection.type, elements: [] });
       if (!framedOnce && next !== undefined && next.points.count > 0) {
         framedOnce = true;

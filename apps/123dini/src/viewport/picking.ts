@@ -3,10 +3,11 @@
 // element numbers out, so it is tested headless. Occlusion is ignored for box picks:
 // a box takes every element whose centre projects into it, hidden or not.
 import { mat4, vec4 } from "gl-matrix";
-import { positions, triangulate, type Geometry } from "../geometry/index.js";
+import { geometryEdges, positions, triangulate, type Geometry } from "../geometry/index.js";
 import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 
-export type ComponentType = "point" | "primitive";
+/** What is picked: points, primitives, or edges (numbered as in `geometryEdges`, ADR 0015). */
+export type ComponentType = "point" | "primitive" | "edge";
 
 export type Ray = { readonly origin: readonly [number, number, number]; readonly direction: readonly [number, number, number] };
 
@@ -182,6 +183,43 @@ export function primitivesInRect(geometry: Geometry, projected: Float32Array, re
   return out;
 }
 
+/** The edge (its number in `geometryEdges`) passing nearest pixel (x, y) within `radius` pixels, both ends in front of the eye, or -1. */
+export function pickEdge(geometry: Geometry, projected: Float32Array, x: number, y: number, radius: number): number {
+  const edges = geometryEdges(geometry);
+  let best = -1;
+  let bestDistance = radius;
+  for (let e = 0; e * 2 < edges.length; e++) {
+    const a = edges[e * 2] as number;
+    const b = edges[e * 2 + 1] as number;
+    if ((projected[a * 3 + 2] as number) <= 0 || (projected[b * 3 + 2] as number) <= 0) continue;
+    const ax = projected[a * 3] as number, ay = projected[a * 3 + 1] as number;
+    const dx = (projected[b * 3] as number) - ax, dy = (projected[b * 3 + 1] as number) - ay;
+    const length2 = dx * dx + dy * dy;
+    const s = length2 === 0 ? 0 : Math.min(1, Math.max(0, ((x - ax) * dx + (y - ay) * dy) / length2));
+    const distance = Math.hypot(ax + s * dx - x, ay + s * dy - y);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = e;
+    }
+  }
+  return best;
+}
+
+/** The edges whose midpoint projects into the rectangle, both ends in front of the eye. */
+export function edgesInRect(geometry: Geometry, projected: Float32Array, rect: PixelRect): number[] {
+  const edges = geometryEdges(geometry);
+  const out: number[] = [];
+  for (let e = 0; e * 2 < edges.length; e++) {
+    const a = edges[e * 2] as number;
+    const b = edges[e * 2 + 1] as number;
+    if ((projected[a * 3 + 2] as number) <= 0 || (projected[b * 3 + 2] as number) <= 0) continue;
+    const mx = ((projected[a * 3] as number) + (projected[b * 3] as number)) / 2;
+    const my = ((projected[a * 3 + 1] as number) + (projected[b * 3 + 1] as number)) / 2;
+    if (inside(rect, mx, my)) out.push(e);
+  }
+  return out;
+}
+
 /** The selection after a pick: element numbers, ascending, each once. */
 export function applyPick(selection: readonly number[], picked: readonly number[], mode: PickMode): number[] {
   const result = new Set(mode === "replace" ? [] : selection);
@@ -209,7 +247,7 @@ export type NumberLabel = { readonly text: string; readonly x: number; readonly 
  * Point or primitive numbers to draw, at the point or the primitive's centre, for the
  * elements in front of the eye and inside the viewport; at most `limit` of them.
  */
-export function numberLabels(geometry: Geometry, type: ComponentType, projected: Float32Array, width: number, height: number, limit: number): NumberLabel[] {
+export function numberLabels(geometry: Geometry, type: "point" | "primitive", projected: Float32Array, width: number, height: number, limit: number): NumberLabel[] {
   const labels: NumberLabel[] = [];
   const visible = (x: number, y: number) => x >= 0 && x <= width && y >= 0 && y <= height;
   if (type === "point") {

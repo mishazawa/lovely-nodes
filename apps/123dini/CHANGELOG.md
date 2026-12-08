@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Edge groups. The Group node makes them (type Edges, by pattern such as `p0-1 p3-7`, bounding box or the angle between faces), the viewport picks edges with 3 and G groups them, and every node keeps them on the right points.
 - New node: Sweep. It carries a ribbon, a square or round tube, or the shapes of its second input along curves, with Scale, Twist, Roll and End Caps; the section does not twist on its own, and follows up (or N) on the curve where given.
 - New node: Subdivide. Catmull-Clark smoothing of polygons, Depth levels deep; point attributes are smoothed with the shape, vertex attributes such as uv interpolated across faces, and the border of an open surface keeps its corners or rounds them.
 - New node: Clip. It cuts polygons and polylines by a plane and keeps the part above it, below it, or both; attributes are interpolated where they are cut.

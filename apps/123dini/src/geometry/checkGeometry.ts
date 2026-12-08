@@ -9,6 +9,16 @@ export function checkGeometry(geometry: Geometry): string[] {
   const problems: string[] = [];
   const { points, vertices, primitives, detail, vertexPoint, primStart, primClosed } = geometry;
 
+  for (const [name, pairs] of geometry.edgeGroups) {
+    if (pairs.length % 2 !== 0) problems.push(`edge group ${name}: ${pairs.length} numbers, not pairs`);
+    for (let i = 0; i + 1 < pairs.length; i += 2) {
+      const a = pairs[i] as number;
+      const b = pairs[i + 1] as number;
+      if (a < 0 || b >= points.count || a >= b) problems.push(`edge group ${name}: pair ${a}-${b} is not two points of ${points.count} in order`);
+      else if (i >= 2 && (pairs[i - 2] as number) * points.count + (pairs[i - 1] as number) >= a * points.count + b) problems.push(`edge group ${name}: pair ${a}-${b} is out of order or repeated`);
+    }
+  }
+
   const p = points.attributes.get("P");
   if (p === undefined) problems.push("points have no P attribute");
   else if (p.type !== "vector") problems.push(`P is ${p.type}, not vector`);

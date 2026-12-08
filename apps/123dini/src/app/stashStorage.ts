@@ -37,7 +37,8 @@ export async function openStashStorage(name: string): Promise<StashStorage> {
     for (let i = 0; i < keys.length; i++) {
       const key = keys[i];
       const geometry = values[i];
-      if (typeof key === "string" && geometry !== undefined) stash.set(key, geometry);
+      // Geometry stored before edge groups (ADR 0015) has none.
+      if (typeof key === "string" && geometry !== undefined) stash.set(key, { ...geometry, edgeGroups: geometry.edgeGroups ?? new Map() });
     }
     return stash;
   }
