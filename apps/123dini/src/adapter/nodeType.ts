@@ -14,8 +14,6 @@ export function nodeTypeRefOf(name: string, version: number = FIRST_VERSION): No
 }
 
 function parmTemplateOf(parm: ParmDeclaration): ParmTemplate {
-  // `parm.multiline` is dropped: lovely-nodes' ParmTemplate has no multiline string
-  // parm yet (a request to lovely-nodes, docs/ARCHITECTURE.md "Open decisions").
   return {
     name: parm.name,
     label: parm.label,
@@ -26,6 +24,7 @@ function parmTemplateOf(parm: ParmDeclaration): ParmTemplate {
       ? {}
       : { menuItems: parm.menu.map((item) => item.token), menuLabels: parm.menu.map((item) => item.label) }),
     ...(parm.range === undefined ? {} : { range: parm.range }),
+    ...(parm.multiline === true ? { multiline: true } : {}),
   };
 }
 

@@ -11,6 +11,7 @@ import {
 } from "../geometry/index.js";
 import { DEFAULT_WRANGLE_SNIPPET } from "../operations/index.js";
 import { cookDisplay } from "./cookDisplay.js";
+import { editorProblems } from "./editorProblems.js";
 import { INITIAL_SOURCE, INITIAL_WRANGLE, initialGraph } from "./initialGraph.js";
 import { problemLines } from "./problemLines.js";
 import { componentNames, formatNumber, spreadsheetTable } from "./spreadsheet.js";
@@ -68,6 +69,40 @@ describe("problemLines", () => {
       { path: "/w", severity: "error", text: "2:8 'nope' is not declared" },
       { path: "/x", severity: "warning", text: "plain" },
     ]);
+  });
+});
+
+describe("editorProblems", () => {
+  it("makes adapter problems: line:column and the snippet parm for a snippet problem, the bare message otherwise", () => {
+    const at = { line: 2, column: 8, offset: 17 };
+    const problems = [
+      { path: "/w", severity: "error", message: "'nope' is not declared", range: { start: at, end: at } },
+      { path: "/x", severity: "warning", message: "plain" },
+    ] as const;
+    expect(editorProblems(problems)).toEqual([
+      { type: "adapter", path: "/w", severity: "error", message: "2:8 'nope' is not declared", parm: "snippet" },
+      { type: "adapter", path: "/x", severity: "warning", message: "plain" },
+    ]);
+    expect(editorProblems([])).toEqual([]);
+  });
+
+  function cookWithSnippet(snippet: string) {
+    const graph = initialGraph(nodeTypes);
+    const wrangle = graph.nodes[INITIAL_WRANGLE];
+    if (wrangle === undefined) throw new Error("no wrangle");
+    const changed = { ...graph, nodes: { ...graph.nodes, [INITIAL_WRANGLE]: { ...wrangle, parms: { ...wrangle.parms, snippet } } } };
+    return editorProblems(cookDisplay(changed, "/", EMPTY_COOK_CACHE).problems);
+  }
+
+  it("marks a wrangle whose snippet does not compile as an error on its snippet parm", () => {
+    const problems = cookWithSnippet("@P.y += nope;");
+    expect(problems.length).toBeGreaterThan(0);
+    expect(problems[0]).toMatchObject({ type: "adapter", path: INITIAL_WRANGLE, severity: "error", parm: "snippet" });
+    expect(problems[0]?.message).toMatch(/^1:\d+ /);
+  });
+
+  it("gives an empty list for a clean cook", () => {
+    expect(cookWithSnippet(DEFAULT_WRANGLE_SNIPPET)).toEqual([]);
   });
 });
 

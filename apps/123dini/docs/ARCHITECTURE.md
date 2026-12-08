@@ -92,6 +92,7 @@ As in Houdini, geometry is four tables:
 ## Adapter
 
 - Maps each operation declaration to a lovely-nodes `NodeType` with reference `sop::<name>::v1` and port type `geometry` ([ADR 0004](adr/0004-node-type-names.md), provisional), and builds the registry together with lovely-nodes' `coreNodeTypes` (subnets, dots).
+- Passes a parm declaration's `multiline` on to the `ParmTemplate`, so the Parameter panel draws the wrangle's snippet as a multi-line field.
 - Maps a node type reference back to its operation for the cook.
 - Generates the node reference page `docs/nodes/sop.md` from the declarations (`nodeReferenceMarkdown`), kept current by a file-snapshot test (`src/adapter/registry.test.ts`), as lovely-nodes' adapter guide describes.
 
@@ -107,6 +108,7 @@ As in Houdini, geometry is four tables:
 - `index.html` lays out the viewport, the network view, the Parameter panel and the spreadsheet; `src/app/main.ts` mounts them.
 - Holds the cook cache and the current geometry, subscribes to the editor store, cooks, hands the result to the viewport and the spreadsheet.
 - The spreadsheet shows one table (points first, a switcher for vertices, primitives and detail) of the cooked geometry: one row per element (capped at 1000 rows), one column per attribute component, one per group. For now it shows the display node of the current network (see Open decisions). Beside it a problems panel lists the cook's problems (node path, `line:column` for snippet problems) and the `printf` log.
+- After every cook the app hands the cook's problems to `editorStore.setProblems` as lovely-nodes adapter problems (its ADR 0024; `src/app/editorProblems.ts`), the whole list each time, empty when clean: the network view marks the node red or yellow, and a snippet problem (`line:column` in its message) marks the Snippet parm. Only nodes upstream of the display node are cooked, so only they can be marked.
 - Until the viewport exists, the page is the network view, the Parameter panel, the spreadsheet and the problems panel.
 
 ## What is built, and what is next
@@ -123,6 +125,4 @@ Settle with the developer before building on them; record each as an ADR when se
 - How to compute normals for display: per face on the fly in the viewport, or an `N` attribute written by operations.
 - Which node the spreadsheet shows: the selected node (cooked on demand, cache shared with the display cook) or the display node. The first slice shows the display node.
 - Live or on-release cooking during parm drags. The first slice cooks live.
-- How the network view marks a node with a cook problem: lovely-nodes' editor marks only `validate` problems and has no public way to add ours; that is a request to lovely-nodes.
 - A wrangle's loop budget while the user waits: the wrangle passes a fixed 10 million iterations, lower than the snippet layer's 100 million, because cooks run on the main thread. Options: keep a fixed interactive budget, check elapsed time instead of counting iterations, or run cooks off the main thread (a worker) so a long snippet does not freeze the page.
-- A multiline string parm for snippets: `ParmDeclaration.multiline` is declared on the wrangle's snippet parm, but lovely-nodes' `ParmTemplate` has no such field, so the adapter drops it and the Parameter panel shows a one-line field. That is a request to lovely-nodes.
