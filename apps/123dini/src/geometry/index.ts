@@ -48,6 +48,8 @@ export { mixTable, rowMixBuilder } from "./mixRows.js";
 export type { RowMix } from "./mixRows.js";
 export { subdivide } from "./subdivide.js";
 export type { SubdivideBoundary, SubdivideOptions } from "./subdivide.js";
+export { polyBevel } from "./polyBevel.js";
+export type { BevelOptions, BevelProfile } from "./polyBevel.js";
 export { curveFrames, sectionsFromGeometry, sweepGeometry } from "./sweep.js";
 export type { CurveFrames, SweepOptions, SweepSection } from "./sweep.js";
 export type { FuseOptions, FuseResult } from "./fusePoints.js";

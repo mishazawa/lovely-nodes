@@ -17,6 +17,7 @@ import { merge } from "./merge.js";
 import { clip } from "./clip.js";
 import { mirror } from "./mirror.js";
 import { normal } from "./normal.js";
+import { polyBevelOperation } from "./polybevel.js";
 import { polyExtrudeOperation } from "./polyextrude.js";
 import { reverse } from "./reverse.js";
 import { testGeometry } from "./testgeometry.js";
@@ -61,6 +62,7 @@ export { merge, mergeDeclaration } from "./merge.js";
 export { clip, clipDeclaration } from "./clip.js";
 export { mirror, mirrorDeclaration } from "./mirror.js";
 export { normal, normalDeclaration } from "./normal.js";
+export { polyBevelDeclaration, polyBevelOperation } from "./polybevel.js";
 export { polyExtrudeDeclaration, polyExtrudeOperation } from "./polyextrude.js";
 export { reverse, reverseDeclaration } from "./reverse.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
@@ -73,4 +75,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyExtrudeOperation, reverse, sphere, subdivide, sweep, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, testGeometry, torus, tube, xform];

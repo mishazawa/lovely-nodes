@@ -20,6 +20,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Mirror](#mirror) | `mirror` |  | Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused. |
 | [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
+| [PolyBevel](#polybevel) | `polybevel` |  | Bevels edges: the faces move back from each edge and a strip of quads, round or flat, takes its place. |
 | [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
@@ -428,6 +429,31 @@ Computes the normal attribute N from the faces, on points, vertices, primitives 
 | Add Normals To | `type` | menu | `vertices` | Where N goes. Vertices keep edges sharper than the Cusp Angle hard; points are smooth everywhere. One of `points` (Points), `vertices` (Vertices), `primitives` (Primitives), `detail` (Detail). |
 | Cusp Angle | `cuspangle` | float | `60` | Vertices only: faces meeting at a sharper angle than this, in degrees, keep a hard edge. 180 smooths everything, 0 gives flat faces. |
 | Weighting Method | `method` | menu | `angle` | How much each face around a point counts: the same, by its corner's angle there, or by its area. One of `equal` (Each Vertex Equally), `angle` (By Vertex Angle), `area` (By Face Area). |
+
+## PolyBevel
+
+`sop::polybevel::v1` · new nodes are named `polybevel1`, `polybevel2`, … · Tab finds it by `polybevel`, `bevel`, `chamfer`, `fillet`
+
+Bevels edges: the faces move back from each edge and a strip of quads, round or flat, takes its place.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The polygons whose edges are beveled.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Edges to bevel: an edge pattern (`p3-7`, paths `p0-1-2`, edge group names, `^`), empty for every edge. Only edges between two faces are beveled. |
+| Ignore Flat Edges | `ignoreflat` | toggle | `true` | Leave edges whose two faces meet at less than the Flat Angle. |
+| Flat Angle | `flatangle` | float | `2` | Degrees between the faces' normals below which an edge counts as flat. |
+| Distance | `offset` | float | `0.1` | How far the faces move back from each beveled edge; at most half of an edge they slide along. |
+| Divisions | `divisions` | int | `1` | Quads across each bevel, at least 1. |
+| Profile Shape | `profileshape` | menu | `round` | With more than one division: a round fillet between the faces, or a flat chamfer. One of `round` (Round), `flat` (Flat). |
 
 ## PolyExtrude
 
