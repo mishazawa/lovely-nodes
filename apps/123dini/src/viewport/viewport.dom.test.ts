@@ -156,7 +156,7 @@ describe("mountViewport", () => {
     expect(button?.dataset.state).toBe("shaded");
     button?.click();
     expect(view.displayOptions().shading).toBe("shadedWire");
-    expect(button?.title).toBe("Shading (W): shaded + wire");
+    expect(button?.dataset["tip"]).toBe("Shading (W): shaded + wire");
   });
 
   it("frames the selection with F, everything without one, and goes home with H", async () => {

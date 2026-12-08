@@ -21,11 +21,14 @@ import { LOOP_TOOLS } from "./loopTools.js";
 import { oncePerFrame } from "./oncePerFrame.js";
 import { opensFile } from "./pressButton.js";
 import { mountHelpDialog } from "./helpDialog.js";
-import { problemLines } from "./problemLines.js";
+import { DEFAULT_LAYOUT, dragParmsWidth, dragShare, readPaneLayout, type PaneLayout } from "./paneLayout.js";
+import { problemLines, statusSummary } from "./problemLines.js";
+import { NO_ROW_PICKS, clickRow, keepRows, type RowPicks } from "./rowPicks.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
 import { selectionNode } from "./selectionNode.js";
 import { acceptSelector, cancelMadeNode, selectorStart, selectorTarget, type SelectorTarget } from "./selector.js";
+import { mountSplitter } from "./splitter.js";
 import { spreadsheetTable, visibleRows } from "./spreadsheet.js";
 
 function element(id: string): HTMLElement {
@@ -39,6 +42,77 @@ function make<K extends keyof HTMLElementTagNameMap>(tag: K, className?: string,
   if (className !== undefined) node.className = className;
   if (text !== undefined) node.textContent = text;
   return node;
+}
+
+/** Where the pane layout is kept between visits. */
+const LAYOUT_KEY = "123dini.layout";
+
+let layout: PaneLayout = readStoredLayout();
+
+function readStoredLayout(): PaneLayout {
+  try {
+    return readPaneLayout(localStorage.getItem(LAYOUT_KEY));
+  } catch {
+    return DEFAULT_LAYOUT;
+  }
+}
+
+/** Applies the layout to the panes and keeps it. */
+function setLayout(next: PaneLayout): void {
+  layout = next;
+  element("app").style.gridTemplateColumns = `minmax(0, ${layout.left}fr) auto minmax(0, ${1 - layout.left}fr)`;
+  element("left").style.gridTemplateRows = `minmax(0, ${layout.viewport}fr) auto minmax(0, ${1 - layout.viewport}fr)`;
+  const pane = element("parms-pane");
+  pane.style.width = `${layout.parmsWidth}px`;
+  pane.hidden = !layout.parmsOpen;
+  element("parms-toggle").classList.toggle("active", layout.parmsOpen);
+  try {
+    localStorage.setItem(LAYOUT_KEY, JSON.stringify(layout));
+  } catch {
+    // Storage full or off: the layout lasts for this visit.
+  }
+}
+
+/** The splitters: between the columns, between the viewport and the spreadsheet, and the Parameter panel's left edge. */
+function mountSplitters(): void {
+  let from = layout;
+  let size = 0;
+  mountSplitter(element("split-columns"), "x", {
+    start: () => ((from = layout), (size = element("app").clientWidth)),
+    move: (moved) => setLayout({ ...layout, left: dragShare(from.left, moved, size) }),
+    end: () => undefined,
+  });
+  mountSplitter(element("split-sheet"), "y", {
+    start: () => ((from = layout), (size = element("left").clientHeight)),
+    move: (moved) => setLayout({ ...layout, viewport: dragShare(from.viewport, moved, size) }),
+    end: () => undefined,
+  });
+  mountSplitter(element("split-parms"), "x", {
+    start: () => ((from = layout), (size = element("right").clientWidth - 16)),
+    move: (moved) => setLayout({ ...layout, parmsWidth: dragParmsWidth(from.parmsWidth, moved, size) }),
+    end: () => undefined,
+  });
+}
+
+setLayout(layout);
+mountSplitters();
+
+/** P over anything but a text field shows or hides the Parameter panel, as in Houdini's network editor. */
+function toggleParms(): void {
+  setLayout({ ...layout, parmsOpen: !layout.parmsOpen });
+}
+
+element("parms-toggle").addEventListener("click", toggleParms);
+window.addEventListener("keydown", (event) => {
+  if (event.key.toLowerCase() !== "p" || event.ctrlKey || event.metaKey || event.altKey || event.repeat) return;
+  if (isTextField(event.target)) return;
+  event.preventDefault();
+  toggleParms();
+});
+
+function isTextField(target: EventTarget | null): boolean {
+  if (!(target instanceof HTMLElement)) return false;
+  return target.isContentEditable || target instanceof HTMLInputElement || target instanceof HTMLTextAreaElement || target instanceof HTMLSelectElement;
 }
 
 const CLASSES: readonly { readonly elementClass: ElementClass; readonly label: string }[] = [
@@ -65,6 +139,11 @@ const viewport = mountViewport(element("viewport"), {
 let selecting: { readonly target: SelectorTarget; readonly geometry: Geometry; readonly madeAfter?: Path } | undefined;
 const sheet = element("sheet");
 const problemsPanel = element("problems");
+const statusLine = element("status");
+statusLine.addEventListener("click", () => {
+  problemsPanel.hidden = !problemsPanel.hidden;
+  statusLine.classList.toggle("active", !problemsPanel.hidden);
+});
 
 const help = mountHelpDialog();
 
@@ -117,6 +196,9 @@ let shownClass: ElementClass = "point";
 const SHEET_ROW_HEIGHT = 18;
 let sheetBody: HTMLTableSectionElement | undefined;
 let sheetColumnCount = 1;
+/** Rows picked in the spreadsheet, and which node's which class they are rows of. */
+let rowPicks: RowPicks = NO_ROW_PICKS;
+let rowPicksOf = "";
 
 function drawSheet(): void {
   const bar = make("div", "sheet-bar");
@@ -126,6 +208,7 @@ function drawSheet(): void {
     button.addEventListener("click", () => {
       shownClass = elementClass;
       sheet.scrollTop = 0;
+      rowPicks = NO_ROW_PICKS;
       drawSheet();
     });
     bar.append(button);
@@ -139,6 +222,12 @@ function drawSheet(): void {
     return;
   }
   const header = spreadsheetTable(geometry, shownClass, { start: 0, count: 0 });
+  const picksOf = `${shown.sheetNode ?? shown.sheet ?? ""} ${shownClass}`;
+  if (picksOf !== rowPicksOf) {
+    rowPicks = NO_ROW_PICKS;
+    rowPicksOf = picksOf;
+  }
+  rowPicks = keepRows(rowPicks, header.total);
   const counts = `${geometry.points.count} points, ${geometry.vertices.count} vertices, ${geometry.primitives.count} primitives`;
   const which = shown.sheet === shown.display ? "" : " (selected)";
   bar.append(make("span", "sheet-title", `${shown.sheetNode ?? shown.sheet ?? ""}${which} · ${counts}`));
@@ -163,11 +252,14 @@ function drawSheetRows(): void {
   const window = visibleRows(sheet.scrollTop, sheet.clientHeight, SHEET_ROW_HEIGHT, total);
   const table = spreadsheetTable(geometry, shownClass, window);
   const rows: HTMLElement[] = [spacer(table.start * SHEET_ROW_HEIGHT)];
-  for (const row of table.rows) {
-    const tr = make("tr");
+  const picked = new Set(rowPicks.rows);
+  table.rows.forEach((row, index) => {
+    const number = table.start + index;
+    const tr = make("tr", picked.has(number) ? "picked" : undefined);
+    tr.dataset["row"] = String(number);
     for (const cell of row) tr.append(make("td", undefined, cell));
     rows.push(tr);
-  }
+  });
   rows.push(spacer((table.total - table.start - table.rows.length) * SHEET_ROW_HEIGHT));
   sheetBody.replaceChildren(...rows);
 }
@@ -183,6 +275,18 @@ function spacer(height: number): HTMLElement {
 
 const requestSheetRows = oncePerFrame((callback) => requestAnimationFrame(callback));
 sheet.addEventListener("scroll", () => requestSheetRows(drawSheetRows));
+
+// A click on a row picks it (Shift a range, Ctrl/Cmd one more); points and primitives of
+// the display geometry are picked in the viewport too, ready for Delete or G.
+sheet.addEventListener("click", (event) => {
+  const row = event.target instanceof Element ? event.target.closest<HTMLElement>("tbody tr[data-row]") : null;
+  if (row === null) return;
+  rowPicks = clickRow(rowPicks, Number(row.dataset["row"]), { shift: event.shiftKey, toggle: event.ctrlKey || event.metaKey });
+  drawSheetRows();
+  if (shown !== undefined && shown.sheet === shown.display && selecting === undefined && (shownClass === "point" || shownClass === "primitive")) {
+    viewport.select({ type: shownClass, elements: rowPicks.rows });
+  }
+});
 
 function drawProblems(): void {
   const children: HTMLElement[] = [make("div", "panel-title", "Problems")];
@@ -207,6 +311,9 @@ function drawProblems(): void {
     children.push(make("pre", "log", log.lines.join("\n")));
   }
   problemsPanel.replaceChildren(...children);
+  const summary = statusSummary(lines, sceneNotices, logs.reduce((count, log) => count + log.lines.length, 0));
+  statusLine.textContent = summary.text;
+  statusLine.dataset["severity"] = summary.severity;
 }
 
 const autosaved = readAutosave();

@@ -28,8 +28,7 @@ export function mountToolbar(container: HTMLElement, items: readonly ToolbarItem
   const buttons = items.map((item) => {
     const button = document.createElement("button");
     button.type = "button";
-    button.title = item.title;
-    button.setAttribute("aria-label", item.title);
+    setTip(button, item.title);
     button.dataset["item"] = item.id;
     button.innerHTML = item.icon;
     // Keep focus on the canvas, so viewport keys go on working after a click.
@@ -45,7 +44,7 @@ export function mountToolbar(container: HTMLElement, items: readonly ToolbarItem
         const state = item.state?.(options);
         if (state !== undefined) {
           button.dataset["state"] = state;
-          button.title = `${item.title}: ${state}`;
+          setTip(button, `${item.title}: ${state}`);
         }
         const on = item.active?.(options);
         if (on === undefined) continue;
@@ -55,6 +54,15 @@ export function mountToolbar(container: HTMLElement, items: readonly ToolbarItem
     },
     dispose: () => strip.remove(),
   };
+}
+
+/**
+ * A button's tooltip: drawn by style.css from `data-tip` at once on hover, beside the
+ * strip (a native `title` waits a second and covers the view), and read out as its label.
+ */
+export function setTip(button: HTMLElement, text: string): void {
+  button.dataset["tip"] = text;
+  button.setAttribute("aria-label", text);
 }
 
 const svg = (body: string) => `<svg viewBox="0 0 16 16" width="16" height="16" fill="none" stroke="currentColor" stroke-width="1.3" aria-hidden="true">${body}</svg>`;

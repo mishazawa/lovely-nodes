@@ -4,6 +4,11 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New layout: the network view takes the full height on the right, the viewport and the spreadsheet share the left (three quarters and a quarter). Splitters between the panes move, and the layout is remembered.
+- The Parameter panel floats over the network view's top right corner; P (or Parameters in the status line) shows and hides it, and its left edge widens it.
+- The problems panel is now a status line under the network view: the count, the first error and the lines printed; a click opens the whole list.
+- Spreadsheet rows can be picked: click, Shift+click a range, Ctrl/Cmd+click one more. Points and primitives of the display geometry are picked in the viewport too.
+- The viewport toolbar's tooltips show at once on hover.
 - Node help in the app: Help in the menu bar, or F1, shows the selected node's page (what it does, its inputs, every parm with its default and what it does, its buttons), or the list of all nodes when none is selected.
 - Examples ▾ in the menu bar opens a ready scene: House, Pebbles (Scatter and Copy to Points), City Blocks (a For-Each loop), Twisted Ring (Sweep) and Rounded Box (PolyBevel and Subdivide). Opening a scene or an example frames its geometry in the viewport.
 - On a first visit the network view shows the starting nodes, framed, instead of an empty area.

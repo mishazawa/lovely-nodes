@@ -26,19 +26,35 @@ body {
 .app {
   display: grid;
   height: 100%;
-  grid-template-columns: 1.2fr 1fr 340px;
-  grid-template-rows: auto 1fr 260px;
+  /* main.ts sets the columns from the stored layout (paneLayout.ts). */
+  grid-template-columns: minmax(0, 1fr) auto minmax(0, 1fr);
+  grid-template-rows: auto minmax(0, 1fr);
   grid-template-areas:
     "menu menu menu"
-    "viewport network parms"
-    "sheet sheet problems";
+    "left split right";
+}
+
+.left {
+  grid-area: left;
+  display: grid;
+  min-width: 0;
+  min-height: 0;
+  /* main.ts sets the rows: the viewport, the splitter, the spreadsheet. */
+  grid-template-rows: minmax(0, 3fr) auto minmax(0, 1fr);
+}
+
+.right {
+  grid-area: right;
+  position: relative;
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
 }
 
 .viewport,
 .network,
-.parms,
-.sheet,
-.problems {
+.sheet {
   min-width: 0;
   min-height: 0;
   position: relative;
@@ -46,9 +62,7 @@ body {
 }
 
 .viewport {
-  grid-area: viewport;
   display: flex;
-  border-right: 1px solid var(--line);
 }
 
 .viewport-canvas {
@@ -66,29 +80,147 @@ body {
 }
 
 .network {
-  grid-area: network;
+  flex: 1;
+}
+
+/* The splitters between panes: a thin line, wider to grab. */
+.splitter {
+  position: relative;
+  z-index: 5;
+  background: var(--line);
+}
+
+.splitter::before {
+  content: "";
+  position: absolute;
+}
+
+.splitter-columns {
+  grid-area: split;
+  width: 1px;
+  cursor: col-resize;
+}
+
+.splitter-columns::before {
+  inset: 0 -4px;
+}
+
+.splitter-rows {
+  height: 1px;
+  cursor: row-resize;
+}
+
+.splitter-rows::before {
+  inset: -4px 0;
+}
+
+.splitter:hover,
+.splitter.dragging {
+  background: #6b8fd6;
+}
+
+/* The Parameter panel floats over the network view's top right corner; P shows and hides it. */
+.parms-pane {
+  position: absolute;
+  top: 38px;
+  right: 8px;
+  z-index: 4;
+  display: flex;
+  max-width: calc(100% - 16px);
+  max-height: calc(100% - 38px - 34px);
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.parms-pane[hidden] {
+  display: none;
+}
+
+.parms-edge {
+  flex: 0 0 6px;
+  cursor: col-resize;
+  border-radius: 6px 0 0 6px;
+}
+
+.parms-edge:hover,
+.parms-edge.dragging {
+  background: color-mix(in srgb, #6b8fd6 40%, transparent);
 }
 
 .parms {
-  grid-area: parms;
-  background: var(--panel);
-  border-left: 1px solid var(--line);
+  flex: 1;
+  min-width: 0;
   overflow: auto;
 }
 
 .sheet {
-  grid-area: sheet;
-  border-top: 1px solid var(--line);
   overflow: auto;
 }
 
-.problems {
-  grid-area: problems;
+/* The line under the network view: the problems in short, and the Parameters toggle. */
+.status {
+  display: flex;
+  align-items: stretch;
+  gap: 4px;
+  padding: 3px 6px;
   background: var(--panel);
   border-top: 1px solid var(--line);
-  border-left: 1px solid var(--line);
+}
+
+.status button {
+  font: inherit;
+  font-size: 12px;
+  background: transparent;
+  color: var(--dim);
+  border: 1px solid transparent;
+  border-radius: 3px;
+  padding: 1px 8px;
+  cursor: pointer;
+}
+
+.status button:hover,
+.status button.active {
+  border-color: var(--line);
+  color: var(--text);
+}
+
+.status-text {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  text-align: left;
+}
+
+.status .status-text[data-severity="error"] {
+  color: #ff8a80;
+}
+
+.status .status-text[data-severity="warning"] {
+  color: #ffd180;
+}
+
+/* The whole list of problems and printf, opened from the status line. */
+.problems {
+  position: absolute;
+  left: 8px;
+  right: 8px;
+  bottom: 34px;
+  z-index: 6;
+  max-height: 45%;
   overflow: auto;
   padding: 6px 10px;
+  background: var(--panel);
+  border: 1px solid var(--line);
+  border-radius: 6px;
+  box-shadow: 0 6px 20px rgba(0, 0, 0, 0.45);
+}
+
+.problems[hidden] {
+  display: none;
 }
 
 .sheet-bar {
@@ -152,6 +284,19 @@ body {
   background: var(--bg);
   color: var(--dim);
   font-weight: normal;
+}
+
+.sheet tbody tr[data-row] {
+  cursor: default;
+  user-select: none;
+}
+
+.sheet tbody tr[data-row]:hover {
+  background: color-mix(in srgb, var(--line) 50%, transparent);
+}
+
+.sheet tbody tr.picked {
+  background: color-mix(in srgb, #ff9a3c 28%, transparent);
 }
 
 .sheet td:first-child,
@@ -328,6 +473,41 @@ body {
 .viewport-toolbar button:hover {
   color: var(--text);
   border-color: var(--line);
+}
+
+/* Tooltips: at once on hover, to the left of the strip (toolbar.ts setTip). */
+.viewport-toolbar button[data-tip]:hover::after,
+.status button[data-tip]:hover::after {
+  content: attr(data-tip);
+  position: absolute;
+  z-index: 30;
+  padding: 3px 7px;
+  white-space: nowrap;
+  font: 12px/1.3 system-ui, -apple-system, sans-serif;
+  color: var(--text);
+  background: #121316;
+  border: 1px solid var(--line);
+  border-radius: 4px;
+  pointer-events: none;
+}
+
+.viewport-toolbar button {
+  position: relative;
+}
+
+.viewport-toolbar button[data-tip]:hover::after {
+  right: calc(100% + 8px);
+  top: 50%;
+  transform: translateY(-50%);
+}
+
+.status button {
+  position: relative;
+}
+
+.status button[data-tip]:hover::after {
+  right: 0;
+  bottom: calc(100% + 6px);
 }
 
 .viewport-toolbar button.active {
