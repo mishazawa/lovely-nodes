@@ -178,15 +178,56 @@ describe("network view: wires, flags and keys", () => {
     expect(view.editorStore.canUndo()).toBe(false);
   });
 
-  it("drops a wire released over empty space", async () => {
+  it("opens the Tab menu where a wire is let go of over empty space, and wires the pick from its output", async () => {
     const view = mount();
     const output = view.sceneNode("/src").outputs[0];
     if (output === undefined) throw new Error("fixture");
     await view.drag(output, { x: 300, y: 400 });
-    expect(view.store.getGraph().wires).toEqual([]);
     expect(view.editorStore.getGesture()).toBeNull();
-    // What a release over empty space opens (the Tab menu, to wire a new node) is closed for the next test.
-    if (view.state().overlay !== null) await userEvent.keyboard("{Escape}");
+    expect(view.store.getGraph().wires).toEqual([]);
+    const menu = view.element.querySelector<HTMLElement>(".ln-tab-menu");
+    expect(menu).not.toBeNull();
+    expect(document.activeElement).toBe(menu?.querySelector("input[type=text]"));
+    expect(view.editorStore.getScene().draft).not.toBeNull();
+    await userEvent.keyboard("filter{Enter}");
+    const wires = view.store.getGraph().wires;
+    expect(wires).toHaveLength(1);
+    expect(wires[0]?.from).toEqual({ node: "/src", output: 0 });
+    expect(view.store.getGraph().nodes[wires[0]?.to.node ?? ""]?.type).toBe("test::filter::v1");
+    expect(view.editorStore.getScene().draft).toBeNull();
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.store.getGraph()).toEqual(sceneGraph());
+  });
+
+  it("Esc closes the Tab menu of a wire let go of over empty space, making nothing", async () => {
+    const view = mount();
+    const output = view.sceneNode("/src").outputs[0];
+    if (output === undefined) throw new Error("fixture");
+    await view.drag(output, { x: 300, y: 400 });
+    await userEvent.keyboard("{Escape}");
+    expect(view.state().overlay).toBeNull();
+    expect(view.editorStore.getScene().draft).toBeNull();
+    expect(view.store.getGraph()).toEqual(sceneGraph());
+    expect(view.editorStore.canUndo()).toBe(false);
+  });
+
+  it("Tab while dragging a wire ends the drag and opens the Tab menu at its end, wiring the pick from its output", async () => {
+    const view = mount();
+    const output = view.sceneNode("/src").outputs[0];
+    if (output === undefined) throw new Error("fixture");
+    await view.press(output);
+    await view.moveTo({ x: 300, y: 400 });
+    await userEvent.keyboard("{Tab}");
+    expect(view.editorStore.getGesture()).toBeNull();
+    expect(view.state().overlay).toEqual({ type: "tab-menu", at: { x: 300, y: 400 }, from: { node: "/src", output: 0 } });
+    await view.release();
+    expect(view.element.querySelector(".ln-tab-menu")).not.toBeNull();
+    await userEvent.keyboard("filter{Enter}");
+    const wires = view.store.getGraph().wires;
+    expect(wires).toHaveLength(1);
+    expect(wires[0]?.from).toEqual({ node: "/src", output: 0 });
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.store.getGraph()).toEqual(sceneGraph());
   });
 
   it("toggles a flag on a click of its strip, without selecting or starting a drag", async () => {

@@ -271,7 +271,7 @@ Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O o
 | `selection/collapse` | none | G, L, B, S: a new subnet at the selection's centre, selected; a planner refusal says why |
 | `selection/set` | `nodes` (paths in the current network) | S; refused when a path is missing or in another network |
 | `fragment/paste` | `fragment` (parsed), `at: point` | G, L, S: pasted centred on `at`, selected |
-| `node/add` | `nodeType`, `at: point` | G, L, S, O closed: wired to the current node, or inserted into the selected wire |
+| `node/add` | `nodeType`, `at: point`, `from?: output` | G, L, S, O closed: wired from `from` (an output of the current network) when given, else to the current node, or inserted into the selected wire |
 | `box/create` | `at?: point` | B: a box around the selected nodes; with none, an empty box at `at` (the network's origin without it) |
 | `note/create` | `at: point` | B, S: a note at `at`, selected |
 | `item/set-text` | `id`, `text` | B, O closed: the title of a box or the text of a note of the current network |
@@ -289,7 +289,7 @@ Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O o
 | `network/enter` | `path` | N, S, O closed |
 | `network/up` | none | N, S (the subnet left), O closed |
 | `network/go` | `path` | N, S, O closed |
-| `overlay/tab-menu` | `at: point` (the pointer, or the middle of the view) | O: the Tab menu, in place of what was open |
+| `overlay/tab-menu` | `at: point` (the pointer, or the middle of the view), `from?: output` (a dragged wire's start, in the current network) | O: the Tab menu, in place of what was open |
 | `overlay/node-menu` | `path` (a node of the current network), `at: point` | O, S: the node's context menu; an unselected node becomes the only selected node, a selected one becomes current |
 | `overlay/text-editor` | `target`: `{ type: "node-name", path }`, or a box or note `{ type: "box" \| "note", id }` of the current network | O: the in-place text editor; refused when the target is not in the current network |
 | `overlay/close` | none | O: nothing open |

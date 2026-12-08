@@ -1,4 +1,4 @@
-import type { Graph, Path } from "@lovely-nodes/core";
+import type { Graph, OutputRef, Path } from "@lovely-nodes/core";
 import { layoutEveryNetwork } from "./auto-layout.js";
 import type { BoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import { EMPTY_EDITOR_DATA, type EditorData } from "./editor-section.js";
@@ -12,7 +12,16 @@ export type TextEditorTarget = { readonly type: "node-name"; readonly path: Path
 
 /** What is open over the network (ADR 0019): at most one of these. */
 export type Overlay =
-  | { readonly type: "tab-menu"; readonly at: Point }
+  | {
+      readonly type: "tab-menu";
+      readonly at: Point;
+      /**
+       * The output a dragged wire was let go of from (released on empty space,
+       * or Tab pressed while dragging it): the pick wires it into the new node.
+       * Absent when the menu was opened otherwise.
+       */
+      readonly from?: OutputRef;
+    }
   | { readonly type: "node-menu"; readonly path: Path; readonly at: Point }
   | { readonly type: "text-editor"; readonly target: TextEditorTarget };
 

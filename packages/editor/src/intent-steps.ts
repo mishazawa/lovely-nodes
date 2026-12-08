@@ -84,7 +84,9 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
     }
     case "node/add": {
       const { nodeType, at } = intent;
-      const result = tabCreate({ graph, types, nodeType, network, at, selection: state.selection, layout: state.layout });
+      const from = intent.from ?? null;
+      if (from !== null && !isNodeOf(graph, from.node, network)) return refused(state, `${from.node} is not a node of ${network}`);
+      const result = tabCreate({ graph, types, nodeType, network, at, from, selection: state.selection, layout: state.layout });
       return {
         state: { ...state, layout: result.layout, selection: result.selection, selectedItem: null, overlay: null },
         transaction: result.transaction,
@@ -139,8 +141,12 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
       return moved(state, goUp(graph, network));
     case "network/go":
       return moved(state, jumpTo(graph, network, intent.path));
-    case "overlay/tab-menu":
-      return opened(state, { type: "tab-menu", at: intent.at });
+    case "overlay/tab-menu": {
+      const from = intent.from;
+      if (from === undefined) return opened(state, { type: "tab-menu", at: intent.at });
+      if (!isNodeOf(graph, from.node, network)) return refused(state, `${from.node} is not a node of ${network}`);
+      return opened(state, { type: "tab-menu", at: intent.at, from });
+    }
     case "overlay/node-menu": {
       if (graph.nodes[intent.path] === undefined || parentOf(intent.path) !== network) {
         return refused(state, `${intent.path} is not a node of ${network}`);
@@ -224,6 +230,10 @@ function layoutMove(state: EditorState, graph: Graph, positions: Layout): StepRe
 }
 
 /** `overlay` open in place of whatever was open. */
+function isNodeOf(graph: Graph, path: Path, network: Path): boolean {
+  return graph.nodes[path] !== undefined && parentOf(path) === network;
+}
+
 function opened(state: EditorState, overlay: Overlay): StepResult {
   return changed({ ...state, overlay });
 }

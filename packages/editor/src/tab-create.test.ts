@@ -6,6 +6,7 @@ import { EMPTY_SELECTION } from "./scene.js";
 import { selectNode } from "./selection.js";
 import { tabCreate, type TabCreateInput } from "./tab-create.js";
 import { graphOf, node, subnetTypes, types, wire } from "./test/fixtures.js";
+import { insertTypes } from "./test/insert-fixtures.js";
 
 const graph = graphOf(
   { "/source1": node("source", { display: true }), "/filter1": node("filter"), "/a1": node("audio") },
@@ -34,6 +35,25 @@ describe("tabCreate", () => {
       { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter2", input: 0 } },
     ]);
     expect(result.selection).toEqual(selectNode("/filter2"));
+  });
+
+  it("wires the new node from the dragged wire's output, ignoring the selection", () => {
+    const split = graphOf({ "/split1": node("split"), "/filter1": node("filter", { display: true }) }, []);
+    const result = tabCreate(
+      input({ graph: split, types: insertTypes, from: { node: "/split1", output: 1 }, selection: selectNode("/filter1") }),
+    );
+    expect(result.transaction).toEqual([
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "filter2" },
+      { type: "wire/connect", from: { node: "/split1", output: 1 }, to: { node: "/filter2", input: 0 } },
+    ]);
+  });
+
+  it("does not insert into the selected wire when opened from a dragged wire", () => {
+    const result = tabCreate(input({ from: { node: "/source1", output: 0 }, selection: { ...EMPTY_SELECTION, wire: { node: "/filter1", input: 0 } } }));
+    expect(result.transaction).toEqual([
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "filter2" },
+      { type: "wire/connect", from: { node: "/source1", output: 0 }, to: { node: "/filter2", input: 0 } },
+    ]);
   });
 
   it("centres the new node under the cursor", () => {

@@ -11,7 +11,8 @@ import type { Overlay } from "./editor-state.js";
 export function keepsOverlayWidget(shown: Overlay, wanted: Overlay): boolean {
   switch (shown.type) {
     case "tab-menu":
-      return wanted.type === "tab-menu" && wanted.at.x === shown.at.x && wanted.at.y === shown.at.y;
+      // A rename of the dragged wire's node keeps the menu: its pick reads the output from the state.
+      return wanted.type === "tab-menu" && wanted.at.x === shown.at.x && wanted.at.y === shown.at.y && (wanted.from === undefined) === (shown.from === undefined);
     case "node-menu":
       return wanted.type === "node-menu" && wanted.path === shown.path && wanted.at.x === shown.at.x && wanted.at.y === shown.at.y;
     case "text-editor": {

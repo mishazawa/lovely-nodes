@@ -5,6 +5,7 @@ import {
   type Graph,
   type NodeTypeRef,
   type NodeTypeRegistry,
+  type OutputRef,
   type Path,
   type PortType,
   type Wire,
@@ -33,16 +34,21 @@ export type TabFilterInput = {
   readonly selection: Selection;
   /** The network the view shows; a selected node elsewhere does not filter. */
   readonly network: Path;
+  /** The output of the dragged wire the menu was opened from; it filters in place of the selection. Absent or null otherwise. */
+  readonly from?: OutputRef | null;
 };
 
 /**
  * The port type the Tab menu filters by: the current node's output 0, the
  * output `tabCreate` wires from; with a wire selected, the type it carries
- * (`wireSourceType`). Null, so every type shows, when nothing is selected,
+ * (`wireSourceType`); opened from a dragged wire, the type of its output.
+ * Null, so every type shows, when nothing is selected,
  * the node or wire is in another network, or the node has no output (or an
  * unknown type), since then no wire will be made.
  */
 export function tabFilterOutputType(input: TabFilterInput): PortType | null {
+  const from = input.from ?? null;
+  if (from !== null) return wireSourceType(input.graph, input.types, from);
   const wire = selectedWire(input);
   if (wire !== undefined) return wireSourceType(input.graph, input.types, wire.from);
   const selected = input.selection.current;
@@ -54,6 +60,7 @@ export function tabFilterOutputType(input: TabFilterInput): PortType | null {
 
 /** True when a wire of the current network is selected: the Tab menu then offers only types it can insert into it. */
 export function tabFilterThrough(input: TabFilterInput): boolean {
+  if ((input.from ?? null) !== null) return false;
   return selectedWire(input) !== undefined;
 }
 
