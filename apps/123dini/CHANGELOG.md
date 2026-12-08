@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- The viewport toolbar's Points button draws every point as a dot, not only the ones no primitive uses.
 - The viewport has a toolbar of icons along its right edge in place of the `#pt` / `#prim` buttons; what it shows (point and primitive numbers so far) is remembered across reloads.
 - New node: Scatter. It spreads Total Count points over the input's polygons (or a group of them), evenly by area; the same Global Seed gives the same points.
 - New nodes: Bound (a box round the input or a group, with padding), Measure (each primitive's perimeter, or a polyline's length, or its area, as a primitive attribute) and Sort (renumbers points and primitives by vertex order, at random, along an axis or vector, by an attribute, or reversed).

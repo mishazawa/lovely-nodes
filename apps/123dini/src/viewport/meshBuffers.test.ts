@@ -114,6 +114,7 @@ describe("meshBuffers", () => {
     expect(buffers.trianglePositions.length).toBe(0);
     expect(buffers.edgePositions.length).toBe(0);
     expect(buffers.loosePointPositions.length / 3).toBe(5);
+    expect(buffers.allPointPositions.length / 3).toBe(5);
   });
 
   it("draws a two-vertex polygon as one segment and does not fill it", () => {
@@ -122,6 +123,12 @@ describe("meshBuffers", () => {
     expect(buffers.trianglePositions.length).toBe(0);
     expect(triples(buffers.edgePositions)).toEqual([[0, 0, 0], [1, 0, 0]]);
     expect(triples(buffers.loosePointPositions)).toEqual([[5, 5, 5]]);
+  });
+
+  it("has every point for the Points option, loose or not", () => {
+    const buffers = meshBuffers(cubeFixture());
+    expect(buffers.loosePointPositions.length).toBe(0);
+    expect(buffers.allPointPositions.length / 3).toBe(8);
   });
 
   it("handles empty geometry", () => {

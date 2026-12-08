@@ -89,11 +89,16 @@ const AXES = [0.38, 0.4, 0.44, 1];
 const SELECTED_FACE = [1, 0.55, 0.1, 0.55];
 const SELECTED_POINT = [1, 0.55, 0.1, 1];
 
+/** The display options the renderer acts on. */
+export type RendererDisplay = { readonly points: boolean };
+
 export type Renderer = {
   /** Replace what is drawn. */
   setMesh(buffers: MeshBuffers): void;
   /** Replace the highlight drawn over the selected elements. */
   setHighlight(buffers: HighlightBuffers): void;
+  /** What to draw besides the mesh (ADR 0018): every point or only loose ones. */
+  setDisplay(display: RendererDisplay): void;
   /** Draw one frame into the current drawing buffer. */
   draw(camera: Camera, width: number, height: number): void;
   dispose(): void;
@@ -113,6 +118,8 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   let edges: Drawable | undefined;
   let curves: Drawable | undefined;
   let points: Drawable | undefined;
+  let allPoints: Drawable | undefined;
+  let display: RendererDisplay = { points: false };
   let highlightFaces: Drawable | undefined;
   let highlightLines: Drawable | undefined;
   let highlightPoints: Drawable | undefined;
@@ -158,6 +165,11 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
             },
       );
       points = track(lineDrawable(gl, flat, buffers.loosePointPositions));
+      allPoints = track(lineDrawable(gl, flat, buffers.allPointPositions));
+    },
+
+    setDisplay(next) {
+      display = next;
     },
 
     setHighlight(buffers) {
@@ -202,7 +214,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         gl.bindVertexArray(null);
         gl.useProgram(flat.program);
       }
-      drawFlat(gl, flat, points, viewProjection, POINT, gl.POINTS);
+      drawFlat(gl, flat, display.points ? allPoints : points, viewProjection, POINT, gl.POINTS);
 
       // The selection, over the mesh: pulled towards the eye so it wins the depth test.
       gl.enable(gl.BLEND);
