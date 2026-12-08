@@ -37,7 +37,7 @@ import { applyGesture, gestureFor, selectModeGestureFor, type CameraGesture, typ
 import { visibleLabels } from "./hiddenLabels.js";
 import { createRenderer } from "./renderer.js";
 import { loadDisplayOptions, nextShading, saveDisplayOptions, type DisplayOptions, type OptionStorage } from "./displayOptions.js";
-import { ICONS, mountToolbar } from "./toolbar.js";
+import { ICONS, mountToolbar, setTip } from "./toolbar.js";
 
 /**
  * The picked elements: their class and numbers, ascending. Edges are numbered as in
@@ -305,7 +305,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     const button = container.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="projection"]');
     if (button === null) return;
     button.dataset["state"] = camera.projection;
-    button.title = `Projection (O): ${camera.projection}`;
+    setTip(button, `Projection (O): ${camera.projection}`);
     button.classList.toggle("active", camera.projection === "orthographic");
     button.setAttribute("aria-pressed", String(camera.projection === "orthographic"));
   }
