@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Vector parms (Size, Center, Translate, …) are one row of three fields in the Parameter panel. Scenes load as before.
+- lovely-nodes 0.3: type an expression straight into a number field (`(ch ../box1/sizey) * 2`), and right-click a parm to copy it or paste a reference.
 - Orthographic camera: O (or the toolbar's projection button) switches between perspective and orthographic. Axis views (the gizmo, Space+2/3/4) are orthographic and stay so when you tumble; Space+1 or O brings perspective back.
 - Axis views: a gizmo in the viewport's top right corner turns the view to look along X, Y or Z with a click (and tumbles when dragged); Space+2 top, Space+3 front, Space+4 right, Space+1 back to the view before.
 - H over the viewport goes back to the home view; F frames the selected points, edges or primitives, and everything when nothing is selected. Both are toolbar buttons too.
