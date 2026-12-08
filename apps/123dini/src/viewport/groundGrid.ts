@@ -1,11 +1,16 @@
 // The reference grid on the XZ plane, as line segments: `lines` lines each way, `step`
-// apart, centred at the origin. The two lines through the origin come separately so
-// they can be drawn brighter.
+// apart, centred at the origin. The axes through the origin come separately so they
+// are drawn in their colours: X and Z on the plane, Y upright (drawn only in
+// orthographic views, where it lies across the view).
 export type GroundGrid = {
   /** Segment ends, `xyz` each, two per segment, without the axes. */
   readonly lines: Float32Array;
-  /** The X axis and the Z axis through the origin. */
-  readonly axes: Float32Array;
+  /** The X axis through the origin, as one segment. */
+  readonly xAxis: Float32Array;
+  /** The Y axis through the origin, as tall as the grid is wide. */
+  readonly yAxis: Float32Array;
+  /** The Z axis through the origin. */
+  readonly zAxis: Float32Array;
 };
 
 export function groundGrid(halfCount: number, step: number): GroundGrid {
@@ -19,6 +24,8 @@ export function groundGrid(halfCount: number, step: number): GroundGrid {
   }
   return {
     lines: new Float32Array(lines),
-    axes: new Float32Array([-extent, 0, 0, extent, 0, 0, 0, 0, -extent, 0, 0, extent]),
+    xAxis: new Float32Array([-extent, 0, 0, extent, 0, 0]),
+    yAxis: new Float32Array([0, -extent, 0, 0, extent, 0]),
+    zAxis: new Float32Array([0, 0, -extent, 0, 0, extent]),
   };
 }
