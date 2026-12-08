@@ -4,7 +4,8 @@
 // graph: what a selection is used for (Delete makes a Blast) is the app's, through
 // `onSelectionCommand`.
 // Keys over the viewport: F frames the selection, else everything; H goes home; W cycles
-// shading; S enters select mode, 2 picks points, 3 edges, 4
+// shading; Space+2/3/4 look from the top, front, right, Space+1 goes back (the gizmo in
+// the top right corner does the same with a click); S enters select mode, 2 picks points, 3 edges, 4
 // primitives, Esc goes back to view mode; Delete/Backspace and G send the selection
 // (edges: only G, ADR 0015). Enter asks the app for a selector (ADR 0016): while one
 // is on, the picks are for a node's group, Enter accepts them and Esc cancels.
@@ -12,7 +13,8 @@
 // localStorage.
 import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.js";
 import { geometryBounds, selectionBounds } from "./bounds.js";
-import { DEFAULT_CAMERA, dolly, frameBounds, homeCamera, type Camera } from "./camera.js";
+import { axisView, DEFAULT_CAMERA, dolly, frameBounds, homeCamera, tumble, type Camera, type ViewAxis } from "./camera.js";
+import { GIZMO_RADIUS, gizmoHit, gizmoLayout, type GizmoEnd } from "./gizmo.js";
 import { highlightBuffers, meshBuffers, NO_HIGHLIGHT } from "./meshBuffers.js";
 import {
   applyPick,
@@ -78,6 +80,11 @@ const CLICK_SLOP = 4;
 const POINT_RADIUS = 8;
 /** Most element numbers drawn at once; past it the screen is unreadable anyway. */
 const MAX_LABELS = 2000;
+/** The gizmo's side, CSS pixels. */
+const GIZMO_SIZE = 84;
+const AXIS_COLORS = { x: "#ef7a72", y: "#8fd07f", z: "#6fa8ee" } as const;
+/** Space + digit: the axis views, as in Houdini's Space + numpad-less keys. */
+const SPACE_VIEWS: Record<string, ViewAxis> = { "2": "+y", "3": "+z", "4": "+x" };
 const SHADING_NAMES = { wireframe: "wireframe", shaded: "shaded", shadedWire: "shaded + wire" } as const;
 const LABEL_COLORS = { point: "#ffd180", primitive: "#80d8ff" } as const;
 
@@ -155,7 +162,14 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   box.hidden = true;
   const labels = document.createElement("canvas");
   labels.className = "viewport-labels";
-  container.append(labels, hud, box);
+  const gizmo = document.createElement("canvas");
+  gizmo.className = "viewport-gizmo";
+  gizmo.title = "Click an axis to look along it; drag to tumble. Space+2 top, Space+3 front, Space+4 right, Space+1 back";
+  container.append(labels, hud, box, gizmo);
+  /** The free view before the last axis view (Space+1 returns to it), and the angles of that axis view. */
+  let beforeAxis: Camera | undefined;
+  let axisAngles: { readonly yaw: number; readonly pitch: number } | undefined;
+  let spaceHeld = false;
 
   const storage = options.storage ?? defaultStorage();
   let display: DisplayOptions = loadDisplayOptions(storage);
@@ -253,6 +267,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       }
       renderer.draw(camera, width, height);
       drawLabels(width, height, ratio);
+      drawGizmo(ratio);
     });
   }
 
@@ -264,6 +279,101 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   function frame(): void {
     camera = frameBounds(camera, geometry === undefined ? undefined : geometryBounds(geometry), aspect());
     redraw();
+  }
+
+  /** Look along an axis, framing everything; the view before is kept for Space+1 unless it was an axis view itself. */
+  function lookAlong(axis: ViewAxis): void {
+    const inAxisView = axisAngles !== undefined && camera.yaw === axisAngles.yaw && camera.pitch === axisAngles.pitch;
+    if (!inAxisView) beforeAxis = camera;
+    camera = axisView(camera, axis, geometry === undefined ? undefined : geometryBounds(geometry), aspect());
+    axisAngles = { yaw: camera.yaw, pitch: camera.pitch };
+    redraw();
+  }
+
+  /** Space+1: back to the free view before the last axis view. */
+  function backToFreeView(): void {
+    if (beforeAxis === undefined) return;
+    camera = beforeAxis;
+    axisAngles = undefined;
+    redraw();
+  }
+
+  function drawGizmo(ratio: number): void {
+    const size = Math.round(GIZMO_SIZE * ratio);
+    if (gizmo.width !== size || gizmo.height !== size) {
+      gizmo.width = size;
+      gizmo.height = size;
+    }
+    const context = gizmo.getContext("2d");
+    if (context === null) return;
+    context.setTransform(ratio, 0, 0, ratio, 0, 0);
+    context.clearRect(0, 0, GIZMO_SIZE, GIZMO_SIZE);
+    const ends = gizmoLayout(camera, GIZMO_SIZE);
+    const centre = GIZMO_SIZE / 2;
+    const radius = GIZMO_SIZE * GIZMO_RADIUS;
+    context.lineWidth = 2;
+    for (const end of ends) {
+      const color = AXIS_COLORS[end.axis[1] as "x" | "y" | "z"];
+      if (end.axis[0] === "+") {
+        context.strokeStyle = color;
+        context.beginPath();
+        context.moveTo(centre, centre);
+        context.lineTo(end.x, end.y);
+        context.stroke();
+      }
+      drawGizmoEnd(context, end, color, radius);
+    }
+    context.setTransform(1, 0, 0, 1, 0, 0);
+  }
+
+  function drawGizmoEnd(context: CanvasRenderingContext2D, end: GizmoEnd, color: string, radius: number): void {
+    const positive = end.axis[0] === "+";
+    context.beginPath();
+    context.arc(end.x, end.y, positive ? radius : radius * 0.8, 0, Math.PI * 2);
+    context.globalAlpha = end.toward < -0.2 ? 0.65 : 1;
+    context.fillStyle = positive ? color : "#2a2c31";
+    context.fill();
+    context.strokeStyle = color;
+    context.lineWidth = 1.5;
+    context.stroke();
+    if (positive) {
+      context.fillStyle = "#15161a";
+      context.font = "bold 10px ui-sans-serif, system-ui, sans-serif";
+      context.textAlign = "center";
+      context.textBaseline = "middle";
+      context.fillText(end.axis[1]?.toUpperCase() ?? "", end.x, end.y + 0.5);
+    }
+    context.globalAlpha = 1;
+  }
+
+  let gizmoDrag: { x: number; y: number; startX: number; startY: number; pointer: number } | undefined;
+
+  function onGizmoDown(event: PointerEvent): void {
+    if (event.button !== 0) return;
+    event.preventDefault();
+    canvas.focus();
+    gizmo.setPointerCapture(event.pointerId);
+    gizmoDrag = { x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, pointer: event.pointerId };
+  }
+
+  function onGizmoMove(event: PointerEvent): void {
+    if (gizmoDrag === undefined || event.pointerId !== gizmoDrag.pointer) return;
+    if (Math.hypot(event.clientX - gizmoDrag.startX, event.clientY - gizmoDrag.startY) < CLICK_SLOP) return;
+    camera = tumble(camera, event.clientX - gizmoDrag.x, event.clientY - gizmoDrag.y);
+    gizmoDrag = { ...gizmoDrag, x: event.clientX, y: event.clientY };
+    redraw();
+  }
+
+  function onGizmoUp(event: PointerEvent): void {
+    if (gizmoDrag === undefined || event.pointerId !== gizmoDrag.pointer) return;
+    const done = gizmoDrag;
+    gizmoDrag = undefined;
+    if (gizmo.hasPointerCapture(event.pointerId)) gizmo.releasePointerCapture(event.pointerId);
+    if (Math.hypot(event.clientX - done.startX, event.clientY - done.startY) >= CLICK_SLOP) return;
+    const rect = gizmo.getBoundingClientRect();
+    const scale = rect.width > 0 ? GIZMO_SIZE / rect.width : 1;
+    const axis = gizmoHit(gizmoLayout(camera, GIZMO_SIZE), (event.clientX - rect.left) * scale, (event.clientY - rect.top) * scale, GIZMO_SIZE);
+    if (axis !== undefined) lookAlong(axis);
   }
 
   /** F: frame the selection when there is one, else everything. */
@@ -360,9 +470,29 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     redraw();
   }
 
+  function onKeyUp(event: KeyboardEvent): void {
+    if (event.key === " ") spaceHeld = false;
+  }
+
+  function onBlur(): void {
+    spaceHeld = false;
+  }
+
   function onKeyDown(event: KeyboardEvent): void {
     if (event.ctrlKey || event.metaKey || event.altKey) return;
     const key = event.key.toLowerCase();
+    if (key === " ") {
+      event.preventDefault();
+      spaceHeld = true;
+      return;
+    }
+    if (spaceHeld && (key === "1" || SPACE_VIEWS[key] !== undefined)) {
+      event.preventDefault();
+      const axis = SPACE_VIEWS[key];
+      if (axis === undefined) backToFreeView();
+      else lookAlong(axis);
+      return;
+    }
     if (key === "f") {
       event.preventDefault();
       frameSelection();
@@ -439,6 +569,12 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   canvas.addEventListener("pointercancel", onPointerUp);
   canvas.addEventListener("wheel", onWheel, { passive: false });
   canvas.addEventListener("keydown", onKeyDown);
+  canvas.addEventListener("keyup", onKeyUp);
+  canvas.addEventListener("blur", onBlur);
+  gizmo.addEventListener("pointerdown", onGizmoDown);
+  gizmo.addEventListener("pointermove", onGizmoMove);
+  gizmo.addEventListener("pointerup", onGizmoUp);
+  gizmo.addEventListener("pointercancel", onGizmoUp);
   canvas.addEventListener("contextmenu", onContextMenu);
   resize.observe(canvas);
   showHud();
@@ -478,6 +614,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       hud.remove();
       box.remove();
       labels.remove();
+      gizmo.remove();
       toolbar.dispose();
       if (pending !== 0) cancelAnimationFrame(pending);
       renderer.dispose();

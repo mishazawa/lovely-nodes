@@ -86,6 +86,24 @@ export function homeCamera(bounds: Bounds | undefined, aspect = 1): Camera {
   return frameBounds(DEFAULT_CAMERA, bounds, aspect);
 }
 
+/** An axis view: the camera looks from that side of the target towards it (`+y` is the top view). */
+export type ViewAxis = "+x" | "-x" | "+y" | "-y" | "+z" | "-z";
+
+/** Yaw and pitch that put the eye on each side. Top and bottom stop just short of straight down, where Y can no longer be up. */
+const AXIS_ANGLES: Record<ViewAxis, { readonly yaw: number; readonly pitch: number }> = {
+  "+x": { yaw: Math.PI / 2, pitch: 0 },
+  "-x": { yaw: -Math.PI / 2, pitch: 0 },
+  "+y": { yaw: 0, pitch: MAX_PITCH },
+  "-y": { yaw: 0, pitch: -MAX_PITCH },
+  "+z": { yaw: 0, pitch: 0 },
+  "-z": { yaw: Math.PI, pitch: 0 },
+};
+
+/** Look along an axis, framing `bounds`; the projection stays perspective. */
+export function axisView(camera: Camera, axis: ViewAxis, bounds: Bounds | undefined, aspect = 1): Camera {
+  return frameBounds({ ...camera, ...AXIS_ANGLES[axis] }, bounds, aspect);
+}
+
 /** Orbit around the target by a pointer drag of (dx, dy) pixels: right turns the view right, down looks from higher up. */
 export function tumble(camera: Camera, dx: number, dy: number): Camera {
   const pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, camera.pitch + dy * TUMBLE_SPEED));
