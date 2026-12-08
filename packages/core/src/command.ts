@@ -69,6 +69,30 @@ export type ParmSet = {
   readonly value: ParmValue;
 };
 
+/**
+ * Inserts an instance of the multiparm `parm` of the node at `path` before
+ * instance `index` (1 to count + 1), with defaults; the instances from `index` on
+ * move one number up, and references to their parms follow (ADR 0029).
+ */
+export type MultiparmInsert = {
+  readonly type: "multiparm/insert";
+  readonly path: Path;
+  readonly parm: string;
+  readonly index: number;
+};
+
+/**
+ * Removes instance `index` (1 to count) of the multiparm `parm` of the node at
+ * `path`; the instances after it move one number down, and references to their
+ * parms follow (ADR 0029).
+ */
+export type MultiparmRemove = {
+  readonly type: "multiparm/remove";
+  readonly path: Path;
+  readonly parm: string;
+  readonly index: number;
+};
+
 export type FlagSet = {
   readonly type: "flag/set";
   readonly path: Path;
@@ -87,5 +111,7 @@ export type Command =
   | WireDisconnect
   | WireReorder
   | ParmSet
+  | MultiparmInsert
+  | MultiparmRemove
   | FlagSet;
 

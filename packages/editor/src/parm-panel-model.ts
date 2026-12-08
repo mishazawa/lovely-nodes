@@ -1,5 +1,7 @@
 import {
   baseNameOfType,
+  declaredParms,
+  type DeclaredParm,
   getNodeType,
   holdsValue,
   isExpression,
@@ -70,6 +72,33 @@ export type PanelParm = {
   readonly readOnly: boolean;
 };
 
+/**
+ * One row of the panel's parm table, in template order (ADR 0029): a parm, a
+ * tuple's components side by side, a multiparm's count (with +, − and Clear),
+ * or the head of a multiparm instance (its number, with insert and remove).
+ */
+export type PanelRow =
+  | { readonly kind: "parm"; readonly parm: PanelParm }
+  | {
+      readonly kind: "tuple";
+      /** The tuple's stored name without a component suffix (`t`, `pt2`). */
+      readonly name: string;
+      readonly label: string;
+      readonly help: string | null;
+      /** The worst problem of any component. */
+      readonly severity: ProblemSeverity | null;
+      /** Its components in order (`tx`, `ty`, `tz`). */
+      readonly parms: readonly PanelParm[];
+    }
+  | { readonly kind: "count"; readonly parm: PanelParm }
+  | {
+      readonly kind: "instance";
+      /** The multiparm's name (its count's). */
+      readonly multi: string;
+      /** From 1. */
+      readonly index: number;
+    };
+
 /** Bounds and step of a parm's slider. */
 export type PanelSlider = {
   readonly min: number;
@@ -112,6 +141,8 @@ export type ParmPanelModel = {
   readonly extractable: boolean;
   readonly inputs: readonly PanelInput[];
   readonly parms: readonly PanelParm[];
+  /** How `parms` are laid out in the table: tuples grouped, multiparm counts and instance heads added (ADR 0029). */
+  readonly rows: readonly PanelRow[];
   /** `validate`'s problems of the node, then the host's (ADR 0024). */
   readonly problems: readonly EditorProblem[];
 };
@@ -156,14 +187,24 @@ export function parmPanelModel(
     });
     if (ports.multiInput !== undefined) inputs.push(...multiInputRows(graph, path, ports.inputs.length, ports.multiInput));
   }
+  const rows: PanelRow[] = [];
   if (nodeType !== undefined) {
-    for (const template of nodeType.parms) {
-      const readOnly = isFixedParm(node.type, template.name);
-      const parmProblems = ownProblems.filter((problem) => namesParm(problem, template.name));
-      if (holdsValue(template)) {
-        parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, parmProblems));
+    let lastInstance: { multi: string; index: number } | null = null;
+    for (const declared of declaredParms(nodeType, node.parms)) {
+      const parm = panelParmOf(declared, node.type, node.parms, ownProblems);
+      parms.push(parm);
+      const instance = declared.instance;
+      const newInstance = instance !== null && (lastInstance === null || lastInstance.multi !== instance.multi.name || lastInstance.index !== instance.index);
+      if (instance !== null && newInstance) {
+        lastInstance = { multi: instance.multi.name, index: instance.index };
+        rows.push({ kind: "instance", multi: instance.multi.name, index: instance.index });
+      }
+      if (declared.countOf !== null) {
+        rows.push({ kind: "count", parm });
+      } else if (declared.tuple !== null) {
+        addComponent(rows, declared.tuple.name, parm);
       } else {
-        parms.push(buttonParm(template, parmProblems));
+        rows.push({ kind: "parm", parm });
       }
     }
   }
@@ -180,8 +221,41 @@ export function parmPanelModel(
     extractable: isSubnet(node),
     inputs,
     parms,
+    rows,
     problems: ownProblems,
   };
+}
+
+/** The panel's view of one declared parm (a tuple component, a count and an instance parm included). */
+function panelParmOf(
+  declared: DeclaredParm,
+  nodeType: NodeTypeRef,
+  held: Readonly<Record<string, ParmValue>>,
+  problems: readonly EditorProblem[],
+): PanelParm {
+  const { template } = declared;
+  const parmProblems = problems.filter((problem) => namesParm(problem, template.name));
+  if (!holdsValue(template)) return buttonParm(template, parmProblems);
+  const readOnly = isFixedParm(nodeType, template.name);
+  const parm = panelParm(template, held[template.name] ?? template.default, readOnly, parmProblems);
+  // A tuple's components share one row: no slider beside each.
+  return declared.tuple === null ? parm : { ...parm, slider: null };
+}
+
+/** Adds a tuple component to the tuple row it continues, or starts that row (its label and help are the tuple's). */
+function addComponent(rows: PanelRow[], name: string, parm: PanelParm): void {
+  const last = rows[rows.length - 1];
+  if (last?.kind === "tuple" && last.name === name) {
+    const parms = [...last.parms, parm];
+    rows[rows.length - 1] = { ...last, parms, severity: worstOf(parms) };
+    return;
+  }
+  rows.push({ kind: "tuple", name, label: parm.label === name + "x" ? name : parm.label, help: parm.help, severity: parm.severity, parms: [parm] });
+}
+
+function worstOf(parms: readonly PanelParm[]): ProblemSeverity | null {
+  if (parms.some((parm) => parm.severity === "error")) return "error";
+  return parms.some((parm) => parm.severity === "warning") ? "warning" : null;
 }
 
 function namesParm(problem: EditorProblem, parm: string): boolean {

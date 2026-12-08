@@ -1,5 +1,6 @@
 import type { CommandError } from "./command-error.js";
 import { isExpression, type ParmValue } from "./graph.js";
+import { declaredParm, declaredParms, isValidCount } from "./declared-parms.js";
 import { holdsValue, type NodeType, type ParmKind } from "./node-type.js";
 import { isFixedParm } from "./subnet.js";
 
@@ -17,6 +18,7 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
     case "toggle":
       return typeof value === "boolean";
     case "button":
+    case "multi":
       return false;
   }
 }
@@ -32,16 +34,23 @@ export function fillParms(
   overrides: Readonly<Record<string, ParmValue>>,
 ): { ok: true; parms: Record<string, ParmValue> } | { ok: false; error: CommandError } {
   const parms: Record<string, ParmValue> = {};
-  for (const template of nodeType.parms) {
-    if (holdsValue(template)) parms[template.name] = template.default;
+  // The overrides' counts decide how many multiparm instances there are (ADR 0029).
+  for (const declared of declaredParms(nodeType, overrides)) {
+    if (holdsValue(declared.template)) parms[declared.template.name] = declared.template.default;
   }
 
   for (const [name, value] of Object.entries(overrides)) {
-    const template = nodeType.parms.find((parm) => parm.name === name);
-    if (template === undefined) {
+    const declared = declaredParm(nodeType, overrides, name);
+    if (declared === undefined) {
       return { ok: false, error: { type: "undeclared-parm", nodeType: nodeType.type, parm: name } };
     }
+    const template = declared.template;
     if (!holdsValue(template)) return { ok: false, error: { type: "parm-is-button", parm: name } };
+    if (declared.countOf !== null && !isValidCount(value)) {
+      return isExpression(value)
+        ? { ok: false, error: { type: "wrong-parm-kind", parm: name, expected: "int" } }
+        : { ok: false, error: { type: "parm-out-of-range", parm: name, value: Number(value), min: 0 } };
+    }
     const fits = isExpression(value) ? !isFixedParm(nodeType.type, name) : isValueOfKind(value, template.type);
     if (!fits) {
       return { ok: false, error: { type: "wrong-parm-kind", parm: name, expected: template.type } };

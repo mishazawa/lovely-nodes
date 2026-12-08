@@ -1,4 +1,5 @@
 import {
+  declaredParm,
   getNodeType,
   holdsValue,
   isExpression,
@@ -28,7 +29,8 @@ export type ParmPasteKind = "relative-reference" | "absolute-reference" | "value
 export function valueTemplateOf(graph: Graph, types: NodeTypeRegistry, path: Path, parm: string): ValueParmTemplate | null {
   const node = graph.nodes[path];
   if (node === undefined) return null;
-  const template = getNodeType(types, node.type)?.parms.find((each) => each.name === parm);
+  const nodeType = getNodeType(types, node.type);
+  const template = nodeType === undefined ? undefined : declaredParm(nodeType, node.parms, parm)?.template;
   return template !== undefined && holdsValue(template) ? template : null;
 }
 
