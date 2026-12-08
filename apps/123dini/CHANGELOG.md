@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Cooking runs in the background: the page stays responsive while a big network cooks (a million points no longer freezes it), and a wrangle may loop up to 100 million times instead of 10 million.
 - Faster on big meshes: Normal, the viewport's buffers and its edges take about a quarter of the time they did (a million points: Normal 1.4 s → 0.2 s, buffers 1.3 s → 0.3 s).
 - Add takes its points one by one (Number of Points, then Use Point and Position for each), and Attribute Create makes several attributes in one node (Number of Attributes), as in Houdini. Breaking: an Add or Attribute Create saved before loses its points or attribute settings; set them again.
 - Group parms have a ▾ menu listing the groups of the node's input (of the class Group Type names); a pick adds the group to the pattern, or takes it out.

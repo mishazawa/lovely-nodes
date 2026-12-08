@@ -1,32 +1,29 @@
-// The application edge: mounts the lovely-nodes editor and the viewport, cooks the
-// display node of the current network whenever the graph or the network changes,
-// shows the result in the viewport, the spreadsheet and the problems panel, and hands
-// the cook's problems to the editor.
-// It also restores the autosaved scene and the stored stash before the first cook,
-// and mounts the New / Open / Save menu (ADR 0012).
-// Decisions live in the pure modules beside this one (cookDisplay, pressButton,
-// spreadsheetTable, problemLines, editorProblems, sceneFile, stashChanges); this file
-// only wires them to the DOM.
+// The application edge: mounts the lovely-nodes editor and the viewport, has the cook
+// worker (ADR 0020) cook the display node of the current network whenever the graph or
+// the network changes, shows the result in the viewport, the spreadsheet and the
+// problems panel, and hands the cook's problems to the editor.
+// It also restores the autosaved scene and mounts the New / Open / Save menu (ADR 0012);
+// the worker loads and stores the stash.
+// Decisions live in the pure modules beside this one (cookSession, selector,
+// spreadsheetTable, problemLines, editorProblems, sceneFile); this file only wires
+// them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
-import { nodeTypes, operationOf } from "../adapter/index.js";
-import { cook, EMPTY_COOK_CACHE, EMPTY_STASH, type CookCache, type CookProblem, type GeometryStash } from "../cook/index.js";
+import { nodeTypes } from "../adapter/index.js";
+import type { CookLog, CookProblem } from "../cook/index.js";
 import type { ElementClass, Geometry } from "../geometry/index.js";
 import { mountViewport, type ComponentSelection, type SelectionCommand } from "../viewport/index.js";
-import { cookDisplay, cookSheet, sheetTarget, shownReports, type DisplayCook } from "./cookDisplay.js";
+import { startCookWorker } from "./cookClient.js";
+import type { CookReply, NodeMenus, SentGeometry } from "./cookProtocol.js";
 import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
 import { oncePerFrame } from "./oncePerFrame.js";
-import { pressButton } from "./pressButton.js";
 import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
 import { selectionNode } from "./selectionNode.js";
-import { groupMenuItems, groupMenuSource } from "./groupMenu.js";
 import { acceptSelector, cancelMadeNode, selectorStart, selectorTarget, type SelectorTarget } from "./selector.js";
 import { spreadsheetTable, visibleRows } from "./spreadsheet.js";
-import { hasChanges, stashChanges } from "./stashChanges.js";
-import { openStashStorage, type StashStorage } from "./stashStorage.js";
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -52,7 +49,7 @@ const viewport = mountViewport(element("viewport"), {
   onSelectionCommand: makeSelectionNode,
   onEnter: () => {
     const state = editorStore.getState();
-    const target = selectorTarget(editorStore.getGraph(), state.navigation.network, state.selection.current, cooked?.display);
+    const target = selectorTarget(editorStore.getGraph(), state.navigation.network, state.selection.current, shown?.display);
     if (target !== undefined) startSelector(target);
   },
   onSelectorEnd: endSelector,
@@ -69,23 +66,41 @@ const problemsPanel = element("problems");
 /** What the app tells the user about the scene: autosave, Open, stash storage (ADR 0012). */
 let sceneNotices: readonly SceneNotice[] = [];
 
-// Geometry File Cache nodes save and load by Cache Name (ADR 0008), kept in IndexedDB
-// (ADR 0012). Loaded before the first cook, so a loading File Cache finds its geometry.
-const stashStorage: StashStorage | undefined = await openStashStorage("123dini").catch(() => undefined);
-let stash: GeometryStash = (await stashStorage?.load().catch(() => undefined)) ?? EMPTY_STASH;
-if (stashStorage === undefined) {
-  sceneNotices = [{ severity: "warning", text: "Browser storage is unavailable: File Cache contents will be lost on reload." }];
-}
+// The cook, the cook cache and the stash (File Cache's geometry, kept in IndexedDB,
+// ADR 0008 and 0012) live in the worker; it tells the app when storage fails.
+const cookWorker = startCookWorker((notice) => {
+  sceneNotices = [...sceneNotices, notice];
+  drawProblems();
+});
 
-let cache: CookCache = EMPTY_COOK_CACHE;
+/** The last cook as the app shows it: the display node's and the spreadsheet's geometry, problems, logs, the selected node's group menus. */
+type Shown = {
+  readonly display: Path | undefined;
+  readonly displayGeometry: Geometry | undefined;
+  /** The spreadsheet's node (ADR 0010), and the node whose geometry that is. */
+  readonly sheet: Path | undefined;
+  readonly sheetNode: Path | undefined;
+  readonly sheetGeometry: Geometry | undefined;
+  readonly problems: readonly CookProblem[];
+  readonly logs: readonly CookLog[];
+  readonly menus: NodeMenus | undefined;
+};
+
+let shown: Shown | undefined;
+/** The geometry of the last cook reply by key: what the worker counts on the app holding. */
+let held = new Map<number, Geometry>();
+/** The key of the display geometry the viewport draws; undefined while a selector shows another. */
+let drawnKey: number | undefined;
 /** Why the last button press did nothing; shown with the cook's problems until the next edit. */
 let pressProblems: readonly CookProblem[] = [];
-let cooked: DisplayCook | undefined;
-/** What the spreadsheet shows: the selected node's cook, or `cooked` itself (ADR 0010). */
-let sheetCooked: DisplayCook | undefined;
 let cookedGraph: Graph | undefined;
 let cookedNetwork: Path | undefined;
 let sheetSelected: Path | null = null;
+/** A cook request is with the worker; another waits for its reply (only the latest state is cooked). */
+let cooking = false;
+let cookAgain: { force: boolean } | undefined;
+/** Ask the worker to send everything again with the next cook: after a selector, or a failed request. */
+let freshNext = false;
 let shownClass: ElementClass = "point";
 /** The height of one spreadsheet row in pixels; `.sheet tbody tr` in style.css matches it. */
 const SHEET_ROW_HEIGHT = 18;
@@ -105,18 +120,17 @@ function drawSheet(): void {
     bar.append(button);
   }
 
-  const shown = sheetCooked;
-  const geometry = shown?.geometry;
+  const geometry = shown?.sheetGeometry;
   sheetBody = undefined;
   if (shown === undefined || geometry === undefined) {
-    bar.append(make("span", "sheet-title", shown?.display === undefined ? "no display node" : `${shown.display}: nothing to show`));
+    bar.append(make("span", "sheet-title", shown?.sheet === undefined ? "no display node" : `${shown.sheet}: nothing to show`));
     sheet.replaceChildren(bar);
     return;
   }
   const header = spreadsheetTable(geometry, shownClass, { start: 0, count: 0 });
   const counts = `${geometry.points.count} points, ${geometry.vertices.count} vertices, ${geometry.primitives.count} primitives`;
-  const which = shown === cooked ? "" : " (selected)";
-  bar.append(make("span", "sheet-title", `${shown.node ?? shown.display ?? ""}${which} · ${counts}`));
+  const which = shown.sheet === shown.display ? "" : " (selected)";
+  bar.append(make("span", "sheet-title", `${shown.sheetNode ?? shown.sheet ?? ""}${which} · ${counts}`));
 
   const head = make("tr");
   for (const column of header.columns) head.append(make("th", undefined, column));
@@ -132,7 +146,7 @@ function drawSheet(): void {
 
 /** Builds only the rows in view, with spacers above and below that keep the scroll height. */
 function drawSheetRows(): void {
-  const geometry = sheetCooked?.geometry;
+  const geometry = shown?.sheetGeometry;
   if (sheetBody === undefined || geometry === undefined) return;
   const total = spreadsheetTable(geometry, shownClass, { start: 0, count: 0 }).total;
   const window = visibleRows(sheet.scrollTop, sheet.clientHeight, SHEET_ROW_HEIGHT, total);
@@ -161,7 +175,7 @@ sheet.addEventListener("scroll", () => requestSheetRows(drawSheetRows));
 
 function drawProblems(): void {
   const children: HTMLElement[] = [make("div", "panel-title", "Problems")];
-  const reports = shownReportsNow();
+  const reports = { problems: shown?.problems ?? [], logs: shown?.logs ?? [] };
   const lines = problemLines([...reports.problems, ...pressProblems]);
   if (lines.length === 0 && sceneNotices.length === 0) children.push(make("div", "dim", "none"));
   for (const notice of sceneNotices) {
@@ -194,60 +208,88 @@ const { editorStore } = mountEditor({
   graph: starting.graph,
   data: starting.editor,
   types: nodeTypes,
-  parmMenuItems: (path, parm) => {
-    const graph = editorStore.getGraph();
-    const source = groupMenuSource(graph, path, parm);
-    if (source === undefined) return [];
-    const input = cook(graph, source.input, cache, operationOf, stash);
-    cache = input.cache;
-    return input.geometry === undefined ? [] : groupMenuItems(input.geometry, source.classes);
-  },
+  // The worker lists the selected node's group menus with each cook (groupMenu.ts).
+  parmMenuItems: (path, parm) => (shown?.menus?.path === path ? (shown.menus.items[parm] ?? []) : []),
   onParmPress: (press) => {
-    const outcome = pressButton(editorStore.getGraph(), press, cache, stash);
-    if (outcome === undefined) return;
-    storeStash(stash, outcome.stash);
-    stash = outcome.stash;
-    cache = outcome.cache;
-    // The stash changed, not the graph: cook again even though the graph is the same.
-    updateFromStore({ force: true });
-    pressProblems = outcome.problems;
-    showProblems();
+    cookWorker.press(editorStore.getGraph(), press).then((outcome) => {
+      if (!outcome.handled) return;
+      // The stash changed, not the graph: cook again even though the graph is the same.
+      updateFromStore({ force: true });
+      pressProblems = outcome.problems;
+      showProblems();
+    }, cookFailed);
   },
 });
 
 /**
- * Cooks the display node again only when the graph or the current network changed;
- * the selected node (the spreadsheet's) also when the selection changed. Layout and
- * view changes do not cook. After every cook the editor gets the whole list of problems
- * (empty when clean): host problems are not part of the graph, so they are set each time.
+ * Has the worker cook the display node again only when the graph or the current network
+ * changed, or the selected node (the spreadsheet's) when the selection changed. Layout
+ * and view changes do not cook. One request at a time: what changes meanwhile is cooked
+ * when the reply is in, the latest state only.
  */
 function update(graph: Graph, network: Path, selected: Path | null, { force = false } = {}): void {
-  const graphChanged = force || graph !== cookedGraph || network !== cookedNetwork || cooked === undefined;
-  if (!graphChanged && selected === sheetSelected) return;
-  if (graphChanged || cooked === undefined) {
-    cookedGraph = graph;
-    cookedNetwork = network;
-    cooked = cookDisplay(graph, network, cache, stash);
-    cache = cooked.cache;
-    pressProblems = [];
-    // While a selector is on, the viewport keeps showing its node's input, until the node goes.
-    if (selecting !== undefined && graph.nodes[selecting.target.path] === undefined) {
-      selecting = undefined;
-      viewport.endSelector();
-    }
-    if (selecting === undefined) viewport.show(cooked.geometry);
+  const edited = graph !== cookedGraph || network !== cookedNetwork;
+  if (!force && !edited && selected === sheetSelected && shown !== undefined) return;
+  if (cooking) {
+    cookAgain = { force: force || (cookAgain?.force ?? false) };
+    return;
   }
+  cookedGraph = graph;
+  cookedNetwork = network;
   sheetSelected = selected;
-  sheetCooked = cookSheet(graph, { ...cooked, cache }, sheetTarget(graph, network, selected, cooked.display), stash);
-  if (sheetCooked.display !== cooked.display) cache = sheetCooked.cache;
-  else sheetCooked = cooked;
+  if (edited) pressProblems = [];
+  cooking = true;
+  const fresh = freshNext;
+  freshNext = false;
+  cookWorker
+    .cook(graph, network, selected, fresh)
+    .then(showCook, cookFailed)
+    .finally(() => {
+      cooking = false;
+      const again = cookAgain;
+      cookAgain = undefined;
+      if (again !== undefined) updateFromStore(again);
+    });
+}
+
+/**
+ * A cook reply: the viewport draws the display geometry when it is new, the spreadsheet
+ * and the problems are drawn again. After every cook the editor gets the whole list of
+ * problems (empty when clean): host problems are not part of the graph, so they are set each time.
+ */
+function showCook(reply: CookReply): void {
+  const displayGeometry = receive(reply.displayGeometry);
+  const sheetGeometry = receive(reply.sheetGeometry);
+  held = new Map();
+  for (const [sent, geometry] of [[reply.displayGeometry, displayGeometry], [reply.sheetGeometry, sheetGeometry]] as const) {
+    if (sent !== undefined && geometry !== undefined) held.set(sent.key, geometry);
+  }
+  shown = { display: reply.display, displayGeometry, sheet: reply.sheet, sheetNode: reply.sheetNode, sheetGeometry, problems: reply.problems, logs: reply.logs, menus: reply.menus };
+  // While a selector is on, the viewport keeps showing its node's input, until the node goes.
+  if (selecting !== undefined && editorStore.getGraph().nodes[selecting.target.path] === undefined) {
+    selecting = undefined;
+    viewport.endSelector();
+  }
+  const key = reply.displayGeometry?.key;
+  if (selecting === undefined && (key !== drawnKey || key === undefined)) {
+    viewport.show(displayGeometry, reply.displayGeometry?.buffers);
+    drawnKey = key;
+  }
   drawSheet();
   showProblems();
 }
 
-function shownReportsNow(): ReturnType<typeof shownReports> {
-  if (cooked === undefined) return { problems: [], logs: [] };
-  return shownReports(cooked, sheetCooked ?? cooked);
+/** The geometry a reply names: sent with it, or held from the last reply. */
+function receive(sent: SentGeometry | undefined): Geometry | undefined {
+  if (sent === undefined) return undefined;
+  return sent.geometry ?? held.get(sent.key);
+}
+
+/** A request the worker could not answer: said in the problems panel; the next cook starts afresh. */
+function cookFailed(error: unknown): void {
+  freshNext = true;
+  sceneNotices = [...sceneNotices, { severity: "error", text: `The cook failed: ${error instanceof Error ? error.message : String(error)}` }];
+  drawProblems();
 }
 
 /**
@@ -256,7 +298,7 @@ function shownReportsNow(): ReturnType<typeof shownReports> {
  * starts (ADR 0016). Two history entries: the node, its place.
  */
 function makeSelectionNode(command: SelectionCommand, selection: ComponentSelection): void {
-  const display = cooked?.display;
+  const display = shown?.display;
   if (display === undefined) return;
   const network = editorStore.getState().navigation.network;
   const made = selectionNode(editorStore.getGraph(), network, display, command, selection);
@@ -269,22 +311,25 @@ function makeSelectionNode(command: SelectionCommand, selection: ComponentSelect
   if (target !== undefined) startSelector(target, display);
 }
 
-/** Shows the target's input in the viewport and starts picking from what its pattern names now. */
+/** Shows the target's input in the viewport, once the worker has cooked it, and starts picking from what its pattern names now. */
 function startSelector(target: SelectorTarget, madeAfter?: Path): void {
   const graph = editorStore.getGraph();
-  const input = cook(graph, target.input, cache, operationOf, stash);
-  cache = input.cache;
-  if (input.geometry === undefined) return;
-  selecting = madeAfter === undefined ? { target, geometry: input.geometry } : { target, geometry: input.geometry, madeAfter };
-  viewport.show(input.geometry);
-  viewport.startSelector(selectorStart(graph, target, input.geometry));
+  cookWorker.geometry(graph, target.input).then((input) => {
+    if (input.geometry === undefined || editorStore.getGraph().nodes[target.path] === undefined) return;
+    selecting = madeAfter === undefined ? { target, geometry: input.geometry } : { target, geometry: input.geometry, madeAfter };
+    viewport.show(input.geometry, input.buffers);
+    drawnKey = undefined;
+    viewport.startSelector(selectorStart(graph, target, input.geometry));
+  }, cookFailed);
 }
 
 /** Enter writes the picks into the node; Esc leaves it as it was, or removes the node G or Delete made. */
 function endSelector(accepted: boolean, picked: ComponentSelection): void {
   const ended = selecting;
   selecting = undefined;
-  viewport.show(cooked?.geometry);
+  // Back to the display geometry: the worker sends its buffers again.
+  freshNext = true;
+  updateFromStore({ force: true });
   viewport.select({ type: picked.type, elements: [] });
   if (ended === undefined) return;
   const graph = editorStore.getGraph();
@@ -305,18 +350,8 @@ function updateFromStore(options: { readonly force?: boolean } = {}): void {
   update(editorStore.getGraph(), state.navigation.network, state.selection.current, options);
 }
 
-/** Writes what changed in the stash to IndexedDB; a failed write is a scene notice. */
-function storeStash(before: GeometryStash, after: GeometryStash): void {
-  const changes = stashChanges(before, after);
-  if (stashStorage === undefined || !hasChanges(changes)) return;
-  stashStorage.apply(changes).catch(() => {
-    sceneNotices = [...sceneNotices, { severity: "warning", text: "The File Cache could not be stored in the browser: it will be lost on reload." }];
-    drawProblems();
-  });
-}
-
 function showProblems(): void {
-  editorStore.setProblems(editorProblems([...shownReportsNow().problems, ...pressProblems]));
+  editorStore.setProblems(editorProblems([...(shown?.problems ?? []), ...pressProblems]));
   drawProblems();
 }
 
