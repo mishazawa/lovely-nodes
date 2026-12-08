@@ -29,6 +29,10 @@ export { geometryFromArrays } from "./geometryFromArrays.js";
 export type { AttributeInput, GeometryArrays, GroupsInput } from "./geometryFromArrays.js";
 export { withAttribute, withGroup, withoutAttribute } from "./withAttribute.js";
 export { appendPoints } from "./appendPoints.js";
+export { appendPrimitives } from "./appendPrimitives.js";
+export { removeElements } from "./removeElements.js";
+export type { RemovalMasks } from "./removeElements.js";
+export { gatherAttribute, gatherGroup, gatherTable } from "./gatherRows.js";
 export { checkGeometry } from "./checkGeometry.js";
 export {
   pointFirstVertexIndex,
@@ -38,6 +42,18 @@ export {
   primVertexPoint,
   vertexPrimitiveIndex,
 } from "./topology.js";
+export { listItem, listItems, listLength, pointNeighbourLists, pointPrimitiveLists, pointVertexLists } from "./pointLists.js";
+export type { ElementLists } from "./pointLists.js";
+export {
+  halfEdgeIndex,
+  hedgeDstPoint,
+  hedgeDstVertex,
+  hedgeNext,
+  hedgePrev,
+  hedgeSrcPoint,
+  isHalfEdge,
+} from "./halfEdges.js";
+export type { HalfEdgeIndex } from "./halfEdges.js";
 export {
   cubeFixture,
   FIXTURE_NAMES,
@@ -47,3 +63,7 @@ export {
   quadFixture,
 } from "./fixtures.js";
 export type { FixtureName } from "./fixtures.js";
+export { nearestPointsBruteForce } from "./nearestPoints.js";
+export type { PointQuery } from "./nearestPoints.js";
+export { nearestPointsInGrid, pointGrid } from "./pointGrid.js";
+export type { PointGrid } from "./pointGrid.js";

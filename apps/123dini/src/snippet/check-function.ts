@@ -179,7 +179,7 @@ export function checkFunctionReturn(state: CheckState, s: Return): TStatement {
 }
 
 /** Expressions that name a place: they are passed by reference when the parameter is written. */
-function isPlace(e: Expression): boolean {
+export function isPlace(e: Expression): boolean {
   switch (e.type) {
     case "Identifier":
     case "Binding":
@@ -233,7 +233,7 @@ export function userCall(
 }
 
 /** checkLValue on an argument already checked as a value: its warnings were reported then, so only new errors are kept. */
-function quietLValue(state: CheckState, node: Expression): ReturnType<typeof checkLValue> {
+export function quietLValue(state: CheckState, node: Expression): ReturnType<typeof checkLValue> {
   const before = state.problems.length;
   const place = checkLValue(state, node, true);
   const added = state.problems.splice(before);

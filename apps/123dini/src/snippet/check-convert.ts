@@ -71,6 +71,7 @@ function isNew(e: TExpr): boolean {
     case "arrayBuild":
     case "default":
     case "call":
+    case "refCall":
     case "userCall":
     case "structBuild":
     case "copy":

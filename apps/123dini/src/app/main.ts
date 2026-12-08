@@ -1,7 +1,8 @@
 // The application edge: mounts the lovely-nodes editor, cooks the display node of
 // the current network whenever the graph or the network changes, and draws the
-// spreadsheet and the problems panel. Decisions live in the pure modules beside
-// this one (cookDisplay, spreadsheetTable, problemLines); this file only wires
+// spreadsheet and the problems panel, and hands the cook's problems to the editor.
+// Decisions live in the pure modules beside this one (cookDisplay, spreadsheetTable,
+// problemLines, editorProblems); this file only wires
 // them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
@@ -9,6 +10,7 @@ import { nodeTypes } from "../adapter/index.js";
 import { EMPTY_COOK_CACHE, type CookCache } from "../cook/index.js";
 import type { ElementClass } from "../geometry/index.js";
 import { cookDisplay, type DisplayCook } from "./cookDisplay.js";
+import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
 import { problemLines } from "./problemLines.js";
 import { spreadsheetTable } from "./spreadsheet.js";
@@ -102,23 +104,28 @@ function drawProblems(): void {
   problemsPanel.replaceChildren(...children);
 }
 
-/** Cooks again only when the graph or the current network changed; selection, layout and view changes do not cook. */
-function update(graph: Graph, network: Path): void {
-  if (graph === cookedGraph && network === cookedNetwork) return;
-  cookedGraph = graph;
-  cookedNetwork = network;
-  cooked = cookDisplay(graph, network, cache);
-  cache = cooked.cache;
-  drawSheet();
-  drawProblems();
-}
-
 const { editorStore } = mountEditor({
   network: element("network"),
   parms: element("parms"),
   graph: initialGraph(nodeTypes),
   types: nodeTypes,
 });
+
+/**
+ * Cooks again only when the graph or the current network changed; selection, layout and
+ * view changes do not cook. After every cook the editor gets the whole list of problems
+ * (empty when clean): host problems are not part of the graph, so they are set each time.
+ */
+function update(graph: Graph, network: Path): void {
+  if (graph === cookedGraph && network === cookedNetwork) return;
+  cookedGraph = graph;
+  cookedNetwork = network;
+  cooked = cookDisplay(graph, network, cache);
+  cache = cooked.cache;
+  editorStore.setProblems(editorProblems(cooked.problems));
+  drawSheet();
+  drawProblems();
+}
 
 // Parm slider drags set the parm on every step; cooking live is cheap for now.
 editorStore.subscribe(({ graph, state }) => update(graph, state.navigation.network));

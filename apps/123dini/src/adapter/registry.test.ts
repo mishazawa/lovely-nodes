@@ -22,6 +22,16 @@ describe("node types from declarations", () => {
     expect(type.parms.find((parm) => parm.name === "snippet")).toMatchObject({ type: "string" });
   });
 
+  it("marks the wrangle's snippet parm multiline and no other parm", () => {
+    const type = nodeTypeOf(attribWrangle.declaration);
+    expect(type.parms.find((parm) => parm.name === "snippet")?.multiline).toBe(true);
+    const others = geometryNodeTypes.flatMap((nodeType) =>
+      nodeType.parms.filter((parm) => !(nodeType.type === type.type && parm.name === "snippet")),
+    );
+    expect(others.length).toBeGreaterThan(0);
+    for (const parm of others) expect(parm.multiline, parm.name).toBeUndefined();
+  });
+
   it("gives a type with no inputs no required inputs", () => {
     const type = nodeTypeOf(testGeometry.declaration);
     expect(type.inputs).toEqual([]);

@@ -36,6 +36,23 @@ export const MATH_MACROS: Readonly<Record<string, string>> = {
   M_SQRT2: "1.41421356237309504880",
   M_SQRT1_2: "0.70710678118654752440",
   M_TOLERANCE: "0.0001",
+  // Transform orders (maketransform, cracktransform) and rotation orders.
+  XFORM_SRT: "0",
+  XFORM_STR: "1",
+  XFORM_RST: "2",
+  XFORM_RTS: "3",
+  XFORM_TSR: "4",
+  XFORM_TRS: "5",
+  XFORM_XYZ: "0",
+  XFORM_XZY: "1",
+  XFORM_YXZ: "2",
+  XFORM_YZX: "3",
+  XFORM_ZXY: "4",
+  XFORM_ZYX: "5",
+  // Axes of rotate/prerotate with an int axis.
+  XAXIS: "1",
+  YAXIS: "2",
+  ZAXIS: "4",
 };
 
 /** An object-like macro whose body is `bodyText`. */

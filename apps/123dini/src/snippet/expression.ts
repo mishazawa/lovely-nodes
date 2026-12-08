@@ -15,6 +15,8 @@ import { cachedExpressionFactory } from "./program-cache.js";
 import { geometryEdits } from "./runtime-geometry.js";
 import { HELPERS } from "./runtime-helpers.js";
 import { limitMessage } from "./runtime-limits.js";
+import { topologyCache } from "./runtime-topology.js";
+import { pointSearch } from "./runtime-spatial.js";
 import { typeName } from "./types.js";
 
 export type ExpressionValue =
@@ -76,6 +78,8 @@ function expressionContext(): ProgramContext {
     parmValues: [],
     inputs: [],
     edits: geometryEdits(undefined),
+    topology: topologyCache([]),
+    pointSearch: pointSearch(),
     numpt: 0,
     numprim: 0,
     numelem: 0,

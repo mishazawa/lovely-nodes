@@ -15,8 +15,8 @@ const CELL = new Int32Array(4);
 const FRACTION = new Float64Array(4);
 const FADE = new Float64Array(4);
 
-/** One step of a 32-bit hash (murmur3's mixing): `h` with `k` mixed in. */
-function mix(h: number, k: number): number {
+/** One step of a 32-bit hash (murmur3's mixing): `h` with `k` mixed in. Shared by the random and noise helpers. */
+export function mix(h: number, k: number): number {
   k = Math.imul(k, 0xcc9e2d51);
   k = (k << 15) | (k >>> 17);
   k = Math.imul(k, 0x1b873593);
@@ -26,7 +26,7 @@ function mix(h: number, k: number): number {
 }
 
 /** The last step of the hash: spreads every input bit over the result. */
-function finish(h: number): number {
+export function finish(h: number): number {
   h ^= h >>> 16;
   h = Math.imul(h, 0x85ebca6b);
   h ^= h >>> 13;
@@ -36,9 +36,10 @@ function finish(h: number): number {
 
 /**
  * Gradient noise at `position` (1 to 4 numbers), in 0 … 1. `channel` picks an
- * unrelated noise field: vector noise is three channels.
+ * unrelated noise field: vector noise is three channels. `periods` (whole cells
+ * per axis; 0 or less, or missing, for none) makes the field repeat (`pnoise`).
  */
-export function noise(position: readonly number[], channel = 0): number {
+export function noise(position: readonly number[], channel = 0, periods?: readonly number[]): number {
   const n = Math.min(position.length, 4);
   for (let i = 0; i < n; i++) {
     const raw = position[i] as number;
@@ -56,7 +57,7 @@ export function noise(position: readonly number[], channel = 0): number {
     let weight = 1;
     for (let i = 0; i < n; i++) {
       const bit = (corner >> i) & 1;
-      h = mix(h, ((CELL[i] as number) + bit) | 0);
+      h = mix(h, wrapCell(((CELL[i] as number) + bit) | 0, periods?.[i] ?? 0));
       weight *= bit === 1 ? (FADE[i] as number) : 1 - (FADE[i] as number);
     }
     if (weight === 0) continue;
@@ -77,7 +78,25 @@ export function noise(position: readonly number[], channel = 0): number {
   return n > 1 ? 0.5 + total / Math.sqrt(n) : 0.5 + total;
 }
 
+/** A lattice cell number taken modulo `period` (a whole number of cells); unchanged for a period below 1. */
+export function wrapCell(cell: number, period: number): number {
+  const p = Math.floor(period);
+  if (!(p >= 1) || p > 0x7fffffff) return cell;
+  const r = cell % p;
+  return r < 0 ? r + p : r;
+}
+
 /** Vector noise: three unrelated channels of `noise`. */
 export function vnoise(position: readonly number[]): number[] {
   return [noise(position, 0), noise(position, 1), noise(position, 2)];
+}
+
+/** `pnoise`: `noise` repeating every `periods` cells per axis (0 for none); equal to `noise` without periods. */
+export function pnoise(position: readonly number[], periods: readonly number[]): number {
+  return noise(position, 0, periods);
+}
+
+/** Vector `pnoise`: three unrelated channels. */
+export function vpnoise(position: readonly number[], periods: readonly number[]): number[] {
+  return [noise(position, 0, periods), noise(position, 1, periods), noise(position, 2, periods)];
 }

@@ -4,7 +4,7 @@
 // arrays handled by the helpers `h.*` (runtime-helpers.ts), strings are JS strings,
 // comparisons give 1 or 0. Everything is parenthesized; readability of the output
 // is secondary.
-import type { TAssign, TBinary, TExpr, TStep, TUserCall } from "./typed.js";
+import type { TAssign, TBinary, TExpr, TLValue, TRefCall, TStep, TUserCall } from "./typed.js";
 import { isAggregate, isScalar, matrixSize, typeName, vectorSize, type Type } from "./types.js";
 
 /**
@@ -50,6 +50,8 @@ export function generateExpression(g: GenerateState, e: TExpr, current?: string)
       return `((${sub(e.test)}) ? (${sub(e.consequent)}) : (${sub(e.alternate)}))`;
     case "call":
       return e.overload.emit(e.args.map(sub));
+    case "refCall":
+      return callWithRefs(g, e, current);
     case "clamp":
       return `h.clampi(${sub(e.operand)}, ${e.size})`;
     case "component": {
@@ -245,9 +247,9 @@ function once(g: GenerateState, steps: string[], js: string): string {
  * (an array, a dict) is changed in place: every variable owns its containers
  * (check-convert.ts `owned`), so no one else sees the change.
  */
-function placeOf(g: GenerateState, e: TAssign, steps: string[]): Place {
-  const root = e.target.root.type === "local" ? e.target.root.name : `b${e.target.root.index}`;
-  const path: readonly TStep[] = e.target.steps;
+function placeOf(g: GenerateState, target: TLValue, steps: string[]): Place {
+  const root = target.root.type === "local" ? target.root.name : `b${target.root.index}`;
+  const path: readonly TStep[] = target.steps;
   if (path.length === 0) return { read: root, write: (value) => `${root} = ${value}` };
   let container = root;
   for (let i = 0; i < path.length - 1; i++) {
@@ -269,7 +271,7 @@ function placeOf(g: GenerateState, e: TAssign, steps: string[]): Place {
     const key = once(g, steps, generateExpression(g, last.key));
     return {
       read: "undefined",
-      write: (value) => `h.dset(${container}, ${key}, ${tag(e.target.valueType)}, ${value})`,
+      write: (value) => `h.dset(${container}, ${key}, ${tag(target.valueType)}, ${value})`,
     };
   }
   const index = once(g, steps, generateExpression(g, last.index));
@@ -287,7 +289,7 @@ function placeOf(g: GenerateState, e: TAssign, steps: string[]): Place {
  */
 export function assignment(g: GenerateState, e: TAssign): string {
   const steps: string[] = [];
-  const place = placeOf(g, e, steps);
+  const place = placeOf(g, e.target, steps);
   const part = e.target.part;
   if (part === null) {
     if (e.result === "new" && e.target.steps.length === 0) {
@@ -334,7 +336,7 @@ function callWithWriteBacks(g: GenerateState, e: TUserCall, current: string | un
       stores.push(assignment(g, w)); // a dict entry has no read through the place: the argument reads it
       continue;
     }
-    const place = placeOf(g, w, steps);
+    const place = placeOf(g, w.target, steps);
     const part = w.target.part;
     const value = generateExpression(g, w.value);
     if (part === null) {
@@ -349,4 +351,34 @@ function callWithWriteBacks(g: GenerateState, e: TUserCall, current: string | un
   }
   const result = newTemp(g);
   return `(${[...steps, `${result} = ${e.fn}(${args.join(", ")})`, ...stores, result].join(", ")})`;
+}
+
+/**
+ * A library call with by-reference arguments (`Overload.refs`). Each place's
+ * indexes are evaluated once and its value read once, into a temporary, before
+ * the call; `emit` gets the temporary, may change it in place or assign it, and
+ * after the call the temporary is stored back to the place.
+ */
+function callWithRefs(g: GenerateState, e: TRefCall, current: string | undefined): string {
+  const steps: string[] = [];
+  const stores: string[] = [];
+  const args = e.args.map((arg, i) => {
+    const target = e.places[i] ?? null;
+    if (target === null) return generateExpression(g, arg, current);
+    const place = placeOf(g, target, steps);
+    const value = newTemp(g);
+    const part = target.part;
+    if (part === null) {
+      steps.push(`${value} = ${place.read}`);
+      stores.push(place.write(value));
+      return value;
+    }
+    const offset = part.offset.type === "number" ? String(part.offset.value) : once(g, steps, generateExpression(g, part.offset));
+    steps.push(`${value} = ${part.width === 1 ? `(${place.read})[${offset}]` : `h.part(${place.read}, ${offset}, ${part.width})`}`);
+    const setter = part.width === 1 ? "setc" : "setpart";
+    stores.push(place.write(`h.${setter}(${place.read}, ${offset}, ${value})`));
+    return value;
+  });
+  const result = newTemp(g);
+  return `(${[...steps, `${result} = ${e.overload.emit(args)}`, ...stores, result].join(", ")})`;
 }

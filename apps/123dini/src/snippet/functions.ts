@@ -27,6 +27,14 @@ export type Overload = {
   readonly params: readonly Type[];
   /** Set for user functions and methods; the checker calls them with by-reference arguments. */
   readonly user?: UserFunction;
+  /**
+   * Library functions that change arguments (`push(a, 1)`): true for each such
+   * parameter. Its argument must be a place of exactly that type; `emit` gets it
+   * as a JS variable it may change in place (an array, a dict) or assign
+   * (`(${args[0]} = …)`), and the caller stores the variable back to the place
+   * after the call (ADR 0005, "By-reference parameters of library functions").
+   */
+  readonly refs?: readonly boolean[];
   /** Extra arguments of any type after `params` (printf). */
   readonly variadic?: boolean;
   readonly returns: Type;
@@ -53,7 +61,7 @@ export function functionTable(entries: readonly FunctionEntry[]): FunctionTable 
 
 /** `vector vector(float, float, float)`, for messages listing candidates. */
 export function signatureText(name: string, overload: Overload): string {
-  const params = overload.params.map(typeName);
+  const params = overload.params.map((t, i) => (overload.refs?.[i] === true ? `${typeName(t)} &` : typeName(t)));
   if (overload.variadic === true) params.push("...");
   return `${typeName(overload.returns)} ${name}(${params.join(", ")})`;
 }
