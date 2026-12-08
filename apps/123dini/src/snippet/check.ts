@@ -7,14 +7,14 @@
 import type { Program } from "./ast.js";
 import { createCheckState } from "./check-state.js";
 import { checkStatements } from "./check-statement.js";
-import { CORE_FUNCTIONS } from "./functions-core.js";
+import { SNIPPET_FUNCTIONS } from "./functions-library.js";
 import type { FunctionTable } from "./functions.js";
 import type { SnippetProblem } from "./problems.js";
 import type { BindingInfo, TypedProgram } from "./typed.js";
 
 export type CheckResult = { program: TypedProgram; problems: SnippetProblem[] };
 
-export function check(program: Program, functions: FunctionTable = CORE_FUNCTIONS): CheckResult {
+export function check(program: Program, functions: FunctionTable = SNIPPET_FUNCTIONS): CheckResult {
   const state = createCheckState(functions);
   const body = checkStatements(state, program.body);
   const bindings: BindingInfo[] = state.bindings.map((slot) => ({

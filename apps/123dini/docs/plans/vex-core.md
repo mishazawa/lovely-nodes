@@ -69,7 +69,7 @@ Each step is test-first and ends with `npm test` and `npm run typecheck` green a
 
 ## Later
 
-The function library in batches; entering an expression in the Parameter panel (lovely-nodes' panel shows one but cannot make one); half-edge indexes in `geometry`; array and dict attributes; per-node parms from the snippet (a request to lovely-nodes); scalarized vectors if measurements ask.
+The function library in batches (started: [ADR 0005](../adr/0005-function-library.md); `fit`, `noise`, `point`, `addpoint` and `geoself` are built as the patterns for the math, noise, geometry-read and geometry-edit families); entering an expression in the Parameter panel (lovely-nodes' panel shows one but cannot make one); half-edge indexes in `geometry`; array and dict attributes; per-node parms from the snippet (a request to lovely-nodes); scalarized vectors if measurements ask.
 
 ## To check in Houdini
 

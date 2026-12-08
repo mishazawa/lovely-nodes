@@ -1,0 +1,35 @@
+// The function library: every function a snippet can call beyond the core
+// (functions-core.ts), gathered into the two tables the compiler uses.
+//
+// How to add a function
+// 1. Find its family's file (functions-math.ts, functions-noise.ts,
+//    functions-geometry.ts, or a new functions-<family>.ts listed below) and add a
+//    `FunctionEntry`: the name and one `Overload` per signature of the SideFX
+//    reference page that we support. An argument converts only int → float;
+//    overloads that differ only by return type are chosen by the context.
+// 2. `emit` gives the JS of the call from the JS of the arguments. Anything
+//    longer than an operator goes into a helper in the family's
+//    runtime-<family>.ts, added to HELPERS (runtime-helpers.ts) and called as
+//    `h.name(…)`. Helpers are pure, never throw on bad values (they clamp or give
+//    a zero), and stop a run that would grow without bound with `runLimit`.
+// 3. A function that reads geometry takes `ctx.inputs`; one that changes it
+//    queues an edit in `ctx.edits`, applied after every element has run
+//    (runtime-geometry.ts, run.ts). Neither goes into the expression table.
+// 4. Tests in the same change (functions-<family>.test.ts): values on small
+//    inputs through a snippet, the overloads, the edge cases, and that inputs are
+//    unchanged. A behaviour the docs leave open is a test marked `// houdini-check`.
+// 5. A line in CHANGELOG.md.
+import { CORE_FUNCTIONS } from "./functions-core.js";
+import { functionTable, type FunctionEntry, type FunctionTable } from "./functions.js";
+import { geometryFunctions } from "./functions-geometry.js";
+import { mathFunctions } from "./functions-math.js";
+import { noiseFunctions } from "./functions-noise.js";
+
+/** Functions that need nothing but their arguments. */
+const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions()];
+
+/** Every function of a snippet. */
+export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions()]);
+
+/** Every function of a parm expression: there is no geometry to read or change. */
+export const EXPRESSION_FUNCTIONS: FunctionTable = functionTable(PURE);

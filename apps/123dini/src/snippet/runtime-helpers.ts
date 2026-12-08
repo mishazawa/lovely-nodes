@@ -1,9 +1,13 @@
 // The helpers generated code calls as `h.name(…)`, gathered from their modules:
 // scalars and strings (runtime-scalar.ts), vectors and matrices
-// (runtime-vector.ts), arrays, dicts, UTF-8 strings, and the run limits.
+// (runtime-vector.ts), arrays, dicts, UTF-8 strings, the run limits, and the library's families
+// (runtime-math.ts, runtime-noise.ts, runtime-geometry.ts).
 import { aget, aset, aslice, aslot, copy, fromfloats, fromrows, tofloats, torows } from "./runtime-arrays.js";
 import { dget, dset } from "./runtime-dicts.js";
+import { addpoint, geoattrib } from "./runtime-geometry.js";
 import { loopLimit } from "./runtime-limits.js";
+import { fit, fitv } from "./runtime-math.js";
+import { noise, vnoise } from "./runtime-noise.js";
 import { atof, atoi, cat, fmod, ftoa, ftoi, idiv, imod, match, printf, strlen } from "./runtime-scalar.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
@@ -96,6 +100,12 @@ export const HELPERS = {
   charAtByte,
   sindex,
   sslice,
+  fit,
+  fitv,
+  noise,
+  vnoise,
+  geoattrib,
+  addpoint,
 } as const;
 
 export type Helpers = typeof HELPERS;

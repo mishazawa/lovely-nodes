@@ -6,7 +6,10 @@
 //    overload out. The lowest total cost wins: an exact match beats one with
 //    conversions, fewer conversions beat more.
 // 3. A tie between overloads with different return types is broken by the type the
-//    context expects (a function-style cast around the call, an assignment target).
+//    context expects: a function-style cast around the call, an assignment target
+//    or a declaration, also through arithmetic (`float n = noise(p) * 2;`, see
+//    `operandExpected` in check-expression.ts). An int context with no int
+//    overload takes the float one (`// houdini-check`).
 // 4. Still more than one: ambiguous, reported with the candidates.
 //
 // User functions (wave 4) resolve the same way: give them as overloads.
@@ -45,7 +48,9 @@ export function resolveOverload(
   if (best.length === 0) return { type: "none", candidates: overloads };
   if (best.length === 1) return { type: "found", overload: best[0] as Overload };
   if (expected !== undefined && !isError(expected)) {
-    const matching = best.filter((overload) => typeEquals(overload.returns, expected));
+    let matching = best.filter((overload) => typeEquals(overload.returns, expected));
+    // An int context takes a float result (the assignment truncates it).
+    if (matching.length === 0 && expected.type === "int") matching = best.filter((overload) => overload.returns.type === "float");
     if (matching.length === 1) return { type: "found", overload: matching[0] as Overload };
     if (matching.length > 1) best = matching;
   }

@@ -33,4 +33,5 @@ export {
 } from "./types.js";
 export { functionTable, signatureText, type FunctionEntry, type FunctionTable, type Overload } from "./functions.js";
 export { CORE_FUNCTIONS } from "./functions-core.js";
+export { EXPRESSION_FUNCTIONS, SNIPPET_FUNCTIONS } from "./functions-library.js";
 export { resolveOverload, type Resolution } from "./functions-resolve.js";

@@ -36,11 +36,11 @@ export function checkExpression(state: CheckState, e: Expression, expected?: Typ
     case "Binding":
       return useBinding(state, e, { read: true, write: false });
     case "Unary":
-      return checkUnary(state, e);
+      return checkUnary(state, e, expected);
     case "Update":
       return checkUpdate(state, e);
     case "Binary":
-      return checkBinary(state, e);
+      return checkBinary(state, e, expected);
     case "Logical":
       return checkLogical(state, e);
     case "Assignment":
@@ -78,12 +78,41 @@ function checkIntLiteral(state: CheckState, e: IntLiteral, negated: boolean): TE
   return { type: "number", value, valueType: INT };
 }
 
-function checkUnary(state: CheckState, e: Unary): TExpr {
+/** Operators whose result has the type of their operands: the context's type passes through them. */
+const ARITHMETIC: ReadonlySet<string> = new Set(["*", "/", "%", "+", "-"]);
+
+/**
+ * The type an operand of arithmetic is expected to have: the type the context
+ * expects of the whole expression, handed down to calls (and the arithmetic and
+ * `?:` around them) so that a function overloaded by return type is chosen by
+ * where its result ends up: `float n = noise(@P) * 2;` calls the float `noise`.
+ * Other operands (literals, brace lists, dict reads) are typed on their own.
+ * // houdini-check: SideFX documents the choice for a direct assignment and a
+ * function-style cast only.
+ */
+export function operandExpected(operand: Expression, expected: Type | undefined): Type | undefined {
+  if (expected === undefined) return undefined;
+  switch (operand.type) {
+    case "Call":
+    case "MethodCall":
+    case "Conditional":
+      return expected;
+    case "Unary":
+      return operand.operator === "-" || operand.operator === "+" ? expected : undefined;
+    case "Binary":
+      return ARITHMETIC.has(operand.operator) ? expected : undefined;
+    default:
+      return undefined;
+  }
+}
+
+function checkUnary(state: CheckState, e: Unary, expected?: Type): TExpr {
   if (e.operator === "-" && e.operand.type === "IntLiteral") return checkIntLiteral(state, e.operand, true);
   if (e.operator === "-" && e.operand.type === "FloatLiteral") {
     return { type: "number", value: -e.operand.value, valueType: FLOAT };
   }
-  const operand = checkExpression(state, e.operand);
+  const passes = e.operator === "-" || e.operator === "+";
+  const operand = checkExpression(state, e.operand, passes ? operandExpected(e.operand, expected) : undefined);
   if (isError(operand.valueType)) return SILENT_ERROR;
   const typing = unaryTyping(e.operator, operand.valueType);
   if (typing.type === "error") return errorExpression(state, typing.message, e.range);
@@ -91,9 +120,10 @@ function checkUnary(state: CheckState, e: Unary): TExpr {
   return { type: "unary", operator: e.operator, operand, valueType: typing.result };
 }
 
-function checkBinary(state: CheckState, e: Binary): TExpr {
-  const left = checkExpression(state, e.left);
-  const right = checkExpression(state, e.right);
+function checkBinary(state: CheckState, e: Binary, expected?: Type): TExpr {
+  const passed = ARITHMETIC.has(e.operator) ? expected : undefined;
+  const left = checkExpression(state, e.left, operandExpected(e.left, passed));
+  const right = checkExpression(state, e.right, operandExpected(e.right, passed));
   if (isError(left.valueType) || isError(right.valueType)) return SILENT_ERROR;
   const typing = binaryTyping(e.operator, left.valueType, right.valueType);
   if (typing.type === "error") return errorExpression(state, typing.message, e.range);

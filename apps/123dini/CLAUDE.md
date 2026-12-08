@@ -50,7 +50,7 @@ Goal: a human opens any file and edits it without learning a framework.
 
 ## How we work
 
-- `develop` is the working branch. Local git only: do not create a GitHub repository or push until the developer says so.
+- `develop` is the working branch. The repository is on GitHub (`mishazawa/123dini`, public). Tickets are GitHub issues there (`gh issue list`); push and open pull requests when the developer asks.
 - Tracer bullets: one thin slice end to end (box → transform → viewport and spreadsheet) before widening any layer.
 - A change that shifts the architecture updates `docs/ARCHITECTURE.md` and adds an ADR in the same change. A change the user sees adds a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
 - When a task seems to need breaking the documented architecture, stop and ask the developer, with options.
