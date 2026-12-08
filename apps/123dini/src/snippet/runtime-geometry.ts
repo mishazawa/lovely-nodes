@@ -8,32 +8,10 @@
 // every element has run (run.ts), so no element sees another's changes.
 import { tableOf, type Attribute, type ElementClass, type Geometry } from "../geometry/index.js";
 import { zeroOfTag, type Tag } from "./runtime-arrays.js";
-import { MAX_ARRAY_LENGTH, runLimit } from "./runtime-limits.js";
+import { runLimit } from "./runtime-limits.js";
 
-/** What a run has asked to change in its geometry so far. */
-export type GeometryEdits = {
-  /** Points of the geometry before the run: the first added point gets this number. */
-  readonly pointCount: number;
-  /** `xyz` per added point, in the order they were added. */
-  readonly addedPoints: number[];
-};
-
-export function geometryEdits(geometry: Geometry | undefined): GeometryEdits {
-  return { pointCount: geometry === undefined ? 0 : geometry.points.count, addedPoints: [] };
-}
-
-/**
- * `addpoint(geohandle, pos)`: queues a new point and gives the number it will
- * have. Only the run's own geometry can change: any `geohandle` but 0
- * (`geoself()`) adds nothing and gives -1.
- */
-export function addpoint(edits: GeometryEdits, geohandle: number, position: readonly number[]): number {
-  if (geohandle !== 0) return -1;
-  const added = edits.addedPoints.length / 3;
-  if (edits.pointCount + added >= MAX_ARRAY_LENGTH) runLimit(`the geometry would grow past ${MAX_ARRAY_LENGTH} points`);
-  edits.addedPoints.push(position[0] as number, position[1] as number, position[2] as number);
-  return edits.pointCount + added;
-}
+// The edit queue and its helpers live in runtime-edits.ts.
+export { addpoint, geometryEdits, type GeometryEdits } from "./runtime-edits.js";
 
 /**
  * The geometry a handle names: an input number (0 … 3) or Houdini's string form

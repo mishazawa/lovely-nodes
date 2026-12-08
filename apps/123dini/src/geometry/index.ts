@@ -29,6 +29,10 @@ export { geometryFromArrays } from "./geometryFromArrays.js";
 export type { AttributeInput, GeometryArrays, GroupsInput } from "./geometryFromArrays.js";
 export { withAttribute, withGroup, withoutAttribute } from "./withAttribute.js";
 export { appendPoints } from "./appendPoints.js";
+export { appendPrimitives } from "./appendPrimitives.js";
+export { removeElements } from "./removeElements.js";
+export type { RemovalMasks } from "./removeElements.js";
+export { gatherAttribute, gatherGroup, gatherTable } from "./gatherRows.js";
 export { checkGeometry } from "./checkGeometry.js";
 export {
   pointFirstVertexIndex,

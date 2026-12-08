@@ -59,3 +59,22 @@ describe("appendPoints", () => {
     expect(() => appendPoints(g, [1, 2])).toThrow();
   });
 });
+
+describe("appendPoints with copies", () => {
+  it("copies every attribute and group of an old point, and follows copies of new points", () => {
+    const g = quadWithAttributes();
+    const next = appendPoints(g, [5, 6, 7, 0, 0, 0, 9, 9, 9, 0, 0, 0], [-1, 3, 4, 6]);
+    expect(checkGeometry(next)).toEqual([]);
+    expect(column(next, "P")).toEqual([[0, 0, 0], [1, 0, 0], [1, 1, 0], [0, 1, 0], [5, 6, 7], [0, 1, 0], [5, 6, 7], [5, 6, 7]]);
+    expect(column(next, "id")).toEqual([10, 11, 12, 13, -1, 13, -1, -1]);
+    expect(column(next, "tag")).toEqual(["a", "b", "a", "b", "none", "b", "none", "none"]);
+    expect([...(getGroup(next, "point", "left") ?? [])]).toEqual([1, 0, 0, 1, 0, 1, 0, 0]);
+    expect(g.points.count).toBe(4);
+  });
+
+  it("refuses a copy of a point that does not exist yet", () => {
+    const g = quadWithAttributes();
+    expect(() => appendPoints(g, [0, 0, 0], [4])).toThrow();
+    expect(() => appendPoints(g, [0, 0, 0], [])).toThrow();
+  });
+});

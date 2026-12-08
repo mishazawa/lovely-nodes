@@ -32,6 +32,8 @@ import { functionTable, type FunctionEntry, type FunctionTable } from "./functio
 import { attribFunctions } from "./functions-attrib.js";
 import { geometryFunctions } from "./functions-geometry.js";
 import { hedgeFunctions } from "./functions-hedge.js";
+import { editFunctions } from "./functions-edit.js";
+import { groupFunctions } from "./functions-groups.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
 import { randomFunctions } from "./functions-random.js";
@@ -64,6 +66,8 @@ export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([
   ...topologyFunctions(),
   ...hedgeFunctions(),
   ...spatialFunctions(),
+  ...editFunctions(),
+  ...groupFunctions(),
 ]);
 
 /** Every function of a parm expression: there is no geometry to read or change. */

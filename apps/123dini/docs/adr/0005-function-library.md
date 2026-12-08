@@ -47,3 +47,25 @@ Decided by the developer: as in Houdini (VEX). Added with the array and dict fun
 - **Bad input follows IEEE floats**: `sqrt(-1)` is NaN and `log(0)` is -Inf, tested with `isnan`/`isfinite`. This is an exception to "helpers clamp or give a zero": these are plain `Math` calls, and Houdini gives the same values.
 - **Open behaviour, chosen and marked `// houdini-check`**: `round` takes halves away from zero, `rint` to the even one; `frac(x)` is `x - floor(x)` (so 0.75 for -0.25); `smooth` raises the Hermite curve to `rolloff`, and a zero-width range is a step; `efit` of a zero-width old range gives the middle of the new one, as `fit`; `clamp` with lo > hi gives lo; `getcomp` clamps an index out of range as `v[i]` does; `refract` takes its inputs as given and gives the zero vector on total internal reflection; `normalize` of a zero vector is zero.
 - **`setcomp` changes its first argument in place**, as Houdini's does (by-reference parameters above): `void setcomp(<vector> &v, float value, int index)` and `void setcomp(<matrix> &m, float value, int row, int column)`. An index out of range is clamped, as in `getcomp` (`// houdini-check`). Its array and dict forms on the SideFX page are not built.
+## Addendum: the edit queue in full (setattrib, add and remove, groups)
+
+Issues #1, #4 and #13 filled the queue. The queue lives in `runtime-edits.ts` (`GeometryEdits` and the helpers that fill it), and `run-edits.ts` applies it. The entries are in `functions-edit.ts` and `functions-groups.ts`, and the group reads and patterns are in `runtime-groups.ts`. The geometry layer builds the result with `appendPoints` (now also copies points), `appendPrimitives` and `removeElements`, all on one row-gathering helper (`gatherRows.ts`).
+
+**Order of application**, after the last element:
+1. the `@` writes (attributes and `@group_`), as before;
+2. adds: points (new ones and copies), then primitives, then vertices;
+3. attribute sets (`set*attrib`, `setattrib`), in the order they were queued;
+4. group sets (`set*group`), in the order they were queued;
+5. removals, all at once, then renumbering.
+
+**What wins.** A set wins over an `@` write of the same value. A later set wins over an earlier one; the modes `add`, `min`, `max` and `mult` build on the value before them, so `setdetailattrib(0, "n", 1, "add")` counts over elements. Sets reach elements added in the same run. A removal wins over everything: a point added, set and removed in one run is gone. Queue order is element order, then call order within an element.
+
+**Numbers.** An added element's number counts the elements before the run plus those queued so far. Numbers a call needs at once are checked when it is queued, and a bad one gives -1 with nothing queued: a copied point, the points of `addprim`, the primitive and point of `addvertex`, and the elements of the removals. Numbers of sets are checked when the queue is applied, against the geometry after the adds; an element that does not exist then is skipped, and creates no attribute or group. Vertices stay contiguous per primitive (`primStart`), so `addvertex` gives the vertex's linear number as it will be once everything queued so far is added. A vertex later added to an earlier primitive shifts that number. Houdini numbers vertices in creation order instead (`// houdini-check`).
+
+**Decisions** (each marked `// houdini-check` where Houdini's behaviour is not documented):
+- `set*attrib` creates a missing attribute with the value's type, every other row the type's zero. Into an existing attribute of another numeric type the value converts as `point()` reads convert. A string and a number do not convert, and that set is skipped. Modes act per component (`mult` on a matrix too); strings only `set`; an unknown mode sets. All set functions return the handle, or -1 for another handle or an unknown `setattrib` class.
+- `addpoint(geo, ptnum)` copies every attribute and group of the point as it is after the `@` writes.
+- `addprim` supports `"poly"` (a closed polygon) with 0 to 4 points or an `int[]`. Other types, including `"polyline"` (open decision), give -1. A bad point refuses the whole primitive.
+- `removepoint` (`and_prims` 1 by default) removes the point's vertices, and with `and_prims` the primitives it leaves with fewer than 3 vertices. `removeprim(…, andpoints)` removes the primitive's vertices, and with `andpoints` those of its points that no remaining vertex uses. `removevertex` leaves the primitive in place, even below 3 vertices. A removal returns the number it was given, or -1.
+- `set*group` modes: `set` (member when the value is non-zero) and `toggle` (flips when the value is non-zero). A missing group is created.
+- `in*group` takes a group name. `expand*group` and `n*group` take a pattern: names and globs (`glob.ts`), `*` for every element, numbers and ranges `a-b` and `a-b:step`, `^` to exclude, an empty pattern for every element, and a leading `^` that starts from every element. Vertex numbers are linear. Attribute patterns (`@Cd.x>0.5`) are not supported. Group reads see the inputs as they came in, like every read.
