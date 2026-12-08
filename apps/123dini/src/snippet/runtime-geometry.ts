@@ -1,11 +1,12 @@
 // Run-time helpers of the geometry functions of the library
-// (functions-geometry.ts): reading attributes of the inputs by name, and the
-// queue of edits a run makes to its geometry.
+// (functions-geometry.ts): resolving a geometry handle and reading attributes
+// of the inputs by name.
 //
 // Reads (`point`, and `prim`, `vertex`, `detail`, … in runtime-attrib.ts) see the
 // inputs as they came in, never what the run is writing. Changes (`addpoint`,
-// later `removepoint`, `addprim`, `setpointattrib`, …) are queued and applied to the result after
-// every element has run (run.ts), so no element sees another's changes.
+// `removepoint`, `addprim`, `setpointattrib`, …; runtime-edits.ts) are queued and
+// applied to the result after every element has run (run-edits.ts), so no
+// element sees another's changes.
 import { tableOf, type Attribute, type ElementClass, type Geometry } from "../geometry/index.js";
 import { zeroOfTag, type Tag } from "./runtime-arrays.js";
 import { runLimit } from "./runtime-limits.js";
