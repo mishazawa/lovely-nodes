@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cubeFixture, emptyGeometry, geometryFromArrays, gridFixture, linePointsFixture, quadFixture } from "../geometry/index.js";
-import { meshBuffers } from "./meshBuffers.js";
+import { highlightBuffers, meshBuffers } from "./meshBuffers.js";
 
 /** The `xyz` triples of a flat array, as plain arrays. */
 function triples(values: Float32Array): number[][] {
@@ -69,5 +69,19 @@ describe("meshBuffers", () => {
     const before = Array.from((cube.points.attributes.get("P") as { values: Float32Array }).values);
     meshBuffers(cube);
     expect(Array.from((cube.points.attributes.get("P") as { values: Float32Array }).values)).toEqual(before);
+  });
+});
+
+describe("highlightBuffers", () => {
+  it("triangulates the selected primitives and skips numbers past the end", () => {
+    const cube = cubeFixture();
+    const highlight = highlightBuffers(cube, "primitive", [0, 2, 99]);
+    expect(highlight.trianglePositions.length).toBe(2 * 2 * 3 * 3);
+    expect(highlight.pointPositions.length).toBe(0);
+  });
+
+  it("gives the positions of the selected points", () => {
+    const highlight = highlightBuffers(quadFixture(), "point", [1, 7]);
+    expect(Array.from(highlight.pointPositions)).toEqual([-0.5, 0, 0.5]);
   });
 });

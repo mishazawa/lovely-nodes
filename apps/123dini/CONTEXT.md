@@ -26,6 +26,12 @@ A named, typed column on one table: `float`, `vector2`, `vector` (three floats),
 **Group**
 A named boolean column on points, vertices or primitives: which elements belong to the group. Groups are not attributes and have their own names per table.
 
+**Group pattern**
+Text naming elements of one table: group names and globs (`left*`), numbers and ranges (`0-10:2`), `*` for all, `^` to exclude. An empty pattern is every element. Every node's Group parm takes one.
+
+**Selection**
+The points or primitives picked in the viewport (select mode, S). Not part of the graph and not undone; a command on it (Delete, G) makes a node that holds its numbers as a group pattern.
+
 **Topology**
 Which vertices make up each primitive, and which point each vertex refers to. Changes only when an operation adds or removes elements.
 

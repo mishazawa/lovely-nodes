@@ -1,6 +1,6 @@
 # 0010. The spreadsheet shows the selected node
 
-Status: accepted, 2026-12-08. Issue #23; built in stage 2 (#25).
+Status: accepted, 2026-12-08. Issue #23; built in stage 2 (#25): `sheetTarget` and `cookSheet` in `src/app/cookDisplay.ts`. Rows are virtual: only those in view are built, so there is no row cap.
 
 ## Context
 
@@ -16,4 +16,3 @@ The first slice's spreadsheet shows the display node of the current network, the
 
 - The app cooks up to two targets per change: the display node for the viewport and the selected node for the spreadsheet. Cache sharing keeps the second cheap when it is upstream of the first.
 - Problems of the selected node's cook are shown and marked too, so a node off the display path can be marked.
-- Until stage 2 is built the spreadsheet keeps showing the display node.

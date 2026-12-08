@@ -33,7 +33,7 @@ export { appendPrimitives } from "./appendPrimitives.js";
 export { removeElements } from "./removeElements.js";
 export { globMatch } from "./glob.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";
-export { isEveryElement, patternMask } from "./groupPattern.js";
+export { isEveryElement, numbersPattern, patternMask } from "./groupPattern.js";
 export { selectionFromPoints, selectionFromPrimitives } from "./elementSelection.js";
 export type { ElementSelection } from "./elementSelection.js";
 export type { RemovalMasks } from "./removeElements.js";

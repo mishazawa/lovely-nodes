@@ -107,3 +107,33 @@ function loosePoints(geometry: Geometry, p: Float32Array): Float32Array {
   }
   return out;
 }
+
+/** What the viewport draws over the selected elements: their polygons' triangles, or the points. */
+export type HighlightBuffers = {
+  readonly trianglePositions: Float32Array;
+  readonly pointPositions: Float32Array;
+};
+
+export const NO_HIGHLIGHT: HighlightBuffers = { trianglePositions: new Float32Array(0), pointPositions: new Float32Array(0) };
+
+/** The highlight of selected primitives (fan-triangulated as drawn) or points; numbers past the end are skipped. */
+export function highlightBuffers(geometry: Geometry, type: "point" | "primitive", selected: readonly number[]): HighlightBuffers {
+  const p = positions(geometry).values;
+  if (type === "point") {
+    const points = selected.filter((point) => point >= 0 && point < geometry.points.count);
+    const out = new Float32Array(points.length * 3);
+    points.forEach((point, i) => out.set(p.subarray(point * 3, point * 3 + 3), i * 3));
+    return { trianglePositions: new Float32Array(0), pointPositions: out };
+  }
+  const { primStart, vertexPoint } = geometry;
+  const corners: number[] = [];
+  for (const prim of selected) {
+    if (prim < 0 || prim >= geometry.primitives.count) continue;
+    const start = primStart[prim] as number;
+    const end = primStart[prim + 1] as number;
+    for (let v = start + 1; v + 1 < end; v++) corners.push(vertexPoint[start] as number, vertexPoint[v] as number, vertexPoint[v + 1] as number);
+  }
+  const out = new Float32Array(corners.length * 3);
+  corners.forEach((point, i) => out.set(p.subarray(point * 3, point * 3 + 3), i * 3));
+  return { trianglePositions: out, pointPositions: new Float32Array(0) };
+}

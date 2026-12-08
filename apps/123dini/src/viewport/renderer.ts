@@ -6,7 +6,7 @@ import * as twgl from "twgl.js";
 import { mat4 } from "gl-matrix";
 import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 import { groundGrid } from "./groundGrid.js";
-import type { MeshBuffers } from "./meshBuffers.js";
+import type { HighlightBuffers, MeshBuffers } from "./meshBuffers.js";
 
 const SHADED_VS = `#version 300 es
 in vec3 position;
@@ -61,10 +61,14 @@ const EDGE = [0.08, 0.09, 0.1, 1];
 const POINT = [0.95, 0.85, 0.3, 1];
 const GRID = [0.26, 0.27, 0.3, 1];
 const AXES = [0.38, 0.4, 0.44, 1];
+const SELECTED_FACE = [1, 0.55, 0.1, 0.55];
+const SELECTED_POINT = [1, 0.55, 0.1, 1];
 
 export type Renderer = {
   /** Replace what is drawn. */
   setMesh(buffers: MeshBuffers): void;
+  /** Replace the highlight drawn over the selected elements. */
+  setHighlight(buffers: HighlightBuffers): void;
   /** Draw one frame into the current drawing buffer. */
   draw(camera: Camera, width: number, height: number): void;
   dispose(): void;
@@ -82,6 +86,8 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   let faces: Drawable | undefined;
   let edges: Drawable | undefined;
   let points: Drawable | undefined;
+  let highlightFaces: Drawable | undefined;
+  let highlightPoints: Drawable | undefined;
   const owned: Drawable[] = [];
 
   function release(): void {
@@ -113,6 +119,12 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       points = track(lineDrawable(gl, flat, buffers.loosePointPositions));
     },
 
+    setHighlight(buffers) {
+      for (const drawable of [highlightFaces, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
+      highlightFaces = lineDrawable(gl, flat, buffers.trianglePositions);
+      highlightPoints = lineDrawable(gl, flat, buffers.pointPositions);
+    },
+
     draw(camera, width, height) {
       gl.viewport(0, 0, width, height);
       gl.clearColor(...BACKGROUND);
@@ -141,11 +153,23 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       gl.useProgram(flat.program);
       drawFlat(gl, flat, edges, viewProjection, EDGE, gl.LINES);
       drawFlat(gl, flat, points, viewProjection, POINT, gl.POINTS);
+
+      // The selection, over the mesh: pulled towards the eye so it wins the depth test.
+      gl.enable(gl.BLEND);
+      gl.blendFunc(gl.SRC_ALPHA, gl.ONE_MINUS_SRC_ALPHA);
+      gl.enable(gl.POLYGON_OFFSET_FILL);
+      gl.polygonOffset(-1, -1);
+      drawFlat(gl, flat, highlightFaces, viewProjection, SELECTED_FACE, gl.TRIANGLES);
+      gl.disable(gl.POLYGON_OFFSET_FILL);
+      gl.disable(gl.BLEND);
+      gl.disable(gl.DEPTH_TEST);
+      drawFlat(gl, flat, highlightPoints, viewProjection, SELECTED_POINT, gl.POINTS, 8);
+      gl.enable(gl.DEPTH_TEST);
     },
 
     dispose() {
       release();
-      for (const drawable of [gridLines, gridAxes]) if (drawable !== undefined) deleteDrawable(gl, drawable);
+      for (const drawable of [gridLines, gridAxes, highlightFaces, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       gl.deleteProgram(shaded.program);
       gl.deleteProgram(flat.program);
     },
@@ -178,10 +202,11 @@ function drawFlat(
   viewProjection: mat4,
   color: readonly number[],
   mode: number,
+  pointSize = 5,
 ): void {
   if (drawable === undefined) return;
   twgl.setBuffersAndAttributes(gl, program, drawable.info);
-  twgl.setUniforms(program, { viewProjection, flatColor: color, pointSize: 5 });
+  twgl.setUniforms(program, { viewProjection, flatColor: color, pointSize });
   twgl.drawBufferInfo(gl, drawable.info, mode, drawable.count);
   gl.bindVertexArray(null);
 }

@@ -73,3 +73,20 @@ export function isEveryElement(pattern: string): boolean {
   const trimmed = pattern.trim();
   return trimmed === "" || trimmed === "*";
 }
+
+/** A pattern naming exactly these element numbers, runs as ranges: `[0, 1, 2, 5, 7, 8]` → `0-2 5 7-8`. */
+export function numbersPattern(numbers: readonly number[]): string {
+  const sorted = [...new Set(numbers)].filter((n) => Number.isInteger(n) && n >= 0).sort((a, b) => a - b);
+  const parts: string[] = [];
+  for (let i = 0; i < sorted.length; ) {
+    const first = sorted[i] as number;
+    let last = first;
+    while (i + 1 < sorted.length && sorted[i + 1] === last + 1) {
+      i++;
+      last = sorted[i] as number;
+    }
+    parts.push(first === last ? String(first) : `${first}-${last}`);
+    i++;
+  }
+  return parts.join(" ");
+}

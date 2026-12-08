@@ -229,3 +229,67 @@ body {
   margin-left: 8px;
   color: var(--dim);
 }
+
+.viewport-hud {
+  position: absolute;
+  left: 8px;
+  top: 6px;
+  color: var(--dim);
+  font-size: 12px;
+  pointer-events: none;
+}
+
+.viewport-box {
+  position: absolute;
+  border: 1px dashed #ff9a3c;
+  background: rgba(255, 154, 60, 0.08);
+  pointer-events: none;
+}
+
+.viewport-canvas.selecting {
+  cursor: crosshair;
+}
+
+.viewport-labels {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+}
+
+.viewport-label {
+  position: absolute;
+  left: 0;
+  top: 0;
+  font: 10px/1 ui-monospace, Menlo, monospace;
+  color: #ffd180;
+  text-shadow: 0 0 2px #000;
+  white-space: nowrap;
+}
+
+.viewport-label.primitive {
+  color: #80d8ff;
+}
+
+.viewport-toggles {
+  position: absolute;
+  right: 6px;
+  top: 6px;
+  display: flex;
+  gap: 4px;
+}
+
+.viewport-toggles button {
+  background: var(--panel);
+  color: var(--dim);
+  border: 1px solid var(--line);
+  border-radius: 3px;
+  padding: 0 6px;
+  font: 11px/1.6 ui-monospace, Menlo, monospace;
+  cursor: pointer;
+}
+
+.viewport-toggles button.active {
+  color: var(--text);
+  background: var(--line);
+}

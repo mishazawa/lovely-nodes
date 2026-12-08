@@ -49,11 +49,11 @@ describe("mountViewport", () => {
     host?.remove();
   });
 
-  function mount(): Viewport {
+  function mount(options: Parameters<typeof mountViewport>[1] = {}): Viewport {
     host = document.createElement("div");
-    host.style.cssText = "width: 300px; height: 200px; display: flex";
+    host.style.cssText = "width: 300px; height: 200px; display: flex; position: relative";
     document.body.append(host);
-    viewport = mountViewport(host);
+    viewport = mountViewport(host, options);
     const canvas = host.querySelector("canvas");
     if (canvas !== null) canvas.style.cssText = "width: 100%; height: 100%";
     return viewport;
@@ -78,5 +78,50 @@ describe("mountViewport", () => {
 
     canvas.dispatchEvent(new WheelEvent("wheel", { deltaY: -200, bubbles: true, cancelable: true }));
     expect(view.camera().distance).toBeLessThan(before.distance);
+  });
+
+  it("picks the primitive under a click in select mode and sends it with Delete", async () => {
+    const sent: unknown[] = [];
+    const view = mount({ onSelectionCommand: (command, selection) => sent.push([command, selection]) });
+    view.show(cubeFixture());
+    const canvas = host?.querySelector("canvas");
+    if (canvas == null) throw new Error("no canvas");
+    view.setSelectMode(true);
+    const before = view.camera();
+
+    await userEvent.click(canvas, { position: { x: 150, y: 100 } });
+    expect(view.camera()).toEqual(before);
+    expect(view.selection().type).toBe("primitive");
+    expect(view.selection().elements).toHaveLength(1);
+
+    canvas.focus();
+    await userEvent.keyboard("{Delete}");
+    expect(sent).toEqual([["delete", view.selection()]]);
+  });
+
+  it("picks points in a dragged box after 2, and Esc goes back to tumbling", async () => {
+    const view = mount();
+    view.show(cubeFixture());
+    const canvas = host?.querySelector("canvas");
+    if (canvas == null) throw new Error("no canvas");
+    canvas.focus();
+    await userEvent.keyboard("2");
+    await userEvent.dragAndDrop(canvas, canvas, { sourcePosition: { x: 1, y: 1 }, targetPosition: { x: 299, y: 199 } });
+    expect(view.selection()).toEqual({ type: "point", elements: [0, 1, 2, 3, 4, 5, 6, 7] });
+
+    await userEvent.keyboard("{Escape}");
+    const before = view.camera();
+    await userEvent.dragAndDrop(canvas, canvas, { sourcePosition: { x: 100, y: 100 }, targetPosition: { x: 180, y: 100 } });
+    expect(view.camera().yaw).not.toBe(before.yaw);
+  });
+
+  it("draws point numbers when asked", async () => {
+    const view = mount();
+    view.show(cubeFixture());
+    const button = host?.querySelector<HTMLButtonElement>(".viewport-toggles button");
+    if (button == null) throw new Error("no toggle");
+    button.click();
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(host?.querySelectorAll(".viewport-label.point").length).toBe(8);
   });
 });

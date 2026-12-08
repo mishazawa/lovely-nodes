@@ -12,7 +12,7 @@ import { mountEditor } from "@lovely-nodes/editor";
 import { nodeTypes } from "../adapter/index.js";
 import { EMPTY_COOK_CACHE, EMPTY_STASH, type CookCache, type CookProblem, type GeometryStash } from "../cook/index.js";
 import type { ElementClass } from "../geometry/index.js";
-import { mountViewport } from "../viewport/index.js";
+import { mountViewport, type ComponentSelection, type SelectionCommand } from "../viewport/index.js";
 import { cookDisplay, cookSheet, sheetTarget, shownReports, type DisplayCook } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
@@ -21,6 +21,7 @@ import { pressButton } from "./pressButton.js";
 import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
+import { selectionNode } from "./selectionNode.js";
 import { spreadsheetTable, visibleRows } from "./spreadsheet.js";
 import { hasChanges, stashChanges } from "./stashChanges.js";
 import { openStashStorage, type StashStorage } from "./stashStorage.js";
@@ -45,7 +46,7 @@ const CLASSES: readonly { readonly elementClass: ElementClass; readonly label: s
   { elementClass: "detail", label: "Detail" },
 ];
 
-const viewport = mountViewport(element("viewport"));
+const viewport = mountViewport(element("viewport"), { onSelectionCommand: makeSelectionNode });
 const sheet = element("sheet");
 const problemsPanel = element("problems");
 
@@ -219,6 +220,25 @@ function shownReportsNow(): ReturnType<typeof shownReports> {
   if (cooked === undefined) return { problems: [], logs: [] };
   return shownReports(cooked, sheetCooked ?? cooked);
 }
+
+/**
+ * Delete or G over a viewport selection: a Blast or a Group after the display node,
+ * placed under it and selected (ADR 0013). Two history entries: the node, its place.
+ */
+function makeSelectionNode(command: SelectionCommand, selection: ComponentSelection): void {
+  const display = cooked?.display;
+  if (display === undefined) return;
+  const network = editorStore.getState().navigation.network;
+  const made = selectionNode(editorStore.getGraph(), network, display, command, selection);
+  const result = editorStore.dispatch({ type: "graph/edit", commands: made.commands });
+  if (!result.ok) return;
+  const at = editorStore.getData().layout[display];
+  if (at !== undefined) editorStore.dispatch({ type: "layout/move", positions: { [made.path]: { x: at.x, y: at.y + NODE_SPACING } } });
+  editorStore.dispatch({ type: "selection/set", nodes: [made.path] });
+}
+
+/** How far below the display node a node made from a selection goes, in network units. */
+const NODE_SPACING = 80;
 
 function updateFromStore(options: { readonly force?: boolean } = {}): void {
   const state = editorStore.getState();

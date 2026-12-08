@@ -1,12 +1,49 @@
 // The DOM edge of the viewport: a canvas in a container, pointer and wheel input that
-// moves the camera, a redraw on the next animation frame whenever something changed.
-// It draws the geometry it is given and knows nothing about the graph.
+// moves the camera or picks elements, a redraw on the next animation frame whenever
+// something changed. It draws the geometry it is given and knows nothing about the
+// graph: what a selection is used for (Delete makes a Blast) is the app's, through
+// `onSelectionCommand`.
+// Keys over the viewport: F frames; S enters select mode, 2 picks points, 4 picks
+// primitives, Esc goes back to view mode; Delete/Backspace and G send the selection.
+// Two buttons in the corner show point and primitive numbers.
 import { emptyGeometry, type Geometry } from "../geometry/index.js";
 import { geometryBounds } from "./bounds.js";
 import { DEFAULT_CAMERA, dolly, frameBounds, type Camera } from "./camera.js";
-import { meshBuffers } from "./meshBuffers.js";
-import { applyGesture, gestureFor, type CameraGesture } from "./pointerGesture.js";
+import { highlightBuffers, meshBuffers, NO_HIGHLIGHT } from "./meshBuffers.js";
+import {
+  applyPick,
+  cameraRay,
+  numberLabels,
+  pickModeFor,
+  pickPoint,
+  pickPrimitive,
+  pointsInRect,
+  primitivesInRect,
+  projectPoints,
+  viewProjection,
+  type ComponentType,
+  type PixelRect,
+} from "./picking.js";
+import { applyGesture, gestureFor, selectModeGestureFor, type CameraGesture, type PressGesture } from "./pointerGesture.js";
 import { createRenderer } from "./renderer.js";
+
+/** The picked elements: their class and numbers, ascending. */
+export type ComponentSelection = { readonly type: ComponentType; readonly elements: readonly number[] };
+
+/** What the user asked to do with the selection: delete it, or make a group of it. */
+export type SelectionCommand = "delete" | "group";
+
+export type ViewportOptions = {
+  /** Called for Delete/Backspace and G over the viewport with a non-empty selection. */
+  readonly onSelectionCommand?: (command: SelectionCommand, selection: ComponentSelection) => void;
+};
+
+/** Pixels a press may move and still count as a click, not a box. */
+const CLICK_SLOP = 4;
+/** How near a point must be to the pointer to be picked, in pixels. */
+const POINT_RADIUS = 8;
+/** Most element numbers drawn at once; past it the screen is unreadable anyway. */
+const MAX_LABELS = 2000;
 
 const EMPTY = emptyGeometry();
 
@@ -17,10 +54,16 @@ export type Viewport = {
   frame(): void;
   /** The camera now, for tests and for saving a view later. */
   camera(): Camera;
+  /** The picked elements. */
+  selection(): ComponentSelection;
+  /** Replace the picked elements (and the class picked). */
+  select(selection: ComponentSelection): void;
+  /** Whether a left press picks (select mode) or tumbles (view mode). */
+  setSelectMode(on: boolean): void;
   dispose(): void;
 };
 
-export function mountViewport(container: HTMLElement): Viewport {
+export function mountViewport(container: HTMLElement, options: ViewportOptions = {}): Viewport {
   const canvas = document.createElement("canvas");
   canvas.className = "viewport-canvas";
   canvas.tabIndex = 0;
@@ -33,7 +76,8 @@ export function mountViewport(container: HTMLElement): Viewport {
     message.className = "viewport-message";
     message.textContent = "WebGL2 is not available in this browser.";
     container.append(message);
-    return { show() {}, frame() {}, camera: () => DEFAULT_CAMERA, dispose: () => message.remove() };
+    const none: ComponentSelection = { type: "primitive", elements: [] };
+    return { show() {}, frame() {}, camera: () => DEFAULT_CAMERA, selection: () => none, select() {}, setSelectMode() {}, dispose: () => message.remove() };
   }
 
   const renderer = createRenderer(gl);
@@ -41,6 +85,72 @@ export function mountViewport(container: HTMLElement): Viewport {
   let geometry: Geometry | undefined;
   let framedOnce = false;
   let pending = 0;
+  let selectMode = false;
+  let selection: ComponentSelection = { type: "primitive", elements: [] };
+
+  const hud = document.createElement("div");
+  hud.className = "viewport-hud";
+  const box = document.createElement("div");
+  box.className = "viewport-box";
+  box.hidden = true;
+  const labels = document.createElement("div");
+  labels.className = "viewport-labels";
+  const shownNumbers = { point: false, primitive: false };
+  const toggles = document.createElement("div");
+  toggles.className = "viewport-toggles";
+  for (const [type, text, help] of [
+    ["point", "#pt", "Show point numbers"],
+    ["primitive", "#prim", "Show primitive numbers"],
+  ] as const) {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.textContent = text;
+    button.title = help;
+    button.addEventListener("click", () => {
+      shownNumbers[type] = !shownNumbers[type];
+      button.classList.toggle("active", shownNumbers[type]);
+      redraw();
+    });
+    toggles.append(button);
+  }
+  container.append(labels, hud, box, toggles);
+
+  function drawLabels(): void {
+    const children: HTMLElement[] = [];
+    if (geometry !== undefined && (shownNumbers.point || shownNumbers.primitive)) {
+      const width = canvas.clientWidth;
+      const height = canvas.clientHeight;
+      const projected = projectPoints(geometry, viewProjection(camera, width, height), width, height);
+      for (const type of ["point", "primitive"] as const) {
+        if (!shownNumbers[type]) continue;
+        for (const label of numberLabels(geometry, type, projected, width, height, MAX_LABELS)) {
+          const span = document.createElement("span");
+          span.className = `viewport-label ${type}`;
+          span.textContent = label.text;
+          span.style.transform = `translate(${label.x}px, ${label.y}px)`;
+          children.push(span);
+        }
+      }
+    }
+    labels.replaceChildren(...children);
+  }
+
+  function showHud(): void {
+    const what = selection.type === "point" ? "points" : "primitives";
+    const count = selection.elements.length;
+    hud.textContent = selectMode
+      ? `Select ${what} · ${count} selected · 2 points · 4 primitives · Alt+drag tumbles · Del blast · G group · Esc view`
+      : count > 0
+        ? `${count} ${what} selected · S select · Del blast · G group`
+        : "S to select";
+  }
+
+  function setSelection(next: ComponentSelection): void {
+    selection = next;
+    renderer.setHighlight(geometry === undefined || next.elements.length === 0 ? NO_HIGHLIGHT : highlightBuffers(geometry, next.type, next.elements));
+    showHud();
+    redraw();
+  }
 
   function redraw(): void {
     if (pending !== 0) return;
@@ -54,6 +164,7 @@ export function mountViewport(container: HTMLElement): Viewport {
         canvas.height = height;
       }
       renderer.draw(camera, width, height);
+      drawLabels();
     });
   }
 
@@ -66,30 +177,69 @@ export function mountViewport(container: HTMLElement): Viewport {
     redraw();
   }
 
-  let drag: { gesture: CameraGesture; x: number; y: number; pointer: number } | undefined;
+  let drag: { gesture: PressGesture; x: number; y: number; startX: number; startY: number; pointer: number; event: PointerEvent } | undefined;
+
+  /** The pointer's position in the canvas, CSS pixels. */
+  function local(event: { clientX: number; clientY: number }): [number, number] {
+    const rect = canvas.getBoundingClientRect();
+    return [event.clientX - rect.left, event.clientY - rect.top];
+  }
 
   function onPointerDown(event: PointerEvent): void {
-    const gesture = gestureFor(event);
+    const gesture = selectMode ? selectModeGestureFor(event) : gestureFor(event);
     if (gesture === undefined) return;
     event.preventDefault();
     canvas.focus();
     canvas.setPointerCapture(event.pointerId);
-    drag = { gesture, x: event.clientX, y: event.clientY, pointer: event.pointerId };
+    drag = { gesture, x: event.clientX, y: event.clientY, startX: event.clientX, startY: event.clientY, pointer: event.pointerId, event };
   }
 
   function onPointerMove(event: PointerEvent): void {
     if (drag === undefined || event.pointerId !== drag.pointer) return;
+    if (drag.gesture === "select") {
+      const [x0, y0] = local({ clientX: drag.startX, clientY: drag.startY });
+      const [x1, y1] = local(event);
+      box.hidden = Math.hypot(x1 - x0, y1 - y0) < CLICK_SLOP;
+      Object.assign(box.style, { left: `${Math.min(x0, x1)}px`, top: `${Math.min(y0, y1)}px`, width: `${Math.abs(x1 - x0)}px`, height: `${Math.abs(y1 - y0)}px` });
+      return;
+    }
     const dx = event.clientX - drag.x;
     const dy = event.clientY - drag.y;
     drag = { ...drag, x: event.clientX, y: event.clientY };
-    camera = applyGesture(camera, drag.gesture, dx, dy, canvas.clientHeight);
+    camera = applyGesture(camera, drag.gesture as CameraGesture, dx, dy, canvas.clientHeight);
     redraw();
   }
 
   function onPointerUp(event: PointerEvent): void {
     if (drag === undefined || event.pointerId !== drag.pointer) return;
+    const done = drag;
     drag = undefined;
+    box.hidden = true;
     if (canvas.hasPointerCapture(event.pointerId)) canvas.releasePointerCapture(event.pointerId);
+    if (done.gesture === "select" && event.type === "pointerup") pick(done.event, event);
+  }
+
+  /** A click picks what is under it; a drag picks what is in the box. */
+  function pick(down: PointerEvent, up: PointerEvent): void {
+    if (geometry === undefined) return;
+    const width = canvas.clientWidth;
+    const height = canvas.clientHeight;
+    const [x0, y0] = local(down);
+    const [x1, y1] = local(up);
+    const mode = pickModeFor(down);
+    const projected = projectPoints(geometry, viewProjection(camera, width, height), width, height);
+    let picked: number[];
+    if (Math.hypot(x1 - x0, y1 - y0) < CLICK_SLOP) {
+      const hit =
+        selection.type === "point"
+          ? pickPoint(projected, x1, y1, POINT_RADIUS)
+          : pickPrimitive(geometry, cameraRay(camera, width, height, x1, y1));
+      picked = hit < 0 ? [] : [hit];
+    } else {
+      const rect: PixelRect = { x0, y0, x1, y1 };
+      picked = selection.type === "point" ? pointsInRect(projected, rect) : primitivesInRect(geometry, projected, rect);
+    }
+    setSelection({ type: selection.type, elements: applyPick(selection.elements, picked, mode) });
   }
 
   function onWheel(event: WheelEvent): void {
@@ -101,10 +251,32 @@ export function mountViewport(container: HTMLElement): Viewport {
   }
 
   function onKeyDown(event: KeyboardEvent): void {
-    if (event.key === "f" || event.key === "F") {
+    if (event.ctrlKey || event.metaKey || event.altKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "f") {
       event.preventDefault();
       frame();
+    } else if (key === "s") {
+      event.preventDefault();
+      setSelectMode(true);
+    } else if (key === "escape") {
+      event.preventDefault();
+      setSelectMode(false);
+    } else if (key === "2" || key === "4") {
+      event.preventDefault();
+      const type: ComponentType = key === "2" ? "point" : "primitive";
+      setSelectMode(true);
+      if (type !== selection.type) setSelection({ type, elements: [] });
+    } else if ((key === "delete" || key === "backspace" || key === "g") && selection.elements.length > 0) {
+      event.preventDefault();
+      options.onSelectionCommand?.(key === "g" ? "group" : "delete", selection);
     }
+  }
+
+  function setSelectMode(on: boolean): void {
+    selectMode = on;
+    canvas.classList.toggle("selecting", on);
+    showHud();
   }
 
   const onContextMenu = (event: Event): void => event.preventDefault();
@@ -118,12 +290,21 @@ export function mountViewport(container: HTMLElement): Viewport {
   canvas.addEventListener("keydown", onKeyDown);
   canvas.addEventListener("contextmenu", onContextMenu);
   resize.observe(canvas);
+  showHud();
   redraw();
 
   return {
     show(next) {
+      const before = geometry;
       geometry = next;
       renderer.setMesh(meshBuffers(next ?? EMPTY));
+      // The same element numbers mean the same elements only while the counts hold.
+      const kept =
+        before !== undefined &&
+        next !== undefined &&
+        before.points.count === next.points.count &&
+        before.primitives.count === next.primitives.count;
+      setSelection(kept ? selection : { type: selection.type, elements: [] });
       if (!framedOnce && next !== undefined && next.points.count > 0) {
         framedOnce = true;
         camera = frameBounds(camera, geometryBounds(next), aspect());
@@ -132,8 +313,15 @@ export function mountViewport(container: HTMLElement): Viewport {
     },
     frame,
     camera: () => camera,
+    selection: () => selection,
+    select: setSelection,
+    setSelectMode,
     dispose() {
       resize.disconnect();
+      hud.remove();
+      box.remove();
+      labels.remove();
+      toggles.remove();
       if (pending !== 0) cancelAnimationFrame(pending);
       renderer.dispose();
       canvas.remove();
