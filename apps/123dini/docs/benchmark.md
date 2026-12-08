@@ -24,6 +24,6 @@ In the app the cook and the buffers run in a worker (ADR 0020): Grid 1000 × 100
 ## To hold
 
 - No step above 250 ms on a million points.
-- With the cook in a worker (ADR 0011), nothing on the main thread above one frame (16 ms) except uploading buffers to WebGL.
+- With the cook in a worker (ADR 0020), nothing on the main thread above one frame (16 ms) except uploading buffers to WebGL.
 
 Update the table when a change moves a number, with the date.
