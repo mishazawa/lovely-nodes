@@ -1,7 +1,6 @@
 // Grid: a flat rectangle of rows × columns points joined by four-sided polygons.
 import { polygonGeometry } from "../geometry/index.js";
 import {
-  cleanResult,
   menuToken,
   numberParm,
   vectorParm,

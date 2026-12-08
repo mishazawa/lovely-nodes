@@ -13,7 +13,7 @@ export type NormalOptions = {
   /** Vertex normals only: faces whose normals differ from the vertex's face by more than this many degrees do not count. */
   readonly cuspAngle: number;
   /** One byte per primitive, non-zero for the faces that count; absent: all. */
-  readonly faces?: Uint8Array;
+  readonly faces?: Uint8Array | undefined;
 };
 
 /** Per primitive its unit normal (zero for a degenerate one, an open polyline or one left out) and its area. */
