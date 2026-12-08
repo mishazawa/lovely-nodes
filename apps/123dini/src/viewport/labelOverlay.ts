@@ -14,6 +14,8 @@ const LABEL_COLORS = { point: "#ffd180", primitive: "#80d8ff" } as const;
 
 export type LabelFrame = {
   readonly geometry: Geometry | undefined;
+  /** The number shown for each point of `geometry`, when not its own (the UV view). */
+  readonly pointNumbers?: Int32Array | undefined;
   readonly camera: Camera;
   readonly display: DisplayOptions;
   /** The view in CSS pixels, its backing store in device pixels, and their ratio. */
@@ -57,7 +59,7 @@ export function mountLabelOverlay(container: HTMLElement): LabelOverlay {
         context.shadowBlur = 2;
         for (const type of ["point", "primitive"] as const) {
           if (!shownNumbers[type]) continue;
-          const all = numberLabels(geometry, type, projected, view, cssWidth, cssHeight, MAX_LABELS);
+          const all = numberLabels(geometry, type, projected, view, cssWidth, cssHeight, MAX_LABELS, frame.pointNumbers);
           const shown = depth === undefined ? all : visibleLabels(all, depth, ratio);
           context.fillStyle = LABEL_COLORS[type];
           for (const label of shown) context.fillText(label.text, label.x, label.y);

@@ -6,6 +6,7 @@ import * as twgl from "twgl.js";
 import { mat4 } from "gl-matrix";
 import { cameraEye, depthRow, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 import { groundGrid } from "./groundGrid.js";
+import { uvGrid } from "./uvView.js";
 import type { HighlightBuffers, MeshBuffers } from "./meshBuffers.js";
 import type { Shading } from "./displayOptions.js";
 import type { DepthMap } from "./hiddenLabels.js";
@@ -14,14 +15,17 @@ const SHADED_VS = `#version 300 es
 in vec3 position;
 in vec3 normal;
 in vec3 color;
+in vec2 uv;
 uniform mat4 viewProjection;
 out vec3 vNormal;
 out vec3 vPosition;
 out vec3 vColor;
+out vec2 vUv;
 void main() {
   vNormal = normal;
   vPosition = position;
   vColor = color;
+  vUv = uv;
   gl_Position = viewProjection * vec4(position, 1.0);
 }`;
 
@@ -30,8 +34,10 @@ precision highp float;
 in vec3 vNormal;
 in vec3 vPosition;
 in vec3 vColor;
+in vec2 vUv;
 uniform vec3 eye;
 uniform vec3 backTint;
+uniform float checker;
 out vec4 color;
 void main() {
   vec3 toEye = normalize(eye - vPosition);
@@ -41,6 +47,11 @@ void main() {
   vec3 n = length(vNormal) > 0.0 ? normalize(vNormal) : faceNormal;
   bool front = gl_FrontFacing;
   vec3 base = front ? vColor : vColor * backTint;
+  // The uv checker (ADR 0025): eight tiles across 0..1, dark and light.
+  if (checker > 0.5) {
+    vec2 tile = floor(vUv * 8.0);
+    base *= mod(tile.x + tile.y, 2.0) < 0.5 ? 0.45 : 1.0;
+  }
   // A headlight: lit by how squarely the surface looks at the eye, either side.
   float light = 0.25 + 0.75 * abs(dot(n, toEye));
   color = vec4(base * light, 1.0);
@@ -122,6 +133,8 @@ const WIRE = [0.78, 0.8, 0.84, 1];
 const TEMPLATE = [0.42, 0.44, 0.48, 1];
 const POINT = [0.95, 0.85, 0.3, 1];
 const GRID = [0.26, 0.27, 0.3, 1];
+/** The border of the UV view's 0..1 square. */
+const UV_FRAME = [0.55, 0.57, 0.62, 1];
 /** The grid's axes, in the gizmo's colours: X red, Y green (orthographic views only), Z blue. */
 const X_AXIS = [0.94, 0.48, 0.45, 1];
 const Y_AXIS = [0.56, 0.82, 0.5, 1];
@@ -131,7 +144,14 @@ const SELECTED_POINT = [1, 0.55, 0.1, 1];
 
 /** The display options the renderer acts on. */
 /** What the renderer draws besides the mesh's edges: every point, and faces by shading (ADR 0018). */
-export type RendererDisplay = { readonly points: boolean; readonly shading: Shading };
+export type RendererDisplay = {
+  readonly points: boolean;
+  readonly shading: Shading;
+  /** Tile faces with the uv checker, where the mesh has uv (ADR 0025). */
+  readonly checker: boolean;
+  /** The UV view (ADR 0025): the uv square's grid instead of the ground grid, no template. */
+  readonly uvView: boolean;
+};
 
 export type Renderer = {
   /** Replace what is drawn. */
@@ -188,12 +208,16 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   const xAxis = lineDrawable(gl, flat, grid.xAxis);
   const yAxis = lineDrawable(gl, flat, grid.yAxis);
   const zAxis = lineDrawable(gl, flat, grid.zAxis);
+  const square = uvGrid();
+  const uvLines = lineDrawable(gl, flat, square.lines);
+  const uvFrame = lineDrawable(gl, flat, square.frame);
+  let meshHasUv = false;
   let faces: Drawable | undefined;
   let edges: Drawable | undefined;
   let curves: Drawable | undefined;
   let points: Drawable | undefined;
   let allPoints: Drawable | undefined;
-  let display: RendererDisplay = { points: false, shading: "shadedWire" };
+  let display: RendererDisplay = { points: false, shading: "shadedWire", checker: false, uvView: false };
   let template: Drawable | undefined;
   let highlightFaces: Drawable | undefined;
   let highlightLines: Drawable | undefined;
@@ -213,6 +237,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   return {
     setMesh(buffers) {
       release();
+      meshHasUv = buffers.triangleUvs.length > 0;
       const triangleCorners = buffers.trianglePositions.length / 3;
       faces = track(
         triangleCorners === 0
@@ -222,6 +247,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
                 position: { numComponents: 3, data: buffers.trianglePositions },
                 normal: { numComponents: 3, data: buffers.triangleNormals },
                 color: { numComponents: 3, data: buffers.triangleColors },
+                ...(buffers.triangleUvs.length === 0 ? {} : { uv: { numComponents: 2, data: buffers.triangleUvs } }),
               }),
               count: triangleCorners,
             },
@@ -270,11 +296,16 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       const viewProjection = mat4.multiply(mat4.create(), projectionMatrix(camera, width / Math.max(1, height)), viewMatrix(camera));
 
       gl.useProgram(flat.program);
-      drawFlat(gl, flat, gridLines, viewProjection, GRID, gl.LINES);
-      drawFlat(gl, flat, xAxis, viewProjection, X_AXIS, gl.LINES);
-      drawFlat(gl, flat, zAxis, viewProjection, Z_AXIS, gl.LINES);
-      if (camera.projection === "orthographic") drawFlat(gl, flat, yAxis, viewProjection, Y_AXIS, gl.LINES);
-      drawFlat(gl, flat, template, viewProjection, TEMPLATE, gl.LINES);
+      if (display.uvView) {
+        drawFlat(gl, flat, uvLines, viewProjection, GRID, gl.LINES);
+        drawFlat(gl, flat, uvFrame, viewProjection, UV_FRAME, gl.LINES);
+      } else {
+        drawFlat(gl, flat, gridLines, viewProjection, GRID, gl.LINES);
+        drawFlat(gl, flat, xAxis, viewProjection, X_AXIS, gl.LINES);
+        drawFlat(gl, flat, zAxis, viewProjection, Z_AXIS, gl.LINES);
+        if (camera.projection === "orthographic") drawFlat(gl, flat, yAxis, viewProjection, Y_AXIS, gl.LINES);
+        drawFlat(gl, flat, template, viewProjection, TEMPLATE, gl.LINES);
+      }
 
       const wireframe = display.shading === "wireframe";
       if (faces !== undefined && !wireframe) {
@@ -283,7 +314,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         gl.polygonOffset(1, 1);
         gl.useProgram(shaded.program);
         twgl.setBuffersAndAttributes(gl, shaded, faces.info);
-        twgl.setUniforms(shaded, { viewProjection, eye: cameraEye(camera), backTint: BACK_TINT });
+        twgl.setUniforms(shaded, { viewProjection, eye: cameraEye(camera), backTint: BACK_TINT, checker: display.checker && meshHasUv ? 1 : 0 });
         twgl.drawBufferInfo(gl, faces.info, gl.TRIANGLES, faces.count);
         gl.bindVertexArray(null);
         gl.disable(gl.POLYGON_OFFSET_FILL);
@@ -352,7 +383,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         gl.deleteRenderbuffer(depthTarget.renderbuffer);
       }
       gl.deleteProgram(depthProgram.program);
-      for (const drawable of [gridLines, xAxis, yAxis, zAxis, highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
+      for (const drawable of [gridLines, xAxis, yAxis, zAxis, uvLines, uvFrame, highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       gl.deleteProgram(shaded.program);
       gl.deleteProgram(flat.program);
       gl.deleteProgram(colored.program);

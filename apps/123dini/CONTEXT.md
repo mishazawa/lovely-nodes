@@ -91,3 +91,12 @@ The 3D view of the display node's geometry, with an orbiting camera.
 
 **Spreadsheet**
 The table view of one element class of a node's geometry: one row per element, one column per attribute component.
+
+**uv**
+Texture coordinates: a `vector` attribute named `uv` (u, v and an unused third value), on vertices so a seam can give one point two uvs, else on points. UV Project writes it, UV Transform moves it, exporters write it ([ADR 0025](docs/adr/0025-uv-tools.md)).
+
+**UV view**
+The viewport's mode that shows the geometry laid out in uv instead of 3D: each vertex at (u, v), over the 0..1 square.
+
+**Seam, island**
+A seam is an edge where neighbouring polygons' vertices on the same points have different uv; an island is a piece of the surface whose uv is connected, bounded by seams.

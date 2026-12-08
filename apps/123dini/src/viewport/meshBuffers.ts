@@ -5,7 +5,8 @@
 // nothing; open polylines are drawn as lines, never filled; points no vertex refers
 // to are drawn as dots. A corner's normal is the vertex `N`, else the point `N`, else
 // the polygon's flat normal; its colour is `Cd` of the vertex, point, primitive or
-// detail, the first that has it, else the default.
+// detail, the first that has it, else the default; its uv is the vertex `uv`, else the
+// point one, for the checker (ADR 0025).
 import { geometryEdges, pairRuns, polygonNormal, positions, triangulateFacing, triangulatePolygon, type Geometry } from "../geometry/index.js";
 import { cornerRow, cornerSource, type CornerSource } from "./cornerAttributes.js";
 
@@ -21,6 +22,8 @@ export type MeshBuffers = {
   readonly triangleNormals: Float32Array;
   /** One colour per triangle corner, `rgb` each. */
   readonly triangleColors: Float32Array;
+  /** One uv per triangle corner, `uv` each; empty when the geometry has no vector `uv`. */
+  readonly triangleUvs: Float32Array;
   /** Line segment ends, `xyz` each, two per segment: every closed polygon's edge once. */
   readonly edgePositions: Float32Array;
   /** Open polyline segment ends, `xyz` each, two per segment. */
@@ -40,6 +43,7 @@ export function meshBuffers(geometry: Geometry): MeshBuffers {
   const prims = geometry.primitives.count;
   const normal = cornerSource(geometry, "N", ["vertex", "point"]);
   const color = cornerSource(geometry, "Cd", ["vertex", "point", "primitive", "detail"]);
+  const uv = cornerSource(geometry, "uv", ["vertex", "point"]);
 
   // Every closed polygon of n >= 3 corners gives n - 2 triangles (`triangulatePolygon`).
   let corners = 0;
@@ -50,6 +54,9 @@ export function meshBuffers(geometry: Geometry): MeshBuffers {
   const trianglePositions = new Float32Array(corners * 3);
   const triangleNormals = new Float32Array(corners * 3);
   const triangleColors = new Float32Array(corners * 3);
+  const triangleUvs = new Float32Array(uv === undefined ? 0 : corners * 2);
+  const uvValues = uv?.values;
+  const uvBy = uv === undefined ? -1 : rowKind(uv);
   const normalValues = normal?.values;
   const normalBy = normal === undefined ? -1 : rowKind(normal);
   const colorValues = color?.values;
@@ -90,6 +97,11 @@ export function meshBuffers(geometry: Geometry): MeshBuffers {
         triangleColors[at + 1] = colorValues[from + 1] as number;
         triangleColors[at + 2] = colorValues[from + 2] as number;
       }
+      if (uvValues !== undefined) {
+        from = cornerRowOf(uvBy, vertex, point, prim) * 3;
+        triangleUvs[(at / 3) * 2] = uvValues[from] as number;
+        triangleUvs[(at / 3) * 2 + 1] = uvValues[from + 1] as number;
+      }
       at += 3;
     }
   }
@@ -101,6 +113,7 @@ export function meshBuffers(geometry: Geometry): MeshBuffers {
     trianglePositions,
     triangleNormals,
     triangleColors,
+    triangleUvs,
     edgePositions: edgeSegments(geometry, p),
     curvePositions: positionsOfVertices(geometry, p, curves),
     curveColors: colorsOfVertices(geometry, color, curves),

@@ -4,6 +4,11 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: UV Project. Gives vertices a uv by a planar, cylindrical, spherical or box projection through a frame you place with Translate, Rotate and Scale; Fix Seams keeps polygons across the seam whole.
+- New node: UV Transform. Moves, rotates and scales uv about a pivot, as Transform does positions, for a group of points or primitives.
+- UV checker in the viewport toolbar: faces are tiled with a checker by their uv, so stretching and seams show; the line at the top says "no uv" when the geometry has none.
+- UV view: U over the viewport (or the toolbar) shows the geometry laid out in uv over the 0..1 square, with its own camera (pan and zoom). Picking points, edges and primitives there selects them on the geometry, and point numbers are the geometry's.
+
 ## 1.0 — 2026-12-08
 
 The first release: procedural polygon modeling in the browser, published at https://123dini.mishazawa.workers.dev.

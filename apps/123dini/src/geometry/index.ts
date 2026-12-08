@@ -122,6 +122,10 @@ export { polygonGeometry } from "./polygonGeometry.js";
 export { mergeGeometries } from "./mergeGeometries.js";
 export type { MergeResult } from "./mergeGeometries.js";
 export { transformGeometry, transformPositions } from "./transformGeometry.js";
+export { projectUvs, vertexUvBase } from "./uvProject.js";
+export type { UvFrame, UvProjection, UvProjectOptions } from "./uvProject.js";
+export { uvGeometry } from "./uvGeometry.js";
+export type { UvGeometry } from "./uvGeometry.js";
 export { copyGeometry, pointInstanceMatrices } from "./copyGeometry.js";
 export {
   axisRotation,

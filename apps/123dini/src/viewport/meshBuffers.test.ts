@@ -65,6 +65,23 @@ describe("meshBuffers", () => {
     expect(triples(floatN.triangleNormals)).toEqual(new Array(3).fill([0, 0, 1]));
   });
 
+  it("gives each triangle corner its vertex uv, else its point uv, and none without uv", () => {
+    const base = { points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], polygons: [[0, 1, 2]] };
+    expect(meshBuffers(geometryFromArrays(base)).triangleUvs).toHaveLength(0);
+    const byPoint = meshBuffers(geometryFromArrays({ ...base, pointAttributes: { uv: { type: "vector", values: [[0, 0, 0], [1, 0, 0], [0, 1, 0]] } } }));
+    expect(byPoint.triangleUvs).toHaveLength(6);
+    const pairs = (values: Float32Array) => Array.from({ length: values.length / 2 }, (_, i) => `${values[i * 2]},${values[i * 2 + 1]}`).sort();
+    expect(pairs(byPoint.triangleUvs)).toEqual(["0,0", "0,1", "1,0"]);
+    const byVertex = meshBuffers(
+      geometryFromArrays({
+        ...base,
+        pointAttributes: { uv: { type: "vector", values: [[0, 0, 0], [1, 0, 0], [0, 1, 0]] } },
+        vertexAttributes: { uv: { type: "vector", values: [[0.5, 0.5, 0], [0.5, 0.5, 0], [0.5, 0.5, 0]] } },
+      }),
+    );
+    expect(pairs(byVertex.triangleUvs)).toEqual(["0.5,0.5", "0.5,0.5", "0.5,0.5"]);
+  });
+
   it("colours corners by Cd of the vertex, point, primitive or detail, the first that has it", () => {
     const base = { points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], polygons: [[0, 1, 2]] };
     const detail = meshBuffers(geometryFromArrays({ ...base, detailAttributes: { Cd: { type: "vector", values: [[1, 0, 0]] } } }));

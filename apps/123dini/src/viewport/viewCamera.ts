@@ -11,6 +11,8 @@ export type ViewCameraHost = {
   /** The bounds of everything shown, undefined when nothing is. */
   readonly bounds: () => Bounds | undefined;
   readonly redraw: () => void;
+  /** Holds every camera to a constraint (the UV view's: looking straight down, orthographic). */
+  readonly constrain?: (camera: Camera) => Camera;
 };
 
 export type ViewCamera = {
@@ -29,11 +31,12 @@ export type ViewCamera = {
 };
 
 export function viewCamera(host: ViewCameraHost): ViewCamera {
-  let camera: Camera = DEFAULT_CAMERA;
+  const constrain = host.constrain ?? ((next: Camera) => next);
+  let camera: Camera = constrain(DEFAULT_CAMERA);
   let memory: AxisMemory = NO_AXIS_MEMORY;
 
   function set(next: Camera): void {
-    camera = next;
+    camera = constrain(next);
     host.redraw();
   }
 

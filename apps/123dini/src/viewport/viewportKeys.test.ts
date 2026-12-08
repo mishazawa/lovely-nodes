@@ -17,6 +17,7 @@ describe("keyAction", () => {
     expect(keyAction(plain("H"), VIEW)).toEqual({ type: "home" });
     expect(keyAction(plain("o"), VIEW)).toEqual({ type: "toggleProjection" });
     expect(keyAction(plain("w"), VIEW)).toEqual({ type: "cycleShading" });
+    expect(keyAction(plain("u"), VIEW)).toEqual({ type: "toggleUvView" });
     expect(keyAction(plain("s"), VIEW)).toEqual({ type: "selectMode", on: true });
     expect(keyAction(plain("Escape"), VIEW)).toEqual({ type: "selectMode", on: false });
     expect(keyAction(plain("x"), VIEW)).toBeUndefined();
