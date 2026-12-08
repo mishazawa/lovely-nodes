@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Subdivide. Catmull-Clark smoothing of polygons, Depth levels deep; point attributes are smoothed with the shape, vertex attributes such as uv interpolated across faces, and the border of an open surface keeps its corners or rounds them.
 - New node: Clip. It cuts polygons and polylines by a plane and keeps the part above it, below it, or both; attributes are interpolated where they are cut.
 - New node: Mirror. It adds a mirrored copy of the geometry, or of a primitive group, across a plane; the copy faces out like the original, N is mirrored with it, and points meeting on the plane are fused.
 - New node: PolyExtrude. It pushes faces out along their normals, as connected pieces or one by one, with Inset, Twist and Divisions; open polylines become ribbons. The front, side walls and back go into the groups extrudeFront, extrudeSide and extrudeBack.
