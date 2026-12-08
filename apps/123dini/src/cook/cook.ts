@@ -15,6 +15,9 @@
 // stashed geometry and its inputs are not cooked at all (ADR 0008). The stash is the
 // app's, passed in like the cache; the cook only reads it (saving is saveToStash.ts).
 //
+// A locked node (ADR 0022) outputs the geometry the stash keeps for it (lock.ts) and
+// its inputs are not cooked, like a loading File Cache; with nothing kept yet it cooks.
+//
 // For-Each loops (ADR 0021): a Block End runs the body between its Block Begin and
 // itself once per iteration. Inside an iteration the begin outputs that iteration's
 // geometry and each Block Metadata its numbers; the body's nodes are cooked in the
@@ -76,6 +79,9 @@ export const EMPTY_COOK_CACHE: CookCache = new Map();
 export type GeometryStash = ReadonlyMap<string, Geometry>;
 
 export const EMPTY_STASH: GeometryStash = new Map();
+
+/** The stash names of locked nodes' geometry start with this (lock.ts). */
+export const LOCK_PREFIX = "lock:";
 
 /** What a node loading a missing name outputs: one shared object, so the nodes below stay cache hits. */
 const NOTHING_STASHED: Geometry = emptyGeometry();
@@ -218,6 +224,11 @@ export function cook(
     if (node === undefined) return finish(key, path, failed(`there is no node ${path}`));
     const operation = operationOf(node.type);
     if (operation === undefined) return finish(key, path, failed(`unknown node type ${node.type}`));
+
+    if (node.flags.lock === true) {
+      const frozen = stash.get(LOCK_PREFIX + path);
+      if (frozen !== undefined) return finish(key, path, cleanOf(frozen));
+    }
 
     const role = operation.declaration.block;
     if (role !== undefined) {

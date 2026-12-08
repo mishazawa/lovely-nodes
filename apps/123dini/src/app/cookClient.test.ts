@@ -36,7 +36,7 @@ describe("cook client", () => {
     const session = createCookSession(EMPTY_STASH);
     const client = createCookClient(fakePort((request) => session.handle(request).reply));
     const graph = initialGraph(nodeTypes);
-    const [cooked, input] = await Promise.all([client.cook(graph, "/", null, false), client.geometry(graph, INITIAL_SOURCE)]);
+    const [cooked, input] = await Promise.all([client.cook(graph, "/", null, false, 0), client.geometry(graph, INITIAL_SOURCE)]);
     expect(cooked.display).toBe(INITIAL_WRANGLE);
     expect(input.geometry?.points.count).toBe(9);
     const pressed = await client.press(graph, { path: INITIAL_SOURCE, parm: "nothing" });
@@ -49,13 +49,13 @@ describe("cook client", () => {
     const client = createCookClient(port, (notice) => notices.push(notice));
     port.emit({ type: "notice", notice: { severity: "warning", text: "no storage" } });
     expect(notices).toEqual([{ severity: "warning", text: "no storage" }]);
-    await expect(client.cook(initialGraph(nodeTypes), "/", null, false)).rejects.toThrow("boom");
+    await expect(client.cook(initialGraph(nodeTypes), "/", null, false, 0)).rejects.toThrow("boom");
   });
 
   it("rejects what is still waiting when it is disposed", async () => {
     const port = fakePort(() => undefined);
     const client = createCookClient(port);
-    const waiting = client.cook(initialGraph(nodeTypes), "/", null, false);
+    const waiting = client.cook(initialGraph(nodeTypes), "/", null, false, 0);
     client.dispose();
     expect(port.terminated).toBe(true);
     await expect(waiting).rejects.toThrow("stopped");

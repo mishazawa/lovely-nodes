@@ -17,8 +17,8 @@ function edit(graph: Graph, commands: readonly Command[]): Graph {
 
 let id = 0;
 /** A cook request with the graph cloned, as postMessage delivers it. */
-function cook(session: CookSession, graph: Graph, selected: string | null = null, fresh = false): CookReply {
-  const request: CookRequest = { type: "cook", id: ++id, graph: structuredClone(graph), network: "/", selected, fresh };
+function cook(session: CookSession, graph: Graph, selected: string | null = null, fresh = false, scene = 0): CookReply {
+  const request: CookRequest = { type: "cook", id: ++id, graph: structuredClone(graph), network: "/", selected, fresh, scene };
   const { reply } = session.handle(request);
   if (reply.type !== "cook") throw new Error(`expected a cook reply, got ${reply.type}`);
   return reply;
@@ -75,6 +75,21 @@ describe("cook session", () => {
     expect(shown.displayGeometry?.buffers).toBeDefined();
   });
 
+  it("sends the templated nodes' wire when it changes, and none while it stays", () => {
+    const session = createCookSession(EMPTY_STASH);
+    const graph = initialGraph(nodeTypes);
+    // Nothing templated: an empty wire once, so the viewport clears what it drew before.
+    expect(cook(session, graph).templateLines).toHaveLength(0);
+    expect(cook(session, graph).templateLines).toBeUndefined();
+    const templated = edit(graph, [{ type: "flag/set", path: INITIAL_SOURCE, flag: "template", value: true }]);
+    const first = cook(session, templated);
+    expect(first.templateLines?.length).toBeGreaterThan(0);
+    expect(cook(session, templated).templateLines).toBeUndefined();
+    expect(cook(session, templated, null, true).templateLines).toEqual(first.templateLines);
+    const off = edit(templated, [{ type: "flag/set", path: INITIAL_SOURCE, flag: "template", value: false }]);
+    expect(cook(session, off).templateLines).toHaveLength(0);
+  });
+
   it("sends everything again when asked for a fresh cook", () => {
     const session = createCookSession(EMPTY_STASH);
     const graph = initialGraph(nodeTypes);
@@ -86,7 +101,7 @@ describe("cook session", () => {
 
   it("transfers new buffers only, never the geometry's own P", () => {
     const session = createCookSession(EMPTY_STASH);
-    const { reply, transfer } = session.handle({ type: "cook", id: 1, graph: initialGraph(nodeTypes), network: "/", selected: null, fresh: false });
+    const { reply, transfer } = session.handle({ type: "cook", id: 1, graph: initialGraph(nodeTypes), network: "/", selected: null, fresh: false, scene: 0 });
     if (reply.type !== "cook" || reply.displayGeometry?.buffers === undefined || reply.displayGeometry.geometry === undefined) throw new Error("no buffers");
     expect(transfer).toEqual(buffersOf(reply.displayGeometry.buffers));
     expect(transfer).not.toContain(positions(reply.displayGeometry.geometry).values.buffer);
@@ -129,5 +144,25 @@ describe("cook session", () => {
     expect(changes).toHaveLength(1);
     const other = session.handle({ type: "press", id: 4, graph, press: { path: INITIAL_SOURCE, parm: "anything" } }).reply;
     expect(other).toEqual({ type: "press", id: 4, handled: false, problems: [] });
+  });
+
+  it("freezes a locked node's geometry into the stash, keeps it while locked, and drops it for another scene", () => {
+    const changes: [GeometryStash, GeometryStash][] = [];
+    const session = createCookSession(EMPTY_STASH, (before, after) => changes.push([before, after]));
+    const graph = edit(initialGraph(nodeTypes), [{ type: "flag/set", path: INITIAL_SOURCE, flag: "lock", value: true }]);
+    const first = cook(session, graph);
+    expect(session.stash().get(`lock:${INITIAL_SOURCE}`)?.points.count).toBe(9);
+    expect(changes).toHaveLength(1);
+    // A parm change above the display, on the locked node: the frozen geometry stays.
+    const edited = edit(graph, [{ type: "parm/set", path: INITIAL_SOURCE, parm: "shape", value: "cube" }]);
+    expect(cook(session, edited).displayGeometry).toEqual({ key: first.displayGeometry?.key });
+    expect(changes).toHaveLength(1);
+    // Another scene with the same path locked: frozen again from what it cooks to there.
+    const opened = cook(session, edited, null, false, 1);
+    expect(opened.displayGeometry?.key).not.toBe(first.displayGeometry?.key);
+    expect(changes).toHaveLength(2);
+    // Unlocked: dropped.
+    cook(session, edit(edited, [{ type: "flag/set", path: INITIAL_SOURCE, flag: "lock", value: false }]), null, false, 1);
+    expect(session.stash().has(`lock:${INITIAL_SOURCE}`)).toBe(false);
   });
 });

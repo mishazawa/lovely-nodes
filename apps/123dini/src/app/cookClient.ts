@@ -14,7 +14,7 @@ export type WorkerPort = {
 };
 
 export type CookClient = {
-  cook(graph: Graph, network: Path, selected: Path | null, fresh: boolean): Promise<CookReply>;
+  cook(graph: Graph, network: Path, selected: Path | null, fresh: boolean, scene: number): Promise<CookReply>;
   geometry(graph: Graph, path: Path): Promise<GeometryReply>;
   press(graph: Graph, press: ButtonPress): Promise<PressReply>;
   dispose(): void;
@@ -49,7 +49,7 @@ export function createCookClient(worker: WorkerPort, onNotice: (notice: SceneNot
   }
 
   return {
-    cook: (graph, network, selected, fresh) => send<CookReply>({ type: "cook", id: nextId++, graph, network, selected, fresh }, "cook"),
+    cook: (graph, network, selected, fresh, scene) => send<CookReply>({ type: "cook", id: nextId++, graph, network, selected, fresh, scene }, "cook"),
     geometry: (graph, path) => send<GeometryReply>({ type: "geometry", id: nextId++, graph, path }, "geometry"),
     press: (graph, press) => send<PressReply>({ type: "press", id: nextId++, graph, press }, "press"),
     dispose() {

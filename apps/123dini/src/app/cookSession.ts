@@ -5,11 +5,11 @@
 // message edge, so all of this is tested in Node.
 import type { Graph } from "@lovely-nodes/core";
 import { operationOf } from "../adapter/index.js";
-import { cook, EMPTY_COOK_CACHE, type CookCache, type GeometryStash } from "../cook/index.js";
+import { cook, EMPTY_COOK_CACHE, freezeLocked, type CookCache, type GeometryStash } from "../cook/index.js";
 import type { Geometry } from "../geometry/index.js";
-import { meshBuffers, type MeshBuffers } from "../viewport/index.js";
+import { meshBuffers, templateLines, type MeshBuffers } from "../viewport/index.js";
 import type { CookReply, CookRequest, CookResponse, GeometryReply, NodeMenus, PressReply, SentGeometry } from "./cookProtocol.js";
-import { cookDisplay, cookSheet, sheetTarget, shownReports } from "./cookDisplay.js";
+import { cookDisplay, cookSheet, sheetTarget, shownReports, templatedNodes } from "./cookDisplay.js";
 import { groupMenuItems, groupMenuSource } from "./groupMenu.js";
 import { internGraph } from "./internGraph.js";
 import { pressButton } from "./pressButton.js";
@@ -23,7 +23,7 @@ export type CookSession = {
   stash(): GeometryStash;
 };
 
-/** Called when a press changes the stash, to store the change (IndexedDB in the worker). */
+/** Called when a press or a Lock flag changes the stash, to store the change (IndexedDB in the worker). */
 export type StashChanged = (before: GeometryStash, after: GeometryStash) => void;
 
 export function createCookSession(initialStash: GeometryStash, onStashChanged: StashChanged = () => {}): CookSession {
@@ -37,6 +37,10 @@ export function createCookSession(initialStash: GeometryStash, onStashChanged: S
   let mainHas = new Set<number>();
   /** The key of the display geometry whose buffers were sent last: the viewport draws it. */
   let shownKey: number | undefined;
+  /** The scene the stash's locked geometry belongs to (`CookRequest.scene`). */
+  let scene: number | undefined;
+  /** The keys of the templated geometries whose wire was sent last, joined. */
+  let shownTemplate: string | undefined;
 
   function keyOf(geometry: Geometry): number {
     let key = keys.get(geometry);
@@ -55,6 +59,8 @@ export function createCookSession(initialStash: GeometryStash, onStashChanged: S
   function cookReply(request: Extract<CookRequest, { type: "cook" }>): SessionReply {
     const current = graphOf(request.graph);
     if (request.fresh) mainHas = new Set();
+    freeze(current, scene !== undefined && scene !== request.scene);
+    scene = request.scene;
     const display = cookDisplay(current, request.network, cache, stash);
     cache = display.cache;
     const sheetCook = cookSheet(current, { ...display, cache }, sheetTarget(current, request.network, request.selected, display.display), stash);
@@ -71,6 +77,7 @@ export function createCookSession(initialStash: GeometryStash, onStashChanged: S
     shownKey = displayGeometry?.key;
     const sheetGeometry = sheet === display ? displayGeometry : sheet.geometry === undefined ? undefined : send(sheet.geometry, false, transfer);
     mainHas = new Set([displayGeometry?.key, sheetGeometry?.key].filter((key) => key !== undefined));
+    const template = templateReply(current, request.network, display.display, request.fresh, transfer);
     const reports = shownReports(display, sheet);
     const reply: CookReply = {
       type: "cook",
@@ -82,9 +89,36 @@ export function createCookSession(initialStash: GeometryStash, onStashChanged: S
       sheetGeometry,
       problems: reports.problems,
       logs: reports.logs,
+      ...(template === undefined ? {} : { templateLines: template }),
       menus: request.selected === null ? undefined : menusOf(current, request.selected),
     };
     return { reply, transfer };
+  }
+
+  /** The locked nodes' geometry frozen or dropped as their flags say (ADR 0022), the change stored. */
+  function freeze(current: Graph, forget: boolean): void {
+    const frozen = freezeLocked(current, cache, operationOf, stash, forget);
+    cache = frozen.cache;
+    if (frozen.stash === stash) return;
+    const before = stash;
+    stash = frozen.stash;
+    onStashChanged(before, stash);
+  }
+
+  /** The templated nodes cooked and their wire built, when it differs from what the viewport draws (their problems are not shown, as Houdini's). */
+  function templateReply(current: Graph, network: string, display: string | undefined, fresh: boolean, transfer: ArrayBuffer[]): Float32Array | undefined {
+    const geometries: Geometry[] = [];
+    for (const path of templatedNodes(current, network, display)) {
+      const templated = cook(current, path, cache, operationOf, stash);
+      cache = templated.cache;
+      if (templated.geometry !== undefined) geometries.push(templated.geometry);
+    }
+    const signature = geometries.map(keyOf).join(",");
+    if (!fresh && signature === shownTemplate) return undefined;
+    shownTemplate = signature;
+    const lines = templateLines(geometries);
+    if (lines.byteLength > 0) transfer.push(lines.buffer as ArrayBuffer);
+    return lines;
   }
 
   /** The geometry as the main thread gets it: the key alone when it already has it. */
