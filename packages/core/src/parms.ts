@@ -14,6 +14,7 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
       return typeof value === "number" && Number.isFinite(value);
     case "string":
     case "menu":
+    case "node":
       return typeof value === "string";
     case "toggle":
       return typeof value === "boolean";

@@ -3,6 +3,7 @@ import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
+import type { NodeTool } from "./node-tool.js";
 import { graphOf, node, wire } from "./test/fixtures.js";
 import { MOD, centreOf, mountTestView, unmountTestViews } from "./test/network-view-dom.js";
 import { subnet } from "./test/subnet-fixtures.js";
@@ -38,6 +39,17 @@ const sceneLayout: Layout = {
 
 /** Empty space of the root network, away from every node. */
 const EMPTY: Point = { x: 650, y: 420 };
+
+/** A node tool: a source wired into a filter, the filter 100 px below. */
+const chainTool: NodeTool = {
+  name: "chain",
+  label: "Source Chain",
+  description: "A source and a filter, wired.",
+  fragment: {
+    graph: graphOf({ "/src": node("source"), "/f1": node("filter") }, [wire("/src", "/f1")]),
+    positions: { "/src": { x: 0, y: 0 }, "/f1": { x: 0, y: 100 } },
+  },
+};
 
 function mount() {
   return mountTestView(sceneGraph(), sceneLayout);
@@ -538,6 +550,43 @@ describe("network view: the Tab menu", () => {
     expect(view.tabMenu()).toBeNull();
     expect(view.state().overlay).toBeNull();
     expect(view.selected()).toEqual(["/src"]);
+  });
+
+  it("lists a node tool and pastes its fragment at the spot on a pick, selected, as one undo entry (ADR 0030)", async () => {
+    const view = mountTestView(sceneGraph(), sceneLayout, {}, [chainTool]);
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("{Tab}");
+    await userEvent.keyboard("source ch");
+    const row = view.element.querySelector<HTMLElement>(".ln-tab-item.ln-tab-tool");
+    expect(row?.textContent).toBe("Source Chainchain");
+    await userEvent.keyboard("{Enter}");
+    expect(view.tabMenu()).toBeNull();
+    expect(view.state().overlay).toBeNull();
+    expect(document.activeElement).toBe(view.element);
+    // `src` is taken, so the pasted source is `src1`; the wire follows it.
+    expect(view.selected()).toEqual(["/f1", "/src1"]);
+    expect(view.store.getGraph().wires).toContainEqual(wire("/src1", "/f1"));
+    // Centred on the spot the menu opened at.
+    const top = view.sceneNode("/src1").box;
+    const bottom = view.sceneNode("/f1").box;
+    expect(Math.abs((top.x + bottom.x + bottom.width) / 2 - EMPTY.x)).toBeLessThanOrEqual(1);
+    expect(Math.abs((top.y + bottom.y + bottom.height) / 2 - EMPTY.y)).toBeLessThanOrEqual(1);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.store.getGraph()).toEqual(sceneGraph());
+    expect(view.editorStore.canUndo()).toBe(false);
+  });
+
+  it("hides node tools while the selection filters the list, and shows them with Show all types", async () => {
+    const view = mountTestView(sceneGraph(), sceneLayout, {}, [chainTool]);
+    await view.click(view.body("/src"));
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("{Tab}");
+    expect(view.element.querySelector(".ln-tab-tool")).toBeNull();
+    const showAll = view.element.querySelector<HTMLInputElement>(".ln-tab-filter input");
+    if (showAll === null) throw new Error("no Show all types box");
+    await userEvent.click(showAll);
+    expect(view.element.querySelector(".ln-tab-tool")).not.toBeNull();
+    await userEvent.keyboard("{Escape}");
   });
 
   it("opens on a right-click of empty space", async () => {

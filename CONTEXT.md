@@ -46,6 +46,30 @@ _Avoid_: reroute, elbow, knot
 A titled, coloured frame grouping nodes of one network on screen; it can collapse to a bar. Cosmetic only.
 _Avoid_: group, frame, backdrop
 
+**Block**:
+A part of one network that an adapter repeats or feeds back: one block end, the one block begin and any block metas that name it, and the body between them (Houdini's Block Begin / Block End).
+_Avoid_: loop node, group, scope
+
+**Block begin**:
+The node where a block's body starts; its input is the initial value and its link names the block end.
+_Avoid_: loop start, feedback node
+
+**Block end**:
+The node where a block's body ends and its result comes out; it holds the block's parms, such as iterations.
+_Avoid_: loop end, gather node
+
+**Block meta**:
+A node that gives the body facts about the running block, such as the iteration number; its link names the block end.
+_Avoid_: metadata node, iteration node
+
+**Block body**:
+The nodes that a block begin or meta reaches along wires and that reach the block end.
+_Avoid_: loop contents, inside
+
+**Node tool**:
+A Tab-menu entry that pastes a set of wired nodes at once, such as a whole block.
+_Avoid_: preset, template, snippet
+
 **Sticky note**:
 A text note placed in a network. Cosmetic only.
 _Avoid_: comment, annotation
@@ -141,6 +165,10 @@ _Avoid_: formula, script, code
 **Parm reference**:
 A path to a parm written inside an expression as `(ch path)`, relative to the node holding it or absolute.
 _Avoid_: channel reference, link, binding
+
+**Node parm**:
+A parm whose value is the path to another node, relative or absolute; core keeps it pointing at that node through rename, reparent, copy and paste.
+_Avoid_: node reference (that is a later expression form), link parm, object path
 
 **Flag**:
 A boolean marker on a node that changes how the graph is read, such as display or bypass.

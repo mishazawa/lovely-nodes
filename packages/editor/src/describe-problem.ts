@@ -1,4 +1,4 @@
-import type { Path, Problem } from "@lovely-nodes/core";
+import { nameOf, type Path, type Problem } from "@lovely-nodes/core";
 import type { EditorProblem } from "./adapter-problem.js";
 
 /**
@@ -43,6 +43,33 @@ export function describeProblem(problem: EditorProblem | ExpressionUnsupported):
       return describeReferenceCycle(problem);
     case "expression-unsupported":
       return `${problem.parm} holds an expression, which this adapter cannot evaluate`;
+    case "broken-node-path":
+      return problem.reason === "above-root"
+        ? `${problem.parm}: ${problem.value} climbs above the root`
+        : `${problem.parm}: ${problem.value} names no node`;
+    case "block-link":
+      return describeBlockLink(problem);
+    case "block-begin-count":
+      return problem.count === 0 ? "no block begin names this block end" : `${problem.count} block begins name this block end`;
+    case "block-order":
+      return `does not reach its block end ${nameOf(problem.end)} along wires`;
+  }
+}
+
+type BlockLink = Extract<Problem, { type: "block-link" }>;
+
+function describeBlockLink({ parm, target, reason }: BlockLink): string {
+  switch (reason) {
+    case "expression":
+      return `${parm}: a block link must be a path, not an expression`;
+    case "empty":
+      return `${parm}: names no block end`;
+    case "no-node":
+      return target === null ? `${parm}: climbs above the root` : `${parm}: ${target} names no node`;
+    case "not-end":
+      return `${parm}: ${target ?? ""} is not a block end`;
+    case "other-network":
+      return `${parm}: block end ${target ?? ""} is in another network`;
   }
 }
 

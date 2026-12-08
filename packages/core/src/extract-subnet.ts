@@ -1,3 +1,4 @@
+import { blockSplitBy } from "./blocks.js";
 import type { Command } from "./command.js";
 import { displayHolder } from "./display.js";
 import type { Graph, OutputRef, Wire } from "./graph.js";
@@ -31,6 +32,11 @@ export type ExtractResult = PlanResult<{ readonly extracted: readonly Path[] }>;
  * that is a boundary node (or there is none), what fed output 1 gets it; failing that,
  * deleting the subnet moves it as delete does. When the subnet did not hold display, the
  * moved nodes arrive without it. A bypass flag on the subnet is dropped with it.
+ *
+ * Refused for a missing path, a node that is not a subnet, and a plan that would leave a
+ * block `begin` or `meta` and its `end` in different networks (`splits-block`, ADR
+ * 0029); as every child but the boundary nodes moves out, that takes a block member that
+ * is a boundary node, which core's types never are.
  */
 export function extractSubnetCommands(graph: Graph, types: NodeTypeRegistry, path: Path): ExtractResult {
   const subnet = graph.nodes[path];
@@ -49,6 +55,9 @@ export function extractSubnetCommands(graph: Graph, types: NodeTypeRegistry, pat
     taken.add(name);
     moved.set(child, childPath(network, name));
   }
+  // Every child but the boundary nodes moves out, so only a block holding one could split.
+  const split = blockSplitBy(graph, types, path, new Set(moved.keys()));
+  if (split !== undefined) return planFailed({ type: "splits-block", ...split });
 
   /** What `ref`, an output inside the subnet, is once the subnet is gone. */
   const resolve = (ref: OutputRef): OutputRef | undefined => {

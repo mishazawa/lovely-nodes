@@ -1004,7 +1004,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     input.className = "ln-expression";
     input.value = fieldText(parm);
     input.title =
-      parm.kind === "string"
+      parm.kind === "string" || parm.kind === "node"
         ? "An expression: the text between the backticks. Text without them is a plain string."
         : "An expression. A value typed here replaces it.";
     if (parm.expression === null) {
@@ -1037,7 +1037,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     if (parm.kind === "toggle") {
       input.type = "checkbox";
       input.checked = parm.value === true;
-    } else if (parm.kind === "string") {
+    } else if (parm.kind === "string" || parm.kind === "node") {
+      // A node parm is its path as text (ADR 0030); a node picker comes later.
       input.type = "text";
       input.spellcheck = false;
       input.value = String(parm.value);

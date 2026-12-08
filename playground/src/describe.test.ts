@@ -40,6 +40,18 @@ describe("describeCompileProblem", () => {
     expect(describeCompileProblem({ type: "empty-input", path: "/hflip2", input: 0 })).toBe("hflip2: input 0 is empty");
   });
 
+  it("describes the block problems of the unrolling", () => {
+    expect(describeCompileProblem({ type: "block-iterations", path: "/block_end1", parm: "iterations", value: -1, max: 1000 })).toBe(
+      "block_end1: iterations must be a whole number from 0 to 1000",
+    );
+    expect(describeCompileProblem({ type: "block-tap-without-iterations", path: "/hflip1", end: "/block_end1" })).toBe(
+      "hflip1: read outside its block, but block_end1 runs 0 iterations",
+    );
+    expect(describeCompileProblem({ type: "blocks-overlap", path: "/a_end", other: "/b_begin" })).toBe(
+      "a_end: its block crosses the block of b_begin instead of nesting",
+    );
+  });
+
   it("names both concat segments of a stream mismatch", () => {
     const mismatch = {
       type: "stream-mismatch",

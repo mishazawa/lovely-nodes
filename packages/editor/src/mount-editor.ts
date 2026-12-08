@@ -2,6 +2,7 @@ import { createStore, type Graph, type NodeTypeRegistry, type Store } from "@lov
 import type { EditorData } from "./editor-section.js";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
+import type { NodeTool } from "./node-tool.js";
 import { mountNetworkView } from "./network-view.js";
 import { mountParmPanel, type EvaluateParm } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
@@ -32,6 +33,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly onParmPress?: ParmPressListener;
   /** The host's choices for a string parm with a `menu`, asked for when its menu opens; see `mountParmPanel`. */
   readonly parmMenuItems?: ParmMenuItems;
+  /** Node tools listed in the Tab menu beside the node types; see `createEditorStore`. */
+  readonly tools?: readonly NodeTool[];
   /** The host's value of a parm's expression, kept when Delete Expression replaces it; see `mountParmPanel`. */
   readonly evaluateParm?: EvaluateParm;
 };
@@ -61,6 +64,7 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     shake: options.shake,
     onRefused: options.onRefused,
     onParmPress: options.onParmPress,
+    tools: options.tools,
   });
   const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap });
   const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems, evaluateParm: options.evaluateParm });

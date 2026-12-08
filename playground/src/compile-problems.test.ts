@@ -48,6 +48,26 @@ describe("adapterProblemsOf", () => {
     ]);
   });
 
+  it("puts the block problems on their nodes, naming the iterations parm", () => {
+    const result: CompileResult = {
+      ok: false,
+      problems: [
+        { type: "block-iterations", path: "/block_end1", parm: "iterations", value: -1, max: 1000 },
+        { type: "block-tap-without-iterations", path: "/hflip1", end: "/block_end1" },
+      ],
+    };
+    expect(adapterProblemsOf(result)).toEqual([
+      {
+        type: "adapter",
+        path: "/block_end1",
+        severity: "error",
+        message: "iterations must be a whole number from 0 to 1000",
+        parm: "iterations",
+      },
+      { type: "adapter", path: "/hflip1", severity: "error", message: "read outside its block, but block_end1 runs 0 iterations" },
+    ]);
+  });
+
   it("leaves out validate's problems and the ones about no node", () => {
     const result: CompileResult = {
       ok: false,

@@ -2,9 +2,11 @@ import { describe, expect, it } from "vitest";
 import { applyTransaction } from "./apply-transaction.js";
 import { collapseIntoSubnetCommands, type CollapseOptions } from "./collapse-into-subnet.js";
 import type { Graph } from "./graph.js";
+import { createRegistry } from "./node-type.js";
 import type { Path } from "./path.js";
 import type { PlanError } from "./plan-result.js";
-import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE } from "./subnet.js";
+import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE, coreNodeTypes } from "./subnet.js";
+import { BEGIN, END, FILTER as BLOCK_FILTER, META, VIDEO, blockGraph, blockNode, blockTypes, blockWire } from "./test/block-types.js";
 import { FILTER, MERGE, SRC, build, connect, create, displayed, types, wireText } from "./test/subnet-graphs.js";
 import { validate } from "./validate.js";
 
@@ -208,5 +210,44 @@ describe("collapseIntoSubnetCommands", () => {
     expect(planError(nested, ["/net/in"])).toEqual({ type: "boundary-node-selected", path: "/net/in" });
     // src → a → b → out with only a and out selected: b would read the subnet and feed it.
     expect(planError(chain(), ["/a", "/out"])).toEqual({ type: "collapse-would-loop", path: "/b" });
+  });
+});
+
+describe("collapseIntoSubnetCommands and blocks (ADR 0030)", () => {
+  const blockRegistry = createRegistry([...coreNodeTypes, ...blockTypes]);
+  // src → begin → body → end → after; meta → body.
+  const graph = blockGraph(
+    {
+      "/src": blockNode(VIDEO),
+      "/begin": blockNode(BEGIN, { block: "../end" }),
+      "/meta": blockNode(META, { block: "../end" }),
+      "/body": blockNode(BLOCK_FILTER),
+      "/end": blockNode(END),
+      "/after": blockNode(BLOCK_FILTER),
+    },
+    [
+      blockWire("/src", "/begin"),
+      blockWire("/begin", "/body"),
+      blockWire("/meta", "/body", 1),
+      blockWire("/body", "/end"),
+      blockWire("/end", "/after"),
+    ],
+  );
+
+  it("refuses a selection holding a begin or meta without its end, or the end without them", () => {
+    const plan = (paths: readonly Path[]) => collapseIntoSubnetCommands(graph, blockRegistry, paths);
+    expect(plan(["/begin", "/body"])).toEqual({ ok: false, error: { type: "splits-block", path: "/begin", end: "/end" } });
+    expect(plan(["/body", "/end"])).toEqual({ ok: false, error: { type: "splits-block", path: "/begin", end: "/end" } });
+    expect(plan(["/begin", "/body", "/end"])).toEqual({ ok: false, error: { type: "splits-block", path: "/meta", end: "/end" } });
+  });
+
+  it("collapses a whole block, or only its body, keeping the links valid", () => {
+    for (const paths of [["/begin", "/meta", "/body", "/end"], ["/body"], ["/src"], ["/after"]]) {
+      const plan = collapseIntoSubnetCommands(graph, blockRegistry, paths);
+      if (!plan.ok) throw new Error(`unexpected ${plan.error.type}`);
+      const result = applyTransaction(graph, plan.commands, blockRegistry);
+      if (!result.ok) throw new Error(`transaction refused: ${result.error.type}`);
+      expect(validate(result.graph, blockRegistry).filter((problem) => problem.type.startsWith("block-"))).toEqual([]);
+    }
   });
 });

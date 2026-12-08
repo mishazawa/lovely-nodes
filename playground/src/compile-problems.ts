@@ -22,6 +22,7 @@ export function adapterProblemsOf(result: CompileResult): AdapterProblem[] {
   for (const problem of result.problems) {
     switch (problem.type) {
       case "expression-unsupported":
+      case "block-iterations":
         problems.push({ type: "adapter", path: problem.path, severity: "error", message: compileProblemText(problem), parm: problem.parm });
         break;
       case "loop":
@@ -29,6 +30,8 @@ export function adapterProblemsOf(result: CompileResult): AdapterProblem[] {
       case "nothing-to-compile":
       case "misplaced-output":
       case "stream-mismatch":
+      case "block-tap-without-iterations":
+      case "blocks-overlap":
         problems.push({ type: "adapter", path: problem.path, severity: "error", message: compileProblemText(problem) });
         break;
       default:

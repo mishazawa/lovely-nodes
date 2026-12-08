@@ -1,6 +1,8 @@
 import { describe, expect, it } from "vitest";
-import { effectiveSource } from "./effective-source.js";
+import { effectiveSource, forwardedSource } from "./effective-source.js";
 import type { Graph, GraphNode, Wire } from "./graph.js";
+import { createRegistry } from "./node-type.js";
+import { BEGIN, END, META, VIDEO, blockGraph, blockNode, blockTypes } from "./test/block-types.js";
 
 function node(flags: GraphNode["flags"] = {}): GraphNode {
   return { type: "test::filter::v1", parms: {}, flags };
@@ -51,5 +53,24 @@ describe("effectiveSource", () => {
       wires: [wire("/b", "/a"), wire("/a", "/b"), wire("/b", "/c")],
     };
     expect(effectiveSource(graph, { node: "/c", input: 0 })).toBeUndefined();
+  });
+});
+
+describe("forwardedSource through blocks (ADR 0030)", () => {
+  const types = createRegistry(blockTypes);
+  const graph = blockGraph(
+    { "/src": blockNode(VIDEO), "/begin": blockNode(BEGIN), "/end": blockNode(END), "/meta": blockNode(META), "/lonely": blockNode(END) },
+    [wire("/src", "/begin"), wire("/begin", "/end")],
+  );
+
+  it("passes a begin's or end's * output through to what reaches its input 0, given the types", () => {
+    expect(forwardedSource(graph, { node: "/end", output: 0 }, types)).toEqual({ node: "/src", output: 0 });
+    expect(forwardedSource(graph, { node: "/begin", output: 0 }, types)).toEqual({ node: "/src", output: 0 });
+    expect(forwardedSource(graph, { node: "/lonely", output: 0 }, types)).toBeUndefined();
+  });
+
+  it("stops at a meta's typed output, and at a begin without the types", () => {
+    expect(forwardedSource(graph, { node: "/meta", output: 0 }, types)).toEqual({ node: "/meta", output: 0 });
+    expect(forwardedSource(graph, { node: "/end", output: 0 })).toEqual({ node: "/end", output: 0 });
   });
 });

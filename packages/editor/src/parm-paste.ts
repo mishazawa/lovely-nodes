@@ -6,6 +6,7 @@ import {
   isFixedParm,
   referencePathBetween,
   referenceTargetPath,
+  rewriteNodePath,
   rewriteReferences,
   type Command,
   type Graph,
@@ -48,7 +49,8 @@ export function parmValueOf(graph: Graph, types: NodeTypeRegistry, path: Path, p
  * A reference is an expression `(ch path)`, the path written by
  * `referencePathBetween` or `referenceTargetPath`. A value is the copied
  * parm's: an expression is pasted as it is, its references rewritten for the
- * new holder so each keeps its target (as a copy and paste of nodes does); a
+ * new holder so each keeps its target (as a copy and paste of nodes does), and
+ * so is the path of one `node` parm pasted into another (ADR 0030); a
  * plain value is converted to the receiving parm's kind through its text
  * (`3` into a string parm is `"3"`), null when it is no value of that kind.
  */
@@ -78,6 +80,10 @@ export function pastedParmValue(
       }
       if (typeof value === "boolean" && template.type === "toggle") return value;
       if (typeof value === "string" && template.type === "string") return value;
+      if (typeof value === "string" && template.type === "node") {
+        const fromNodeParm = valueTemplateOf(graph, types, source.node, source.parm)?.type === "node";
+        return fromNodeParm ? rewriteNodePath(value, { holderFrom: source.node, holderTo: holder, moved: new Map() }) : value;
+      }
       return plainParmValue(template, parmFieldText("float", value));
     }
   }
