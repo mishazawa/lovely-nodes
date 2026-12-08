@@ -8,6 +8,8 @@ export type ItemTextEditorOptions = {
   /** A note's text (a textarea) rather than a box title (one line). */
   readonly multiline: boolean;
   readonly value: string;
+  /** Rewrites the text as it is typed (a node name: spaces become `_`), keeping the caret. */
+  readonly filter?: (text: string) => string;
   /** Called once with the edited text when the edit is kept. */
   readonly onCommit: (text: string) => void;
   /** Called once when the editor closes, kept or not. */
@@ -55,6 +57,16 @@ export function openItemTextEditor(options: ItemTextEditorOptions): ItemTextEdit
       finish(true);
     }
   });
+  const filter = options.filter;
+  if (filter !== undefined) {
+    field.addEventListener("input", () => {
+      const next = filter(field.value);
+      if (next === field.value) return;
+      const caret = field.selectionStart;
+      field.value = next;
+      if (caret !== null) field.setSelectionRange(caret, caret);
+    });
+  }
   field.addEventListener("blur", () => finish(true));
   field.addEventListener("pointerdown", (event) => event.stopPropagation());
 

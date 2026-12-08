@@ -8,6 +8,8 @@ import {
   collapseMark,
   lookKey,
   nameAt,
+  nameRect,
+  sideNoteAt,
   noteText,
   problemColour,
   problemMark,
@@ -42,10 +44,10 @@ describe("bodyLook", () => {
     expect(bodyLook(plainNode, false, true).fill).toBe("nodeHover");
   });
 
-  it("edges a selected node in the accent, the current one thicker, over a problem", () => {
+  it("edges a selected node light grey, the current one thicker in the accent, over a problem", () => {
     const selected: SceneNode = { ...plainNode, selected: true, problems: [{ type: "empty-input", path: "/f", input: 0 }] };
-    expect(bodyLook(selected, false, false)).toEqual({ fill: "node", edge: "accent", edgeWidth: 2 });
-    expect(bodyLook({ ...selected, current: true }, false, false).edgeWidth).toBe(3.5);
+    expect(bodyLook(selected, false, false)).toEqual({ fill: "node", edge: "selected", edgeWidth: 2 });
+    expect(bodyLook({ ...selected, current: true }, false, false)).toEqual({ fill: "node", edge: "accent", edgeWidth: 3.5 });
   });
 
   it("edges a node in the problem colour for an error, in the warning colour when all its problems are warnings", () => {
@@ -96,7 +98,13 @@ describe("text placement", () => {
   });
 
   it("puts the name beside the box and the problem mark left of the display flag", () => {
-    expect(nameAt(plainNode)).toEqual({ x: NODE_WIDTH + 10, y: 100 + 19 });
+    expect(nameAt(plainNode)).toEqual({ x: NODE_WIDTH + 10, y: 100 + 20 });
+    expect(sideNoteAt(plainNode).x).toBe(NODE_WIDTH + 10);
+    expect(sideNoteAt(plainNode).y).toBeLessThan(nameAt(plainNode).y - 10);
+    const rect = nameRect(plainNode);
+    expect(rect.x).toBeLessThan(NODE_WIDTH + 10);
+    expect(rect.y).toBe(plainNode.box.y);
+    expect(rect.width).toBeGreaterThan(0);
     const mark = problemMark(plainNode);
     expect(mark.at.x).toBeLessThan(NODE_WIDTH);
     expect(mark.rect.x).toBeLessThanOrEqual(mark.at.x);

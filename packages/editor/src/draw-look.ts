@@ -18,7 +18,8 @@ export type BodyLook = { readonly fill: PaletteColour; readonly edge: PaletteCol
  * The body of `node`; `visited` is a node the wire stroke has passed,
  * `hovered` one under the pointer. Later rules win, as they did in the
  * stylesheet: role, bypass and visit over hover for the fill; selection
- * over a problem for the edge, which the current node draws thicker. A node
+ * over a problem for the edge: light grey for a selected node, the accent
+ * (orange), thicker, for the current one. A node
  * whose problems are all warnings is edged in the warning colour.
  */
 export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): BodyLook {
@@ -39,10 +40,13 @@ export function bodyLook(node: SceneNode, visited: boolean, hovered: boolean): B
     edgeWidth = 2;
   }
   if (node.selected) {
-    edge = "accent";
+    edge = "selected";
     edgeWidth = 2;
   }
-  if (node.current) edgeWidth = 3.5;
+  if (node.current) {
+    edge = "accent";
+    edgeWidth = 3.5;
+  }
   if (visited) {
     fill = "visited";
     edge = "accent";
@@ -107,12 +111,29 @@ export function showsText(scale: number): boolean {
   return scale >= MIN_TEXT_SCALE;
 }
 
-/** Baseline of the name beside a node's box; the side note follows it after `SIDE_NOTE_GAP`. */
+/** The size of a node's name, in network units; its side note is smaller, in grey above it. */
+export const NAME_FONT_SIZE = 15;
+export const SIDE_NOTE_FONT_SIZE = 10;
+
+/** Baseline of the name beside a node's box, centred on the box. */
 export function nameAt(node: SceneNode): Point {
-  return { x: node.box.x + NODE_WIDTH + 10, y: node.box.y + 19 };
+  return { x: node.box.x + NODE_WIDTH + 10, y: node.box.y + 20 };
 }
 
-export const SIDE_NOTE_GAP = 6;
+/** Baseline of the side note (the type, or a boundary node's caption): above the name, level with the box's top. */
+export function sideNoteAt(node: SceneNode): Point {
+  return { x: node.box.x + NODE_WIDTH + 10, y: node.box.y + 2 };
+}
+
+/**
+ * The area of a node's name that a double-click renames. Text is not measured
+ * headless, so its width is estimated from the number of characters.
+ */
+export function nameRect(node: SceneNode): Rect {
+  const at = nameAt(node);
+  const width = Math.max(node.name.length, 2) * NAME_FONT_SIZE * 0.6 + 8;
+  return { x: at.x - 4, y: node.box.y, width, height: node.box.height };
+}
 
 /**
  * The problem mark (`!`) inside a box, left of the template flag: `at` is its

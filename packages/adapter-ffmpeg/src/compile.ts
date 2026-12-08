@@ -1,5 +1,6 @@
 import {
   ROOT,
+  SUBNET_OUTPUT_TYPE,
   flattenSubnets,
   isDot,
   isSubnet,
@@ -9,6 +10,7 @@ import {
   sourceThroughSubnets,
   unchangedRewrite,
   validate,
+  wireInto,
   type Graph,
   type NodeTypeRef,
   type NodeTypeRegistry,
@@ -50,11 +52,17 @@ function displayNodeOf(graph: Graph, network: Path): Path | undefined {
 
 /**
  * The output a compile of `target` sends to the sink, as a node of the flattened graph:
- * a subnet or dot compiles what really feeds its output 0 (ADR 0012, 0015), any other
- * target itself. Undefined when a subnet's output or a dot's input leads to nothing.
+ * a subnet or dot compiles what really feeds its output 0 (ADR 0012, 0015), a
+ * `subnet_output` (the display node inside a subnet) what is wired into it, any other
+ * target itself. Undefined when a subnet's output or a dot's or `subnet_output`'s
+ * input leads to nothing.
  */
 function compiledOutputOf(graph: Graph, target: Path): OutputRef | undefined {
   const node = graph.nodes[target];
+  if (node?.type === SUBNET_OUTPUT_TYPE) {
+    const wire = wireInto(graph.wires, { node: target, input: 0 });
+    return wire === undefined ? undefined : sourceThroughSubnets(graph, wire.from);
+  }
   if (!isSubnet(node) && !isDot(node)) return { node: target, output: 0 };
   return sourceThroughSubnets(graph, { node: target, output: 0 });
 }

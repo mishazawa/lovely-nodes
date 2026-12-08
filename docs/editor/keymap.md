@@ -19,9 +19,10 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | `layout` | L | lay out the selected nodes, or the whole network with none selected | `layout/arrange` |
 | `stickyNote` | Shift+P | sticky note at the pointer | `note/create` |
 | `bypass` | Q | toggle bypass on the selected nodes (on all unless every one has it, then off; dots skipped) | `selection/toggle-flag` `bypass` |
-| `template` | W | toggle template on the selected nodes, the same way | `selection/toggle-flag` `template` |
+| `template` | W | move template to the selected node, off its siblings (off it when only it has it); nothing unless exactly one node is selected | `selection/template` |
+| `templateAdd` | Shift+W | toggle template on the selected nodes, the way Q does bypass | `selection/toggle-flag` `template` |
 | `lock` | none | toggle lock on the selected nodes, the same way | `selection/toggle-flag` `lock` |
-| `display` | R | display flag on the current node (a dot current: the last selected node that is not a dot) | `selection/display` |
+| `display` | R | display flag on the selected node; nothing unless exactly one node (not a dot) is selected | `selection/display` |
 | `knife` (hold) | Y | cut wires with a stroke | `mode: "knife"` of the next `pointer/down` |
 | `wireStroke` (hold) | J | wire many nodes in one stroke | `mode: "wire-stroke"` of the next `pointer/down` |
 | `cancel` | Esc | cancel the current gesture, or close a menu | `gesture/cancel`, or `overlay/close` |
@@ -37,7 +38,8 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | Alt+drag a node | duplicate |
 | left-drag empty space | box select (Shift adds, Cmd removes) |
 | click / Shift+click / Cmd+click | select / add / remove |
-| double-click a subnet / box title / note | enter / edit the text |
+| double-click a subnet / node name / box title / note | enter / rename / edit the text |
+| click a flag strip / Shift+click template | toggle it (display and template move to the node) / toggle template on that node alone |
 | Alt+click a wire | insert a dot |
 | right-click | node context menu; on empty space, the Tab menu |
 | middle-drag, Space+left-drag / wheel | pan / zoom |

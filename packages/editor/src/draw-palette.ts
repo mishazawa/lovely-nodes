@@ -15,7 +15,10 @@ export type NetworkPalette = {
   readonly bypass: string;
   readonly template: string;
   readonly lock: string;
+  /** The current node's edge, a selected wire, the marks of a gesture. */
   readonly accent: string;
+  /** The edge of a selected node that is not the current one. */
+  readonly selected: string;
   readonly problem: string;
   /** A node whose problems are all warnings (ADR 0024). */
   readonly warning: string;
@@ -53,6 +56,7 @@ export const PALETTE_VARIABLES: { readonly [key in keyof NetworkPalette]: string
   template: "--ln-template",
   lock: "--ln-lock",
   accent: "--ln-accent",
+  selected: "--ln-selected",
   problem: "--ln-problem",
   warning: "--ln-warning",
   wire: "--ln-wire",
@@ -83,6 +87,7 @@ export const DEFAULT_PALETTE: NetworkPalette = {
   template: "#c77dbf",
   lock: "#b5654a",
   accent: "#f0a640",
+  selected: "#d4d8de",
   problem: "#e5605a",
   warning: "#e8c33c",
   wire: "#aab1bb",

@@ -110,6 +110,17 @@ describe("network view: renaming a node in place", () => {
     expect(view.editorStore.canUndo()).toBe(false);
   });
 
+  it("opens on a double-click on the name and types spaces as underscores", async () => {
+    const view = mount();
+    const box = view.sceneNode("/flt").box;
+    await view.doubleClick({ x: box.x + box.width + 20, y: box.y + box.height / 2 });
+    expect(view.state().overlay).toEqual({ type: "text-editor", target: { type: "node-name", path: "/flt" } });
+    await userEvent.keyboard("my blur 2");
+    expect(view.editor()?.value).toBe("my_blur_2");
+    await userEvent.keyboard("{Enter}");
+    expect(view.store.getGraph().nodes["/my_blur_2"]).toBeDefined();
+  });
+
   it("drops the edit on Esc and gives the focus back", async () => {
     const view = mount();
     await view.pickFromNodeMenu("/flt", "Rename…");
@@ -257,7 +268,7 @@ describe("network view: box titles and notes edited in place", () => {
 });
 
 describe("network view: flag keys", () => {
-  it("Q and W toggle bypass and template on the selected nodes and R puts display on the current one, one undo entry each", async () => {
+  it("Q and Shift+W toggle bypass and template on the selected nodes; R and W act on one node only, one undo entry each", async () => {
     const view = mount();
     await view.moveTo(EMPTY);
     view.editorStore.dispatch({ type: "selection/set", nodes: ["/src", "/flt"] });
@@ -265,19 +276,22 @@ describe("network view: flag keys", () => {
     const flags = (path: string) => view.store.getGraph().nodes[path]?.flags;
     expect(flags("/src")?.bypass).toBe(true);
     expect(flags("/flt")?.bypass).toBe(true);
+    // With two nodes selected R and W do nothing.
+    await userEvent.keyboard("r");
+    await userEvent.keyboard("w");
+    expect(flags("/far")?.display).toBe(true);
+    expect(flags("/flt")?.template).toBeUndefined();
+    await userEvent.keyboard("{Shift>}w{/Shift}");
+    expect(flags("/src")?.template).toBe(true);
+    expect(flags("/flt")?.template).toBe(true);
+    view.editorStore.dispatch({ type: "selection/set", nodes: ["/flt"] });
     await userEvent.keyboard("r");
     expect(flags("/flt")?.display).toBe(true);
     expect(flags("/far")?.display).toBeUndefined();
-    await userEvent.keyboard("q");
-    expect(flags("/src")?.bypass).toBeUndefined();
     await userEvent.keyboard("w");
-    expect(flags("/src")?.template).toBe(true);
     expect(flags("/flt")?.template).toBe(true);
-    expect(view.editorStore.undo()).toBe(true);
-    expect(view.editorStore.undo()).toBe(true);
-    expect(view.editorStore.undo()).toBe(true);
-    expect(flags("/far")?.display).toBe(true);
-    expect(view.editorStore.undo()).toBe(true);
+    expect(flags("/src")?.template).toBeUndefined();
+    for (let entry = 0; entry < 4; entry++) expect(view.editorStore.undo()).toBe(true);
     expect(view.store.getGraph()).toEqual(sceneGraph());
   });
 });

@@ -43,7 +43,7 @@ describe("adapterProblemsOf", () => {
     };
     expect(adapterProblemsOf(result)).toEqual([
       { type: "adapter", path: "/scale1", severity: "error", message: "w holds an expression, which this adapter cannot evaluate", parm: "w" },
-      { type: "adapter", path: "/out1", severity: "error", message: "bypassed with nothing to pass through" },
+      { type: "adapter", path: "/out1", severity: "error", message: "nothing to compile: no input reaches it, or it is bypassed with nothing to pass through" },
       { type: "adapter", path: "/concat1", severity: "error", message: "input 1 (crop1) is 160x120, input 0 (hflip1) is 320x240" },
     ]);
   });

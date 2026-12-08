@@ -284,7 +284,7 @@ describe("scene at subnet boundaries", () => {
     const result = scene(input({ graph, layout }));
     expect(result.nodes.map((n) => [n.name, n.sideNote])).toEqual([
       ["MyFilter", null],
-      ["asd", "(filter)"],
+      ["asd", "filter"],
       ["filter6", null],
     ]);
   });

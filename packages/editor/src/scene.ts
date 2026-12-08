@@ -646,11 +646,11 @@ function parmText(value: ParmValue | undefined): string {
   return isExpression(value) ? value.expr : String(value);
 }
 
-/** What follows the name beside a node: the caption, else `(type)` unless the name contains the type's short name. */
+/** What is drawn above the name beside a node: the caption, else the type's short name unless the name contains it. */
 export function sideNoteOf(name: string, typeLabel: string, caption: string | null): string | null {
   if (caption !== null) return caption;
   if (typeLabel === "" || name.toLowerCase().includes(typeLabel.toLowerCase())) return null;
-  return `(${typeLabel})`;
+  return typeLabel;
 }
 
 /** `file1`, or `file1 (output 1)` for any output but the first, as the Parameter panel names sources. */
