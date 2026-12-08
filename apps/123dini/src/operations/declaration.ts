@@ -7,7 +7,8 @@ import type { Geometry } from "../geometry/index.js";
 import type { SourceRange } from "../snippet/index.js";
 
 /** The kinds of parm an operation declares (the same five lovely-nodes edits). */
-export type ParmKind = "int" | "float" | "string" | "toggle" | "menu";
+/** `node`: a path to another node, relative to the holder (`../foreach_end1`); operations read it as a string. */
+export type ParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node";
 
 /** A plain parm value, as an operation receives it. */
 export type PlainParmValue = number | string | boolean;
@@ -90,7 +91,14 @@ export type OperationDeclaration = {
   readonly buttons?: readonly ButtonDeclaration[];
   /** What the viewport selects for this node when Enter is pressed over it (ADR 0016). */
   readonly selector?: SelectorDeclaration;
+  /**
+   * The node's role in a block (lovely-nodes ADR 0030; ADR 0021 here): a `begin` or `meta`
+   * names its `end` with its `node` parm `link`. The cook runs blocks as loops.
+   */
+  readonly block?: BlockRoleDeclaration;
 };
+
+export type BlockRoleDeclaration = { readonly role: "begin" | "meta"; readonly link: string } | { readonly role: "end" };
 
 /**
  * A multiparm, as Houdini's (lovely-nodes 0.3): its count is an int parm `name`; each

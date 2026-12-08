@@ -10,6 +10,9 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Attribute Transfer](#attribute-transfer) | `attribtransfer` | `at` | Copies point attributes from the second input onto the nearest points of the first, blending neighbours within Blend Width. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
+| [Block Begin](#block-begin) | `block_begin` | `bb` | Starts a For-Each loop: gives the loop's body its geometry for each iteration, as Method says. |
+| [Block End](#block-end) | `block_end` | `be` | Ends a For-Each loop: runs the body between its Block Begin and itself once per iteration, by pieces of the geometry or a number of times, and outputs the last result or all of them merged. |
+| [Block Metadata](#block-metadata) | `block_meta` | `bm` | The loop's iteration as detail attributes: iteration, numiterations, value and ivalue. |
 | [Bound](#bound) | `bound` |  | Creates the axis-aligned bounding box of the input, or of a group of it, as a box of six quads, grown by Lower and Upper Padding. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Circle](#circle) | `circle` |  | Creates a circle as one polygon in a plane, or an arc of one as a polyline or a wedge. |
@@ -188,6 +191,75 @@ Deletes the points or primitives Group names, or with Delete Non Selected everyt
 | Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
 | Delete Non Selected | `negate` | toggle | `false` | Keep what Group names and delete the rest. |
 | Delete Unused Points | `removeunused` | toggle | `true` | When deleting primitives, also delete the points only they used. Points no primitive used before stay. |
+
+## Block Begin
+
+`sop::block_begin::v1` · new nodes are named `block_begin1`, `block_begin2`, … · Tab finds it by `bb`, `block_begin`, `foreach`, `for each`, `loop`, `begin`
+
+Starts a For-Each loop: gives the loop's body its geometry for each iteration, as Method says. Pairs with the Block End that Block Path names.
+
+**Inputs:**
+
+- 0: Geometry, geometry, optional — What the loop starts from, and what it splits into pieces when the Block End has no Pieces input.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Block Path | `blockpath` | node | (empty) | The Block End this node belongs to, a path from this node (`../foreach_end1`). |
+| Method | `method` | menu | `feedback` | What the body gets each iteration: the last iteration's result (the input on the first), the piece of this iteration, or the input unchanged. One of `feedback` (Fetch Feedback), `piece` (Fetch Piece or Point), `input` (Fetch Input). |
+
+## Block End
+
+`sop::block_end::v1` · new nodes are named `block_end1`, `block_end2`, … · Tab finds it by `be`, `block_end`, `foreach`, `for each`, `loop`, `end`
+
+Ends a For-Each loop: runs the body between its Block Begin and itself once per iteration, by pieces of the geometry or a number of times, and outputs the last result or all of them merged.
+
+**Inputs:**
+
+- 0: Body, geometry, required — The end of the loop's body: its result for one iteration.
+- 1: Pieces, geometry, optional — The geometry to split into pieces; unwired, the Block Begin's input.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Iteration Method | `itermethod` | menu | `pieces` | Once per piece of the geometry, or a fixed number of times. One of `pieces` (By Pieces or Points), `count` (By Count). |
+| Gather Method | `method` | menu | `feedback` | Output the last iteration's result, or every iteration's result merged together. One of `feedback` (Feedback Each Iteration), `merge` (Merge Each Iteration). |
+| Piece Elements | `class` | menu | `primitive` | What a piece is made of: primitives (with their points) or single points. One of `primitive` (Primitives), `point` (Points). |
+| Use Piece Attribute | `useattrib` | toggle | `false` | On: elements with the same value of Piece Attribute are one piece. Off: every element is a piece of its own. |
+| Piece Attribute | `attrib` | string | `name` | The int or string attribute (of the Piece Elements) whose values make the pieces. |
+| Iterations | `iterations` | int | `10` | By Count: how many times the body runs. |
+| Start Value | `startvalue` | float | `0` | By Count: the metadata value of the first iteration. |
+| Increment | `increment` | float | `1` | By Count: how much the metadata value grows each iteration. |
+| Single Pass | `dosinglepass` | toggle | `false` | Run only one iteration, Single Pass Offset, to look at it alone. |
+| Single Pass Offset | `singlepass` | int | `0` | The iteration Single Pass runs, from 0. |
+
+## Block Metadata
+
+`sop::block_meta::v1` · new nodes are named `block_meta1`, `block_meta2`, … · Tab finds it by `bm`, `block_meta`, `foreach count`, `metadata`, `iteration`
+
+The loop's iteration as detail attributes: iteration, numiterations, value and ivalue. Wire it into a wrangle (detail(1, "iteration")) or read it in a parm expression (detail("../foreach_count1", "iteration", 0)).
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Block Path | `blockpath` | node | (empty) | The Block End this node belongs to, a path from this node (`../foreach_end1`). |
 
 ## Bound
 

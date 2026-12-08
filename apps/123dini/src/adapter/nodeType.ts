@@ -105,5 +105,7 @@ export function nodeTypeOf(declaration: OperationDeclaration): NodeType {
     outputs: [{ type: GEOMETRY_PORT, label: "Geometry" }],
     minInputs: leadingRequired(declaration),
     parms: [...parmTemplatesOf(declaration.parms), ...(declaration.multiparms ?? []).map(multiparmTemplateOf), ...(declaration.buttons ?? []).map(buttonTemplateOf)],
+    // Begin, metadata and end of a For-Each loop (ADR 0021): lovely-nodes checks the structure, the cook runs it.
+    ...(declaration.block === undefined ? {} : { block: declaration.block }),
   };
 }
