@@ -4,6 +4,9 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Snippets have the array functions: `append`, `push`, `pop`, `insert`, `removeindex`, `removevalue` and `resize` change the array you pass (it must be a variable, element or member), and `reverse`, `sort`, `argsort`, `reorder`, `find`, `isvalidindex`, `sum`, `avg`, `min`, `max` and `slice` give new values; the second group also works in parm expressions.
+- Snippets have the dict functions `keys(d)`, `isvalidindex(d, key)` and `removeindex(d, key)`.
+
 - Snippets have the first library functions: `fit()` (floats and vectors), `noise()` (Perlin-style, 0 to 1, as a float or a vector; not Houdini's exact numbers), `point(input, "name", ptnum)` to read any point's attribute from any input, and `addpoint(0, pos)` to add points (with `geoself()`). `fit()` and `noise()` also work in parm expressions. A function with float and vector versions takes the one its result is used as, also through arithmetic: `@P.y += noise(@P) * 2;` is float noise, `@Cd = noise(@P);` vector noise.
 - Parm values can be expressions in the snippet language (`{ "expr": "(ch ../box1/size) * 2" }` in a saved graph): `(ch path)` reads another node's parm, the expression is evaluated when the node cooks, and the node recooks when the parm it reads changes. A broken reference, a cycle or an expression that does not compile is shown as a problem on the node.
 - A snippet can no longer freeze or crash the page: nesting deeper than 256 levels is a compile problem, and a run that grows an array or dict past 10 million entries or a string past 64M characters stops with a problem; `printf` output is cut after 10,000 calls or lines.

@@ -14,6 +14,17 @@
 - **Geometry changes are a queue applied after the last element.** The context carries `edits`; `addpoint` appends to it and returns the number the point will have (points before the run + points queued so far). After the loop the runtime writes the output attributes, then applies the queue (`appendPoints` in the geometry layer): new points get the given `P`, the default of every other point attribute, no group. New elements are not run over. Only the run's own geometry (handle 0, `geoself()`) can change; any other handle is a no-op returning -1. A run that fails applies nothing.
 - **`noise` is our own Perlin-style noise**, not Houdini's: gradient noise over 1 to 4 dimensions, in 0 … 1, 0.5 on the lattice, deterministic. Houdini's lattice and gradients are not published, so a file moved from Houdini gets noise of the same character and different numbers.
 
+## By-reference parameters of library functions
+
+Decided by the developer: as in Houdini (VEX). Added with the array and dict functions (issues #10, #11).
+
+- A library function changes the arguments that the SideFX reference documents as changed in place (`append`, `push`, `pop`, `insert`, `resize`, `removeindex`, `removevalue`; later `setcomp`, the in-place matrix `translate`/`rotate`/`scale`/`pre*`, …). Its `Overload` says which, with `refs` (one flag per parameter).
+- Such an argument must be a writable place of exactly the parameter's type: a variable, an attribute binding, an array element, a struct member, a component or matrix row. Anything else (an expression, a const variable, a read-only binding) is a compile error, as VEX refuses a read-only argument for a read/write parameter. A by-reference argument is never converted (int → float).
+- It reuses the user-function machinery: the checker resolves the place with `checkLValue` (so a binding counts as written), the call is a `refCall` node, and the generator reads the place once into a temporary (its indexes evaluated once: `pop(s[i++].a)` steps `i` once), passes the temporary to `emit`, and stores it back to the place after the call. `emit` may change the temporary in place (arrays, dicts: each variable owns its containers) or assign it (`(${args[0]} = …)`, for vectors and matrices, which are never changed in place).
+- The other arguments of such a call that are arrays or dicts are passed owned (copied unless new), since these calls store them (`push(a, d)` keeps a copy of `d`).
+- These functions go into the snippet table only: a parm expression has no variables.
+- Array decisions (each a `// houdini-check` test): `pop`/`removeindex` out of range give the zero and change nothing; a negative index counts from the end (in `insert` too, clamped to 0 there); `insert` past the end grows with zeros; `resize` to a negative size empties; `reorder` gives the zero for an index out of range; `isvalidindex` is 0 for negative indexes; `sort`, `argsort`, `min`, `max` order ints, floats and strings (by character code), `min`/`max`/`sum`/`avg` of vectors work component by component, an empty array gives the zero; there is no `avg` of an int array. Only the `int find(array, value[, start[, end]])` forms exist: the `int[] find` forms differ by return type alone, so every call without a context would be ambiguous. `keys(dict)` gives the keys in ascending order. Growth past `MAX_ARRAY_LENGTH` stops the run (`runLimit`).
+
 ## Consequences
 
 - A new function is an entry, perhaps a helper, tests and a changelog line; families grow independently.

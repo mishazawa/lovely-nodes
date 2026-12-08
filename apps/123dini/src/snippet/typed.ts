@@ -85,6 +85,17 @@ export type TConditional = Typed & {
   readonly alternate: TExpr;
 };
 export type TCall = Typed & { readonly type: "call"; readonly overload: Overload; readonly args: readonly TExpr[] };
+/**
+ * A call of a library overload with by-reference parameters (`Overload.refs`):
+ * `places[i]` is the place argument i names when parameter i is by reference
+ * (its value is read from there, once, and stored back after the call), else null.
+ */
+export type TRefCall = Typed & {
+  readonly type: "refCall";
+  readonly overload: Overload;
+  readonly args: readonly TExpr[];
+  readonly places: readonly (TLValue | null)[];
+};
 /** An index clamped to `0 .. size-1` at run time. */
 export type TClamp = Typed & { readonly type: "clamp"; readonly operand: TExpr; readonly size: number };
 /**
@@ -165,6 +176,7 @@ export type TExpr =
   | TLogical
   | TConditional
   | TCall
+  | TRefCall
   | TClamp
   | TComponent
   | TSwizzle
