@@ -17,6 +17,7 @@ npx vitest run src/geometry/foo.test.ts   # one test file
 npx vitest run -t "name of test"  # tests matching a name
 npm run dev                       # Vite dev server (index.html → src/app/main.ts)
 npm run build                     # Vite production build into dist/
+npm run bench                     # speed benchmark, a million points (docs/benchmark.md)
 ```
 
 Done means green: `npm test` and `npm run typecheck` both pass, locally and in CI (`.github/workflows/ci.yml`, on pushes and pull requests). Update this section when scripts change.
