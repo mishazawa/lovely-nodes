@@ -32,7 +32,7 @@ export const networkViewCss = `
   background: #2a2d32; border: 1px solid #41464e; border-radius: 4px; font: 12px system-ui, -apple-system, sans-serif;
   pointer-events: none; }
 .ln-toast.ln-problem { border-color: var(--ln-problem); }
-.ln-tab-menu { position: absolute; z-index: 10; width: 230px; padding: 6px; background: #2a2d32; color: var(--ln-name);
+.ln-tab-menu { position: absolute; z-index: 10; box-sizing: border-box; width: 230px; padding: 6px; background: #2a2d32; color: var(--ln-name);
   border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);
   font: 13px system-ui, -apple-system, sans-serif; }
 .ln-tab-menu input[type="text"] { box-sizing: border-box; width: 100%; margin-bottom: 4px; padding: 3px 7px; font: inherit;
