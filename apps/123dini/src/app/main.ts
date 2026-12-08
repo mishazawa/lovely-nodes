@@ -19,6 +19,7 @@ import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
 import { LOOP_TOOLS } from "./loopTools.js";
 import { oncePerFrame } from "./oncePerFrame.js";
+import { opensFile } from "./pressButton.js";
 import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
@@ -217,6 +218,10 @@ const { editorStore } = mountEditor({
   // The worker lists the selected node's group menus with each cook (groupMenu.ts).
   parmMenuItems: (path, parm) => (shown?.menus?.path === path ? (shown.menus.items[parm] ?? []) : []),
   onParmPress: (press) => {
+    if (opensFile(editorStore.getGraph(), press)) {
+      openGeometryFile(press.path);
+      return;
+    }
     cookWorker.press(editorStore.getGraph(), press).then((outcome) => {
       if (!outcome.handled) return;
       // The stash changed, not the graph: cook again even though the graph is the same.
@@ -226,6 +231,33 @@ const { editorStore } = mountEditor({
     }, cookFailed);
   },
 });
+
+/**
+ * A File node's Open File…: the picked file is read into the stash by the worker, and
+ * the node's Geometry File set to its name. What was skipped shows on the node.
+ */
+function openGeometryFile(path: Path): void {
+  const input = document.createElement("input");
+  input.type = "file";
+  input.accept = ".obj";
+  input.addEventListener("change", () => {
+    const picked = input.files?.[0];
+    if (picked === undefined) return;
+    void picked
+      .text()
+      .then((text) => cookWorker.importFile(picked.name, text))
+      .then((reply) => {
+        if (reply.read && editorStore.getGraph().nodes[path] !== undefined) {
+          editorStore.dispatch({ type: "graph/edit", commands: [{ type: "parm/set", path, parm: "file", value: picked.name }] });
+        }
+        // The stash changed even when the name did not: cook again.
+        updateFromStore({ force: true });
+        pressProblems = reply.problems.map((message) => ({ path, severity: reply.read ? "warning" : "error", message }));
+        showProblems();
+      }, cookFailed);
+  });
+  input.click();
+}
 
 /**
  * Has the worker cook the display node again only when the graph or the current network

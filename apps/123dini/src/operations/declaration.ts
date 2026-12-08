@@ -223,8 +223,10 @@ export type StashUse = {
   readonly name: (parms: Parms) => string;
   /** Whether the node outputs the stashed geometry instead of running; its inputs are then not cooked. */
   readonly loads: (parms: Parms) => boolean;
-  /** The button that stores the geometry arriving at input 1 under `name`. */
-  readonly saveButton: string;
+  /** The button that stores the geometry arriving at input 1 under `name`, if the node has one (File Cache). */
+  readonly saveButton?: string;
+  /** What the node says when nothing is stored under its name; unset: that nothing is cached under it. */
+  readonly missing?: (parms: Parms) => string;
 };
 
 /** A result with no problems and no log. */

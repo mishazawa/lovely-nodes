@@ -68,6 +68,7 @@ export { edgeAngles } from "./edgeAngles.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";
 export { triangulate, triangulatePolygon } from "./triangulate.js";
 export { writeObj } from "./objFile.js";
+export { readObj, type ObjReadResult } from "./objRead.js";
 export { writeGlb } from "./glbFile.js";
 export {
   computeDetailNormal,

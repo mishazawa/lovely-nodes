@@ -23,6 +23,7 @@ describe("node types from declarations", () => {
       "sop::copytopoints::v1",
       "sop::curve::v1",
       "sop::divide::v1",
+      "sop::file::v1",
       "sop::filecache::v1",
       "sop::fuse::v1",
       "sop::grid::v1",

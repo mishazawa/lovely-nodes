@@ -14,6 +14,7 @@ import { curve } from "./curve.js";
 import type { Operation } from "./declaration.js";
 import { divide } from "./divide.js";
 import { fileCache } from "./filecache.js";
+import { file } from "./file.js";
 import { fuse } from "./fuse.js";
 import { grid } from "./grid.js";
 import { groupCreate } from "./groupcreate.js";
@@ -96,6 +97,7 @@ export { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
 export { curve, curveDeclaration, parseCoords } from "./curve.js";
 export { divide, divideDeclaration } from "./divide.js";
 export { fileCache, fileCacheDeclaration } from "./filecache.js";
+export { file, fileDeclaration, fileStashName, OPEN_FILE_BUTTON } from "./file.js";
 export { fuse, fuseDeclaration } from "./fuse.js";
 export { grid, gridDeclaration } from "./grid.js";
 export { groupCreate, groupCreateDeclaration } from "./groupcreate.js";
@@ -117,4 +119,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, blockBegin, blockEnd, blockMeta, bound, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, blockBegin, blockEnd, blockMeta, bound, box, circle, clip, copyToPoints, curve, divide, file, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];

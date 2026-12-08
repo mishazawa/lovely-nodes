@@ -2,7 +2,7 @@
 // reply to its request by id, and passes the worker's notices on. Knows nothing of
 // what the worker does with them (cookSession.ts).
 import type { Graph, Path } from "@lovely-nodes/core";
-import type { CookReply, CookRequest, CookResponse, GeometryReply, PressReply, WorkerMessage } from "./cookProtocol.js";
+import type { CookReply, CookRequest, CookResponse, GeometryReply, ImportReply, PressReply, WorkerMessage } from "./cookProtocol.js";
 import type { ButtonPress } from "./pressButton.js";
 import type { SceneNotice } from "./sceneFile.js";
 
@@ -17,6 +17,8 @@ export type CookClient = {
   cook(graph: Graph, network: Path, selected: Path | null, fresh: boolean, scene: number): Promise<CookReply>;
   geometry(graph: Graph, path: Path): Promise<GeometryReply>;
   press(graph: Graph, press: ButtonPress): Promise<PressReply>;
+  /** Read a picked file into the stash (a File node's Open File…). */
+  importFile(name: string, text: string): Promise<ImportReply>;
   dispose(): void;
 };
 
@@ -52,6 +54,7 @@ export function createCookClient(worker: WorkerPort, onNotice: (notice: SceneNot
     cook: (graph, network, selected, fresh, scene) => send<CookReply>({ type: "cook", id: nextId++, graph, network, selected, fresh, scene }, "cook"),
     geometry: (graph, path) => send<GeometryReply>({ type: "geometry", id: nextId++, graph, path }, "geometry"),
     press: (graph, press) => send<PressReply>({ type: "press", id: nextId++, graph, press }, "press"),
+    importFile: (name, text) => send<ImportReply>({ type: "import", id: nextId++, name, text }, "import"),
     dispose() {
       worker.terminate();
       for (const waiter of waiting.values()) waiter.reject(new Error("the cook worker was stopped"));

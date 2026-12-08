@@ -6,9 +6,10 @@
 import type { Graph } from "@lovely-nodes/core";
 import { operationOf } from "../adapter/index.js";
 import { cook, EMPTY_COOK_CACHE, freezeLocked, type CookCache, type GeometryStash } from "../cook/index.js";
-import type { Geometry } from "../geometry/index.js";
+import { readObj, type Geometry } from "../geometry/index.js";
+import { fileStashName } from "../operations/index.js";
 import { meshBuffers, templateLines, type MeshBuffers } from "../viewport/index.js";
-import type { CookReply, CookRequest, CookResponse, GeometryReply, NodeMenus, PressReply, SentGeometry } from "./cookProtocol.js";
+import type { CookReply, CookRequest, CookResponse, GeometryReply, ImportReply, NodeMenus, PressReply, SentGeometry } from "./cookProtocol.js";
 import { cookDisplay, cookSheet, sheetTarget, shownReports, templatedNodes } from "./cookDisplay.js";
 import { groupMenuItems, groupMenuSource } from "./groupMenu.js";
 import { internGraph } from "./internGraph.js";
@@ -23,7 +24,7 @@ export type CookSession = {
   stash(): GeometryStash;
 };
 
-/** Called when a press or a Lock flag changes the stash, to store the change (IndexedDB in the worker). */
+/** Called when a press, an imported file or a Lock flag changes the stash, to store the change (IndexedDB in the worker). */
 export type StashChanged = (before: GeometryStash, after: GeometryStash) => void;
 
 export function createCookSession(initialStash: GeometryStash, onStashChanged: StashChanged = () => {}): CookSession {
@@ -166,6 +167,19 @@ export function createCookSession(initialStash: GeometryStash, onStashChanged: S
     return { reply, transfer: [] };
   }
 
+  /** The file read and kept in the stash under its name, replacing an earlier one of that name. */
+  function importReply(request: Extract<CookRequest, { type: "import" }>): SessionReply {
+    const read = readObj(request.text);
+    if (read.geometry.points.count === 0) {
+      const reply: ImportReply = { type: "import", id: request.id, read: false, problems: [`'${request.name}' holds no points: is it a Wavefront .obj file?`, ...read.problems] };
+      return { reply, transfer: [] };
+    }
+    const before = stash;
+    stash = new Map(stash).set(fileStashName(request.name), read.geometry);
+    onStashChanged(before, stash);
+    return { reply: { type: "import", id: request.id, read: true, problems: read.problems }, transfer: [] };
+  }
+
   return {
     handle(request) {
       switch (request.type) {
@@ -175,6 +189,8 @@ export function createCookSession(initialStash: GeometryStash, onStashChanged: S
           return geometryReply(request);
         case "press":
           return pressReply(request);
+        case "import":
+          return importReply(request);
       }
     },
     stash: () => stash,
