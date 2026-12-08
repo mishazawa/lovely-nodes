@@ -1,5 +1,5 @@
 import { isValidName, nameOf, parentOf, type Command, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
-import { nodesIn } from "./auto-layout.js";
+import { arrangeNodes, nodesIn } from "./auto-layout.js";
 import { boxAroundNodes, createNote, deleteItem, dropNodes, setItemText } from "./box-note-edits.js";
 import { itemsIn, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { collapseSelection, type SubnetEdit } from "./collapse-selection.js";
@@ -135,6 +135,10 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
       return graphEdit(state, intent.commands.length === 0 ? null : intent.commands);
     case "layout/move":
       return layoutMove(state, graph, intent.positions);
+    case "layout/arrange": {
+      const nodes = state.selection.nodes.length > 0 ? state.selection.nodes : nodesIn(graph, network);
+      return layoutMove(state, graph, arrangeNodes(graph, state.layout, nodes));
+    }
     case "view/pan":
       return changed(panStep(state, intent.by.x, intent.by.y));
     case "view/zoom":

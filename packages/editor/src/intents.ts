@@ -73,6 +73,13 @@ export type Intent =
   | { readonly type: "graph/edit"; readonly commands: readonly Command[] }
   /** Moves nodes; they join or leave boxes as on the release of a drag. One history entry. */
   | { readonly type: "layout/move"; readonly positions: Layout }
+  /**
+   * Lays the selected nodes out afresh in layers along their wires (Houdini's
+   * L), or every node of the current network when none is selected; the
+   * top-left corner stays. Nodes join or leave boxes as on a drop. One history
+   * entry; none when they already sit so.
+   */
+  | { readonly type: "layout/arrange" }
   // Navigation
   /** Pans the current view by `by` screen pixels. */
   | { readonly type: "view/pan"; readonly by: Point }
