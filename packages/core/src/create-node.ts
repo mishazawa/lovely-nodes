@@ -3,7 +3,7 @@ import { refuse, type CommandResult } from "./command-result.js";
 import { moveDisplayTo, takesDisplayOnArrival } from "./display.js";
 import { isDot } from "./dot.js";
 import type { GraphEvent } from "./event.js";
-import { normalizeFlags, withFlag } from "./flags.js";
+import { FLAG_NAMES, normalizeFlags, withFlag } from "./flags.js";
 import type { Graph, GraphNode } from "./graph.js";
 import { baseNameOfType, freeName } from "./naming.js";
 import { nodesIn } from "./network.js";
@@ -51,7 +51,7 @@ export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeReg
 
   const requested = normalizeFlags(command.flags ?? {});
   if (isDot({ type: command.nodeType })) {
-    const flag = requested.display === true ? "display" : requested.bypass === true ? "bypass" : undefined;
+    const flag = FLAG_NAMES.find((name) => requested[name] === true);
     if (flag !== undefined) return refuse({ type: "flag-on-dot", path, flag });
   }
   // Display is added below, together with clearing it on the siblings.
@@ -68,7 +68,9 @@ export function createNode(graph: Graph, command: NodeCreate, types: NodeTypeReg
       inverse.push({ type: "flag/set", path: moved.previous, flag: "display", value: true });
     }
   }
-  if (requested.bypass === true) events.push({ type: "flag:changed", path, flag: "bypass", value: true });
+  for (const flag of FLAG_NAMES) {
+    if (flag !== "display" && requested[flag] === true) events.push({ type: "flag:changed", path, flag, value: true });
+  }
 
   return { ok: true, graph: { nodes, wires: graph.wires }, inverse, events };
 }

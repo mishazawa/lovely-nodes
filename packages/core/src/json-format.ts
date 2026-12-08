@@ -12,7 +12,7 @@ export type SavedNode = {
   readonly type: NodeTypeRef;
   readonly parms: Readonly<Record<string, ParmValue>>;
   /** Left out when no flag is on. */
-  readonly flags?: { readonly display?: true; readonly bypass?: true };
+  readonly flags?: { readonly display?: true; readonly bypass?: true; readonly template?: true; readonly lock?: true };
 };
 
 export type SavedWire = {

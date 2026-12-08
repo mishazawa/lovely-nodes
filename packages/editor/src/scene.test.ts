@@ -1,6 +1,6 @@
 import { SUBNET_INPUT_TYPE, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
+import { FLAG_SIDE_WIDTH, FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
 import { EMPTY_SELECTION, scene, sampleWire, shortTypeName, type SceneInput } from "./scene.js";
 import { selectNode, selectNodes, selectWire } from "./selection.js";
@@ -30,6 +30,8 @@ describe("scene", () => {
     const f = result.nodes[0];
     expect(f?.box).toEqual({ x: 0, y: 100, width: NODE_WIDTH, height: NODE_HEIGHT });
     expect(f?.bypassFlag).toEqual({ x: 0, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
+    expect(f?.lockFlag).toEqual({ x: FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
+    expect(f?.templateFlag).toEqual({ x: NODE_WIDTH - 2 * FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
     expect(f?.displayFlag).toEqual({ x: NODE_WIDTH - FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
   });
 
@@ -159,21 +161,21 @@ describe("scene: multi-inputs", () => {
     wire("/c", "/m", 2),
   ]);
   const mergedLayout = { "/a": { x: 0, y: 0 }, "/b": { x: 200, y: 0 }, "/c": { x: 400, y: 0 }, "/m": { x: 100, y: 100 } };
-  const barWidth = NODE_WIDTH - 2 * FLAG_WIDTH;
+  const barWidth = NODE_WIDTH - 2 * FLAG_SIDE_WIDTH;
 
   it("draws a bar between the flags with one end per wire, in order, and a free slot after them", () => {
     const m = scene(input({ graph: merged, layout: mergedLayout })).nodes.find((n) => n.path === "/m");
     expect(m?.multiInput).toEqual({
       first: 0,
       count: 3,
-      bar: { x: 100 + FLAG_WIDTH, y: 100 - MULTI_BAR_HEIGHT / 2, width: barWidth, height: MULTI_BAR_HEIGHT },
-      slot: { x: 100 + FLAG_WIDTH + (barWidth * 4) / 5, y: 100 },
+      bar: { x: 100 + FLAG_SIDE_WIDTH, y: 100 - MULTI_BAR_HEIGHT / 2, width: barWidth, height: MULTI_BAR_HEIGHT },
+      slot: { x: 100 + FLAG_SIDE_WIDTH + (barWidth * 4) / 5, y: 100 },
       problem: false,
     });
     expect(m?.inputs.map((p) => [p.index, p.x, p.y, p.connected])).toEqual([
-      [0, 100 + FLAG_WIDTH + barWidth / 5, 100, true],
-      [1, 100 + FLAG_WIDTH + (barWidth * 2) / 5, 100, true],
-      [2, 100 + FLAG_WIDTH + (barWidth * 3) / 5, 100, true],
+      [0, 100 + FLAG_SIDE_WIDTH + barWidth / 5, 100, true],
+      [1, 100 + FLAG_SIDE_WIDTH + (barWidth * 2) / 5, 100, true],
+      [2, 100 + FLAG_SIDE_WIDTH + (barWidth * 3) / 5, 100, true],
     ]);
   });
 
@@ -190,11 +192,11 @@ describe("scene: multi-inputs", () => {
     const column = barWidth / 3;
     expect(x?.multiInput?.first).toBe(1);
     expect(x?.multiInput?.count).toBe(1);
-    expect(x?.multiInput?.bar.x).toBeCloseTo(FLAG_WIDTH + column);
+    expect(x?.multiInput?.bar.x).toBeCloseTo(FLAG_SIDE_WIDTH + column);
     expect(x?.multiInput?.bar.width).toBeCloseTo(2 * column);
-    expect(x?.inputs[0]?.x).toBeCloseTo(FLAG_WIDTH + column / 2);
-    expect(x?.inputs[1]?.x).toBeCloseTo(FLAG_WIDTH + column + (2 * column) / 3);
-    expect(x?.multiInput?.slot.x).toBeCloseTo(FLAG_WIDTH + column + (2 * column * 2) / 3);
+    expect(x?.inputs[0]?.x).toBeCloseTo(FLAG_SIDE_WIDTH + column / 2);
+    expect(x?.inputs[1]?.x).toBeCloseTo(FLAG_SIDE_WIDTH + column + (2 * column) / 3);
+    expect(x?.multiInput?.slot.x).toBeCloseTo(FLAG_SIDE_WIDTH + column + (2 * column * 2) / 3);
   });
 
   it("shows an empty multi-input as a bar with only its free slot, marked when below its min", () => {
@@ -202,7 +204,7 @@ describe("scene: multi-inputs", () => {
     const m = scene(input({ graph, layout: { "/m": { x: 0, y: 0 } } })).nodes[0];
     expect(m?.inputs).toEqual([]);
     expect(m?.multiInput?.count).toBe(0);
-    expect(m?.multiInput?.slot.x).toBe(FLAG_WIDTH + barWidth / 2);
+    expect(m?.multiInput?.slot.x).toBe(FLAG_SIDE_WIDTH + barWidth / 2);
     expect(m?.multiInput?.problem).toBe(true);
   });
 

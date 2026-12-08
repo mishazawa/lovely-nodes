@@ -409,7 +409,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act({ type: "selection/collapse" });
         return;
       case "bypass":
-        act({ type: "selection/bypass" });
+      case "template":
+      case "lock":
+        act({ type: "selection/toggle-flag", flag: action });
         return;
       case "display":
         act({ type: "selection/display" });

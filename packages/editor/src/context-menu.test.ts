@@ -108,8 +108,8 @@ describe("contextMenuSelection", () => {
 describe("contextMenuItems", () => {
   it("lists the node items with their keys", () => {
     const { items } = menuFor("/f");
-    expect(items.map((entry) => entry.id)).toEqual(["display", "bypass", "rename", "copy", "cut", "duplicate", "delete", "collapse", "networkBox"]);
-    expect(items.map((entry) => entry.key)).toEqual([null, null, null, "Cmd+C", "Cmd+X", null, "Delete", "Shift+C", "Shift+O"]);
+    expect(items.map((entry) => entry.id)).toEqual(["display", "bypass", "template", "lock", "rename", "copy", "cut", "duplicate", "delete", "collapse", "networkBox"]);
+    expect(items.map((entry) => entry.key)).toEqual([null, null, null, null, null, "Cmd+C", "Cmd+X", null, "Delete", "Shift+C", "Shift+O"]);
     expect(items.every((entry) => entry.enabled)).toBe(true);
     expect(item(items, "rename").label).toBe("Rename…");
   });
@@ -118,6 +118,8 @@ describe("contextMenuItems", () => {
     const onHolder = menuFor("/o").items;
     expect(item(onHolder, "display")).toMatchObject({ checked: true, enabled: false });
     expect(item(onHolder, "bypass")).toMatchObject({ checked: false, enabled: true });
+    expect(item(onHolder, "template")).toMatchObject({ checked: false, enabled: true, label: "Template" });
+    expect(item(onHolder, "lock")).toMatchObject({ checked: false, enabled: true, label: "Lock" });
   });
 
   it("leaves the flags out on a dot", () => {

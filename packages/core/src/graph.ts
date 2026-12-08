@@ -14,10 +14,17 @@ export function isExpression(value: ParmValue | undefined): value is Expression 
   return typeof value === "object";
 }
 
-/** Missing means off. */
+/**
+ * Missing means off. Display and bypass have meaning in core (one display node per
+ * network; a bypassed node passes its input 0 through). Template and lock are marks
+ * only: core stores, saves and undoes them, and the host gives them their meaning
+ * (Houdini's template shows a node's result as a reference; lock freezes its output).
+ */
 export type Flags = {
   readonly display?: true;
   readonly bypass?: true;
+  readonly template?: true;
+  readonly lock?: true;
 };
 
 export type FlagName = keyof Flags;
