@@ -126,6 +126,13 @@ export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes
     position: (path: Path) => editorStore.getState().layout[path],
     viewNow: () => editorStore.getScene().view,
     body: (path: Path) => centreOf(sceneNode(path).box),
+    /** The colour of the canvas's pixel at a network point, as `[r, g, b, a]`. */
+    pixel: (point: Point) => {
+      const at = onCanvas(point);
+      const ratio = canvas.width / canvas.clientWidth;
+      return Array.from(canvas.getContext("2d")!.getImageData(Math.round(at.x * ratio), Math.round(at.y * ratio), 1, 1).data);
+    },
+    palette: () => element.querySelector<HTMLElement>(".ln-colour-palette"),
     tabMenu: () => element.querySelector<HTMLElement>(".ln-tab-menu"),
     tabSearch: () => element.querySelector<HTMLInputElement>(".ln-tab-menu input[type=text]"),
     nodeMenu: () => element.querySelector<HTMLElement>(".ln-context-menu"),

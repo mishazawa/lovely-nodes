@@ -22,6 +22,7 @@ export type KeymapAction =
   | "collapse"
   | "networkBox"
   | "layout"
+  | "colour"
   | "stickyNote"
   | "bypass"
   | "template"
@@ -91,6 +92,7 @@ export const DEFAULT_KEYMAP: Readonly<Record<KeymapAction, readonly string[]>> =
   collapse: ["Shift+C"],
   networkBox: ["Shift+O"],
   layout: ["L"],
+  colour: ["C"],
   stickyNote: ["Shift+P"],
   bypass: ["Q"],
   template: ["W"],

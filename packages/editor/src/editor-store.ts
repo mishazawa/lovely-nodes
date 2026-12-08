@@ -31,6 +31,7 @@ import {
   type HistoryEntry,
 } from "./history.js";
 import { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } from "./history-entry.js";
+import { putBackAppearances } from "./node-appearance.js";
 import { historyNote } from "./history-note.js";
 import { intentStep, type StepResult } from "./intent-steps.js";
 import { isNavigationIntent, type Intent, type ParmDragIntent, type PointerIntent } from "./intents.js";
@@ -701,7 +702,12 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   function putBack(followed: EditorState, entry: HistoryEntry, side: "before" | "after", graph: Graph): EditorState {
     const layout = layoutEveryNetwork(graph, putBackPositions(followed.layout, entry.layout?.[side] ?? {}, graph));
     const boxes = entry.boxes === undefined || entry.boxes === null ? followed.boxes : putBackBoxes(followed.boxes, entry.boxes[side], graph);
-    return layout === followed.layout && boxes === followed.boxes ? followed : { ...followed, layout, boxes };
+    const appearance =
+      entry.appearance === undefined || entry.appearance === null
+        ? followed.appearance
+        : putBackAppearances(followed.appearance, entry.appearance[side], graph);
+    if (layout === followed.layout && boxes === followed.boxes && appearance === followed.appearance) return followed;
+    return { ...followed, layout, boxes, appearance };
   }
 
   function replace(graph: Graph, data: EditorData): void {

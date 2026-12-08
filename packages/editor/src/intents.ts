@@ -36,6 +36,13 @@ export type Intent =
   | { readonly type: "selection/display" }
   /** Moves the template flag to the selected node (off its siblings; off it when only it has it); nothing unless exactly one node is selected. */
   | { readonly type: "selection/template" }
+  /**
+   * Gives every selected node the colour `colour` (a CSS colour), or takes its
+   * own colour away for null, so it shows its type's (ADR 0033). Editor data:
+   * one history entry, no graph change; closes the colour palette. Nothing
+   * when no selected node changes.
+   */
+  | { readonly type: "selection/colour"; readonly colour: string | null }
   /** Selects exactly `nodes` (paths in the current network; the last is current). Refused when one is missing or elsewhere. */
   | { readonly type: "selection/set"; readonly nodes: readonly Path[] }
   /** Pastes `fragment` into the current network, centred on `at`, and selects it. */
@@ -108,6 +115,8 @@ export type Intent =
    * keeps the selection and becomes current.
    */
   | { readonly type: "overlay/node-menu"; readonly path: Path; readonly at: Point }
+  /** Opens the node colour palette at `at` (Houdini's C, ADR 0033); a pick is `selection/colour`. Refused with no node selected. */
+  | { readonly type: "overlay/colour-palette"; readonly at: Point }
   /** Opens the in-place text editor of a node's name, or of a box title or a note, of the current network. */
   | { readonly type: "overlay/text-editor"; readonly target: TextEditorTarget }
   /** Closes what is open over the network. */

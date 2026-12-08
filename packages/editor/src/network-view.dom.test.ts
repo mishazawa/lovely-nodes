@@ -618,3 +618,68 @@ describe("network view: messages", () => {
     expect(toast?.classList.contains("ln-problem")).toBe(true);
   });
 });
+
+describe("network view: node colours (ADR 0033)", () => {
+  /** A point inside a node's box, clear of its flags, ports, edge and problem mark. */
+  function fillPoint(box: { x: number; y: number; width: number; height: number }): Point {
+    return { x: box.x + 90, y: box.y + box.height / 2 };
+  }
+
+  it("C opens the palette at the pointer; a swatch click colours the selected nodes in one undo step, drawn in the box", async () => {
+    const view = mount();
+    await view.click(view.body("/flt"));
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("c");
+    const palette = view.palette();
+    if (palette === null) throw new Error("no palette");
+    expect(view.state().overlay).toEqual({ type: "colour-palette", at: EMPTY });
+    expect(document.activeElement).toBe(palette);
+    const swatch = palette.querySelector<HTMLElement>('[data-colour="#35587f"]');
+    if (swatch === null) throw new Error("no swatch");
+    await userEvent.click(swatch);
+    expect(view.palette()).toBeNull();
+    expect(view.state().overlay).toBeNull();
+    expect(view.state().appearance).toEqual({ "/flt": { colour: "#35587f" } });
+    expect(document.activeElement).toBe(view.element);
+    await expect.poll(() => view.pixel(fillPoint(view.sceneNode("/flt").box))).toEqual([0x35, 0x58, 0x7f, 255]);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.state().appearance).toEqual({});
+  });
+
+  it("Colour… in the node menu opens the palette; arrows and Enter pick, Default takes the colour away", async () => {
+    const view = mount();
+    view.editorStore.dispatch({ type: "selection/set", nodes: ["/flt"] });
+    view.editorStore.dispatch({ type: "selection/colour", colour: "#7a3b3b" });
+    await view.rightClick(view.body("/flt"));
+    const items = Array.from(view.element.querySelectorAll<HTMLElement>(".ln-context-item"));
+    const colour = items.find((item) => item.querySelector(".ln-context-label")?.textContent === "Colour…");
+    if (colour === undefined) throw new Error("no Colour… item");
+    expect(colour.querySelector(".ln-context-key")?.textContent).toBe("C");
+    await userEvent.click(colour);
+    const palette = view.palette();
+    if (palette === null) throw new Error("no palette");
+    // The node's colour is marked and highlighted; up from the first row is Default.
+    const marked = palette.querySelector<HTMLElement>('[aria-selected="true"]');
+    expect(marked?.dataset["colour"]).toBe("#7a3b3b");
+    expect(marked?.classList.contains("ln-highlight")).toBe(true);
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    expect(view.palette()).toBeNull();
+    expect(view.state().appearance).toEqual({});
+  });
+
+  it("closes on Escape without a change, and C with nothing selected opens nothing but a note", async () => {
+    const view = mount();
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("c");
+    expect(view.palette()).toBeNull();
+    expect(view.toast()?.hidden).toBe(false);
+    await view.click(view.body("/flt"));
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("c");
+    expect(view.palette()).not.toBeNull();
+    await userEvent.keyboard("{ArrowRight}{Escape}");
+    expect(view.palette()).toBeNull();
+    expect(view.state().overlay).toBeNull();
+    expect(view.state().appearance).toEqual({});
+  });
+});

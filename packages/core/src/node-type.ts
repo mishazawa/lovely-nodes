@@ -155,6 +155,12 @@ export type NodeType = {
   readonly description?: string;
   /** More names the Tab menu finds the type by, e.g. `mirror` for a horizontal flip. */
   readonly aliases?: readonly string[];
+  /**
+   * The colour the editor fills this type's nodes with (ADR 0033), a CSS colour,
+   * e.g. `#2f6b55`, Houdini's default node colour of an asset. A node coloured by
+   * the user shows its own instead. Display data like `label`: never saved in graphs.
+   */
+  readonly colour?: string;
   /** Fixed inputs, numbered from 0; each keeps its index. */
   readonly inputs: readonly InputPort[];
   /** At most one, always after the fixed inputs: its wires are inputs `inputs.length`, `inputs.length + 1`, … */

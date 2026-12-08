@@ -19,6 +19,7 @@ const boxes: BoxesAndNotes = { "/net": { boxes: { box1: box }, notes: {}, member
 const inside: EditorState = {
   layout: { "/src": { x: 0, y: 0 }, "/net": { x: 0, y: 100 }, "/net/a": { x: 10, y: 10 }, "/net/b": { x: 200, y: 10 } },
   boxes,
+  appearance: { "/net/a": { colour: "#7a3b3b" } },
   navigation: { network: "/net", views: { "/net": { x: 1, y: 2, scale: 1 } } },
   selection: selectNodes(["/net/a"]),
   selectedItem: { type: "box", id: "box1" },

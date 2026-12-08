@@ -1,4 +1,4 @@
-import { SUBNET_INPUT_TYPE, validate } from "@lovely-nodes/core";
+import { SUBNET_INPUT_TYPE, createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { FLAG_SIDE_WIDTH, FLAG_WIDTH, MULTI_BAR_HEIGHT, NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { hitTest } from "./hit-test.js";
@@ -33,6 +33,24 @@ describe("scene", () => {
     expect(f?.lockFlag).toEqual({ x: FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
     expect(f?.templateFlag).toEqual({ x: NODE_WIDTH - 2 * FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
     expect(f?.displayFlag).toEqual({ x: NODE_WIDTH - FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
+  });
+
+  it("colours a node with its own colour, else its type's, else none; a changed colour rebuilds only that node (ADR 0033)", () => {
+    const coloured = createRegistry(Object.values(types).map((each) => (each.type === "test::source::v1" ? { ...each, colour: "#35587f" } : each)));
+    const first = input({ graph: chain, layout: chainLayout, types: coloured });
+    const before = scene(first);
+    expect(before.nodes.map((n) => [n.path, n.colour])).toEqual([
+      ["/f", null],
+      ["/src", "#35587f"],
+    ]);
+    const second = { ...first, appearance: { "/f": { colour: "#7a3b3b" } } };
+    const after = scene(second, { input: first, scene: before });
+    expect(after.nodes.map((n) => [n.path, n.colour])).toEqual([
+      ["/f", "#7a3b3b"],
+      ["/src", "#35587f"],
+    ]);
+    expect(after.nodes[1]).toBe(before.nodes[1]);
+    expect(after).toEqual(scene(second));
   });
 
   it("puts inputs on the top edge and outputs on the bottom edge", () => {

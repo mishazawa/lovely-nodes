@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **editor, core: node colours** ([ADR 0033](docs/adr/0033-node-colours.md)). Press C (or pick Colour… in the node menu) to colour the selected nodes from a palette, as in Houdini; Default takes a node's own colour away. A node type may declare a default colour with the new `NodeType.colour`. Colours are editor data: saved in the scene file (editor section version 4, `appearance`), one undo step, following renames and deletes; a block area takes its end's colour. Pass `nodeColours` to `mountEditor` or `mountNetworkView` to replace the palette. New: intents `selection/colour` and `overlay/colour-palette`, editor event `appearance:changed`, keymap action `colour`, node menu item `colour`, `EditorState.appearance` and the optional `EditorData.appearance`. If you switch over `KeymapAction`, `ContextMenuItemId`, `Overlay["type"]`, `EditorEvent["type"]` or `Intent["type"]` exhaustively, add the new cases.
+
 ## 0.5.2 — 2026-12-08
 
 - **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.

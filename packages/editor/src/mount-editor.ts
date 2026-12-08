@@ -27,6 +27,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly keymap?: Keymap;
   /** Tooltips over the flag strips of the network view; on unless false. */
   readonly flagTooltips?: boolean;
+  /** The swatches of the node colour palette; see `mountNetworkView`. */
+  readonly nodeColours?: readonly string[];
   /** When dragging nodes counts as a shake; see `createEditorStore`. */
   readonly shake?: Partial<ShakeOptions>;
   /** Called for every transaction core refused; see `createEditorStore`. Without it refusals go to the console. */
@@ -68,7 +70,7 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     onParmPress: options.onParmPress,
     tools: options.tools,
   });
-  const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap, flagTooltips: options.flagTooltips });
+  const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap, flagTooltips: options.flagTooltips, nodeColours: options.nodeColours });
   const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems, evaluateParm: options.evaluateParm });
   return {
     store,
