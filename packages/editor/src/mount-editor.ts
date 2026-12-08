@@ -4,6 +4,7 @@ import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
 import { mountNetworkView } from "./network-view.js";
 import { mountParmPanel } from "./parm-panel.js";
+import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPressListener } from "./parm-press.js";
 import type { RefusalListener } from "./refusal.js";
 import type { ShakeOptions } from "./shake.js";
@@ -29,6 +30,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly onRefused?: RefusalListener;
   /** Called for every press of a button parm; see `createEditorStore`. */
   readonly onParmPress?: ParmPressListener;
+  /** The host's choices for a string parm with a `menu`, asked for when its menu opens; see `mountParmPanel`. */
+  readonly parmMenuItems?: ParmMenuItems;
 };
 
 export type MountedEditor = {
@@ -58,7 +61,7 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     onParmPress: options.onParmPress,
   });
   const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap });
-  const panel = mountParmPanel({ element: options.parms, editorStore });
+  const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems });
   return {
     store,
     editorStore,

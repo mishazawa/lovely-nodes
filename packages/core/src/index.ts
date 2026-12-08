@@ -33,6 +33,7 @@ export type {
   ValueParmKind,
   ValueParmTemplate,
   ButtonParmTemplate,
+  StringMenuMode,
   PortType,
 } from "./node-type.js";
 export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";

@@ -136,6 +136,30 @@ describe("parmPanelModel", () => {
     expect(model?.parms[0]?.value).toBe("a = 1;\nb = 2;");
   });
 
+  it("gives a string parm with a menu its mode, and no other kind", () => {
+    const types = createRegistry([
+      {
+        type: "test::blast::v1",
+        inputs: [],
+        outputs: [],
+        parms: [
+          { name: "group", type: "string", default: "", menu: "toggle" },
+          { name: "attrib", type: "string", default: "", menu: "replace" },
+          { name: "name", type: "string", default: "" },
+          { name: "count", type: "int", default: 1, menu: "toggle" },
+        ],
+      },
+    ]);
+    const graph = graphOf({ "/b": { type: "test::blast::v1", parms: { group: "", attrib: "", name: "", count: 1 }, flags: {} } });
+    const model = parmPanelModel(graph, types, "/b", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.hostMenu])).toEqual([
+      ["group", "toggle"],
+      ["attrib", "replace"],
+      ["name", null],
+      ["count", null],
+    ]);
+  });
+
   it("lists the host's problems of the node after validate's and marks the parms they name", () => {
     const graph = { ...knobsGraph(), wires: [] };
     const problems = [

@@ -37,6 +37,9 @@ export type ParmKind = ValueParmKind | "button";
 /** The kinds of parm that hold a value in the graph. */
 export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu";
 
+/** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
+export type StringMenuMode = "replace" | "toggle";
+
 /** A parm template: one that holds a value, or a button. */
 export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate;
 
@@ -60,6 +63,14 @@ export type ValueParmTemplate = {
    * still one plain string, and other parm kinds ignore it.
    */
   readonly multiline?: boolean;
+  /**
+   * A `string` parm with a menu of choices the host supplies when it opens
+   * (a geometry's group names, ADR 0027): the editor draws a menu button beside
+   * the field. A pick replaces the text (`"replace"`), or adds the item to the
+   * space-separated text, or removes it when present (`"toggle"`). Only a hint
+   * for the editor: the text stays free to edit, and other parm kinds ignore it.
+   */
+  readonly menu?: StringMenuMode;
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
 };

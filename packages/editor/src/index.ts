@@ -18,6 +18,7 @@ export { DEFAULT_KEYMAP } from "./keymap.js";
 export type { HoldAction, KeyBinding, KeyCombo, Keymap, KeymapAction } from "./keymap.js";
 export type { Refusal, RefusalListener, RefusedAction } from "./refusal.js";
 export type { ParmPress, ParmPressListener } from "./parm-press.js";
+export type { ParmMenuItem, ParmMenuItems } from "./parm-menu.js";
 export { DEFAULT_SHAKE } from "./shake.js";
 export type { ShakeOptions } from "./shake.js";
 

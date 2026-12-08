@@ -220,6 +220,10 @@ export {
   valueDecimals,
 } from "./parm-ladder.js";
 export type { Ladder, LadderKind } from "./parm-ladder.js";
+export { parmMenuRows, pickParmMenuItem } from "./parm-menu.js";
+export type { ParmMenuRow } from "./parm-menu.js";
+export { NOTHING_TO_PICK, openParmMenu } from "./parm-menu-dom.js";
+export type { ParmMenu, ParmMenuOptions } from "./parm-menu-dom.js";
 export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";

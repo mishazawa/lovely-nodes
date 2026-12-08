@@ -5,6 +5,7 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
 import { mountParmPanel } from "./parm-panel.js";
+import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
@@ -39,15 +40,18 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-/** The panel over a fresh editor store, showing the node at `path`; `presses` collects the button presses. */
-function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = []): Mounted {
+/**
+ * The panel over a fresh editor store, showing the node at `path`; `presses`
+ * collects the button presses, `parmMenuItems` gives the host menus' choices.
+ */
+function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = [], parmMenuItems?: ParmMenuItems): Mounted {
   const element = document.createElement("div");
   element.style.width = "420px";
   document.body.append(element);
   const store = createStore({ graph, types });
   const editorStore = createEditorStore({ store, types, onParmPress: (press) => presses.push(press) });
   editorStore.dispatch({ type: "selection/set", nodes: [path] });
-  const panel = mountParmPanel({ element, editorStore });
+  const panel = mountParmPanel({ element, editorStore, parmMenuItems });
   cleanups.push(() => {
     panel.destroy();
     editorStore.destroy();
@@ -380,5 +384,148 @@ describe("Parameter panel: a button parm", () => {
     await userEvent.click(field("parm-save"));
     expect(node("/cache1")?.parms["file"]).toBe("other.bin");
     expect(presses).toEqual([{ path: "/cache1", parm: "save" }]);
+  });
+});
+
+/** A node with a group pattern (toggle menu) and an attribute name (replace menu). */
+const blastTypes: NodeTypeRegistry = createRegistry([
+  {
+    type: "test::blast::v1",
+    inputs: [],
+    outputs: [],
+    parms: [
+      { name: "group", label: "Group", type: "string", default: "", menu: "toggle" },
+      { name: "attrib", label: "Attribute", type: "string", default: "", menu: "replace" },
+    ],
+  },
+]);
+
+function blastGraph(group: string): Graph {
+  return { nodes: { "/blast1": { type: "test::blast::v1", parms: { group, attrib: "" }, flags: { display: true } } }, wires: [] };
+}
+
+/** The open host menu's rows, as their text. */
+function menuRows(): string[] {
+  return [...document.querySelectorAll(".ln-parm-menu .ln-parm-menu-item")].map((row) => row.textContent ?? "");
+}
+
+function menuRow(token: string): HTMLElement {
+  const row = document.querySelector<HTMLElement>(`.ln-parm-menu [data-token="${token}"]`);
+  if (row === null) throw new Error(`no menu row ${token}`);
+  return row;
+}
+
+describe("Parameter panel: a string parm with a host menu (ADR 0027)", () => {
+  const groups: ParmMenuItems = (_path, parm) =>
+    parm === "group" ? [{ token: "top" }, { token: "bottom" }, { token: "sides", label: "Side faces" }] : [{ token: "Cd" }, { token: "N" }];
+
+  it("asks the host for the choices when the menu opens, for that node and parm", async () => {
+    const asked: string[] = [];
+    const { field } = mount(blastGraph("top"), blastTypes, "/blast1", [], (path, parm) => {
+      asked.push(`${path} ${parm}`);
+      return groups(path, parm);
+    });
+    expect(asked).toEqual([]);
+    await userEvent.click(field("menu-group"));
+    expect(asked).toEqual(["/blast1 group"]);
+    // A check on the tokens the text holds.
+    expect(menuRows()).toEqual(["✓top", "bottom", "Side faces"]);
+  });
+
+  it("adds a picked choice to the text, then removes it, one undo entry each", async () => {
+    const { field, node, editorStore } = mount(blastGraph("top"), blastTypes, "/blast1", [], groups);
+    await userEvent.click(field("menu-group"));
+    await userEvent.click(menuRow("bottom"));
+    expect(document.querySelector(".ln-parm-menu")).toBeNull();
+    expect(node("/blast1")?.parms["group"]).toBe("top bottom");
+    await expect.poll(() => field("parm-group").value).toBe("top bottom");
+
+    await userEvent.click(field("menu-group"));
+    await userEvent.click(menuRow("top"));
+    expect(node("/blast1")?.parms["group"]).toBe("bottom");
+    editorStore.undo();
+    expect(node("/blast1")?.parms["group"]).toBe("top bottom");
+    editorStore.undo();
+    expect(node("/blast1")?.parms["group"]).toBe("top");
+  });
+
+  it("replaces the text in replace mode", async () => {
+    const { field, node } = mount(blastGraph(""), blastTypes, "/blast1", [], groups);
+    await typeInto(field("parm-attrib"), "P");
+    await userEvent.click(field("menu-attrib"));
+    // Leaving the field committed what was typed first.
+    expect(node("/blast1")?.parms["attrib"]).toBe("P");
+    await userEvent.click(menuRow("N"));
+    expect(node("/blast1")?.parms["attrib"]).toBe("N");
+  });
+
+  it("toggles on the text a field being left has just committed", async () => {
+    const { field, node } = mount(blastGraph("top"), blastTypes, "/blast1", [], groups);
+    await typeInto(field("parm-group"), "sides");
+    await userEvent.click(field("menu-group"));
+    expect(menuRows()).toEqual(["top", "bottom", "✓Side faces"]);
+    await userEvent.click(menuRow("top"));
+    expect(node("/blast1")?.parms["group"]).toBe("sides top");
+  });
+
+  it("is picked from with the arrows and Enter, and gives the keyboard back to the button", async () => {
+    const { field, node } = mount(blastGraph(""), blastTypes, "/blast1", [], groups);
+    field("menu-group").focus();
+    await userEvent.keyboard("{Enter}");
+    expect(menuRows()).toHaveLength(3);
+    await userEvent.keyboard("{ArrowDown}{ArrowDown}{Enter}");
+    expect(node("/blast1")?.parms["group"]).toBe("bottom");
+    await nextTasks();
+    expect(focusedField()).toBe("menu-group");
+  });
+
+  it("closes on Escape, a press elsewhere and a second click on its button, changing nothing", async () => {
+    const { field, editorStore } = mount(blastGraph("top"), blastTypes, "/blast1", [], groups);
+    const before = editorStore.getGraph();
+    await userEvent.click(field("menu-group"));
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".ln-parm-menu")).toBeNull();
+
+    await userEvent.click(field("menu-group"));
+    await userEvent.click(field("parm-attrib"));
+    expect(document.querySelector(".ln-parm-menu")).toBeNull();
+
+    await userEvent.click(field("menu-group"));
+    await userEvent.click(field("menu-group"));
+    expect(document.querySelector(".ln-parm-menu")).toBeNull();
+    expect(editorStore.getGraph()).toBe(before);
+  });
+
+  it("stays open through a redraw, as when the host's cook ends, and still picks", async () => {
+    const { field, node, editorStore, element } = mount(blastGraph("top"), blastTypes, "/blast1", [], groups);
+    await userEvent.click(field("menu-group"));
+    editorStore.setProblems([{ type: "adapter", path: "/blast1", severity: "warning", message: "cooked" }]);
+    await expect.poll(() => element.querySelector(".ln-panel-problem")?.textContent).toContain("cooked");
+    expect(menuRows()).toHaveLength(3);
+    await userEvent.click(menuRow("sides"));
+    expect(node("/blast1")?.parms["group"]).toBe("top sides");
+  });
+
+  it("closes when the panel moves to another node", async () => {
+    const graph = blastGraph("top");
+    const two: Graph = { nodes: { ...graph.nodes, "/blast2": { type: "test::blast::v1", parms: { group: "", attrib: "" }, flags: {} } }, wires: [] };
+    const { field, editorStore } = mount(two, blastTypes, "/blast1", [], groups);
+    await userEvent.click(field("menu-group"));
+    editorStore.dispatch({ type: "selection/set", nodes: ["/blast2"] });
+    await expect.poll(() => document.querySelector(".ln-parm-menu")).toBeNull();
+  });
+
+  it("shows a greyed row when the host has nothing to offer", async () => {
+    const { field, editorStore } = mount(blastGraph("top"), blastTypes, "/blast1", [], () => []);
+    const before = editorStore.getGraph();
+    await userEvent.click(field("menu-group"));
+    expect(menuRows()).toEqual(["nothing to pick"]);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(editorStore.getGraph()).toBe(before);
+  });
+
+  it("draws no menu button without the host's choices", () => {
+    const { element } = mount(blastGraph("top"), blastTypes, "/blast1");
+    expect(element.querySelector(".ln-parm-menu-button")).toBeNull();
   });
 });
