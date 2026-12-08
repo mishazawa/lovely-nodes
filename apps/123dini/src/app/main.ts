@@ -371,6 +371,7 @@ mountSceneMenu({
   onReplaced: () => {
     sceneCount++;
   },
+  exportGeometry: () => shown?.displayGeometry,
   editorStore,
   name: autosaved.name,
   edited: autosaved.edited,
