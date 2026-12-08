@@ -529,3 +529,159 @@ describe("Parameter panel: a string parm with a host menu (ADR 0027)", () => {
     expect(element.querySelector(".ln-parm-menu-button")).toBeNull();
   });
 });
+
+/** `/box1` and `/t1`, two knob boxes side by side; `/t1` is shown. */
+function twoKnobs(t1: Record<string, unknown> = {}): Graph {
+  const base = knobsGraph();
+  const knobs = base.nodes["/knobs"];
+  if (knobs === undefined) throw new Error("fixture");
+  return {
+    nodes: {
+      "/box1": { ...knobs, parms: { ...knobs.parms, gain: 2, title: "box" }, flags: {} },
+      "/t1": { ...knobs, parms: { ...knobs.parms, ...(t1 as Record<string, never>) }, flags: { display: true } },
+    },
+    wires: [],
+  };
+}
+
+function contextRows(): { action: string; enabled: boolean }[] {
+  return [...document.querySelectorAll<HTMLElement>(".ln-parm-context-menu .ln-parm-menu-item")].map((row) => ({
+    action: row.dataset["action"] ?? "",
+    enabled: !row.classList.contains("ln-disabled"),
+  }));
+}
+
+async function pickFromContextMenu(field: HTMLElement, action: string): Promise<void> {
+  await userEvent.click(field, { button: "right" });
+  const row = document.querySelector<HTMLElement>(`.ln-parm-context-menu [data-action="${action}"]`);
+  if (row === null) throw new Error(`no row ${action}`);
+  await userEvent.click(row);
+}
+
+describe("Parameter panel: typing expressions (#251)", () => {
+  it("stores text that is not a number in a float field as an expression, and a number as a plain value; undo restores both", async () => {
+    const { field, node, editorStore } = mount(twoKnobs(), parmTypes, "/t1");
+    await typeInto(field("parm-gain"), "(ch ../box1/gain) * 2");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/t1")?.parms["gain"]).toEqual({ expr: "(ch ../box1/gain) * 2" });
+    await expect.poll(() => field("parm-gain").classList.contains("ln-expression")).toBe(true);
+    expect(field("parm-gain").value).toBe("(ch ../box1/gain) * 2");
+
+    await typeInto(field("parm-gain"), "3");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/t1")?.parms["gain"]).toBe(3);
+    await expect.poll(() => field("parm-gain").classList.contains("ln-expression")).toBe(false);
+
+    editorStore.undo();
+    expect(node("/t1")?.parms["gain"]).toEqual({ expr: "(ch ../box1/gain) * 2" });
+    editorStore.undo();
+    expect(node("/t1")?.parms["gain"]).toBe(0.5);
+    editorStore.redo();
+    expect(node("/t1")?.parms["gain"]).toEqual({ expr: "(ch ../box1/gain) * 2" });
+  });
+
+  it("reads a string wholly in backticks as an expression and shows it so", async () => {
+    const { field, node } = mount(twoKnobs(), parmTypes, "/t1");
+    await typeInto(field("parm-title"), "`(ch ../box1/title)`");
+    await userEvent.keyboard("{Enter}");
+    expect(node("/t1")?.parms["title"]).toEqual({ expr: "(ch ../box1/title)" });
+    await expect.poll(() => field("parm-title").value).toBe("`(ch ../box1/title)`");
+  });
+
+  it("puts back what the parm holds on Escape", async () => {
+    const { field, node } = mount(twoKnobs({ gain: { expr: "(ch ../box1/gain)" } }), parmTypes, "/t1");
+    await typeInto(field("parm-gain"), "half typed");
+    await userEvent.keyboard("{Escape}");
+    expect(field("parm-gain").value).toBe("(ch ../box1/gain)");
+    await userEvent.tab();
+    await nextTasks();
+    expect(node("/t1")?.parms["gain"]).toEqual({ expr: "(ch ../box1/gain)" });
+  });
+
+  it("opens a text field on a toggle with Alt+E, and goes back to the box when left unchanged", async () => {
+    const { field, node } = mount(twoKnobs(), parmTypes, "/t1");
+    field("parm-loop").focus();
+    await userEvent.keyboard("{Alt>}e{/Alt}");
+    await expect.poll(() => field("parm-loop").type).toBe("text");
+    expect(focusedField()).toBe("parm-loop");
+    await userEvent.keyboard("{Escape}");
+    await expect.poll(() => field("parm-loop").type).toBe("checkbox");
+
+    field("parm-loop").focus();
+    await userEvent.keyboard("{Alt>}e{/Alt}");
+    await expect.poll(() => field("parm-loop").type).toBe("text");
+    field("parm-loop").select();
+    await userEvent.keyboard("(ch ../box1/loop){Enter}");
+    expect(node("/t1")?.parms["loop"]).toEqual({ expr: "(ch ../box1/loop)" });
+    await expect.poll(() => field("parm-loop").classList.contains("ln-expression")).toBe(true);
+  });
+
+  it("shows a broken reference on the field", async () => {
+    const { field } = mount(twoKnobs({ gain: { expr: "(ch ../gone/gain)" } }), parmTypes, "/t1");
+    await expect.poll(() => field("parm-gain").classList.contains("ln-field-error")).toBe(true);
+    expect(field("parm-gain").title).toContain("/gone");
+  });
+});
+
+describe("Parameter panel: the parm context menu (#251)", () => {
+  it("copies a parm and pastes a relative reference to it into another node's parm", async () => {
+    const { field, node, editorStore, element } = mount(twoKnobs(), parmTypes, "/t1");
+    editorStore.dispatch({ type: "selection/set", nodes: ["/box1"] });
+    await expect.poll(() => element.querySelector(".ln-panel-title")?.textContent).toBe("box1");
+    await pickFromContextMenu(field("parm-gain"), "copy");
+    expect(editorStore.getCopiedParm()).toEqual({ node: "/box1", parm: "gain" });
+
+    editorStore.dispatch({ type: "selection/set", nodes: ["/t1"] });
+    await expect.poll(() => element.querySelector(".ln-panel-title")?.textContent).toBe("t1");
+    await pickFromContextMenu(field("parm-count"), "paste-relative");
+    expect(node("/t1")?.parms["count"]).toEqual({ expr: "(ch ../box1/gain)" });
+
+    // Renaming the referenced node rewrites the reference (ADR 0023).
+    editorStore.dispatch({ type: "node/rename", path: "/box1", name: "box2" });
+    expect(node("/t1")?.parms["count"]).toEqual({ expr: "(ch ../box2/gain)" });
+  });
+
+  it("greys the pastes while nothing is copied, and closes on Escape", async () => {
+    const { field } = mount(twoKnobs(), parmTypes, "/t1");
+    await userEvent.click(field("parm-gain"), { button: "right" });
+    expect(contextRows()).toEqual([
+      { action: "copy", enabled: true },
+      { action: "paste-relative", enabled: false },
+      { action: "paste-absolute", enabled: false },
+      { action: "paste-value", enabled: false },
+      { action: "revert", enabled: false },
+    ]);
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".ln-parm-context-menu")).toBeNull();
+  });
+
+  it("deletes an expression, keeping the host's value of it, as one undo entry", async () => {
+    const graph = twoKnobs({ gain: { expr: "(ch ../box1/gain) * 2" } });
+    const element = document.createElement("div");
+    document.body.append(element);
+    const store = createStore({ graph, types: parmTypes });
+    const editorStore = createEditorStore({ store, types: parmTypes });
+    editorStore.dispatch({ type: "selection/set", nodes: ["/t1"] });
+    const panel = mountParmPanel({ element, editorStore, evaluateParm: () => 4 });
+    cleanups.push(() => {
+      panel.destroy();
+      editorStore.destroy();
+      element.remove();
+    });
+    const gain = element.querySelector<HTMLInputElement>('[data-field="parm-gain"]');
+    if (gain === null) throw new Error("no gain field");
+    await pickFromContextMenu(gain, "delete-expression");
+    expect(store.getGraph().nodes["/t1"]?.parms["gain"]).toBe(4);
+    editorStore.undo();
+    expect(store.getGraph().nodes["/t1"]?.parms["gain"]).toEqual({ expr: "(ch ../box1/gain) * 2" });
+  });
+
+  it("reverts to the default without a host value", async () => {
+    const { field, node } = mount(twoKnobs({ gain: { expr: "(ch ../box1/gain)" }, title: "changed" }), parmTypes, "/t1");
+    await pickFromContextMenu(field("parm-gain"), "delete-expression");
+    expect(node("/t1")?.parms["gain"]).toBe(0.5);
+    await nextTasks();
+    await pickFromContextMenu(field("parm-title"), "revert");
+    expect(node("/t1")?.parms["title"]).toBe("hello");
+  });
+});

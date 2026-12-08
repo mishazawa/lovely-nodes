@@ -1,4 +1,4 @@
-import { validate, type Command, type CommandError, type Graph, type NodeTypeRegistry, type Problem, type Store, type StoreBatch, type StoreEvent, type TransactionResult } from "@lovely-nodes/core";
+import { validate, type Command, type ReferenceTarget, type CommandError, type Graph, type NodeTypeRegistry, type Problem, type Store, type StoreBatch, type StoreEvent, type TransactionResult } from "@lovely-nodes/core";
 import { sameAdapterProblems, type AdapterProblem, type EditorProblem } from "./adapter-problem.js";
 import { layoutEveryNetwork } from "./auto-layout.js";
 import { diffEditorStates, type EditorEvent } from "./editor-diff.js";
@@ -133,6 +133,16 @@ export type EditorStore = {
    */
   readonly setProblems: (problems: readonly AdapterProblem[]) => void;
   /**
+   * The parm the Parameter panel's Copy Parameter remembered (#251), which its
+   * Paste Relative Reference, Paste Absolute Reference and Paste Value read;
+   * null when nothing is copied. Like a clipboard it is beside the state: not
+   * saved, not undone, and changing it notifies nothing. It follows a rename
+   * or reparent of its node; a deleted node leaves it naming nothing.
+   */
+  readonly getCopiedParm: () => ReferenceTarget | null;
+  /** Remembers `parm` as the copied parm (null forgets it). */
+  readonly copyParm: (parm: ReferenceTarget | null) => void;
+  /**
    * Runs an intent: its step, core's transaction, following core's events,
    * the step's state changes, the history entry, then one notification. A
    * one-shot intent is one entry (none for navigation and selection); a
@@ -201,6 +211,8 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   } | null = null;
   /** The problems the host supplied (`setProblems`): beside the state, never part of it. */
   let hostProblems: readonly AdapterProblem[] = [];
+  /** The parm Copy Parameter remembered (`copyParm`): beside the state, following renames. */
+  let copiedParm: ReferenceTarget | null = null;
   /** `validate` of the graph last asked for. */
   let validateMemo: { graph: Graph; problems: readonly Problem[] } | null = null;
   /** The list last handed out: `validate`'s problems of `graph`, then `host`. */
@@ -260,6 +272,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
   ): void {
     const diff = diffEditorStates(state, next);
     state = next;
+    copiedParm = followCopiedParm(copiedParm, coreEvents);
     const events: (StoreEvent | EditorEvent)[] = [...coreEvents, ...diff.events];
     if (undoRedoChanged(historyBefore, history)) events.push(HISTORY_CHANGED);
     const gestureChanged = gesture !== published;
@@ -710,6 +723,10 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     getScene: currentScene,
     getProblems: () => problemsOf(store.getGraph()),
     setProblems,
+    getCopiedParm: () => copiedParm,
+    copyParm(parm) {
+      copiedParm = parm === null ? null : { node: parm.node, parm: parm.parm };
+    },
     dispatch,
     undo,
     redo,
@@ -719,4 +736,16 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
     replace,
     destroy,
   };
+}
+
+/** The copied parm after core's events: its node re-keyed by a rename or reparent. */
+function followCopiedParm(copied: ReferenceTarget | null, events: readonly StoreEvent[]): ReferenceTarget | null {
+  if (copied === null) return null;
+  let node = copied.node;
+  for (const event of events) {
+    if (event.type !== "node:renamed") continue;
+    const renamed = event.renames.find((rename) => rename.from === node);
+    if (renamed !== undefined) node = renamed.to;
+  }
+  return node === copied.node ? copied : { node, parm: copied.parm };
 }

@@ -348,3 +348,24 @@ describe("button parms in the editor store", () => {
     expect(t.store.getGraph().nodes["/cache1"]?.parms).toEqual({ file: "cache.bin" });
   });
 });
+
+describe("editor store: the copied parm (#251)", () => {
+  it("remembers a copied parm without notifying, and forgets it on null", () => {
+    const { editorStore, seen } = setup();
+    expect(editorStore.getCopiedParm()).toBeNull();
+    editorStore.copyParm({ node: "/knobs", parm: "gain" });
+    expect(editorStore.getCopiedParm()).toEqual({ node: "/knobs", parm: "gain" });
+    expect(seen).toEqual([]);
+    editorStore.copyParm(null);
+    expect(editorStore.getCopiedParm()).toBeNull();
+  });
+
+  it("follows a rename of its node, and its undo", () => {
+    const { editorStore, run } = setup();
+    editorStore.copyParm({ node: "/knobs", parm: "gain" });
+    run({ type: "node/rename", path: "/knobs", name: "dial" });
+    expect(editorStore.getCopiedParm()).toEqual({ node: "/dial", parm: "gain" });
+    editorStore.undo();
+    expect(editorStore.getCopiedParm()).toEqual({ node: "/knobs", parm: "gain" });
+  });
+});

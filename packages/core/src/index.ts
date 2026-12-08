@@ -40,7 +40,7 @@ export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";
 export type { Path } from "./path.js";
 export { findReferences, substituteReferences } from "./parm-reference.js";
 export type { ParmReference } from "./parm-reference.js";
-export { referenceTargetPath, resolveReferencePath } from "./resolve-reference-path.js";
+export { referencePathBetween, referenceTargetPath, resolveReferencePath } from "./resolve-reference-path.js";
 export type { ReferenceTarget } from "./resolve-reference-path.js";
 export { rewriteReferences } from "./rewrite-references.js";
 export type { ReferenceMoves } from "./rewrite-references.js";

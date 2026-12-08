@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { referenceTargetPath, resolveReferencePath } from "./resolve-reference-path.js";
+import { referencePathBetween, referenceTargetPath, resolveReferencePath } from "./resolve-reference-path.js";
 
 describe("resolveReferencePath", () => {
   it("reads a bare name as the holder's own parm", () => {
@@ -47,5 +47,28 @@ describe("referenceTargetPath", () => {
   it("writes a target as an absolute parm path", () => {
     expect(referenceTargetPath({ node: "/net/box1", parm: "sizey" })).toBe("/net/box1/sizey");
     expect(referenceTargetPath({ node: "/", parm: "q" })).toBe("/q");
+  });
+});
+
+describe("referencePathBetween", () => {
+  it("writes the holder's own parm as its bare name", () => {
+    expect(referencePathBetween("/box1", { node: "/box1", parm: "sizey" })).toBe("sizey");
+  });
+
+  it("climbs to the common ancestor, then goes down", () => {
+    expect(referencePathBetween("/transform1", { node: "/box1", parm: "sizey" })).toBe("../box1/sizey");
+    expect(referencePathBetween("/a/b/c", { node: "/geo1", parm: "scale" })).toBe("../../../geo1/scale");
+    expect(referencePathBetween("/net/sub/n", { node: "/net", parm: "amount" })).toBe("../../amount");
+    expect(referencePathBetween("/net", { node: "/net/inner", parm: "a" })).toBe("inner/a");
+  });
+
+  it("reaches a parm of the root", () => {
+    expect(referencePathBetween("/a", { node: "/", parm: "q" })).toBe("../q");
+  });
+
+  it("gives a path that resolves back to the target", () => {
+    const holder = "/video/sub/rotate1";
+    const target = { node: "/video/other/box1", parm: "sizey" };
+    expect(resolveReferencePath(holder, referencePathBetween(holder, target))).toEqual(target);
   });
 });
