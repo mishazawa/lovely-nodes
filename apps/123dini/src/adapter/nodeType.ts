@@ -1,8 +1,8 @@
 // An operation declaration as a lovely-nodes node type: reference
 // `sop::<name>::v1`, every input (and the multi-input) and the one output of port type `geometry`
 // (ADR 0004, provisional). Nothing here restates inputs, parms or defaults.
-import type { ButtonParmTemplate, InputPort, NodeType, NodeTypeRef, ValueParmTemplate } from "@lovely-nodes/core";
-import type { ButtonDeclaration, OperationDeclaration, ParmDeclaration } from "../operations/index.js";
+import type { ButtonParmTemplate, InputPort, MultiParmTemplate, NodeType, NodeTypeRef, ValueParmTemplate } from "@lovely-nodes/core";
+import type { ButtonDeclaration, MultiParmDeclaration, OperationDeclaration, ParmDeclaration } from "../operations/index.js";
 
 export const SOP_NAMESPACE = "sop";
 export const GEOMETRY_PORT = "geometry";
@@ -72,6 +72,10 @@ function tupleRun(parms: readonly ParmDeclaration[], i: number): { name: string;
   return components.length >= 2 ? { ...tuple, components } : undefined;
 }
 
+function multiparmTemplateOf(multi: MultiParmDeclaration): MultiParmTemplate {
+  return { name: multi.name, label: multi.label, type: "multi", default: multi.default, help: multi.help, parms: parmTemplatesOf(multi.parms) };
+}
+
 function buttonTemplateOf(button: ButtonDeclaration): ButtonParmTemplate {
   return { name: button.name, label: button.label, type: "button", help: button.help };
 }
@@ -100,6 +104,6 @@ export function nodeTypeOf(declaration: OperationDeclaration): NodeType {
       : { multiInput: { accepts: [GEOMETRY_PORT], label: declaration.multiInput.label, min: declaration.multiInput.min } }),
     outputs: [{ type: GEOMETRY_PORT, label: "Geometry" }],
     minInputs: leadingRequired(declaration),
-    parms: [...parmTemplatesOf(declaration.parms), ...(declaration.buttons ?? []).map(buttonTemplateOf)],
+    parms: [...parmTemplatesOf(declaration.parms), ...(declaration.multiparms ?? []).map(multiparmTemplateOf), ...(declaration.buttons ?? []).map(buttonTemplateOf)],
   };
 }

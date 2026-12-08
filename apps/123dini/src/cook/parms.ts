@@ -2,18 +2,28 @@
 // a missing one filled from its default, expressions evaluated (parmValues.ts).
 // The first parm that cannot be evaluated is the node's problem.
 import type { Path } from "@lovely-nodes/core";
-import type { OperationDeclaration, Parms, PlainParmValue } from "../operations/index.js";
+import { declaredParms, type OperationDeclaration, type Parms, type PlainParmValue } from "../operations/index.js";
 import type { ParmEvaluator } from "./parmValues.js";
 
 export type NodeParms = { readonly type: "parms"; readonly parms: Parms } | { readonly type: "problem"; readonly message: string };
 
 export function nodeParms(evaluator: ParmEvaluator, path: Path, declaration: OperationDeclaration): NodeParms {
   const parms: Record<string, PlainParmValue> = {};
-  for (const parm of declaration.parms) {
-    const result = evaluator.valueOf(path, parm.name);
-    if (result.type === "problem") return { type: "problem", message: `parm '${parm.name}': ${result.message}` };
-    parms[parm.name] = result.value;
-  }
+  // Plain parms and multiparm counts first: how many instances there are depends on the counts.
+  const fill = (names: readonly string[]): string | undefined => {
+    for (const name of names) {
+      if (Object.hasOwn(parms, name)) continue;
+      const result = evaluator.valueOf(path, name);
+      if (result.type === "problem") return `parm '${name}': ${result.message}`;
+      parms[name] = result.value;
+    }
+    return undefined;
+  };
+  const counts = (declaration.multiparms ?? []).map((multi) => multi.name);
+  const first = fill([...declaration.parms.map((parm) => parm.name), ...counts]);
+  if (first !== undefined) return { type: "problem", message: first };
+  const rest = fill(declaredParms(declaration, parms).map((parm) => parm.name));
+  if (rest !== undefined) return { type: "problem", message: rest };
   return { type: "parms", parms };
 }
 

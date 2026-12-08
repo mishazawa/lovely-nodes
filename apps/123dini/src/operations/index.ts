@@ -39,11 +39,12 @@ import { torus } from "./torus.js";
 import { tube } from "./tube.js";
 import { xform } from "./xform.js";
 
-export { cleanResult, menuToken, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
+export { cleanResult, countParm, declaredParms, findParm, instanceName, menuToken, multiparmCount, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
 export type {
   ButtonDeclaration,
   InputDeclaration,
   MultiInputDeclaration,
+  MultiParmDeclaration,
   MenuItem,
   Operation,
   OperationDeclaration,

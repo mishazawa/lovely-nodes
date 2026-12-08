@@ -23,7 +23,7 @@ import {
   type Graph,
   type Path,
 } from "@lovely-nodes/core";
-import type { ParmDeclaration, PlainParmValue } from "../operations/index.js";
+import { findParm, type ParmDeclaration, type PlainParmValue } from "../operations/index.js";
 import { evaluateExpression, type ExpressionValue } from "../snippet/index.js";
 import type { OperationLookup } from "./operationLookup.js";
 
@@ -55,7 +55,8 @@ export function createParmEvaluator(graph: Graph, operationOf: OperationLookup):
   function evaluateParm(path: Path, parm: string): ParmValueResult {
     const node = graph.nodes[path];
     if (node === undefined) return problem(`there is no node ${path}`);
-    const declaration = operationOf(node.type)?.declaration.parms.find((p) => p.name === parm);
+    const owner = operationOf(node.type)?.declaration;
+    const declaration = owner === undefined ? undefined : findParm(owner, parm);
     const stored = Object.hasOwn(node.parms, parm) ? node.parms[parm] : declaration?.default;
     if (stored === undefined) return problem(`${path} has no parm '${parm}'`);
     if (!isExpression(stored)) return { type: "value", value: stored };
