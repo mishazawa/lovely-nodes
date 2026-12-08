@@ -42,11 +42,17 @@ export type TabFilterInput = {
  * The port type the Tab menu filters by: the current node's output 0, the
  * output `tabCreate` wires from; with a wire selected, the type it carries
  * (`wireSourceType`); opened from a dragged wire, the type of its output.
+ * An output typed `*` (a block's begin or end) is followed to the type that
+ * reaches it (ADR 0030); one that stays `*` filters nothing.
  * Null, so every type shows, when nothing is selected,
  * the node or wire is in another network, or the node has no output (or an
  * unknown type), since then no wire will be made.
  */
 export function tabFilterOutputType(input: TabFilterInput): PortType | null {
+  return anyTypeShowsAll(sourceType(input));
+}
+
+function sourceType(input: TabFilterInput): PortType | null {
   const from = input.from ?? null;
   if (from !== null) return wireSourceType(input.graph, input.types, from);
   const wire = selectedWire(input);
@@ -55,7 +61,14 @@ export function tabFilterOutputType(input: TabFilterInput): PortType | null {
   if (selected === null || parentOf(selected) !== input.network) return null;
   const node = input.graph.nodes[selected];
   if (node === undefined) return null;
-  return portsOf(node, input.types)?.outputs[0]?.type ?? null;
+  const own = portsOf(node, input.types)?.outputs[0]?.type ?? null;
+  // A `*` output (a block's begin or end) stands for what reaches it.
+  return own === "*" ? wireSourceType(input.graph, input.types, { node: selected, output: 0 }) : own;
+}
+
+/** An output still typed `*` may carry anything, so it filters nothing. */
+function anyTypeShowsAll(portType: PortType | null): PortType | null {
+  return portType === "*" ? null : portType;
 }
 
 /** True when a wire of the current network is selected: the Tab menu then offers only types it can insert into it. */

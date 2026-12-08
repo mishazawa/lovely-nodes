@@ -1,6 +1,6 @@
 {
   "name": "@lovely-nodes/editor",
-  "version": "0.4.0",
+  "version": "0.4.1",
   "description": "DOM editor for Houdini-style node graphs: network view, Parameter panel, Tab menu, keymap and undo history, built on @lovely-nodes/core.",
   "keywords": [
     "node-graph",
@@ -46,6 +46,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@lovely-nodes/core": "0.4.0"
+    "@lovely-nodes/core": "0.4.1"
   }
 }
