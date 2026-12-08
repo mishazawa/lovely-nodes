@@ -47,6 +47,8 @@ export { mixTable, rowMixBuilder } from "./mixRows.js";
 export type { RowMix } from "./mixRows.js";
 export { subdivide } from "./subdivide.js";
 export type { SubdivideBoundary, SubdivideOptions } from "./subdivide.js";
+export { curveFrames, sectionsFromGeometry, sweepGeometry } from "./sweep.js";
+export type { CurveFrames, SweepOptions, SweepSection } from "./sweep.js";
 export type { FuseOptions, FuseResult } from "./fusePoints.js";
 export { globMatch } from "./glob.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";

@@ -24,6 +24,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Subdivide](#subdivide) | `subdivide` |  | Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape. |
+| [Sweep](#sweep) | `sweep` |  | Carries a cross section along curves: ribbons, tubes, or the shapes of the second input. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
 | [Tube](#tube) | `tube` |  | Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone. |
@@ -526,6 +527,33 @@ Smooths polygons by Catmull-Clark subdivision: each level splits every face into
 | Group | `group` | string | (empty) | Faces to subdivide: a pattern, empty for all. Points of other primitives stay where they are. |
 | Depth | `iterations` | int | `1` | How many levels of subdivision, at most 6; each has four times the faces. |
 | Boundary | `vtxboundary` | menu | `edgecorner` | On an open surface the border stays a smooth curve through its points' neighbours. Edges and Corners also keeps a point of a single face where it is; Edges Only rounds it off. One of `edgecorner` (Edges and Corners), `edge` (Edges Only). |
+
+## Sweep
+
+`sop::sweep::v1` · new nodes are named `sweep1`, `sweep2`, … · Tab finds it by `sweep`, `tube along curve`, `extrude along curve`
+
+Carries a cross section along curves: ribbons, tubes, or the shapes of the second input.
+
+**Inputs:**
+
+- 0: Backbone Curves, geometry, required — The curves to sweep along: polylines, or closed polygons as closed curves. A point up (else N) sets the section's up.
+- 1: Cross Sections, geometry, optional — With Surface Shape set to Second Input: each primitive is swept, its XY plane across the curve.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Surface Shape | `surfaceshape` | menu | `tube` | The cross section: every primitive of the second input, or a built-in shape of Width. One of `input` (Second Input Cross Sections), `ribbon` (Ribbon), `square` (Square Tube), `tube` (Round Tube). |
+| Width | `width` | float | `0.2` | Built-in shapes: the ribbon's width, the square's side, the tube's diameter. |
+| Columns | `cols` | int | `8` | Built-in shapes: segments across the ribbon, points round the tube. The square has four. |
+| Scale | `scale` | float | `1` | Scales the cross section. |
+| Twist | `twist` | float | `0` | Degrees the section turns from the start of each curve to its end. |
+| Roll | `roll` | float | `0` | Degrees the section is turned about the curve everywhere. |
+| End Caps | `endcaps` | toggle | `false` | Close a closed section with a polygon at both ends of an open curve. |
 
 ## Test Geometry
 
