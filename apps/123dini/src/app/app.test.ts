@@ -110,7 +110,7 @@ describe("the initial graph", () => {
   it("is a test geometry wired into a wrangle that holds the display flag, with default parms", () => {
     const graph = initialGraph(nodeTypes);
     expect(graph.nodes[INITIAL_SOURCE]?.parms).toEqual({ shape: "grid" });
-    expect(graph.nodes[INITIAL_WRANGLE]?.parms).toEqual({ class: "points", snippet: DEFAULT_WRANGLE_SNIPPET });
+    expect(graph.nodes[INITIAL_WRANGLE]?.parms).toEqual({ group: "", class: "points", snippet: DEFAULT_WRANGLE_SNIPPET });
     expect(graph.nodes[INITIAL_WRANGLE]?.flags.display).toBe(true);
     expect(graph.nodes[INITIAL_SOURCE]?.flags.display).toBeUndefined();
     expect(graph.wires).toHaveLength(1);

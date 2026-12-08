@@ -2,8 +2,8 @@
 // conversions between numbers and strings, string concatenation, `~=` and
 // `printf`. Pure functions except `printf`, which appends to the run's log;
 // strings and the log are bounded (runtime-limits.ts).
+import { globMatch } from "../geometry/index.js";
 import { formatG, formatPrintf } from "./format.js";
-import { globMatch } from "./glob.js";
 import { MAX_LOG_LINES, MAX_STRING_LENGTH, LOG_TRUNCATED, runLimit } from "./runtime-limits.js";
 import { isAscii } from "./runtime-utf8.js";
 

@@ -13,6 +13,9 @@
 import {
   elementCount,
   emptyGeometry,
+  groupTableOf,
+  isEveryElement,
+  patternMask,
   withAttribute,
   withGroup,
   type ElementClass,
@@ -42,6 +45,12 @@ export type RunOptions = {
   readonly parms?: Readonly<Record<string, ParmValue>>;
   /** Loop iterations the whole run may take (all elements together). */
   readonly loopLimit?: number;
+  /**
+   * A group pattern (`patternMask`) of the run-over class: the snippet runs only for
+   * the elements it selects; the others keep their values. Empty or absent: every
+   * element. Ignored when running over detail.
+   */
+  readonly group?: string;
 };
 
 export type RunResult = {
@@ -84,7 +93,7 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     loopLimit: options.loopLimit ?? DEFAULT_LOOP_LIMIT,
   };
   try {
-    runClass.run(input, program.factory(ctx));
+    runClass.run(input, program.factory(ctx), groupMask(input, runClass.elementClass, options.group));
   } catch (error) {
     const message =
       error === LOOP_LIMIT_REACHED
@@ -99,6 +108,11 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
   }
   geometry = applyEdits(geometry, ctx.edits);
   return { geometry, problems: warnings, log: logLines(log) };
+}
+
+function groupMask(input: Geometry, elementClass: ElementClass, group: string | undefined): Uint8Array | undefined {
+  if (group === undefined || isEveryElement(group) || elementClass === "detail") return undefined;
+  return patternMask(groupTableOf(input, elementClass), group);
 }
 
 /** All printed text split into lines (at most MAX_LOG_LINES and a note); a final newline does not make an empty line. */

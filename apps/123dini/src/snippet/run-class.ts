@@ -31,8 +31,11 @@ export type LookupStep = { readonly elementClass: ElementClass; readonly row: Ro
 export type RunClass = {
   readonly elementClass: ElementClass;
   readonly lookup: readonly LookupStep[];
-  /** Calls `element` once per element of `geometry`, in order. */
-  readonly run: (geometry: Geometry, element: ElementFunction) => void;
+  /**
+   * Calls `element` once per element of `geometry`, in order; with `only`, just for
+   * the elements whose byte in it is 1 (the node's Group). Detail ignores `only`.
+   */
+  readonly run: (geometry: Geometry, element: ElementFunction, only?: Uint8Array) => void;
 };
 
 const DETAIL_STEP: LookupStep = { elementClass: "detail", row: "detail" };
@@ -44,11 +47,12 @@ function vertexCount(primStart: Int32Array, prim: number): number {
 const POINTS: RunClass = {
   elementClass: "point",
   lookup: [{ elementClass: "point", row: "element" }, DETAIL_STEP],
-  run(geometry, element) {
+  run(geometry, element, only) {
     const count = elementCount(geometry, "point");
     const firstVertex = pointFirstVertexIndex(geometry);
     const prims = pointPrimitiveIndex(geometry);
     for (let i = 0; i < count; i++) {
+      if (only !== undefined && only[i] !== 1) continue;
       const prim = prims[i] as number;
       element(i, i, prim, firstVertex[i] as number, vertexCount(geometry.primStart, prim));
     }
@@ -63,11 +67,12 @@ const VERTICES: RunClass = {
     { elementClass: "primitive", row: "primitive" },
     DETAIL_STEP,
   ],
-  run(geometry, element) {
+  run(geometry, element, only) {
     const count = elementCount(geometry, "vertex");
     const prims = vertexPrimitiveIndex(geometry);
     const { vertexPoint, primStart } = geometry;
     for (let v = 0; v < count; v++) {
+      if (only !== undefined && only[v] !== 1) continue;
       const prim = prims[v] as number;
       element(v, vertexPoint[v] as number, prim, v, vertexCount(primStart, prim));
     }
@@ -77,10 +82,11 @@ const VERTICES: RunClass = {
 const PRIMITIVES: RunClass = {
   elementClass: "primitive",
   lookup: [{ elementClass: "primitive", row: "element" }, DETAIL_STEP],
-  run(geometry, element) {
+  run(geometry, element, only) {
     const count = elementCount(geometry, "primitive");
     const { vertexPoint, primStart } = geometry;
     for (let p = 0; p < count; p++) {
+      if (only !== undefined && only[p] !== 1) continue;
       const n = vertexCount(primStart, p);
       const first = n > 0 ? (primStart[p] as number) : -1;
       element(p, first < 0 ? -1 : (vertexPoint[first] as number), p, first, n);

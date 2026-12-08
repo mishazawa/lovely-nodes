@@ -1,8 +1,7 @@
 import { describe, expect, it } from "vitest";
-import { checkGeometry, geometryFromArrays, type ElementClass, type Geometry } from "../geometry/index.js";
+import { checkGeometry, geometryFromArrays, patternMask, type ElementClass, type Geometry } from "../geometry/index.js";
 import { evaluateExpression } from "./expression.js";
 import { runSnippet, type RunResult } from "./run.js";
-import { patternMask } from "./runtime-groups.js";
 import { compileOk } from "./snippet.test-helpers.js";
 
 function grouped(): Geometry {

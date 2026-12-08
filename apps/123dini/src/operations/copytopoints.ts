@@ -1,6 +1,16 @@
 // Copy to Points: one copy of the first input on every point of the second.
-import { copyGeometry, emptyGeometry, pointInstanceMatrices, positions, translation, type Geometry, type Matrix4 } from "../geometry/index.js";
-import { toggleParm, type Operation, type OperationDeclaration } from "./declaration.js";
+import {
+  copyGeometry,
+  emptyGeometry,
+  isEveryElement,
+  patternMask,
+  pointInstanceMatrices,
+  positions,
+  translation,
+  type Geometry,
+  type Matrix4,
+} from "../geometry/index.js";
+import { stringParm, toggleParm, type Operation, type OperationDeclaration } from "./declaration.js";
 
 /** Most points a result may have: beyond it the page would stall. */
 const MAX_POINTS = 20_000_000;
@@ -16,6 +26,13 @@ export const copyToPointsDeclaration: OperationDeclaration = {
     { label: "Target Points", required: true },
   ],
   parms: [
+    {
+      name: "targetgroup",
+      label: "Target Points",
+      kind: "string",
+      default: "",
+      help: "Which points of the second input get a copy: point group names, globs, numbers and ranges, `^` to exclude. Empty: every point.",
+    },
     {
       name: "transform",
       label: "Transform Using Target Point Orientations",
@@ -35,6 +52,11 @@ export const copyToPoints: Operation = {
       return { geometry: emptyGeometry(), problems: [{ severity: "error", message: "both inputs must be connected" }], log: [] };
     }
     let matrices = toggleParm(parms, "transform", true) ? pointInstanceMatrices(target) : positionsOnly(target);
+    const targetGroup = stringParm(parms, "targetgroup", "");
+    if (!isEveryElement(targetGroup)) {
+      const mask = patternMask(target.points, targetGroup);
+      matrices = matrices.filter((_, point) => mask[point] === 1);
+    }
     const problems = [];
     if (source.points.count * matrices.length > MAX_POINTS) {
       const fit = Math.floor(MAX_POINTS / Math.max(1, source.points.count));
