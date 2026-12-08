@@ -30,6 +30,7 @@ import { generateExpression, outName, structFactory, structLiteral, type Generat
 import type { Geometry } from "../geometry/index.js";
 import type { GeometryEdits } from "./runtime-geometry.js";
 import type { Helpers } from "./runtime-helpers.js";
+import type { PointSearch } from "./runtime-spatial.js";
 import type { BindingInfo, BuiltinName, TExpr, TFunction, TStruct, TypedProgram } from "./typed.js";
 import { componentCount, type Type } from "./types.js";
 
@@ -72,6 +73,8 @@ export type ProgramContext = {
   readonly inputs: readonly (Geometry | undefined)[];
   /** Changes to the geometry the run has queued (`addpoint`); the runtime applies them after the last element. */
   readonly edits: GeometryEdits;
+  /** Search grids of the inputs' points, built on the first spatial query (`nearpoint`, `pcfind`). */
+  readonly pointSearch: PointSearch;
   readonly numpt: number;
   readonly numprim: number;
   readonly numelem: number;

@@ -9,6 +9,7 @@ import { loopLimit } from "./runtime-limits.js";
 import { fit, fitv } from "./runtime-math.js";
 import { noise, vnoise } from "./runtime-noise.js";
 import { atof, atoi, cat, fmod, ftoa, ftoi, idiv, imod, match, printf, strlen } from "./runtime-scalar.js";
+import { nearpoint, nearpoints, pcfind } from "./runtime-spatial.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
   add,
@@ -106,6 +107,9 @@ export const HELPERS = {
   vnoise,
   geoattrib,
   addpoint,
+  nearpoint,
+  nearpoints,
+  pcfind,
 } as const;
 
 export type Helpers = typeof HELPERS;

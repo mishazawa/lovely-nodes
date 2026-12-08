@@ -47,3 +47,7 @@ export {
   quadFixture,
 } from "./fixtures.js";
 export type { FixtureName } from "./fixtures.js";
+export { nearestPointsBruteForce } from "./nearestPoints.js";
+export type { PointQuery } from "./nearestPoints.js";
+export { nearestPointsInGrid, pointGrid } from "./pointGrid.js";
+export type { PointGrid } from "./pointGrid.js";
