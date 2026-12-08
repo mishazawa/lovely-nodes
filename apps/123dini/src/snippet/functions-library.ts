@@ -30,11 +30,18 @@ import { geometryFunctions } from "./functions-geometry.js";
 import { hedgeFunctions } from "./functions-hedge.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
-import { vectorFunctions } from "./functions-vector.js";
+import { stringFunctions } from "./functions-string.js";
 import { topologyFunctions } from "./functions-topology.js";
+import { vectorFunctions } from "./functions-vector.js";
 
 /** Functions that need nothing but their arguments. */
-const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions(), ...vectorFunctions()];
+const PURE: readonly FunctionEntry[] = [
+  ...CORE_FUNCTIONS.values(),
+  ...mathFunctions(),
+  ...vectorFunctions(),
+  ...noiseFunctions(),
+  ...stringFunctions(),
+];
 
 /** Every function of a snippet. */
 export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([
