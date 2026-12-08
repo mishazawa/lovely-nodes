@@ -165,4 +165,25 @@ describe("cook session", () => {
     cook(session, edit(edited, [{ type: "flag/set", path: INITIAL_SOURCE, flag: "lock", value: false }]), null, false, 1);
     expect(session.stash().has(`lock:${INITIAL_SOURCE}`)).toBe(false);
   });
+
+  it("reads an imported file into the stash, and a File node of that name outputs it", () => {
+    const changes: [GeometryStash, GeometryStash][] = [];
+    const session = createCookSession(EMPTY_STASH, (before, after) => changes.push([before, after]));
+    const graph = edit(initialGraph(nodeTypes), [
+      { type: "node/create", nodeType: nodeTypeRefOf("file"), parent: "/", name: "file1", parms: { file: "tri.obj" }, flags: { display: true } },
+    ]);
+    const missing = cook(session, graph);
+    expect(missing.problems.map((problem) => problem.message)).toEqual(["'tri.obj' is not read in this browser: press Open File… and pick it again"]);
+
+    const imported = session.handle({ type: "import", id: 9, name: "tri.obj", text: "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\nf 1 2 8\n" }).reply;
+    expect(imported).toEqual({ type: "import", id: 9, read: true, problems: ["skipped a face naming a point that does not exist"] });
+    expect(changes).toHaveLength(1);
+    const read = cook(session, graph);
+    expect(read.problems).toEqual([]);
+    expect(read.displayGeometry?.geometry?.primitives.count).toBe(1);
+
+    const empty = session.handle({ type: "import", id: 10, name: "notes.txt", text: "hello" }).reply;
+    expect(empty).toMatchObject({ type: "import", read: false });
+    expect(changes).toHaveLength(1);
+  });
 });

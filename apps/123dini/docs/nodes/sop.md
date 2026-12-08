@@ -20,6 +20,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [Curve](#curve) | `curve` |  | Creates one polyline through the points listed in Coordinates, open unless Close is on. |
 | [Divide](#divide) | `divide` |  | Splits polygons into convex pieces of at most a number of sides; with 3 it triangulates. |
+| [File](#file) | `file` |  | Reads geometry from a Wavefront .obj file: polygons, polylines, uv, normals, point colours, and g/o names as primitive groups. |
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
 | [Fuse](#fuse) | `fuse` |  | Merges points closer than a distance into one, at their average position, and cleans up what that leaves behind. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
@@ -418,6 +419,25 @@ Splits polygons into convex pieces of at most a number of sides; with 3 it trian
 | Group | `group` | string | (empty) | Primitives to divide: a pattern, empty for all. |
 | Convex Polygons | `convex` | toggle | `true` | Split polygons into convex pieces. Off: the geometry passes through. |
 | Maximum Edges | `numedges` | int | `3` | The most sides a piece may have, at least 3. A convex polygon with no more sides stays as it is. |
+
+## File
+
+`sop::file::v1` · new nodes are named `file1`, `file2`, … · Tab finds it by `file`, `import`, `obj`, `read`, `load`
+
+Reads geometry from a Wavefront .obj file: polygons, polylines, uv, normals, point colours, and g/o names as primitive groups.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Geometry File | `file` | string | (empty) | The name of the file read, set by Open File…. Its geometry is kept in this browser. |
+| Open File… | `openfile` | button | none | Pick a Wavefront .obj file to read. Opening a file of the same name again replaces what was read. A button: pressing it tells the host, which does the work. |
 
 ## File Cache
 

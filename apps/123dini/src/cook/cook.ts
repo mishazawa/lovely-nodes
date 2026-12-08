@@ -131,10 +131,10 @@ function computeNode(operation: Operation, inputs: OperationInputs, parms: NodeP
 }
 
 /** The stashed geometry under `name`, or why there is none. */
-function loadStashed(stash: GeometryStash, name: string): OperationResult {
+function loadStashed(stash: GeometryStash, name: string, missing: string | undefined): OperationResult {
   if (name === "") return failed("Cache Name is empty", NOTHING_STASHED);
   const geometry = stash.get(name);
-  if (geometry === undefined) return failed(`nothing is cached under '${name}' yet`, NOTHING_STASHED);
+  if (geometry === undefined) return failed(missing ?? `nothing is cached under '${name}' yet`, NOTHING_STASHED);
   return { geometry, problems: [], log: [] };
 }
 
@@ -241,7 +241,7 @@ export function cook(
     // Parms first: they decide whether the inputs are needed at all.
     const parms = parmsIn(path, operation.declaration, frame);
     const use = operation.stash;
-    if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(key, path, loadStashed(stash, use.name(parms.parms)));
+    if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(key, path, loadStashed(stash, use.name(parms.parms), use.missing?.(parms.parms)));
 
     visiting.add(key);
     // The multi-input's wires follow the fixed inputs, numbered on with no gaps.

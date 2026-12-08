@@ -26,7 +26,9 @@ export type CookRequest =
   /** Cook one node and send its geometry with its draw buffers (a selector shows its input). */
   | { readonly type: "geometry"; readonly id: number; readonly graph: Graph; readonly path: Path }
   /** A button parm was pressed (File Cache's Save to Cache). */
-  | { readonly type: "press"; readonly id: number; readonly graph: Graph; readonly press: ButtonPress };
+  | { readonly type: "press"; readonly id: number; readonly graph: Graph; readonly press: ButtonPress }
+  /** A file picked with a File node's Open File…: read it into the stash under its name. */
+  | { readonly type: "import"; readonly id: number; readonly name: string; readonly text: string };
 
 /**
  * A cooked geometry as the main thread gets it. `key` names the geometry object in the
@@ -74,11 +76,20 @@ export type PressReply = {
   readonly problems: readonly CookProblem[];
 };
 
+export type ImportReply = {
+  readonly type: "import";
+  readonly id: number;
+  /** False when the file held no geometry at all. */
+  readonly read: boolean;
+  /** What was skipped while reading, or why nothing was read. */
+  readonly problems: readonly string[];
+};
+
 /** Something the worker tells the app unasked: stored stash that could not be opened or written. */
 export type WorkerNotice = { readonly type: "notice"; readonly notice: SceneNotice };
 
 /** A request the worker could not answer: an exception escaped (a bug), reported instead of a reply. */
 export type FailedReply = { readonly type: "failed"; readonly id: number; readonly message: string };
 
-export type CookResponse = CookReply | GeometryReply | PressReply | FailedReply;
+export type CookResponse = CookReply | GeometryReply | PressReply | ImportReply | FailedReply;
 export type WorkerMessage = CookResponse | WorkerNotice;

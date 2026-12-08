@@ -4,7 +4,7 @@ import { nodeTypeRefOf, nodeTypes } from "../adapter/index.js";
 import { EMPTY_COOK_CACHE, EMPTY_STASH } from "../cook/index.js";
 import { cookDisplay } from "./cookDisplay.js";
 import { INITIAL_SOURCE, INITIAL_WRANGLE, initialGraph } from "./initialGraph.js";
-import { pressButton } from "./pressButton.js";
+import { opensFile, pressButton } from "./pressButton.js";
 
 function edit(graph: Graph, commands: readonly Command[]): Graph {
   const result = applyTransaction(graph, commands, nodeTypes);
@@ -44,5 +44,20 @@ describe("pressButton", () => {
   it("leaves other buttons and nodes alone", () => {
     expect(pressButton(withCache("shape"), { path: "/filecache1", parm: "other" }, EMPTY_COOK_CACHE, EMPTY_STASH)).toBeUndefined();
     expect(pressButton(withCache("shape"), { path: INITIAL_WRANGLE, parm: "savetocache" }, EMPTY_COOK_CACHE, EMPTY_STASH)).toBeUndefined();
+  });
+});
+
+describe("opensFile", () => {
+  it("is a File node's Open File… only", () => {
+    const graph = edit(withCache("x"), [{ type: "node/create", nodeType: nodeTypeRefOf("file"), parent: "/", name: "file1", parms: {} }]);
+    expect(opensFile(graph, { path: "/file1", parm: "openfile" })).toBe(true);
+    expect(opensFile(graph, { path: "/filecache1", parm: "openfile" })).toBe(false);
+    expect(opensFile(graph, save)).toBe(false);
+    expect(opensFile(graph, { path: "/missing", parm: "openfile" })).toBe(false);
+  });
+
+  it("leaves Open File… to the app: pressButton does not handle it", () => {
+    const graph = edit(withCache("x"), [{ type: "node/create", nodeType: nodeTypeRefOf("file"), parent: "/", name: "file1", parms: {} }]);
+    expect(pressButton(graph, { path: "/file1", parm: "openfile" }, EMPTY_COOK_CACHE, EMPTY_STASH)).toBeUndefined();
   });
 });
