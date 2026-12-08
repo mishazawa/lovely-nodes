@@ -10,6 +10,7 @@ describe("node types from declarations", () => {
       "sop::attribwrangle::v1",
       "sop::blast::v1",
       "sop::box::v1",
+      "sop::circle::v1",
       "sop::copytopoints::v1",
       "sop::curve::v1",
       "sop::filecache::v1",
@@ -17,7 +18,10 @@ describe("node types from declarations", () => {
       "sop::groupcreate::v1",
       "sop::line::v1",
       "sop::merge::v1",
+      "sop::sphere::v1",
       "sop::testgeometry::v1",
+      "sop::torus::v1",
+      "sop::tube::v1",
       "sop::xform::v1",
     ]);
   });

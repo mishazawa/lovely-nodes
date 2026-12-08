@@ -13,6 +13,10 @@ import { groupCreate } from "./groupcreate.js";
 import { line } from "./line.js";
 import { merge } from "./merge.js";
 import { testGeometry } from "./testgeometry.js";
+import { circle } from "./circle.js";
+import { sphere } from "./sphere.js";
+import { torus } from "./torus.js";
+import { tube } from "./tube.js";
 import { xform } from "./xform.js";
 
 export { cleanResult, menuToken, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
@@ -44,7 +48,11 @@ export { groupCreate, groupCreateDeclaration } from "./groupcreate.js";
 export { line, lineDeclaration } from "./line.js";
 export { merge, mergeDeclaration } from "./merge.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
+export { circle, circleDeclaration } from "./circle.js";
+export { sphere, sphereDeclaration } from "./sphere.js";
+export { torus, torusDeclaration } from "./torus.js";
+export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, copyToPoints, curve, fileCache, grid, groupCreate, line, merge, testGeometry, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, fileCache, grid, groupCreate, line, merge, sphere, testGeometry, torus, tube, xform];
