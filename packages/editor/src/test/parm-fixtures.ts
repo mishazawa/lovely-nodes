@@ -7,7 +7,7 @@ export const parmTypes: NodeTypeRegistry = createRegistry([
   {
     type: "test::blend::v1",
     inputs: [{ accepts: ["video"], label: "Base" }],
-    multiInput: { accepts: ["video"], label: "Layer", min: 2 },
+    multiInput: { accepts: ["video"], label: "Layer", min: 2, help: "Laid over the base in wire order." },
     outputs: [{ type: "video" }],
     parms: [],
   },
@@ -16,7 +16,7 @@ export const parmTypes: NodeTypeRegistry = createRegistry([
     type: "test::knobs::v1",
     label: "Knob Box",
     description: "Every kind of parm, for tests.",
-    inputs: [{ accepts: ["video"], label: "Main" }, { accepts: ["video"] }],
+    inputs: [{ accepts: ["video"], label: "Main", help: "The picture the knobs act on." }, { accepts: ["video"] }],
     outputs: [{ type: "video" }],
     minInputs: 1,
     parms: [

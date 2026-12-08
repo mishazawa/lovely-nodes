@@ -9,7 +9,10 @@ export type PortType = string;
 export type InputPort = {
   /** Port types this input accepts; `*` accepts anything. */
   readonly accepts: readonly PortType[];
+  /** A short name for the Parameter panel's input row, e.g. `Geometry`; `Input N` without one. */
   readonly label?: string;
+  /** One or two sentences for the editor's tooltip and the node reference: what the input takes and how the node uses it. */
+  readonly help?: string;
 };
 
 /**
@@ -24,6 +27,8 @@ export type MultiInputPort = InputPort & {
 export type OutputPort = {
   readonly type: PortType;
   readonly label?: string;
+  /** One or two sentences for the node reference: what comes out of this output. */
+  readonly help?: string;
 };
 
 export type ParmKind = "int" | "float" | "string" | "toggle" | "menu";

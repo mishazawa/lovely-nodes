@@ -70,6 +70,8 @@ export const FLOAT_SLIDER_STEPS = 100;
 export type PanelInput = {
   readonly index: number;
   readonly label: string;
+  /** The port's `help`, the label's tooltip; null when it has none. */
+  readonly help: string | null;
   readonly required: boolean;
   /** The output wired into this input, or null when it is empty. */
   readonly source: OutputRef | null;
@@ -131,6 +133,7 @@ export function parmPanelModel(
       inputs.push({
         index,
         label: port.label ?? `Input ${index + firstNumber}`,
+        help: port.help ?? null,
         required: index < required,
         source: sourceOf(graph, path, index),
         multi: false,
@@ -175,6 +178,7 @@ function namesParm(problem: EditorProblem, parm: string): boolean {
  */
 function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInputPort): PanelInput[] {
   const min = port.min ?? 0;
+  const help = port.help ?? null;
   const sources: OutputRef[] = [];
   let source = sourceOf(graph, path, first);
   while (source !== null) {
@@ -183,11 +187,12 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }
   if (sources.length === 0) {
     const label = port.label ?? `Input ${first}`;
-    return [{ index: first, label, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
+    return [{ index: first, label, help, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
   }
   return sources.map((source, position) => ({
     index: first + position,
     label: port.label === undefined ? `Input ${first + position}` : `${port.label} ${position + 1}`,
+    help,
     required: position < min,
     source,
     multi: true,

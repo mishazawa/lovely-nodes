@@ -292,3 +292,47 @@ describe("Parameter panel: problems and changes from outside", () => {
     expect(editorStore.canUndo()).toBe(false);
   });
 });
+
+describe("Parameter panel: long labels and help", () => {
+  const longLabel = "Geometry to process with the wrangle, read with @opinput1_name";
+  const types: NodeTypeRegistry = createRegistry([
+    { type: "test::source::v1", inputs: [], outputs: [{ type: "geo" }], parms: [] },
+    {
+      type: "test::wrangle::v1",
+      inputs: [
+        { accepts: ["geo"], label: longLabel },
+        { accepts: ["geo"], label: "Geometry", help: "What the snippet runs over." },
+      ],
+      outputs: [],
+      minInputs: 0,
+      parms: [{ name: "snippet", label: "Snippet", type: "string", default: "" }],
+    },
+  ]);
+  const graph: Graph = { nodes: { "/w": { type: "test::wrangle::v1", parms: { snippet: "" }, flags: { display: true } } }, wires: [] };
+
+  function labelCell(element: HTMLElement, text: string): HTMLTableCellElement {
+    const cells = Array.from(element.querySelectorAll<HTMLTableCellElement>("td.ln-parm-label"));
+    const found = cells.find((cell) => cell.textContent === text);
+    if (found === undefined) throw new Error(`no label ${text}`);
+    return found;
+  }
+
+  it("cuts a label longer than the column with an ellipsis, its full text the tooltip", () => {
+    const { element } = mount(graph, types, "/w");
+    const cell = labelCell(element, longLabel);
+    const text = cell.querySelector<HTMLElement>(".ln-parm-label-text");
+    expect(text).not.toBeNull();
+    expect(text!.scrollWidth).toBeGreaterThan(text!.clientWidth);
+    expect(getComputedStyle(text!).textOverflow).toBe("ellipsis");
+    expect(cell.getBoundingClientRect().width).toBeLessThan(200);
+    expect(cell.title).toBe(longLabel);
+  });
+
+  it("shows an input's help as the tooltip under its label, the label marked", () => {
+    const { element } = mount(graph, types, "/w");
+    const cell = labelCell(element, "Geometry");
+    expect(cell.title).toBe("Geometry\nWhat the snippet runs over.");
+    expect(cell.classList.contains("ln-has-help")).toBe(true);
+    expect(labelCell(element, "Snippet").classList.contains("ln-has-help")).toBe(false);
+  });
+});

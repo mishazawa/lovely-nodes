@@ -59,6 +59,20 @@ describe("nodeReferenceMarkdown", () => {
     expect(page).toContain("| note | `note` | string | (empty) |  |");
   });
 
+  it("adds a port's help after its line", () => {
+    const wrangle: NodeType = {
+      type: "demo::wrangle::v1",
+      inputs: [{ accepts: ["geo"], label: "Geometry", help: "What the snippet runs over." }],
+      multiInput: { accepts: ["geo"], label: "Extra", help: "Read with `@opinput1_name`." },
+      outputs: [{ type: "geo", help: "The geometry | changed." }],
+      parms: [],
+    };
+    const text = nodeReferenceMarkdown([wrangle], { title: "t" });
+    expect(text).toContain("- 0: Geometry, geo, required — What the snippet runs over.");
+    expect(text).toContain("- 1 on: multi-input, Extra, any number of geo, in wire order — Read with `@opinput1_name`.");
+    expect(text).toContain("- 0: geo — The geometry \\| changed.");
+  });
+
   it("shows a default that is an expression as its text, marked as one", () => {
     const scaled: NodeType = {
       type: "demo::scaled::v1",

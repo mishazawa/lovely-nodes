@@ -12,8 +12,8 @@ export type NodeReferenceOptions = {
 /**
  * A Markdown reference page for `nodeTypes`, in the order given: an index
  * table, then one section per type with its description, inputs, outputs and
- * parms. Built from the types' `label`, `description`, `aliases` and parm
- * `help`, so an adapter's reference cannot drift from its code.
+ * parms. Built from the types' `label`, `description`, `aliases` and the
+ * `help` of parms and ports, so an adapter's reference cannot drift from its code.
  */
 export function nodeReferenceMarkdown(nodeTypes: readonly NodeType[], options: NodeReferenceOptions): string {
   const lines: string[] = [`# ${options.title}`, ""];
@@ -54,7 +54,7 @@ function typeSection(nodeType: NodeType): string[] {
   } else {
     lines.push("**Outputs:**", "");
     nodeType.outputs.forEach((port, index) => {
-      lines.push(`- ${index}: ${port.label === undefined ? "" : `${port.label}, `}${port.type}`);
+      lines.push(`- ${index}: ${port.label === undefined ? "" : `${port.label}, `}${port.type}${helpText(port.help)}`);
     });
     lines.push("");
   }
@@ -76,17 +76,22 @@ function inputLines(nodeType: NodeType): string[] {
   const lines: string[] = [];
   nodeType.inputs.forEach((port, index) => {
     const name = port.label === undefined ? "" : `${port.label}, `;
-    lines.push(`- ${index}: ${name}${acceptsText(port)}${index < required ? ", required" : ", optional"}`);
+    lines.push(`- ${index}: ${name}${acceptsText(port)}${index < required ? ", required" : ", optional"}${helpText(port.help)}`);
   });
   const multi = nodeType.multiInput;
   if (multi !== undefined) {
     const min = multi.min ?? 0;
     const name = multi.label === undefined ? "" : `${multi.label}, `;
     const count = min > 0 ? `at least ${String(min)}` : "any number";
-    lines.push(`- ${String(nodeType.inputs.length)} on: multi-input, ${name}${count} of ${acceptsText(multi)}, in wire order`);
+    lines.push(`- ${String(nodeType.inputs.length)} on: multi-input, ${name}${count} of ${acceptsText(multi)}, in wire order${helpText(multi.help)}`);
   }
   if (lines.length === 0) return ["**Inputs:** none.", ""];
   return ["**Inputs:**", "", ...lines, ""];
+}
+
+/** A port's help after its description, on the same list line. */
+function helpText(help: string | undefined): string {
+  return help === undefined ? "" : ` — ${cell(help)}`;
 }
 
 function acceptsText(port: InputPort): string {

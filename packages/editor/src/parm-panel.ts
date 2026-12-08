@@ -318,19 +318,14 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       const fields = [inputSource(input)];
       if (input.multi && input.source !== null) fields.push(...reorderButtons(model.path, input));
       const inputRow = row(input.required ? `${input.label} *` : input.label, ...fields);
+      showHelp(inputRow, input.label, input.help);
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
     model.parms.forEach((parm, index) => {
       const parmRow = row(parm.label, parmField(model.path, parm));
       if (parm.severity !== null) parmRow.classList.add(parm.severity === "error" ? "ln-parm-error" : "ln-parm-warning");
-      if (parm.help !== null) {
-        const labelCell = parmRow.cells[0];
-        if (labelCell !== undefined) {
-          labelCell.title = parm.help;
-          labelCell.classList.add("ln-has-help");
-        }
-      }
+      showHelp(parmRow, parm.label, parm.help);
       if (index === 0) parmRow.classList.add("ln-section");
       if (parm.multiline) parmRow.classList.add("ln-multiline");
       table.append(parmRow);
@@ -367,15 +362,31 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return button;
   }
 
+  /**
+   * A row: the label, cut with an ellipsis when it is longer than the label
+   * column (its full text is the tooltip), then the fields.
+   */
   function row(label: string, ...fields: HTMLElement[]): HTMLTableRowElement {
     const tr = document.createElement("tr");
     const labelCell = document.createElement("td");
     labelCell.className = "ln-parm-label";
-    labelCell.textContent = label;
+    labelCell.title = label;
+    const text = document.createElement("span");
+    text.className = "ln-parm-label-text";
+    text.textContent = label;
+    labelCell.append(text);
     const fieldCell = document.createElement("td");
     fieldCell.append(...fields);
     tr.append(labelCell, fieldCell);
     return tr;
+  }
+
+  /** A parm's or input's `help` as the label's tooltip, under its name, with the label marked as having help. */
+  function showHelp(tr: HTMLTableRowElement, label: string, help: string | null): void {
+    const labelCell = tr.cells[0];
+    if (help === null || labelCell === undefined) return;
+    labelCell.title = `${label}\n${help}`;
+    labelCell.classList.add("ln-has-help");
   }
 
   function nameField(model: ParmPanelModel): HTMLElement {
