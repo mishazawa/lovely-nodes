@@ -1,8 +1,8 @@
-import { validate } from "@lovely-nodes/core";
+import { createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
 import { graphOf, node, subnet, subnetTypes, wire } from "./test/fixtures.js";
-import { blendGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import { blendGraph, cacheGraph, knobsGraph, knobsParms, parmTypes } from "./test/parm-fixtures.js";
 
 describe("parmPanelModel", () => {
   it("lists what feeds each input of a subnet, numbered from 1", () => {
@@ -64,8 +64,8 @@ describe("parmPanelModel", () => {
       problems: [],
     });
     expect(model?.inputs).toEqual([
-      { index: 0, label: "Main", required: true, source: { node: "/src", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
-      { index: 1, label: "Input 1", required: false, source: null, multi: false, canMoveUp: false, canMoveDown: false },
+      { index: 0, label: "Main", help: "The picture the knobs act on.", required: true, source: { node: "/src", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
+      { index: 1, label: "Input 1", help: null, required: false, source: null, multi: false, canMoveUp: false, canMoveDown: false },
     ]);
     expect(model?.parms.map((parm) => [parm.name, parm.label, parm.kind, parm.value])).toEqual([
       ["count", "Count", "int", 3],
@@ -94,6 +94,87 @@ describe("parmPanelModel", () => {
     expect(model?.problems.map((problem) => problem.type)).toEqual(["invalid-menu-token"]);
   });
 
+  it("shows an expression's text as a read-only expression field on every kind, with no slider", () => {
+    const base = knobsGraph();
+    const knobs = base.nodes["/knobs"];
+    if (knobs === undefined) throw new Error("fixture");
+    const parms = { count: { expr: "(ch ../knobs/gain)" }, gain: { expr: "" }, title: { expr: "(ch loop)" }, loop: { expr: "1" }, dir: { expr: "x" } };
+    const graph = { ...base, nodes: { ...base.nodes, "/knobs": { ...knobs, parms } } };
+    const model = parmPanelModel(graph, parmTypes, "/knobs", validate(graph, parmTypes));
+    expect(model?.parms.map((parm) => [parm.name, parm.expression, parm.slider, parm.readOnly])).toEqual([
+      ["count", "(ch ../knobs/gain)", null, false],
+      ["gain", "", null, false],
+      ["title", "(ch loop)", null, false],
+      ["loop", "1", null, false],
+      ["dir", "x", null, false],
+    ]);
+    // The menu offers its items to replace the expression with, and nothing invalid.
+    expect(model?.parms.find((parm) => parm.name === "dir")?.menu.map((option) => option.valid)).toEqual([true, true]);
+    expect(model?.problems).toEqual([]);
+  });
+
+  it("marks a string parm whose template says multiline, and no other kind", () => {
+    const types = createRegistry([
+      {
+        type: "test::wrangle::v1",
+        inputs: [],
+        outputs: [],
+        parms: [
+          { name: "snippet", type: "string", default: "", multiline: true },
+          { name: "group", type: "string", default: "" },
+          { name: "count", type: "int", default: 1, multiline: true },
+        ],
+      },
+    ]);
+    const graph = graphOf({ "/w": { type: "test::wrangle::v1", parms: { snippet: "a = 1;\nb = 2;", group: "", count: 1 }, flags: {} } });
+    const model = parmPanelModel(graph, types, "/w", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.multiline])).toEqual([
+      ["snippet", true],
+      ["group", false],
+      ["count", false],
+    ]);
+    expect(model?.parms[0]?.value).toBe("a = 1;\nb = 2;");
+  });
+
+  it("lists the host's problems of the node after validate's and marks the parms they name", () => {
+    const graph = { ...knobsGraph(), wires: [] };
+    const problems = [
+      ...validate(graph, parmTypes),
+      { type: "adapter", path: "/knobs", severity: "warning", message: "title is long", parm: "title" } as const,
+      { type: "adapter", path: "/knobs", severity: "warning", message: "gain clips", parm: "gain" } as const,
+      { type: "adapter", path: "/knobs", severity: "error", message: "gain is not a number here", parm: "gain" } as const,
+      { type: "adapter", path: "/knobs", severity: "error", message: "cook failed" } as const,
+      { type: "adapter", path: "/src", severity: "error", message: "no such file", parm: "title" } as const,
+    ];
+    const model = parmPanelModel(graph, parmTypes, "/knobs", problems);
+    expect(model?.problems.map((problem) => (problem.type === "adapter" ? problem.message : problem.type))).toEqual([
+      "empty-input",
+      "title is long",
+      "gain clips",
+      "gain is not a number here",
+      "cook failed",
+    ]);
+    expect(model?.parms.map((parm) => [parm.name, parm.severity])).toEqual([
+      ["count", null],
+      ["gain", "error"],
+      ["title", "warning"],
+      ["loop", null],
+      ["dir", null],
+    ]);
+  });
+
+  it("marks the parm a problem of validate names", () => {
+    const graph = graphOf({ "/knobs": { type: "test::knobs::v1", parms: { ...knobsParms, title: { expr: "(ch ../gone/x)" } }, flags: {} } });
+    const model = parmPanelModel(graph, parmTypes, "/knobs", validate(graph, parmTypes));
+    expect(model?.parms.find((parm) => parm.name === "title")?.severity).toBe("error");
+    expect(model?.parms.find((parm) => parm.name === "gain")?.severity).toBeNull();
+  });
+
+  it("gives a plain value no expression", () => {
+    const model = parmPanelModel(knobsGraph(), parmTypes, "/knobs", []);
+    expect(model?.parms.every((parm) => parm.expression === null)).toBe(true);
+  });
+
   it("keeps only the node's own problems", () => {
     const graph = { ...knobsGraph(), wires: [] };
     const problems = validate(graph, parmTypes);
@@ -106,16 +187,25 @@ describe("parmPanelModel", () => {
   it("lists a multi-input's wires in order after the fixed inputs, movable within the list", () => {
     const model = parmPanelModel(blendGraph(), parmTypes, "/blend", []);
     expect(model?.inputs).toEqual([
-      { index: 0, label: "Base", required: true, source: { node: "/a", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
-      { index: 1, label: "Layer 1", required: true, source: { node: "/a", output: 0 }, multi: true, canMoveUp: false, canMoveDown: true },
-      { index: 2, label: "Layer 2", required: true, source: { node: "/b", output: 0 }, multi: true, canMoveUp: true, canMoveDown: true },
-      { index: 3, label: "Layer 3", required: false, source: { node: "/c", output: 0 }, multi: true, canMoveUp: true, canMoveDown: false },
+      { index: 0, label: "Base", help: null, required: true, source: { node: "/a", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
+      { index: 1, label: "Layer 1", help: "Laid over the base in wire order.", required: true, source: { node: "/a", output: 0 }, multi: true, canMoveUp: false, canMoveDown: true },
+      { index: 2, label: "Layer 2", help: "Laid over the base in wire order.", required: true, source: { node: "/b", output: 0 }, multi: true, canMoveUp: true, canMoveDown: true },
+      { index: 3, label: "Layer 3", help: "Laid over the base in wire order.", required: false, source: { node: "/c", output: 0 }, multi: true, canMoveUp: true, canMoveDown: false },
     ]);
   });
 
   it("shows an empty multi-input as one unconnected row", () => {
     expect(parmPanelModel(blendGraph(), parmTypes, "/m", [])?.inputs).toEqual([
-      { index: 0, label: "Input 0", required: false, source: null, multi: true, canMoveUp: false, canMoveDown: false },
+      { index: 0, label: "Input 0", help: null, required: false, source: null, multi: true, canMoveUp: false, canMoveDown: false },
+    ]);
+  });
+
+  it("lists a button among the parms, holding nothing, with its help", () => {
+    const model = parmPanelModel(cacheGraph(), parmTypes, "/cache1", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.label, parm.kind, parm.value, parm.slider, parm.help])).toEqual([
+      ["file", "File", "string", "cache.bin", null, null],
+      ["save", "Save to Cache", "button", null, null, "Stores what comes in, in the host's memory."],
+      ["reload", "reload", "button", null, null, null],
     ]);
   });
 

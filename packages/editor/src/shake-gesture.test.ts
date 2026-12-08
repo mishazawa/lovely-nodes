@@ -1,10 +1,11 @@
 import { createStore, validate, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { cancelDrag } from "./cancel-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { EMPTY_BOXES_AND_NOTES } from "./boxes-notes.js";
+import { createEditorStore } from "./editor-store.js";
 import type { Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
-import { layoutChange, restorePositions } from "./history.js";
+import type { PointerModifiers } from "./intents.js";
 import type { Layout } from "./layout.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene } from "./scene.js";
@@ -66,21 +67,25 @@ function disconnect(to: string, input = 0): Command {
   return { type: "wire/disconnect", to: { node: to, input } };
 }
 
+const NONE: PointerModifiers = { shift: false, alt: false, cmd: false };
+
 /**
- * The network view's loop over a store and the editor history: the scene
- * shows the graph as the drag sees it (shaken wires gone); a node drag's
- * release dispatches its commands with the move as one entry, or records the
- * move alone; Esc cancels and the release that follows is not the gesture's.
+ * The pure gesture steps the network view's drags are made of, beside the
+ * same pointer input sent to an editor store over the store: the scene shows
+ * the graph as the drag sees it (shaken wires gone); the editor store's
+ * release dispatches a node drag's commands with the move as one entry, or
+ * records the move alone; Esc cancels and the release that follows is not the
+ * gesture's. `positions` are the editor store's.
  */
 function editor(start: GestureState = IDLE) {
   const store = createStore({ graph, types: insertTypes });
-  const history = createEditorHistory(store);
+  const data = { layout, boxes: EMPTY_BOXES_AND_NOTES, navigation: { network: "/", views: {} } };
+  const editorStore = createEditorStore({ store, types: insertTypes, data });
+  if (start.selection.nodes.length > 0) editorStore.dispatch({ type: "selection/set", nodes: start.selection.nodes });
+  const mode = start.hold === "knife" ? "knife" : start.hold === "wireStroke" ? "wire-stroke" : undefined;
   let positions: Layout = layout;
   let state = start;
   let time = 0;
-  history.subscribe((change) => {
-    positions = restorePositions(positions, change.positions);
-  });
 
   function context(): GestureContext {
     const shown: Graph = graphWhileDragging(state, store.getGraph());
@@ -103,36 +108,34 @@ function editor(start: GestureState = IDLE) {
 
   return {
     store,
-    history,
+    editorStore,
     get state() {
       return state;
     },
     get positions() {
-      return positions;
+      return editorStore.getState().layout;
     },
     shownWires: () => context().scene.wires.length,
     press(point: Point): void {
       apply(pointerDown(state, context(), point, NO_MODIFIERS));
+      editorStore.dispatch(mode === undefined ? { type: "pointer/down", point, modifiers: NONE } : { type: "pointer/down", point, modifiers: NONE, mode });
     },
     move(point: Point, after = 10): void {
       time += after;
       apply(pointerMove(state, context(), point, NO_MODIFIERS, time));
+      editorStore.dispatch({ type: "pointer/move", point, modifiers: NONE, time });
     },
     /** Four quick 40 px strokes left and right around `point`, every 10 ms. */
     shake(point: Point): void {
       for (const dx of [10, 20, 30, 40, 30, 20, 10, 0, -10, 0, 10, 20, 30, 40, 30, 20, 10, 0]) this.move({ x: point.x + dx, y: point.y });
     },
     release(point: Point): void {
-      const drag = state.drag;
-      const result = pointerUp(state, context(), point, NO_MODIFIERS);
-      apply(result);
-      if (drag?.kind !== "nodes") return;
-      const move = layoutChange(drag.start, positions, drag.paths);
-      if (result.transaction === null) history.record(move);
-      else expect(history.dispatch(result.transaction, move).ok).toBe(true);
+      apply(pointerUp(state, context(), point, NO_MODIFIERS));
+      expect(editorStore.dispatch({ type: "pointer/up", point, modifiers: NONE }).ok).toBe(true);
     },
     escape(): void {
       apply(cancelDrag(state, context()));
+      editorStore.dispatch({ type: "gesture/cancel" });
     },
   };
 }
@@ -170,10 +173,10 @@ describe("shake a node out of a chain", () => {
     expect(wiresOf(view.store.getGraph())).toEqual(["/a.0 → /c.0", "/p.0 → /q.0"]);
     expect(view.positions["/b"]).toEqual({ x: 200, y: 385 });
 
-    expect(view.history.undo()).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
     expect(view.store.getGraph()).toEqual(graph);
     expect(view.positions["/b"]).toEqual(layout["/b"]);
-    expect(view.history.canUndo()).toBe(false);
+    expect(view.editorStore.canUndo()).toBe(false);
   });
 
   it("lets the loosened node drop onto a wire, in the same undo step", () => {
@@ -186,10 +189,10 @@ describe("shake a node out of a chain", () => {
     view.release(onPQ);
     expect(wiresOf(view.store.getGraph())).toEqual(["/a.0 → /c.0", "/b.0 → /q.0", "/p.0 → /b.0"]);
 
-    expect(view.history.undo()).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
     expect(view.store.getGraph()).toEqual(graph);
     expect(view.positions["/b"]).toEqual(layout["/b"]);
-    expect(view.history.canUndo()).toBe(false);
+    expect(view.editorStore.canUndo()).toBe(false);
   });
 
   it("shakes a dragged set out, keeping the wire between its nodes", () => {
@@ -202,7 +205,7 @@ describe("shake a node out of a chain", () => {
     expect(drag?.kind === "nodes" ? drag.insertable : null).toBe(false);
     view.release({ x: 260, y: 400 });
     expect(wiresOf(view.store.getGraph())).toEqual(["/b.0 → /c.0", "/p.0 → /q.0"]);
-    expect(view.history.undo()).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
     expect(view.store.getGraph()).toEqual(graph);
   });
 
@@ -218,7 +221,7 @@ describe("shake a node out of a chain", () => {
     // Esc let go of the pointer: the release that follows is not the gesture's.
     view.release(onPQ);
     expect(view.store.getGraph()).toBe(graph);
-    expect(view.history.canUndo()).toBe(false);
+    expect(view.editorStore.canUndo()).toBe(false);
   });
 
   it("ignores a shake of a node without wires", () => {

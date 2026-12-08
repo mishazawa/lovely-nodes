@@ -94,25 +94,30 @@ If your program can describe itself, as with `ffmpeg -h filter=<name>` or Python
 
 ## 3. Put them in an editor
 
-Register your types next to `coreNodeTypes` (subnets and dots), then mount the network view and the Parameter panel:
+Register your types next to `coreNodeTypes` (subnets and dots), then mount the editor: the network view and the Parameter panel over one editor store.
 
 ```ts
-import { coreNodeTypes, createRegistry, createStore, emptyGraph } from "@lovely-nodes/core";
-import { createEditorHistory, mountNetworkView, mountParmPanel } from "@lovely-nodes/editor";
+import { coreNodeTypes, createRegistry, emptyGraph } from "@lovely-nodes/core";
+import { mountEditor } from "@lovely-nodes/editor";
 
 const types = createRegistry([...magickNodeTypes, ...coreNodeTypes]);
-const store = createStore({ graph: emptyGraph(), types });
-const history = createEditorHistory(store);
-const network = mountNetworkView({ element: document.getElementById("network")!, store, history, types });
-mountParmPanel({ element: document.getElementById("parms")!, store, history, types, selection: network });
+const { editorStore } = mountEditor({
+  network: document.getElementById("network")!,
+  parms: document.getElementById("parms")!,
+  graph: emptyGraph(),
+  types,
+});
 
-store.subscribe(() => {
-  const result = compileMagick(store.getGraph(), types);
+editorStore.subscribe(({ graph, gesture }) => {
+  if (gesture !== null) return; // recompute once a drag is over; drop this line to follow sliders live
+  const result = compileMagick(graph, types);
   // Show result.args, or result.problems, next to the editor.
 });
 ```
 
-`playground/src/main.ts` adds persistence, load and save, and a compiled-command panel on top of this.
+`mountEditor` also takes `store` instead of `graph` (a core store you made), `data` (the editor data of a loaded scene file, from `loadSceneFile`), `keymap` and `shake`, and returns `{ store, editorStore, destroy }`. Listen to the editor store, not to core's: it passes core's events along with its own (`layout:changed`, `selection:changed`, `network:changed` and the rest), once per change. `createEditorStore`, `mountNetworkView` and `mountParmPanel` are the building blocks `mountEditor` puts together, for a page that lays them out its own way. To drive the editor from a script or an agent, send intents: `editorStore.dispatch({ type: "node/add", nodeType: "magick::resize::v1", at: { x: 0, y: 0 } })`.
+
+`playground/src/main.ts` adds persistence, load and save, the viewer rule inside subnets and a compiled-command panel on top of this.
 
 ## 4. Translate the graph
 

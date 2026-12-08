@@ -108,6 +108,8 @@ export function parseParmInput(template: ParmTemplate, input: string | boolean):
     }
     case "float":
       return parseNumber(input);
+    case "button":
+      return null;
   }
 }
 

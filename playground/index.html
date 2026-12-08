@@ -18,7 +18,7 @@
         <button id="save" type="button" title="Download the scene file: the graph JSON plus positions, boxes, notes and views">Save</button>
         <input id="file" type="file" accept=".json,application/json" hidden />
         <span class="divider"></span>
-        <label class="option" title="When a parm slider changes the graph: on every step, or once when let go">
+        <label class="option" title="When the command is recomputed while a parm slider or ladder is dragged: on every step, or once it is let go (the parm itself changes live either way)">
           Sliders update
           <select id="parm-update">
             <option value="live">live</option>
@@ -34,7 +34,7 @@
       <section class="bottom">
         <div>
           <div class="cmd-head">
-            <h3>ffmpeg command (display node)</h3>
+            <h3>ffmpeg command (display node<span id="command-node"></span>)</h3>
             <label class="toggle" title="Compile the graph as drawn: no rewrite passes (transform fusion off)">
               <input id="no-passes" type="checkbox" /> without optimisations
             </label>

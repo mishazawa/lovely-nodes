@@ -1,7 +1,9 @@
-import { nameOf, validate, type FlagName, type NodeTypeRegistry, type Path, type Store } from "@lovely-nodes/core";
+import { nameOf, type FlagName, type Path } from "@lovely-nodes/core";
+import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
-import type { EditorHistory } from "./editor-history.js";
-import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
+import type { EditorStore } from "./editor-store.js";
+import type { Intent } from "./intents.js";
+import type { PanelEdit } from "./parm-edit.js";
 import {
   parmPanelModel,
   type PanelInput,
@@ -9,80 +11,240 @@ import {
   type PanelSlider,
   type ParmPanelModel,
 } from "./parm-panel-model.js";
-import { startParmLadderDrag, type ParmLadderDrag } from "./parm-ladder-drag.js";
+import { moveLadder, openLadder, type Ladder } from "./parm-ladder.js";
 import { showLadder, type LadderOverlay } from "./parm-ladder-dom.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
-import { DEFAULT_PARM_UPDATE, startParmSliderDrag, type ParmSliderDrag, type ParmUpdate } from "./parm-slider.js";
-import type { Selection } from "./scene.js";
-
-/** Where the panel reads the selection from (it shows the current node), e.g. the network view. */
-export type SelectionSource = {
-  readonly getSelection: () => Selection;
-  readonly onSelectionChange: (listener: (selection: Selection) => void) => () => void;
-};
 
 export type ParmPanelOptions = {
   /** The element the panel fills; it gets the `ln-parm-panel` class. */
   readonly element: HTMLElement;
-  readonly store: Store;
-  /** The editor's one undo history; every edit is dispatched through it. */
-  readonly history: EditorHistory;
-  readonly types: NodeTypeRegistry;
-  readonly selection: SelectionSource;
-  /** Whether a slider or ladder drag dispatches every step (`"live"`, the default) or only on release. */
-  readonly parmUpdate?: ParmUpdate;
   /**
-   * Runs "Extract contents" on the subnet at `path`, e.g. the network view's
-   * `extractSubnet`, which owns layout and selection. Without it the button is not shown.
+   * The editor store whose current node the panel shows; the panel redraws on
+   * its notifications and sends each edit to it as an intent. The graph and
+   * the node types come from it too.
    */
-  readonly onExtractSubnet?: (path: Path) => void;
+  readonly editorStore: EditorStore;
 };
 
 export type ParmPanel = {
-  /** Changes when slider and ladder drags dispatch; takes effect from the next drag. */
-  readonly setParmUpdate: (mode: ParmUpdate) => void;
-  readonly getParmUpdate: () => ParmUpdate;
-  /** Removes listeners and the panel's content. */
+  /** Removes listeners and the panel's content; a slider or ladder drag under way is completed first. */
   readonly destroy: () => void;
 };
 
 /**
- * The Parameter panel for the current node (with a note when more are selected): name, flags, input sources, one
- * field per parm template and the node's problems. Redrawn from
- * `parmPanelModel` after every store batch and selection change; each edit is
- * turned into a transaction by `panelEditCommands` and dispatched through the editor history.
- * Int and float parms get a slider beside the field; a drag is one keyed
- * history entry (`startParmSliderDrag`), and the panel is not redrawn until it
- * ends, so the slider under the pointer stays in place.
- * A middle-button press on such a field or its slider opens a ladder
- * (`startParmLadderDrag`): one keyed entry too, committed when the button
- * comes up, cancelled by Esc.
+ * The panel's own slider or ladder drag while the editor store runs its parm
+ * gesture: what the DOM keeps (the ladder's model and overlay, the controls
+ * showing its value), never the value or the history.
+ */
+type LocalDrag =
+  | { readonly kind: "slider" }
+  | {
+      readonly kind: "ladder";
+      ladder: Ladder;
+      readonly overlay: LadderOverlay;
+      readonly controls: readonly HTMLInputElement[];
+    };
+
+/** One multi-line field's look kept across a redraw, by its `data-field`. */
+type TextareaLook = {
+  readonly field: string;
+  readonly height: string;
+  readonly scrollTop: number;
+  readonly scrollLeft: number;
+  /** The caret or selection, when the field has the focus. */
+  readonly selection: readonly [number, number] | null;
+};
+
+/** Events that reach the page only once a menu's list is no longer showing (see `openMenu`). */
+const MENU_PASSED_EVENTS = ["pointerdown", "pointermove", "keydown"] as const;
+
+/** What Tab inserts in a multi-line field. */
+const INDENT = "    ";
+/** Lines a multi-line field shows before the user resizes it. */
+const MULTILINE_ROWS = 6;
+
+/**
+ * The Parameter panel for the current node (with a note when more are
+ * selected): name, flags, input sources, one field per parm template and the
+ * node's problems (`validate`'s and the host's, ADR 0024; a parm one of them
+ * names has its label in the problem or warning colour). A screen over the
+ * editor store (ADR 0019, "Parameter panel"): redrawn from `parmPanelModel`
+ * after every notification that changes the graph, the selection or the
+ * host's problems; each edit is an intent (`parm/edit`,
+ * `node/rename`, `flag/set`, `wire/reorder`, `subnet/extract`).
+ * A `multiline` string parm is a `<textarea>`: Enter is a line break, Tab
+ * indents, and the text is committed on blur or Ctrl/Cmd+Enter, one
+ * `parm/edit` per edit.
+ * Int and float parms get a slider beside the field, and a middle-button
+ * press on such a field or its slider opens a ladder. Both are the editor
+ * store's gesture: `parm/drag-start`, a `parm/drag-step` per changed value
+ * (the parm changes at once), `parm/drag-end` on release; Esc, a pointer
+ * cancel or the window losing focus is `gesture/cancel`. While its own drag
+ * runs the panel is not redrawn, so the slider under the pointer stays in
+ * place.
+ *
+ * A redraw replaces the panel's elements, so one made while the user moves on
+ * from a field would take the element under the pointer or the Tab's target
+ * away: the click and the focus would be lost. A field commits on `change`,
+ * which fires just then, so redraws are put off (`scheduleRender`): to the
+ * next task, and while a pointer is pressed on the panel until after its
+ * release and click, and while a menu's list opened by a press may be showing
+ * (`openMenu`) until it is picked from or left. The elements of that moment
+ * still work: they act on the
+ * node the panel shows, followed through a rename (`pathNow`).
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
-  const { element, store, history, types, selection } = options;
+  const { element, editorStore } = options;
+  const { types } = editorStore;
   const document = element.ownerDocument;
+  const ownerWindow = document.defaultView;
   installParmPanelStyles(document);
   element.classList.add("ln-parm-panel");
-  let parmUpdate: ParmUpdate = options.parmUpdate ?? DEFAULT_PARM_UPDATE;
-  /** The slider drag in progress, if any. */
-  let drag: ParmSliderDrag | null = null;
-  /** The ladder drag in progress, if any, with its overlay and the controls that show its value. */
-  let ladder: {
-    readonly drag: ParmLadderDrag;
-    readonly overlay: LadderOverlay;
-    readonly controls: readonly HTMLInputElement[];
-  } | null = null;
+  /** The panel's slider or ladder drag, while the editor store's parm gesture runs. */
+  let local: LocalDrag | null = null;
+  /** The path the panel's elements were built with: what their listeners hold. */
+  let builtPath: Path | null = null;
+  /** Where that node is now: `builtPath` followed through renames since the last redraw. */
+  let shownPath: Path | null = null;
+  /** A redraw is due. */
+  let renderPending = false;
+  let renderTimer: ReturnType<typeof setTimeout> | null = null;
+  /** A pointer is pressed on the panel: the redraw waits for its release and click. */
+  let pressed = false;
+  /**
+   * The menu (`<select>`) whose list a press opened and which may still be
+   * showing: a redraw would replace the element and close the list under the
+   * pointer. The list is the browser's and tells the page nothing when it
+   * closes without a pick, so the menu counts as open until it changes or
+   * loses focus, or the page gets input a showing list would have taken (a
+   * press or a key elsewhere, a pointer moving with no button down).
+   */
+  let openMenu: HTMLSelectElement | null = null;
 
   function render(): void {
+    renderPending = false;
+    openMenu = null;
     const focused = focusedField();
-    const graph = store.getGraph();
-    const selected = selection.getSelection();
-    const model = parmPanelModel(graph, types, selected.current, validate(graph, types));
+    const graph = editorStore.getGraph();
+    const selected = editorStore.getState().selection;
+    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
+    const sameNode = model !== null && model.path === shownPath;
+    const textareas = sameNode ? textareaLooks() : [];
+    const caret = sameNode ? focusedCaret() : null;
+    builtPath = model?.path ?? null;
+    shownPath = builtPath;
     const content = model === null ? emptyContent() : nodeContent(model);
     const more = selected.nodes.length - 1;
     if (model !== null && more > 0) content.splice(2, 0, moreSelectedNote(more));
     element.replaceChildren(...content);
-    if (focused !== null) element.querySelector<HTMLElement>(`[data-field="${focused}"]`)?.focus({ preventScroll: true });
+    for (const look of textareas) restoreTextarea(look);
+    if (focused === null) return;
+    const field = element.querySelector<HTMLElement>(`[data-field="${focused}"]`);
+    if (field === null) return;
+    field.focus({ preventScroll: true });
+    if (caret !== null && field instanceof HTMLInputElement && field.type === "text") field.setSelectionRange(caret[0], caret[1]);
+  }
+
+  /**
+   * Asks for a redraw, made in the next task, or after the release (and
+   * click) of a pointer pressed on the panel. By then a field being left has
+   * committed and the focus is where the user put it, so both survive.
+   */
+  function scheduleRender(): void {
+    renderPending = true;
+    if (pressed || openMenu !== null || renderTimer !== null) return;
+    renderTimer = setTimeout(flushRender, 0);
+  }
+
+  function flushRender(): void {
+    renderTimer = null;
+    // During its own drag the panel is not redrawn; `settle` redraws when it is over.
+    if (!renderPending || pressed || openMenu !== null || local !== null) return;
+    render();
+  }
+
+  /**
+   * A press on the panel holds redraws back until its release. A press on a
+   * menu opens its list instead, which may swallow the release: redraws wait
+   * for the menu (`openMenu`).
+   */
+  function onPanelPress(event: PointerEvent): void {
+    if (event.target instanceof HTMLSelectElement && !event.target.disabled) {
+      openMenu = event.target;
+      return;
+    }
+    pressed = true;
+  }
+
+  /** The menu's list is no longer showing: a redraw held back for it is made. */
+  function menuClosed(): void {
+    if (openMenu === null) return;
+    openMenu = null;
+    if (renderPending) scheduleRender();
+  }
+
+  /** The open menu was picked from or left. Its `change` commits the pick first, so the redraw shows it. */
+  function onMenuDone(event: Event): void {
+    if (event.target === openMenu) menuClosed();
+  }
+
+  /** Input a showing list would have taken reached the page: a press or a key outside the menu, or a pointer moving with no button down. */
+  function onInputPastMenu(event: Event): void {
+    if (openMenu === null || event.target === openMenu) return;
+    if (event.type === "pointermove" && event instanceof PointerEvent && event.buttons !== 0) return;
+    menuClosed();
+  }
+
+  /** The release, a pointer cancel or the window losing focus: a redraw held back is made after the click. */
+  function onPanelRelease(event: Event): void {
+    if (event.type === "blur") menuClosed();
+    if (!pressed) return;
+    pressed = false;
+    if (renderPending) scheduleRender();
+  }
+
+  /**
+   * `path` as a listener of the panel's elements holds it, where that node is
+   * now: a rename since the last redraw (a name committed by the press on a
+   * button) has moved it.
+   */
+  function pathNow(path: Path): Path {
+    return path === builtPath && shownPath !== null ? shownPath : path;
+  }
+
+  /** The caret or selection of the focused one-line text field, which a redraw would lose. */
+  function focusedCaret(): readonly [number, number] | null {
+    const active = document.activeElement;
+    if (!(active instanceof HTMLInputElement) || active.type !== "text" || !element.contains(active)) return null;
+    const { selectionStart, selectionEnd } = active;
+    return selectionStart === null || selectionEnd === null ? null : [selectionStart, selectionEnd];
+  }
+
+  /**
+   * What a redraw of the same node would lose on its multi-line fields: the
+   * height the user dragged it to, the scroll position and the caret.
+   */
+  function textareaLooks(): TextareaLook[] {
+    const looks: TextareaLook[] = [];
+    for (const area of element.querySelectorAll<HTMLTextAreaElement>("textarea[data-field]")) {
+      looks.push({
+        field: area.dataset["field"] ?? "",
+        height: area.style.height,
+        scrollTop: area.scrollTop,
+        scrollLeft: area.scrollLeft,
+        selection: area === document.activeElement ? [area.selectionStart, area.selectionEnd] : null,
+      });
+    }
+    return looks;
+  }
+
+  function restoreTextarea(look: TextareaLook): void {
+    const area = element.querySelector<HTMLTextAreaElement>(`textarea[data-field="${look.field}"]`);
+    if (area === null) return;
+    area.style.height = look.height;
+    area.scrollTop = look.scrollTop;
+    area.scrollLeft = look.scrollLeft;
+    if (look.selection !== null) area.setSelectionRange(look.selection[0], look.selection[1]);
   }
 
   /** Keeps keyboard focus on the same field across a redraw. */
@@ -92,17 +254,27 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return active.dataset["field"] ?? null;
   }
 
-  function apply(path: Path, edit: PanelEdit): void {
-    const commands = panelEditCommands(store.getGraph(), types, path, edit);
-    if (commands === null) {
-      // Nothing to change, or text that is not a value: show the stored value again.
-      render();
-      return;
-    }
-    const result = history.dispatch(commands);
-    if (!result.ok) {
-      console.warn("lovely-nodes: panel edit refused", result.error);
-      render();
+  function apply(builtFor: Path, edit: PanelEdit): void {
+    const path = pathNow(builtFor);
+    const before = editorStore.getGraph();
+    editorStore.dispatch(intentOf(path, edit));
+    // Nothing changed (the same value, text that is not a value, a refusal): show the stored value again.
+    if (editorStore.getGraph() === before) scheduleRender();
+  }
+
+  function intentOf(path: Path, edit: PanelEdit): Intent {
+    switch (edit.kind) {
+      case "parm":
+        return { type: "parm/edit", path, parm: edit.parm, input: edit.input };
+      case "rename":
+        return { type: "node/rename", path, name: edit.name };
+      case "flag": {
+        // Display moves by setting it elsewhere; clicking it on its holder does nothing.
+        const on = editorStore.getGraph().nodes[path]?.flags[edit.flag] === true;
+        return { type: "flag/set", path, flag: edit.flag, value: edit.flag === "display" ? true : !on };
+      }
+      case "reorder":
+        return { type: "wire/reorder", path, input: edit.input, direction: edit.direction };
     }
   }
 
@@ -146,32 +318,30 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       const fields = [inputSource(input)];
       if (input.multi && input.source !== null) fields.push(...reorderButtons(model.path, input));
       const inputRow = row(input.required ? `${input.label} *` : input.label, ...fields);
+      showHelp(inputRow, input.label, input.help);
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
     model.parms.forEach((parm, index) => {
-      const parmRow = row(parm.label, parmField(model.path, parm));
-      if (parm.help !== null) {
-        const labelCell = parmRow.cells[0];
-        if (labelCell !== undefined) {
-          labelCell.title = parm.help;
-          labelCell.classList.add("ln-has-help");
-        }
-      }
+      // A button carries its label itself, as in Houdini; its label cell stays empty.
+      const parmRow = parm.kind === "button" ? row("", buttonField(model.path, parm)) : row(parm.label, parmField(model.path, parm));
+      if (parm.severity !== null) parmRow.classList.add(parm.severity === "error" ? "ln-parm-error" : "ln-parm-warning");
+      if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
       if (index === 0) parmRow.classList.add("ln-section");
+      if (parm.multiline) parmRow.classList.add("ln-multiline");
       table.append(parmRow);
     });
 
     const content: HTMLElement[] = [...header, table];
-    const onExtract = options.onExtractSubnet;
-    if (model.extractable && onExtract !== undefined) content.push(extractButton(model.path, onExtract));
+    if (model.extractable) content.push(extractButton(model.path));
     if (model.problems.length > 0) {
       const problems = document.createElement("div");
       problems.className = "ln-panel-problems";
       for (const problem of model.problems) {
         const line = document.createElement("div");
-        line.className = "ln-panel-problem";
-        line.textContent = `● ${describeProblem(problem)}`;
+        const warning = severityOf(problem) === "warning";
+        line.className = warning ? "ln-panel-problem ln-panel-warning" : "ln-panel-problem";
+        line.textContent = `${warning ? "▲" : "●"} ${describeProblem(problem)}`;
         problems.append(line);
       }
       content.push(problems);
@@ -179,27 +349,45 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return content;
   }
 
-  /** A subnet's "Extract contents": replaces it with its children (one undo entry). */
-  function extractButton(path: Path, onExtract: (path: Path) => void): HTMLElement {
+  /** A subnet's "Extract contents" (`subnet/extract`): replaces it with its children (one undo entry). */
+  function extractButton(path: Path): HTMLElement {
     const button = document.createElement("button");
     button.type = "button";
     button.className = "ln-extract";
     button.textContent = "Extract contents";
     button.title = "Replace this subnet with the nodes inside it";
     button.dataset["field"] = "extract";
-    button.addEventListener("click", () => onExtract(path));
+    button.addEventListener("click", () => {
+      editorStore.dispatch({ type: "subnet/extract", path: pathNow(path) });
+    });
     return button;
   }
 
+  /**
+   * A row: the label, cut with an ellipsis when it is longer than the label
+   * column (its full text is the tooltip), then the fields.
+   */
   function row(label: string, ...fields: HTMLElement[]): HTMLTableRowElement {
     const tr = document.createElement("tr");
     const labelCell = document.createElement("td");
     labelCell.className = "ln-parm-label";
-    labelCell.textContent = label;
+    labelCell.title = label;
+    const text = document.createElement("span");
+    text.className = "ln-parm-label-text";
+    text.textContent = label;
+    labelCell.append(text);
     const fieldCell = document.createElement("td");
     fieldCell.append(...fields);
     tr.append(labelCell, fieldCell);
     return tr;
+  }
+
+  /** A parm's or input's `help` as the label's tooltip, under its name, with the label marked as having help. */
+  function showHelp(tr: HTMLTableRowElement, label: string, help: string | null): void {
+    const labelCell = tr.cells[0];
+    if (help === null || labelCell === undefined) return;
+    labelCell.title = `${label}\n${help}`;
+    labelCell.classList.add("ln-has-help");
   }
 
   function nameField(model: ParmPanelModel): HTMLElement {
@@ -261,7 +449,23 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     });
   }
 
+  /** A button parm (ADR 0026): a press is `parm/press`, which tells the host and changes no graph. */
+  function buttonField(path: Path, parm: PanelParm): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-button";
+    button.textContent = parm.label;
+    if (parm.help !== null) button.title = parm.help;
+    button.dataset["field"] = `parm-${parm.name}`;
+    button.addEventListener("click", () => {
+      editorStore.dispatch({ type: "parm/press", path: pathNow(path), parm: parm.name });
+    });
+    return button;
+  }
+
   function parmField(path: Path, parm: PanelParm): HTMLElement {
+    if (parm.expression !== null) return expressionField(path, parm, parm.expression);
+    if (parm.multiline) return multilineField(path, parm);
     const field = parmControl(parm);
     const fieldElement = editableField(path, parm, field);
     if (parm.slider === null || !(field instanceof HTMLInputElement)) return fieldElement;
@@ -282,68 +486,121 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function onLadderPress(event: PointerEvent, path: Path, parm: PanelParm, controls: readonly HTMLInputElement[]): void {
     if (event.button !== 1) return;
     event.preventDefault();
-    if (drag !== null || ladder !== null || parm.readOnly) return;
+    if (local !== null || parm.readOnly) return;
     if ((parm.kind !== "float" && parm.kind !== "int") || typeof parm.value !== "number") return;
-    const ladderDrag = startParmLadderDrag({
-      store,
-      history,
-      types,
-      path,
-      parm: parm.name,
-      mode: parmUpdate,
-      kind: parm.kind,
-      value: parm.value,
-      point: { x: event.clientX, y: event.clientY },
-    });
-    ladder = { drag: ladderDrag, overlay: showLadder(document, ladderDrag.getLadder()), controls };
+    const ladder = openLadder(parm.kind, parm.value, { x: event.clientX, y: event.clientY });
+    const opened: LocalDrag = { kind: "ladder", ladder, overlay: showLadder(document, ladder), controls };
     for (const control of controls) control.classList.add("ln-ladder-active");
+    if (!startDrag(opened, path, parm.name)) return;
     document.addEventListener("pointermove", onLadderMove);
     document.addEventListener("pointerup", onLadderUp);
-    document.addEventListener("pointercancel", cancelLadder);
-    window.addEventListener("keydown", onLadderKey, true);
-    window.addEventListener("blur", cancelLadder);
   }
 
   function onLadderMove(event: PointerEvent): void {
-    if (ladder === null) return;
-    const next = ladder.drag.move({ x: event.clientX, y: event.clientY });
+    if (local === null || local.kind !== "ladder") return;
+    const ladder = local;
+    const next = moveLadder(ladder.ladder, { x: event.clientX, y: event.clientY });
+    const changed = next.value !== ladder.ladder.value;
+    ladder.ladder = next;
     ladder.overlay.update(next);
+    if (!changed) return;
     for (const control of ladder.controls) control.value = String(next.value);
+    editorStore.dispatch({ type: "parm/drag-step", input: String(next.value) });
   }
 
   function onLadderUp(event: PointerEvent): void {
-    if (event.button === 1) endLadder("release");
+    if (event.button === 1) endDrag();
   }
 
-  /** Esc closes the ladder before the network view's keymap sees it. */
-  function onLadderKey(event: KeyboardEvent): void {
+  /**
+   * Makes `drag` the panel's own and starts the editor store's parm gesture;
+   * false (the drag dropped, the panel redrawn) when the store refused it.
+   * While it runs, Esc, a pointer cancel and the window losing focus cancel it.
+   */
+  function startDrag(drag: LocalDrag, path: Path, parm: string): boolean {
+    local = drag;
+    editorStore.dispatch({ type: "parm/drag-start", path: pathNow(path), parm });
+    if (!parmGestureRuns()) {
+      settle();
+      return false;
+    }
+    ownerWindow?.addEventListener("keydown", onDragKey, true);
+    ownerWindow?.addEventListener("blur", cancelDrag);
+    document.addEventListener("pointercancel", cancelDrag);
+    return true;
+  }
+
+  function parmGestureRuns(): boolean {
+    return editorStore.getGesture()?.drag.kind === "parm";
+  }
+
+  /** The release: completes the parm gesture as one history entry. */
+  function endDrag(): void {
+    if (local === null) return;
+    editorStore.dispatch({ type: "parm/drag-end" });
+    settle();
+  }
+
+  /** Esc, a pointer cancel or the window losing focus: the value from before the drag comes back, no entry. */
+  function cancelDrag(): void {
+    if (local === null) return;
+    editorStore.dispatch({ type: "gesture/cancel" });
+    settle();
+  }
+
+  /** Esc cancels the drag before the network view's keymap sees it. */
+  function onDragKey(event: KeyboardEvent): void {
     if (event.key !== "Escape") return;
     event.preventDefault();
     event.stopImmediatePropagation();
-    cancelLadder();
+    cancelDrag();
   }
 
-  function cancelLadder(): void {
-    endLadder("cancel");
-  }
-
-  /** Closes the ladder: `release` commits its value, `cancel` puts back the one from before the press. */
-  function endLadder(how: "release" | "cancel"): void {
-    if (ladder === null) return;
-    const ended = ladder;
-    ladder = null;
+  /**
+   * Once the editor store's parm gesture is over (completed, cancelled, or
+   * completed by a foreign change), drops the panel's own drag and redraws.
+   */
+  function settle(): void {
+    if (local === null || parmGestureRuns()) return;
+    const ended = local;
+    local = null;
+    ownerWindow?.removeEventListener("keydown", onDragKey, true);
+    ownerWindow?.removeEventListener("blur", cancelDrag);
+    document.removeEventListener("pointercancel", cancelDrag);
     document.removeEventListener("pointermove", onLadderMove);
     document.removeEventListener("pointerup", onLadderUp);
-    document.removeEventListener("pointercancel", cancelLadder);
-    window.removeEventListener("keydown", onLadderKey, true);
-    window.removeEventListener("blur", cancelLadder);
-    ended.overlay.remove();
-    if (how === "release") ended.drag.release();
-    else ended.drag.cancel();
+    if (ended.kind === "ladder") ended.overlay.remove();
     render();
   }
 
-  function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement): HTMLElement {
+  /**
+   * A multi-line string parm (a code snippet): Enter is a line break and Tab
+   * indents (Shift+Tab still leaves the field). The text is committed when the
+   * field loses focus (`change`) or on Ctrl/Cmd+Enter, which keeps the focus:
+   * one `parm/edit` per edit, so one undo entry.
+   */
+  function multilineField(path: Path, parm: PanelParm): HTMLElement {
+    const area = document.createElement("textarea");
+    area.className = "ln-multiline-field";
+    area.rows = MULTILINE_ROWS;
+    area.wrap = "off";
+    area.spellcheck = false;
+    area.value = String(parm.value);
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        apply(path, { kind: "parm", parm: parm.name, input: area.value });
+        return;
+      }
+      if (event.key === "Tab" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        area.setRangeText(INDENT, area.selectionStart, area.selectionEnd, "end");
+      }
+    });
+    return editableField(path, parm, area);
+  }
+
+  function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): HTMLElement {
     field.dataset["field"] = `parm-${parm.name}`;
     if (parm.readOnly) {
       // Fixed at creation: `parm/set` refuses it, so it is shown but cannot change.
@@ -359,9 +616,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   /**
-   * The slider beside a number field. The first `input` event starts a drag;
-   * each one is a step and shows the value in the field; `change`, pointer up
-   * anywhere or losing focus ends it and redraws the panel.
+   * The slider beside a number field. The first `input` event starts a drag
+   * (`parm/drag-start`); each one is a step and shows the value in the field;
+   * `change` or pointer up anywhere ends it; losing focus to another element
+   * ends it, losing it with the window cancels it.
    */
   function sliderControl(path: Path, parm: PanelParm, slider: PanelSlider, field: HTMLInputElement): HTMLInputElement {
     const input = document.createElement("input");
@@ -373,20 +631,72 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     input.value = String(parm.value);
     input.dataset["field"] = `slider-${parm.name}`;
     input.addEventListener("input", () => {
-      if (drag === null) drag = startParmSliderDrag({ store, history, types, path, parm: parm.name, mode: parmUpdate });
+      if (local === null && !startDrag({ kind: "slider" }, path, parm.name)) return;
+      if (local?.kind !== "slider") return;
       field.value = input.value;
-      drag.step(input.value);
+      editorStore.dispatch({ type: "parm/drag-step", input: input.value });
     });
-    for (const type of ["change", "blur"] as const) input.addEventListener(type, endDrag);
+    input.addEventListener("change", endSlider);
+    input.addEventListener("blur", () => {
+      if (document.hasFocus()) endSlider();
+    });
     return input;
   }
 
-  function endDrag(): void {
-    if (drag === null) return;
-    const ended = drag;
-    drag = null;
-    ended.release();
-    render();
+  function endSlider(): void {
+    if (local?.kind === "slider") endDrag();
+  }
+
+  /**
+   * A parm holding an expression (ADR 0023): an `expr` mark and the expression's text,
+   * which is never edited as an expression. Entering a value replaces the expression
+   * with that plain value (`parm/set`): text in a number or text field, an item picked
+   * from a menu, a click on a toggle's box.
+   */
+  function expressionField(path: Path, parm: PanelParm, expression: string): HTMLElement {
+    const mark = document.createElement("span");
+    mark.className = "ln-expression-mark";
+    mark.textContent = "expr";
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-expression-field";
+    wrapper.title = "An expression, shown read-only. Enter a value to replace it.";
+    wrapper.append(mark);
+
+    if (parm.kind === "toggle") {
+      const box = document.createElement("input");
+      box.type = "checkbox";
+      box.indeterminate = true;
+      const text = document.createElement("span");
+      text.className = "ln-expression-text";
+      text.textContent = expression;
+      wrapper.append(editableField(path, parm, box), text);
+      return wrapper;
+    }
+    if (parm.kind === "menu") {
+      const select = document.createElement("select");
+      select.className = "ln-expression";
+      const shown = document.createElement("option");
+      shown.value = "";
+      shown.textContent = expression;
+      shown.disabled = true;
+      shown.selected = true;
+      select.append(shown);
+      for (const option of parm.menu) {
+        const item = document.createElement("option");
+        item.value = option.token;
+        item.textContent = option.label;
+        select.append(item);
+      }
+      wrapper.append(editableField(path, parm, select));
+      return wrapper;
+    }
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.className = "ln-expression";
+    input.value = expression;
+    wrapper.append(editableField(path, parm, input));
+    return wrapper;
   }
 
   function parmControl(parm: PanelParm): HTMLInputElement | HTMLSelectElement {
@@ -418,37 +728,47 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return input;
   }
 
-  // During a drag the slider's own field already shows the value; redraw when it ends.
-  const unsubscribeStore = store.subscribe(() => {
-    if (drag === null && ladder === null) render();
+  // During its own drag the panel already shows the value; it redraws when the
+  // parm gesture is over, whoever ended it.
+  let shownGraph = editorStore.getGraph();
+  const unsubscribe = editorStore.subscribe((notification) => {
+    const graphChanged = notification.graph !== shownGraph;
+    shownGraph = notification.graph;
+    for (const event of notification.events) {
+      if (event.type !== "node:renamed") continue;
+      const renamed = event.renames.find((rename) => rename.from === shownPath);
+      if (renamed !== undefined) shownPath = renamed.to;
+    }
+    if (local !== null) {
+      settle();
+      return;
+    }
+    if (graphChanged || notification.events.some((event) => event.type === "selection:changed" || event.type === "problems:changed")) scheduleRender();
   });
-  const unsubscribeSelection = selection.onSelectionChange(() => endDragOrRender());
   // A drag released back on its start value fires no `change`.
-  document.addEventListener("pointerup", endDrag);
-  document.addEventListener("pointercancel", endDrag);
+  document.addEventListener("pointerup", endSlider);
+  element.addEventListener("pointerdown", onPanelPress, true);
+  document.addEventListener("pointerup", onPanelRelease, true);
+  document.addEventListener("pointercancel", onPanelRelease, true);
+  ownerWindow?.addEventListener("blur", onPanelRelease);
+  element.addEventListener("change", onMenuDone);
+  element.addEventListener("focusout", onMenuDone);
+  for (const type of MENU_PASSED_EVENTS) document.addEventListener(type, onInputPastMenu, true);
   render();
 
-  function endDragOrRender(): void {
-    if (ladder !== null) endLadder("release");
-    else if (drag === null) render();
-    else endDrag();
-  }
-
   return {
-    setParmUpdate(mode) {
-      parmUpdate = mode;
-    },
-    getParmUpdate: () => parmUpdate,
     destroy() {
-      if (drag !== null) {
-        drag.release();
-        drag = null;
-      }
-      endLadder("release");
-      document.removeEventListener("pointerup", endDrag);
-      document.removeEventListener("pointercancel", endDrag);
-      unsubscribeStore();
-      unsubscribeSelection();
+      endDrag();
+      document.removeEventListener("pointerup", endSlider);
+      element.removeEventListener("pointerdown", onPanelPress, true);
+      document.removeEventListener("pointerup", onPanelRelease, true);
+      document.removeEventListener("pointercancel", onPanelRelease, true);
+      ownerWindow?.removeEventListener("blur", onPanelRelease);
+      element.removeEventListener("change", onMenuDone);
+      element.removeEventListener("focusout", onMenuDone);
+      for (const type of MENU_PASSED_EVENTS) document.removeEventListener(type, onInputPastMenu, true);
+      if (renderTimer !== null) clearTimeout(renderTimer);
+      unsubscribe();
       element.replaceChildren();
       element.classList.remove("ln-parm-panel");
     },

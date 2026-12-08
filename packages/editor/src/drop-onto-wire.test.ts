@@ -3,10 +3,10 @@ import { describe, expect, it } from "vitest";
 import { cancelDrag } from "./cancel-drag.js";
 import { dotOnWire } from "./dot-on-wire.js";
 import { duplicateDrag } from "./duplicate-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { EMPTY_BOXES_AND_NOTES } from "./boxes-notes.js";
+import { createEditorStore } from "./editor-store.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureState, type Modifiers } from "./gesture.js";
-import { layoutChange, restorePositions } from "./history.js";
 import type { Layout } from "./layout.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { scene } from "./scene.js";
@@ -138,7 +138,7 @@ describe("drop a node onto a wire", () => {
 
   it("inserts nothing and records no history entry when Esc cancels mid-drag over a wire", () => {
     const store = createStore({ graph, types: insertTypes });
-    const history = createEditorHistory(store);
+    const editorStore = createEditorStore({ store, types: insertTypes });
     let state: GestureState = pointerDown(IDLE, context(layout, IDLE), body("/n"), NO_MODIFIERS).state;
     const moved = pointerMove(state, context(layout, state), onAB);
     state = moved.state;
@@ -152,7 +152,7 @@ describe("drop a node onto a wire", () => {
     expect(cancelled.layout["/n"]).toEqual(layout["/n"]);
     expect(context(cancelled.layout, cancelled.state).scene.wires.every((w) => w.insert === null)).toBe(true);
     expect(pointerUp(cancelled.state, context(cancelled.layout, cancelled.state), onAB).transaction).toBeNull();
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.canUndo()).toBe(false);
     expect(store.getGraph()).toBe(graph);
   });
 
@@ -162,20 +162,22 @@ describe("drop a node onto a wire", () => {
 
   it("is one undo step with the move", () => {
     const result = dragTo("/n", onAB);
-    const store = createStore({ graph, types: insertTypes });
-    const history = createEditorHistory(store);
-    let positions: Layout = result.layout;
-    history.subscribe((change) => {
-      positions = restorePositions(positions, change.positions);
-    });
-    const outcome = history.dispatch(result.transaction ?? [], layoutChange(layout, result.layout, ["/n"]));
-    expect(outcome.ok).toBe(true);
     expect(result.layout["/n"]).not.toEqual(layout["/n"]);
+    // The same drag through the editor store, as the network view sends it.
+    const store = createStore({ graph, types: insertTypes });
+    const data = { layout, boxes: EMPTY_BOXES_AND_NOTES, navigation: { network: "/", views: {} } };
+    const editorStore = createEditorStore({ store, types: insertTypes, data });
+    const none = { shift: false, alt: false, cmd: false };
+    editorStore.dispatch({ type: "pointer/down", point: body("/n"), modifiers: none });
+    editorStore.dispatch({ type: "pointer/move", point: onAB, modifiers: none });
+    expect(editorStore.dispatch({ type: "pointer/up", point: onAB, modifiers: none }).ok).toBe(true);
+    expect(store.getGraph().wires).toEqual(expect.arrayContaining([wire("/a", "/n"), wire("/n", "/b")]));
+    expect(editorStore.getState().layout["/n"]).toEqual(result.layout["/n"]);
 
-    expect(history.undo()).toBe(true);
+    expect(editorStore.undo()).toBe(true);
     expect(store.getGraph()).toEqual(graph);
-    expect(positions["/n"]).toEqual(layout["/n"]);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.getState().layout["/n"]).toEqual(layout["/n"]);
+    expect(editorStore.canUndo()).toBe(false);
   });
 });
 
@@ -225,11 +227,11 @@ describe("Alt+click on a wire", () => {
 /** Dispatches one transaction as one entry; undo gives the graph back. */
 function applied(transaction: readonly Command[]): Graph {
   const store = createStore({ graph, types: insertTypes });
-  const history = createEditorHistory(store);
-  expect(history.dispatch(transaction).ok).toBe(true);
+  const editorStore = createEditorStore({ store, types: insertTypes });
+  expect(editorStore.dispatch({ type: "graph/edit", commands: transaction }).ok).toBe(true);
   const after = store.getGraph();
-  expect(history.undo()).toBe(true);
+  expect(editorStore.undo()).toBe(true);
   expect(store.getGraph()).toEqual(graph);
-  expect(history.canUndo()).toBe(false);
+  expect(editorStore.canUndo()).toBe(false);
   return after;
 }

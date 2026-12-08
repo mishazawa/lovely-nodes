@@ -2,6 +2,7 @@ import {
   SUBNET_INPUT_TYPE,
   SUBNET_OUTPUT_TYPE,
   isDot,
+  isExpression,
   isSubnet,
   nameOf,
   parentOf,
@@ -13,10 +14,14 @@ import {
   type NodeTypeRef,
   type NodeTypeRegistry,
   type OutputRef,
+  type ParmValue,
   type Path,
-  type Problem,
   type Wire,
+  wireInto,
+  wiresFrom,
+  wiresInto,
 } from "@lovely-nodes/core";
+import type { EditorProblem } from "./adapter-problem.js";
 import { nodesIn } from "./auto-layout.js";
 import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { barInlet, barOutlet, itemHitRegions, sceneItems, type ItemHit, type SceneBox, type SceneNote } from "./boxes-notes-scene.js";
@@ -78,8 +83,8 @@ export type SceneInput = {
   readonly layout: Layout;
   readonly view: View;
   readonly selection: Selection;
-  /** Usually `validate(graph, types)`; passed in so callers compute it once per change. */
-  readonly problems: readonly Problem[];
+  /** Usually `validate(graph, types)`, with the host's problems after them (ADR 0024); passed in so callers compute it once per change. */
+  readonly problems: readonly EditorProblem[];
   /** The wire being dragged, if any. */
   readonly wireDraft?: WireDraft | null;
   /** The selection box being dragged, in network space, if any. */
@@ -170,6 +175,12 @@ export type SceneNode = {
    * `subnet_output` its output (`output 1`).
    */
   readonly caption: string | null;
+  /**
+   * The dim text after the name beside the node, or null: the caption when there
+   * is one, else the type label in brackets when the name does not already say
+   * the type (`asd (vflip)`; `vflip6` needs none).
+   */
+  readonly sideNote: string | null;
   readonly box: Rect;
   readonly bypassFlag: Rect;
   readonly displayFlag: Rect;
@@ -178,7 +189,7 @@ export type SceneNode = {
   readonly selected: boolean;
   /** The selection's current node (also `selected`). */
   readonly current: boolean;
-  readonly problems: readonly Problem[];
+  readonly problems: readonly EditorProblem[];
   /** Indexed by flat input index: the fixed inputs, then the multi-input's wire ends. */
   readonly inputs: readonly ScenePort[];
   readonly outputs: readonly ScenePort[];
@@ -248,31 +259,59 @@ export type Scene = {
 const WIRE_SAMPLES = 16;
 
 /**
+ * The scene built just before and the input it was built from. `scene` takes
+ * from it the pieces whose inputs did not change (docs/editor/network-view.md,
+ * "Rendering"; ADR 0022), so a drag step costs what moved. The result is equal
+ * to a scene built from scratch.
+ */
+export type PreviousScene = {
+  readonly input: SceneInput;
+  readonly scene: Scene;
+};
+
+/**
  * Computes everything the drawer needs for the network `view.network`. Pure.
+ * Nodes come in network order, then the selected ones, the current node last
+ * (drawn on top and hit first).
  * Nodes without a layout position are left out (run `autoLayout` first), and so
  * are wires touching them. Nodes in a collapsed box are hidden; a wire to or
  * from one runs to the box's bar instead, and a wire between two nodes of the
  * same collapsed box is not drawn.
+ *
+ * With `previous`, a node whose inputs are unchanged (its graph node, position,
+ * selection marks, problems and the wires into and out of it) is taken from the
+ * previous scene as is, and a wire between two such nodes keeps its curve and
+ * hit-region points; the result equals the scene built without `previous`.
  */
-export function scene(input: SceneInput): Scene {
+export function scene(input: SceneInput, previous: PreviousScene | null = null): Scene {
   const { graph, types, layout, view, selection, problems } = input;
   const wireDraft = input.wireDraft ?? null;
   const insertTarget = input.insertTarget ?? null;
   const knife = input.knife ?? null;
   const problemsByPath = groupProblems(problems);
+  const selected = new Set(selection.nodes);
   const items = sceneItems(input.boxes ?? EMPTY_BOXES_AND_NOTES, view.network, input.selectedItem ?? null);
+  const reuse = reuseFrom(input, previous);
 
   const nodes: SceneNode[] = [];
   const byPath = new Map<Path, SceneNode>();
   for (const path of nodesIn(graph, view.network)) {
     const position = layout[path];
     if (position === undefined || items.hidden.has(path)) continue;
-    const built = sceneNode(graph, types, path, position, selection, problemsByPath.get(path) ?? []);
+    const marks = { selected: selected.has(path), current: selection.current === path };
+    const nodeProblems = problemsByPath.get(path) ?? [];
+    const built =
+      (reuse === null ? undefined : reusedNode(reuse, graph, path, position, marks, nodeProblems)) ??
+      sceneNode(graph, types, path, position, marks, nodeProblems);
     nodes.push(built);
     byPath.set(path, built);
   }
+  raiseSelected(nodes);
 
+  const previousWires = reuse === null ? null : reusableWires(reuse, byPath);
   const wires: SceneWire[] = [];
+  /** The hit-region points of each wire in `wires`, sampled or reused. */
+  const wirePoints: (readonly Point[])[] = [];
   for (const wire of graph.wires) {
     const fromBox = items.hidden.get(wire.from.node);
     const toBox = items.hidden.get(wire.to.node);
@@ -281,14 +320,22 @@ export function scene(input: SceneInput): Scene {
     const start = fromBox !== undefined ? barOutlet(fromBox) : byPath.get(wire.from.node)?.outputs[wire.from.output];
     const end = toBox !== undefined ? barInlet(toBox) : byPath.get(wire.to.node)?.inputs[wire.to.input];
     if (start === undefined || end === undefined) continue;
-    wires.push(
-      sceneWire(wire.from, wire.to, start, end, {
-        selected: selection.wire !== null && sameInput(selection.wire, wire.to),
-        problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
-        insert: insertTarget !== null && sameInput(insertTarget.wire, wire.to) ? (insertTarget.accepted ? "accepted" : "mismatch") : null,
-        cut: knife !== null && knife.cut.some((to) => sameInput(to, wire.to)),
-      }),
-    );
+    const state: WireMarks = {
+      selected: selection.wire !== null && sameInput(selection.wire, wire.to),
+      problem: hasMismatch(problemsByPath.get(wire.to.node) ?? [], wire.to.input),
+      insert: insertTarget !== null && sameInput(insertTarget.wire, wire.to) ? (insertTarget.accepted ? "accepted" : "mismatch") : null,
+      cut: knife !== null && knife.cut.some((to) => sameInput(to, wire.to)),
+    };
+    // Both ends are ports of reused nodes: the same objects as before, so the same curve.
+    const kept = previousWires?.get(end);
+    if (kept !== undefined && kept.start === start) {
+      wires.push(sameWireMarks(kept.wire, state) ? kept.wire : { ...kept.wire, ...state });
+      wirePoints.push(kept.points);
+      continue;
+    }
+    const built = sceneWire(wire.from, wire.to, start, end, state);
+    wires.push(built);
+    wirePoints.push(sampleWire(built));
   }
 
   return {
@@ -297,13 +344,156 @@ export function scene(input: SceneInput): Scene {
     wires,
     boxes: items.boxes,
     notes: items.notes,
-    hits: [...itemHitRegions(items), ...hitRegions(nodes, wires)],
+    hits: [...itemHitRegions(items), ...hitRegions(nodes, wires, wirePoints, reuse)],
     bounds: boundsOf([...nodes.map((node) => node.box), ...items.boxes.map((box) => box.rect), ...items.notes.map((note) => note.rect)]),
     draft: draftCurve(byPath, wireDraft),
     box: input.box ?? null,
     knife: knife === null ? null : knife.stroke,
     wireStroke: sceneWireStroke(byPath, input.wireStroke ?? null),
   };
+}
+
+/** What `scene` reads from the previous scene, when it can reuse any of it. */
+type Reuse = {
+  readonly graph: Graph;
+  readonly layout: Layout;
+  readonly scene: Scene;
+  /** The previous scene's nodes by path. */
+  readonly nodes: ReadonlyMap<Path, SceneNode>;
+  /** The graph's wires are the previous array, so no node's wires changed. */
+  readonly sameWires: boolean;
+  /** Where the previous scene's wire hit regions start in its `hits` (one per wire, in order). */
+  readonly wireHitsAt: number;
+  /** Where each previous node's hit regions start in the previous `hits`. */
+  readonly nodeHitsAt: ReadonlyMap<SceneNode, number>;
+};
+
+/**
+ * The previous scene when its nodes can be compared one by one: the same
+ * network, node types and enclosing node (a node's role depends on it); null
+ * otherwise, and everything is built afresh.
+ */
+function reuseFrom(input: SceneInput, previous: PreviousScene | null): Reuse | null {
+  if (previous === null) return null;
+  const before = previous.input;
+  const network = input.view.network;
+  if (before.types !== input.types || before.view.network !== network) return null;
+  if (before.graph.nodes[network] !== input.graph.nodes[network]) return null;
+  const nodes = new Map<Path, SceneNode>();
+  // Hit regions are item hits, then one per wire, then each node's (`hitRegions`), so offsets follow from counts.
+  const { hits, wires } = previous.scene;
+  let nodeHits = 0;
+  for (const node of previous.scene.nodes) {
+    nodes.set(node.path, node);
+    nodeHits += nodeHitCount(node);
+  }
+  const wireHitsAt = hits.length - nodeHits - wires.length;
+  if (wireHitsAt < 0 || (wires.length > 0 && hits[wireHitsAt]?.kind !== "wire")) return null;
+  const nodeHitsAt = new Map<SceneNode, number>();
+  let at = wireHitsAt + wires.length;
+  for (const node of previous.scene.nodes) {
+    nodeHitsAt.set(node, at);
+    at += nodeHitCount(node);
+  }
+  return {
+    graph: before.graph,
+    layout: before.layout,
+    scene: previous.scene,
+    nodes,
+    sameWires: before.graph.wires === input.graph.wires,
+    wireHitsAt,
+    nodeHitsAt,
+  };
+}
+
+/**
+ * The previous scene's node at `path` when everything it was built from is the
+ * same: the graph node object, the position, the selection marks, the problems
+ * and the wires into and out of it. A `subnet_input` also names what feeds its
+ * subnet from outside, so it is kept only while no wire changed at all.
+ */
+function reusedNode(
+  reuse: Reuse,
+  graph: Graph,
+  path: Path,
+  position: Point,
+  marks: SelectionMarks,
+  problems: readonly EditorProblem[],
+): SceneNode | undefined {
+  const old = reuse.nodes.get(path);
+  if (old === undefined || reuse.graph.nodes[path] !== graph.nodes[path]) return undefined;
+  const was = reuse.layout[path];
+  if (was === undefined || was.x !== position.x || was.y !== position.y) return undefined;
+  if (old.selected !== marks.selected || old.current !== marks.current) return undefined;
+  if (!samePlainData(old.problems, problems)) return undefined;
+  if (!reuse.sameWires) {
+    if (old.role === "subnet-input") return undefined;
+    if (!sameWireList(wiresInto(reuse.graph.wires, path), wiresInto(graph.wires, path))) return undefined;
+    if (!sameWireList(wiresFrom(reuse.graph.wires, path), wiresFrom(graph.wires, path))) return undefined;
+  }
+  return old;
+}
+
+/** A previous wire whose both ends were ports of nodes reused in this scene, with its hit-region points. */
+type KeptWire = { readonly wire: SceneWire; readonly start: ScenePort; readonly points: readonly Point[] };
+
+/**
+ * The previous scene's wires that ran between ports of nodes this scene
+ * reused, keyed by their input port object; a wire ending on a collapsed
+ * box's bar is not among them.
+ */
+function reusableWires(reuse: Reuse, byPath: ReadonlyMap<Path, SceneNode>): Map<Point, KeptWire> {
+  const kept = new Map<Point, KeptWire>();
+  const { hits } = reuse.scene;
+  reuse.scene.wires.forEach((wire, index) => {
+    const toNode = reuse.nodes.get(wire.to.node);
+    const fromNode = reuse.nodes.get(wire.from.node);
+    if (toNode === undefined || fromNode === undefined) return;
+    if (byPath.get(wire.to.node) !== toNode || byPath.get(wire.from.node) !== fromNode) return;
+    const end = toNode.inputs[wire.to.input];
+    const start = fromNode.outputs[wire.from.output];
+    const hit = hits[reuse.wireHitsAt + index];
+    if (end === undefined || start === undefined || hit?.kind !== "wire") return;
+    if (end.x !== wire.end.x || end.y !== wire.end.y || start.x !== wire.start.x || start.y !== wire.start.y) return;
+    kept.set(end, { wire, start, points: hit.points });
+  });
+  return kept;
+}
+
+function sameWireList(a: readonly Wire[], b: readonly Wire[]): boolean {
+  if (a.length !== b.length) return false;
+  for (let index = 0; index < a.length; index++) {
+    const x = a[index];
+    const y = b[index];
+    if (x === y) continue;
+    if (x === undefined || y === undefined) return false;
+    if (x.from.node !== y.from.node || x.from.output !== y.from.output || x.to.node !== y.to.node || x.to.input !== y.to.input) return false;
+  }
+  return true;
+}
+
+/** Equality of plain data (problems): primitives, arrays and objects compared field by field. */
+function samePlainData(a: unknown, b: unknown): boolean {
+  if (a === b) return true;
+  if (typeof a !== "object" || typeof b !== "object" || a === null || b === null) return false;
+  if (Array.isArray(a) !== Array.isArray(b)) return false;
+  const aKeys = Object.keys(a);
+  if (aKeys.length !== Object.keys(b).length) return false;
+  for (const key of aKeys) {
+    if (!Object.hasOwn(b, key)) return false;
+    if (!samePlainData((a as Record<string, unknown>)[key], (b as Record<string, unknown>)[key])) return false;
+  }
+  return true;
+}
+
+/**
+ * Moves the selected nodes after the others and the current node last, keeping
+ * their order otherwise: later nodes are drawn on top and hit first, so the
+ * node being worked on lies over any node under it.
+ */
+function raiseSelected(nodes: SceneNode[]): void {
+  const rank = (node: SceneNode): number => (node.current ? 2 : node.selected ? 1 : 0);
+  nodes.sort((a, b) => rank(a) - rank(b));
 }
 
 function sceneWireStroke(byPath: ReadonlyMap<Path, SceneNode>, stroke: WireStroke | null): SceneWireStroke | null {
@@ -331,12 +521,12 @@ function sceneNode(
   types: NodeTypeRegistry,
   path: Path,
   position: Point,
-  selection: Selection,
-  problems: readonly Problem[],
+  marks: SelectionMarks,
+  problems: readonly EditorProblem[],
 ): SceneNode {
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
-  if (isDot(node)) return dotNode(graph, path, position, selection, problems);
+  if (isDot(node)) return dotNode(graph, path, position, marks, problems);
   const counts = portCounts(graph, types, path, node);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
@@ -349,7 +539,7 @@ function sceneNode(
     if (multi !== null && top !== null) {
       x = box.x + (index < multi.first ? top.fixedX(index) : top.barX + multiSlotOffset(index - multi.first, multi.count, top.barWidth));
     }
-    const connected = graph.wires.some((wire) => wire.to.node === path && wire.to.input === index);
+    const connected = wireInto(graph.wires, { node: path, input: index }) !== undefined;
     inputs.push({
       index,
       x,
@@ -371,13 +561,14 @@ function sceneNode(
       problem: problems.some((problem) => problem.type === "too-few-inputs"),
     };
   }
+  const wiredOutputs = wiredOutputsOf(graph, path);
   const outputs: ScenePort[] = [];
   for (let index = 0; index < counts.outputs; index++) {
     outputs.push({
       index,
       x: box.x + portOffsetX(index, counts.outputs),
       y: box.y + NODE_HEIGHT,
-      connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === index),
+      connected: wiredOutputs.has(index),
       required: false,
       problem: problems.some((problem) => problem.type === "port-out-of-range" && problem.port === "output" && problem.index === index),
       number: null,
@@ -392,13 +583,14 @@ function sceneNode(
     typeLabel: shortTypeName(node.type),
     role,
     caption: captionOf(graph, path, role),
+    sideNote: sideNoteOf(nameOf(path), shortTypeName(node.type), captionOf(graph, path, role)),
     box,
     bypassFlag: { x: box.x, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
     displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
     bypass: node.flags.bypass === true,
     display: node.flags.display === true,
-    selected: selection.nodes.includes(path),
-    current: selection.current === path,
+    selected: marks.selected,
+    current: marks.current,
     problems,
     inputs,
     outputs,
@@ -423,13 +615,25 @@ function roleOf(graph: Graph, path: Path): NodeRole {
  */
 function captionOf(graph: Graph, path: Path, role: NodeRole): string | null {
   const parms = graph.nodes[path]?.parms ?? {};
-  if (role === "subnet-output") return `output ${String(parms["output"])}`;
+  if (role === "subnet-output") return `output ${parmText(parms["output"])}`;
   if (role !== "subnet-input") return null;
   const number = parms["input"];
   const subnet = parentOf(path);
   const wire =
-    typeof number === "number" ? graph.wires.find((w) => w.to.node === subnet && w.to.input === number - 1) : undefined;
-  return `input ${String(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
+    typeof number === "number" ? wireInto(graph.wires, { node: subnet, input: number - 1 }) : undefined;
+  return `input ${parmText(number)} ← ${wire === undefined ? "(not connected)" : outputName(wire.from)}`;
+}
+
+/** A parm value as a caption shows it; an expression by its text. */
+function parmText(value: ParmValue | undefined): string {
+  return isExpression(value) ? value.expr : String(value);
+}
+
+/** What follows the name beside a node: the caption, else `(type)` unless the name contains the type's short name. */
+export function sideNoteOf(name: string, typeLabel: string, caption: string | null): string | null {
+  if (caption !== null) return caption;
+  if (typeLabel === "" || name.toLowerCase().includes(typeLabel.toLowerCase())) return null;
+  return `(${typeLabel})`;
 }
 
 /** `file1`, or `file1 (output 1)` for any output but the first, as the Parameter panel names sources. */
@@ -442,7 +646,7 @@ function outputName(ref: OutputRef): string {
  * `position`, so layout and the Tab menu place it like any node. Input 0 on top,
  * output 0 at the bottom; no flags, never bypassed or displayed.
  */
-function dotNode(graph: Graph, path: Path, position: Point, selection: Selection, problems: readonly Problem[]): SceneNode {
+function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMarks, problems: readonly EditorProblem[]): SceneNode {
   const centre = { x: position.x + NODE_WIDTH / 2, y: position.y + NODE_HEIGHT / 2 };
   const box: Rect = { x: centre.x - DOT_RADIUS, y: centre.y - DOT_RADIUS, width: 2 * DOT_RADIUS, height: 2 * DOT_RADIUS };
   const noFlag: Rect = { x: box.x, y: box.y, width: 0, height: 0 };
@@ -454,20 +658,21 @@ function dotNode(graph: Graph, path: Path, position: Point, selection: Selection
     typeLabel: node === undefined ? "" : shortTypeName(node.type),
     role: "node",
     caption: null,
+    sideNote: null,
     box,
     bypassFlag: noFlag,
     displayFlag: noFlag,
     bypass: false,
     display: false,
-    selected: selection.nodes.includes(path),
-    current: selection.current === path,
+    selected: marks.selected,
+    current: marks.current,
     problems,
     inputs: [
       {
         index: 0,
         x: centre.x,
         y: box.y,
-        connected: graph.wires.some((wire) => wire.to.node === path && wire.to.input === 0),
+        connected: wireInto(graph.wires, { node: path, input: 0 }) !== undefined,
         required: false,
         problem: problems.some((problem) => isInputProblem(problem, 0)),
         number: null,
@@ -479,7 +684,7 @@ function dotNode(graph: Graph, path: Path, position: Point, selection: Selection
         index: 0,
         x: centre.x,
         y: box.y + box.height,
-        connected: graph.wires.some((wire) => wire.from.node === path && wire.from.output === 0),
+        connected: wiredOutputsOf(graph, path).has(0),
         required: false,
         problem: false,
         number: null,
@@ -488,6 +693,16 @@ function dotNode(graph: Graph, path: Path, position: Point, selection: Selection
     ],
     multiInput: null,
   };
+}
+
+/** Whether a node is in the selection and is its current node. */
+type SelectionMarks = { readonly selected: boolean; readonly current: boolean };
+
+/** The output indices of `path` that have at least one wire. */
+function wiredOutputsOf(graph: Graph, path: Path): Set<number> {
+  const wired = new Set<number>();
+  for (const wire of wiresFrom(graph.wires, path)) wired.add(wire.from.output);
+  return wired;
 }
 
 type PortCounts = {
@@ -507,10 +722,8 @@ function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, node: Gra
   const ports = portsOf(node, types);
   let inputs = ports?.inputs.length ?? 0;
   let outputs = ports?.outputs.length ?? 0;
-  for (const wire of graph.wires) {
-    if (wire.to.node === path) inputs = Math.max(inputs, wire.to.input + 1);
-    if (wire.from.node === path) outputs = Math.max(outputs, wire.from.output + 1);
-  }
+  for (const wire of wiresInto(graph.wires, path)) inputs = Math.max(inputs, wire.to.input + 1);
+  for (const wire of wiresFrom(graph.wires, path)) outputs = Math.max(outputs, wire.from.output + 1);
   const minInputs = ports === undefined ? 0 : (ports.minInputs ?? ports.inputs.length);
   let multi: PortCounts["multi"] = null;
   if (ports?.multiInput !== undefined) {
@@ -525,13 +738,14 @@ function wireBend(start: Point, end: Point): number {
   return Math.max(30, Math.abs(end.y - start.y) / 2);
 }
 
-function sceneWire(
-  from: OutputRef,
-  to: InputRef,
-  start: Point,
-  end: Point,
-  state: { selected: boolean; problem: boolean; insert: SceneWire["insert"]; cut: boolean },
-): SceneWire {
+/** How a wire is marked, apart from its curve. */
+type WireMarks = { readonly selected: boolean; readonly problem: boolean; readonly insert: SceneWire["insert"]; readonly cut: boolean };
+
+function sameWireMarks(wire: SceneWire, marks: WireMarks): boolean {
+  return wire.selected === marks.selected && wire.problem === marks.problem && wire.insert === marks.insert && wire.cut === marks.cut;
+}
+
+function sceneWire(from: OutputRef, to: InputRef, start: Point, end: Point, state: WireMarks): SceneWire {
   return { from, to, ...curve(start, end), ...state };
 }
 
@@ -543,12 +757,6 @@ function curve(start: Point, end: Point): SceneCurve {
     control2: { x: end.x, y: end.y - bend },
     end: { x: end.x, y: end.y },
   };
-}
-
-/** SVG path data for a scene wire or the draft. */
-export function wirePathData(wire: SceneCurve): string {
-  const { start, control1, control2, end } = wire;
-  return `M${start.x},${start.y} C${control1.x},${control1.y} ${control2.x},${control2.y} ${end.x},${end.y}`;
 }
 
 export function sampleWire(wire: SceneCurve, samples: number = WIRE_SAMPLES): Point[] {
@@ -569,11 +777,36 @@ function bezierPoint(wire: SceneCurve, t: number): Point {
   };
 }
 
-/** Wires underneath, then each node's body, flags (none on a dot), multi-input bar and ports on top. */
-function hitRegions(nodes: readonly SceneNode[], wires: readonly SceneWire[]): HitRegion[] {
+/** How many hit regions `hitRegions` gives a node. */
+function nodeHitCount(node: SceneNode): number {
+  return 1 + (node.shape === "box" ? 2 : 0) + (node.multiInput === null ? 0 : 1) + node.inputs.length + node.outputs.length;
+}
+
+/**
+ * Wires underneath, then each node's body, flags (none on a dot), multi-input
+ * bar and ports on top. `wirePoints` holds each wire's sampled curve; a node
+ * reused from the previous scene keeps its hit regions.
+ */
+function hitRegions(
+  nodes: readonly SceneNode[],
+  wires: readonly SceneWire[],
+  wirePoints: readonly (readonly Point[])[],
+  reuse: Reuse | null,
+): HitRegion[] {
   const hits: HitRegion[] = [];
-  for (const wire of wires) hits.push({ kind: "wire", to: wire.to, points: sampleWire(wire), width: WIRE_HIT_WIDTH });
+  wires.forEach((wire, index) => {
+    hits.push({ kind: "wire", to: wire.to, points: wirePoints[index] ?? sampleWire(wire), width: WIRE_HIT_WIDTH });
+  });
   for (const node of nodes) {
+    const at = reuse?.nodeHitsAt.get(node);
+    if (reuse !== null && at !== undefined) {
+      const count = nodeHitCount(node);
+      for (let index = at; index < at + count; index++) {
+        const hit = reuse.scene.hits[index];
+        if (hit !== undefined) hits.push(hit);
+      }
+      continue;
+    }
     hits.push({ kind: "node", path: node.path, rect: node.box });
     if (node.shape === "box") {
       hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
@@ -609,8 +842,8 @@ function boundsOf(rects: readonly Rect[]): Rect | null {
   return { x: minX, y: minY, width: maxX - minX, height: maxY - minY };
 }
 
-function groupProblems(problems: readonly Problem[]): Map<Path, Problem[]> {
-  const grouped = new Map<Path, Problem[]>();
+function groupProblems(problems: readonly EditorProblem[]): Map<Path, EditorProblem[]> {
+  const grouped = new Map<Path, EditorProblem[]>();
   for (const problem of problems) {
     const list = grouped.get(problem.path);
     if (list === undefined) grouped.set(problem.path, [problem]);
@@ -619,13 +852,13 @@ function groupProblems(problems: readonly Problem[]): Map<Path, Problem[]> {
   return grouped;
 }
 
-function isInputProblem(problem: Problem, input: number): boolean {
+function isInputProblem(problem: EditorProblem, input: number): boolean {
   if (problem.type === "empty-input" || problem.type === "port-type-mismatch") return problem.input === input;
   if (problem.type === "port-out-of-range") return problem.port === "input" && problem.index === input;
   return false;
 }
 
-function hasMismatch(problems: readonly Problem[], input: number): boolean {
+function hasMismatch(problems: readonly EditorProblem[], input: number): boolean {
   return problems.some((problem) => problem.type === "port-type-mismatch" && problem.input === input);
 }
 

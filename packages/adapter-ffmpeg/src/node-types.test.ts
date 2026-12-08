@@ -1,9 +1,14 @@
-import { getNodeType } from "@lovely-nodes/core";
+import { getNodeType, holdsValue, type ParmTemplate, type ValueParmTemplate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { ffmpegNodeTypes, ffmpegTypes } from "./node-types.js";
 
 function parmDefaults(ref: string): [string, unknown][] | undefined {
-  return getNodeType(ffmpegTypes, ref)?.parms.map((parm) => [parm.name, parm.default]);
+  return getNodeType(ffmpegTypes, ref)?.parms.map((parm) => [parm.name, holdsValue(parm) ? parm.default : undefined]);
+}
+
+/** The template when it holds a value; undefined for a button or no template. */
+function valueParm(parm: ParmTemplate | undefined): ValueParmTemplate | undefined {
+  return parm !== undefined && holdsValue(parm) ? parm : undefined;
 }
 
 describe("ffmpeg node types", () => {
@@ -35,7 +40,7 @@ describe("ffmpeg node types", () => {
     expect(transpose?.inputs).toEqual([{ accepts: ["video"] }]);
     expect(transpose?.outputs).toEqual([{ type: "video" }]);
     expect(transpose?.minInputs).toBe(1);
-    const dir = transpose?.parms[0];
+    const dir = valueParm(transpose?.parms[0]);
     expect(dir?.name).toBe("dir");
     expect(dir?.type).toBe("menu");
     expect(dir?.default).toBe("clock");
@@ -122,7 +127,7 @@ describe("ffmpeg node types", () => {
       ["duration", "longest"],
       ["normalize", true],
     ]);
-    const duration = amix?.parms[0];
+    const duration = valueParm(amix?.parms[0]);
     expect(duration?.type).toBe("menu");
     expect(duration?.menuItems).toEqual(["longest", "shortest", "first"]);
     expect(duration?.menuLabels).toHaveLength(3);

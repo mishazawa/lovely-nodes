@@ -4,7 +4,7 @@ import type { Flags, Graph, GraphNode, ParmValue, Wire } from "./graph.js";
 import { FORMAT_MARKER, FORMAT_VERSION } from "./json-format.js";
 import type { LoadError } from "./load-error.js";
 import { migrateToLatest } from "./migrations.js";
-import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
+import { getNodeType, holdsValue, type NodeTypeRegistry } from "./node-type.js";
 import { isValidName, parentOf, ROOT, type Path } from "./path.js";
 import { portsOf } from "./ports.js";
 import { compareWires } from "./wires.js";
@@ -119,7 +119,7 @@ function readParms(value: unknown, at: string, errors: LoadError[]): Record<stri
     if (isParmValue(raw)) {
       parms[name] = raw;
     } else {
-      errors.push({ type: "malformed", at: pointer(at, name), expected: "number, string or boolean" });
+      errors.push({ type: "malformed", at: pointer(at, name), expected: "number, string, boolean or { expr: string }" });
       valid = false;
     }
   }
@@ -128,10 +128,21 @@ function readParms(value: unknown, at: string, errors: LoadError[]): Record<stri
 
 function isParmValue(value: unknown): value is ParmValue {
   if (typeof value === "number") return Number.isFinite(value);
+  if (isRecord(value)) return isExpressionObject(value);
   return typeof value === "string" || typeof value === "boolean";
 }
 
-/** The type's defaults under the parms from the file; an unknown type keeps the file's parms only. */
+/** Exactly one key, `expr`, holding a string; extra keys are rejected, never dropped (ADR 0023). */
+function isExpressionObject(value: Record<string, unknown>): boolean {
+  const keys = Object.keys(value);
+  return keys.length === 1 && keys[0] === "expr" && typeof value["expr"] === "string";
+}
+
+/**
+ * The type's defaults under the parms from the file; an unknown type keeps the
+ * file's parms only. A button holds nothing (ADR 0026): a value the file has
+ * for one is dropped.
+ */
 function withDefaults(
   fileParms: Record<string, ParmValue>,
   type: string,
@@ -140,8 +151,14 @@ function withDefaults(
   const nodeType = getNodeType(types, type);
   if (nodeType === undefined) return fileParms;
   const parms: Record<string, ParmValue> = {};
-  for (const template of nodeType.parms) parms[template.name] = template.default;
-  for (const [name, value] of Object.entries(fileParms)) parms[name] = value;
+  const buttons = new Set<string>();
+  for (const template of nodeType.parms) {
+    if (holdsValue(template)) parms[template.name] = template.default;
+    else buttons.add(template.name);
+  }
+  for (const [name, value] of Object.entries(fileParms)) {
+    if (!buttons.has(name)) parms[name] = value;
+  }
   return parms;
 }
 

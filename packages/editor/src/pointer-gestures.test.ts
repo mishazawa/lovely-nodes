@@ -1,9 +1,10 @@
-import { createEditorHistory } from "./editor-history.js";
 import { createStore, validate, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
+import { EMPTY_BOXES_AND_NOTES } from "./boxes-notes.js";
+import { createEditorStore } from "./editor-store.js";
 import { NODE_HEIGHT, NODE_WIDTH, portOffsetX, type Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureState, type Modifiers } from "./gesture.js";
-import { layoutChange, restorePositions } from "./history.js";
+import { layoutChange } from "./history.js";
 import type { Layout } from "./layout.js";
 import { pointerDown, pointerMove, pointerUp } from "./pointer-gestures.js";
 import { EMPTY_SELECTION, scene, type Scene } from "./scene.js";
@@ -83,14 +84,14 @@ function sceneFor(from: Graph, current: Layout, state: GestureState): Scene {
 /** Dispatches each transaction to a store; checks one undo entry each and that undo restores the graph. */
 function applied(transactions: readonly (readonly Command[])[], start: Graph = graph): Graph {
   const store = createStore({ graph: start, types });
-  const history = createEditorHistory(store);
+  const editorStore = createEditorStore({ store, types });
   for (const transaction of transactions) {
-    const result = history.dispatch(transaction);
+    const result = editorStore.dispatch({ type: "graph/edit", commands: transaction });
     expect(result.ok).toBe(true);
   }
   const after = store.getGraph();
-  for (const _ of transactions) expect(history.undo()).toBe(true);
-  expect(history.canUndo()).toBe(false);
+  for (const _ of transactions) expect(editorStore.undo()).toBe(true);
+  expect(editorStore.canUndo()).toBe(false);
   expect(store.getGraph()).toEqual(start);
   return after;
 }
@@ -187,15 +188,16 @@ describe("moving a set", () => {
     // What the network view does on release.
     const change = layoutChange(drag.start, pressed.layout, drag.paths);
     if (change === null) throw new Error("expected a move");
-    const history = createEditorHistory(createStore({ graph, types }));
-    let restored: Layout = pressed.layout;
-    history.subscribe((c) => {
-      if (c.kind === "undo") restored = restorePositions(restored, c.positions);
+    const editorStore = createEditorStore({
+      store: createStore({ graph, types }),
+      types,
+      data: { layout, boxes: EMPTY_BOXES_AND_NOTES, navigation: { network: "/", views: {} } },
     });
-    history.record(change);
-    expect(history.undo()).toBe(true);
-    expect(restored).toEqual(layout);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.dispatch({ type: "layout/move", positions: change.after }).ok).toBe(true);
+    expect(editorStore.getState().layout).toEqual(pressed.layout);
+    expect(editorStore.undo()).toBe(true);
+    expect(editorStore.getState().layout).toEqual(layout);
+    expect(editorStore.canUndo()).toBe(false);
   });
 });
 

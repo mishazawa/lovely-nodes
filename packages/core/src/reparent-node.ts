@@ -8,12 +8,15 @@ import { freeName } from "./naming.js";
 import { nodesIn } from "./network.js";
 import { ROOT, childPath, isValidName, nameOf, parentOf, type Path } from "./path.js";
 import { isInSubtree, rekeySubtree } from "./rekey-subtree.js";
+import { rewriteMovedReferences } from "./rewrite-moved-references.js";
 import { isSubnet } from "./subnet.js";
 
 /**
  * Moves a node and its subtree into `parent`, re-keying paths and rewriting wires as
- * rename does; a taken name gets the lowest free numeric suffix. Refused while the node
- * has wires to nodes outside the moved subtree.
+ * rename does, and rewriting the parm references the move affects (ADR 0023); a taken
+ * name gets the lowest free numeric suffix. Refused while the node has wires to nodes
+ * outside the moved subtree. The inverse moves back, then sets the old text of every
+ * rewritten parm.
  *
  * Display: the node arrives with display only when `parent` had no display node (it was
  * empty or held only dots) and the node is not a dot; otherwise it arrives without. When it held display in
@@ -48,15 +51,21 @@ export function reparentNode(graph: Graph, command: NodeReparent): CommandResult
   if (newPath === path) return { ok: true, graph, inverse, events: [] };
 
   const rekeyed = rekeySubtree(graph, path, newPath);
-  const events: GraphEvent[] = [{ type: "node:renamed", renames: rekeyed.renames }];
-  if (parent === oldParent) return { ok: true, graph: rekeyed.graph, inverse, events };
+  const references = rewriteMovedReferences(graph.nodes, rekeyed.graph.nodes, path, newPath, rekeyed.renames);
+  const events: GraphEvent[] = [{ type: "node:renamed", renames: rekeyed.renames }, ...references.events];
+  if (parent === oldParent) {
+    inverse.push(...references.inverse);
+    return { ok: true, graph: { nodes: references.nodes, wires: rekeyed.graph.wires }, inverse, events };
+  }
 
-  let nodes: Record<Path, GraphNode> = rekeyed.graph.nodes;
+  let nodes: Record<Path, GraphNode> = references.nodes;
   const wires = rekeyed.graph.wires;
   const carried = node.flags.display === true;
   const arrivesWithDisplay = takesDisplayOnArrival(graph, parent, node);
   if (carried !== arrivesWithDisplay) {
-    nodes = { ...nodes, [newPath]: { ...node, flags: withFlag(node.flags, "display", arrivesWithDisplay) } };
+    // The moved node as rekeyed, its references possibly rewritten.
+    const arrived = nodes[newPath] ?? node;
+    nodes = { ...nodes, [newPath]: { ...arrived, flags: withFlag(arrived.flags, "display", arrivesWithDisplay) } };
     events.push({ type: "flag:changed", path: newPath, flag: "display", value: arrivesWithDisplay });
   }
 
@@ -72,6 +81,7 @@ export function reparentNode(graph: Graph, command: NodeReparent): CommandResult
     }
   }
 
+  inverse.push(...references.inverse);
   return { ok: true, graph: { nodes, wires }, inverse, events };
 }
 

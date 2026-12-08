@@ -316,12 +316,33 @@ describe("node/delete", () => {
     expectInverseRestores(graph, { type: "node/delete", path: "/source1" });
   });
 
+  it("is undone by its inverse for a node holding expressions", () => {
+    const graph = applyAll(chain(), [
+      { type: "parm/set", path: "/source1", parm: "mode", value: { expr: "(ch ../filter1/x)" } },
+      { type: "parm/set", path: "/source1", parm: "rate", value: { expr: "30" } },
+    ]);
+    expectInverseRestores(graph, { type: "node/delete", path: "/source1" });
+  });
+
   it("rejects a missing path", () => {
     expect(errorOf(emptyGraph(), { type: "node/delete", path: "/nope" })).toEqual({ type: "path-not-found", path: "/nope" });
   });
 });
 
 describe("parm/set", () => {
+  it("refuses a button, which holds no value, and node/create refuses one too", () => {
+    const withButton = createRegistry([{ type: "test::cache::v1", inputs: [], outputs: [], parms: [{ name: "save", type: "button" }] }]);
+    const created = applyCommand(emptyGraph(), { type: "node/create", parent: "/", nodeType: "test::cache::v1", name: "cache1" }, withButton);
+    expect(created.ok && created.graph.nodes["/cache1"]?.parms).toEqual({});
+    if (!created.ok) return;
+    expect(applyCommand(created.graph, { type: "parm/set", path: "/cache1", parm: "save", value: true }, withButton)).toEqual({
+      ok: false,
+      error: { type: "parm-is-button", parm: "save" },
+    });
+    const withValue = applyCommand(emptyGraph(), { type: "node/create", parent: "/", nodeType: "test::cache::v1", parms: { save: 1 } }, withButton);
+    expect(withValue).toEqual({ ok: false, error: { type: "parm-is-button", parm: "save" } });
+  });
+
   it("sets a parm and reports the previous value", () => {
     const result = mustApply(chain(), { type: "parm/set", path: "/source1", parm: "rate", value: 30 });
     expect(result.graph.nodes["/source1"]?.parms["rate"]).toBe(30);
@@ -346,16 +367,62 @@ describe("parm/set", () => {
     expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "rate", value: 25 });
   });
 
+  it("sets an expression on a parm of every kind, and its inverse restores the plain value", () => {
+    const graph = chain();
+    for (const parm of ["size", "rate", "count", "loop", "mode"]) {
+      const command: Command = { type: "parm/set", path: "/source1", parm, value: { expr: "(* 2 (ch ../a/x))" } };
+      const result = mustApply(graph, command);
+      expect(result.graph.nodes["/source1"]?.parms[parm]).toEqual({ expr: "(* 2 (ch ../a/x))" });
+      expectInverseRestores(graph, command);
+    }
+  });
+
+  it("replaces an expression with a plain value, and its inverse brings the expression back", () => {
+    const graph = applyAll(chain(), [{ type: "parm/set", path: "/source1", parm: "count", value: { expr: "" } }]);
+    const result = mustApply(graph, { type: "parm/set", path: "/source1", parm: "count", value: 4 });
+    expect(result.events).toEqual([
+      { type: "parm:changed", path: "/source1", parm: "count", value: 4, previous: { expr: "" } },
+    ]);
+    expect(result.inverse).toEqual([{ type: "parm/set", path: "/source1", parm: "count", value: { expr: "" } }]);
+    expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "count", value: 4 });
+  });
+
   it("rejects a missing path", () => {
     expect(errorOf(chain(), { type: "parm/set", path: "/nope", parm: "rate", value: 1 })).toEqual({ type: "path-not-found", path: "/nope" });
   });
 
-  it("rejects a node whose type is unknown", () => {
+  it("rejects a parm a node of unknown type does not hold", () => {
     const graph: Graph = { nodes: { ...chain().nodes, "/odd1": { type: "test::nope::v1", parms: {}, flags: {} } }, wires: chain().wires };
     expect(errorOf(graph, { type: "parm/set", path: "/odd1", parm: "x", value: 1 })).toEqual({
       type: "unknown-node-type",
       nodeType: "test::nope::v1",
     });
+  });
+
+  it("sets a parm a node of unknown type holds, to a value of any kind, and its inverse restores it", () => {
+    const graph: Graph = {
+      nodes: { ...chain().nodes, "/odd1": { type: "test::nope::v1", parms: { x: 1 }, flags: {} } },
+      wires: chain().wires,
+    };
+    const result = mustApply(graph, { type: "parm/set", path: "/odd1", parm: "x", value: { expr: "(ch ../source1/rate)" } });
+    expect(result.graph.nodes["/odd1"]?.parms["x"]).toEqual({ expr: "(ch ../source1/rate)" });
+    expect(result.inverse).toEqual([{ type: "parm/set", path: "/odd1", parm: "x", value: 1 }]);
+    expect(result.events).toEqual([
+      { type: "parm:changed", path: "/odd1", parm: "x", value: { expr: "(ch ../source1/rate)" }, previous: 1 },
+    ]);
+    expectInverseRestores(graph, { type: "parm/set", path: "/odd1", parm: "x", value: "text" });
+  });
+
+  it("sets an undeclared parm the node holds (kept from a file), to a value of any kind", () => {
+    const source = chain().nodes["/source1"];
+    if (source === undefined) throw new Error("no source1");
+    const graph: Graph = {
+      nodes: { ...chain().nodes, "/source1": { ...source, parms: { ...source.parms, extra: "kept" } } },
+      wires: chain().wires,
+    };
+    const result = mustApply(graph, { type: "parm/set", path: "/source1", parm: "extra", value: 3 });
+    expect(result.graph.nodes["/source1"]?.parms["extra"]).toBe(3);
+    expectInverseRestores(graph, { type: "parm/set", path: "/source1", parm: "extra", value: { expr: "x" } });
   });
 
   it("rejects an undeclared parm and a value of the wrong kind", () => {

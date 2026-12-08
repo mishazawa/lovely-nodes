@@ -8,7 +8,6 @@ import {
   type Command,
   type Path,
 } from "@lovely-nodes/core";
-import type { HistoryChange } from "./editor-history.js";
 import type { HistoryEntry } from "./history.js";
 
 /** Names listed in a note before the rest are counted ("delete a, b and 3 more"). */
@@ -17,16 +16,16 @@ const NAMES_SHOWN = 2;
 /**
  * The short note an undo or redo shows when none of its changes is in `network`, the
  * network the view shows after it, so the user would not see what happened, e.g.
- * "Undo: delete hflip1 in /". Null for other changes, and when the entry touched the
- * current network.
+ * "Undo: delete hflip1 in /". `entry` is the entry in its forward form: `graph`
+ * holds the change it stands for (what redo dispatches) and `layout` its
+ * positions. Null when the entry touched the current network.
  */
-export function historyNote(change: HistoryChange, network: Path): string | null {
-  if ((change.kind !== "undo" && change.kind !== "redo") || change.entry === null) return null;
-  const touched = touchedNetworks(change.entry);
+export function historyNote(kind: "undo" | "redo", entry: HistoryEntry, network: Path): string | null {
+  const touched = touchedNetworks(entry);
   if (touched.length === 0 || touched.includes(network)) return null;
-  const action = describeEntry(change.entry);
+  const action = describeEntry(entry);
   if (action === null) return null;
-  return `${change.kind === "undo" ? "Undo" : "Redo"}: ${action.text} in ${action.network}`;
+  return `${kind === "undo" ? "Undo" : "Redo"}: ${action.text} in ${action.network}`;
 }
 
 /** The networks an entry changes: where its commands act and where the nodes it moved live. */

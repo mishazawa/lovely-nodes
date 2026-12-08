@@ -10,14 +10,14 @@ export type { Command, FlagSet, NodeCreate, NodeDelete, NodeRename, NodeReparent
 export type { CommandError } from "./command-error.js";
 export type { CommandResult } from "./command-result.js";
 export type { GraphEvent, StoreEvent } from "./event.js";
-export { emptyGraph } from "./graph.js";
-export type { FlagName, Flags, Graph, GraphNode, InputRef, OutputRef, ParmValue, Wire } from "./graph.js";
+export { emptyGraph, isExpression } from "./graph.js";
+export type { Expression, FlagName, Flags, Graph, GraphNode, InputRef, OutputRef, ParmValue, Wire } from "./graph.js";
 export { FORMAT_MARKER, FORMAT_VERSION } from "./json-format.js";
 export type { GraphDocument, SavedNode, SavedWire } from "./json-format.js";
 export { loadGraph } from "./load-graph.js";
 export type { LoadResult } from "./load-graph.js";
 export type { LoadError } from "./load-error.js";
-export { createRegistry, getNodeType } from "./node-type.js";
+export { createRegistry, getNodeType, holdsValue } from "./node-type.js";
 export { labelInitials, nodeReferenceMarkdown } from "./node-reference.js";
 export type { NodeReferenceOptions } from "./node-reference.js";
 export { baseNameOfType, freeName } from "./naming.js";
@@ -30,10 +30,23 @@ export type {
   OutputPort,
   ParmKind,
   ParmTemplate,
+  ValueParmKind,
+  ValueParmTemplate,
+  ButtonParmTemplate,
   PortType,
 } from "./node-type.js";
 export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";
 export type { Path } from "./path.js";
+export { findReferences, substituteReferences } from "./parm-reference.js";
+export type { ParmReference } from "./parm-reference.js";
+export { referenceTargetPath, resolveReferencePath } from "./resolve-reference-path.js";
+export type { ReferenceTarget } from "./resolve-reference-path.js";
+export { rewriteReferences } from "./rewrite-references.js";
+export type { ReferenceMoves } from "./rewrite-references.js";
+export { referencesHeldBy, referencesInto } from "./reference-index.js";
+export { referenceCycles } from "./reference-cycles.js";
+export type { ParmAddress, ReferenceCycles } from "./reference-cycles.js";
+export type { HeldReference, IncomingReference } from "./reference-index.js";
 export { inputPortAt } from "./multi-input.js";
 export { portsOf } from "./ports.js";
 export type { NodePorts } from "./ports.js";
@@ -55,6 +68,8 @@ export { DOT_TYPE, dotNodeType, isDot } from "./dot.js";
 export { displayHolder } from "./display.js";
 export type { Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
+export type { ValidateOptions } from "./validate.js";
+export { wireInto, wiresFrom, wiresInto } from "./wires.js";
 export { createStore } from "./store.js";
 export type { Store, StoreBatch, StoreListener, StoreSource } from "./store.js";
 export { saveGraph } from "./save-graph.js";

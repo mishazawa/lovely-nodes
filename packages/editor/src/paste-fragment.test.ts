@@ -10,7 +10,8 @@ import {
   type NodeTypeRegistry,
 } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { createEditorHistory } from "./editor-history.js";
+import { duplicateSelection } from "./duplicate-selection.js";
+import { createEditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment, type Fragment } from "./fragment.js";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import type { Layout } from "./layout.js";
@@ -84,6 +85,7 @@ describe("copyFragment and the clipboard text", () => {
       },
       wires: [{ from: { node: "/a", output: 0 }, to: { node: "/b", input: 0 } }],
       positions: { "/a": { x: 0, y: 0 }, "/b": { x: 20, y: 80 } },
+      network: "/net",
     });
     // Any format v1 loader reads it as a graph.
     expect(loadGraph(fragmentText(fragment), types).ok).toBe(true);
@@ -251,6 +253,33 @@ describe("pasteFragment", () => {
     expect(after.wires).toContainEqual(wire("/a", "/k", 1));
   });
 
+  it("keeps parms holding an expression, on every kind (ADR 0023)", () => {
+    const expressions = {
+      count: { expr: "(ch ../src/count)" },
+      gain: { expr: "" },
+      title: { expr: "(ch title2)" },
+      loop: { expr: "1" },
+      dir: { expr: "x" },
+    };
+    const graph = graphOf({ "/k": knobs(expressions, { display: true }) }, []);
+    const fragment = throughClipboard(graph, {}, "/", ["/k"]);
+    const after = applied(graph, paste(graph, fragment, "/"));
+    expect(after.nodes["/k1"]?.parms).toEqual(expressions);
+  });
+
+  it("drops an expression on a subnet's inputs, which only a plain number can fix at creation", () => {
+    const text = JSON.stringify({
+      format: "lovely-nodes",
+      version: 1,
+      nodes: { "/net": { type: "core::subnet::v1", parms: { inputs: { expr: "5" }, outputs: 2 } } },
+      wires: [],
+    });
+    const fragment = parseFragment(text, types);
+    if (fragment === null) throw new Error("did not parse");
+    const after = applied(chain, paste(chain, fragment, "/"));
+    expect(after.nodes["/net"]?.parms).toEqual({ inputs: 4, outputs: 2 });
+  });
+
   it("is null when core would refuse the transaction", () => {
     // A loop: loadGraph accepts it, wire/connect refuses it.
     const text = JSON.stringify({
@@ -266,12 +295,106 @@ describe("pasteFragment", () => {
 
   it("is one history entry: undo removes everything pasted", () => {
     const store = createStore({ graph: chain, types });
-    const history = createEditorHistory(store);
+    const editorStore = createEditorStore({ store, types: types });
     const fragment = throughClipboard(chain, chainLayout, "/", ["/src", "/k1", "/k2"]);
-    expect(history.dispatch(paste(chain, fragment, "/").transaction).ok).toBe(true);
-    history.undo();
+    expect(editorStore.dispatch({ type: "graph/edit", commands: paste(chain, fragment, "/").transaction }).ok).toBe(true);
+    editorStore.undo();
     expect(store.getGraph()).toEqual(chain);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+});
+
+/*
+ *   /geo1: box1, scale1 (title reads box1's count), other     /geo2: empty
+ */
+function geoScene(title: string): Graph {
+  return graphOf(
+    {
+      "/geo1": subnet(),
+      "/geo1/box1": knobs({}),
+      "/geo1/other": knobs({}),
+      "/geo1/scale1": knobs({ title: { expr: title } }),
+      "/geo2": subnet(),
+    },
+    [],
+  );
+}
+
+function titleOf(graph: Graph, path: string): unknown {
+  return graph.nodes[path]?.parms["title"];
+}
+
+describe("references on copy and paste (ADR 0023)", () => {
+  it("keeps a reference to a node outside the copy, recomputed from where the copy lands", () => {
+    const graph = geoScene("(ch ../box1/count)");
+    const fragment = throughClipboard(graph, {}, "/geo1", ["/geo1/scale1"]);
+    const after = applied(graph, paste(graph, fragment, "/geo2"));
+    expect(titleOf(after, "/geo2/scale1")).toEqual({ expr: "(ch ../../geo1/box1/count)" });
+  });
+
+  it("points a reference to a node copied along at its copy, following the paste's renaming", () => {
+    const graph = geoScene("(* 2 (ch ../box1/count))");
+    const fragment = throughClipboard(graph, {}, "/geo1", ["/geo1/box1", "/geo1/scale1"]);
+    const after = applied(graph, paste(graph, fragment, "/geo1"));
+    expect(titleOf(after, "/geo1/scale2")).toEqual({ expr: "(* 2 (ch ../box2/count))" });
+    // The original is untouched.
+    expect(titleOf(after, "/geo1/scale1")).toEqual({ expr: "(* 2 (ch ../box1/count))" });
+  });
+
+  it("keeps an absolute reference to an outside node; one to a node copied along becomes the copy's", () => {
+    const graph = geoScene("(ch /geo1/box1/count) (ch /geo1/other/count)");
+    const fragment = throughClipboard(graph, {}, "/geo1", ["/geo1/box1", "/geo1/scale1"]);
+    const after = applied(graph, paste(graph, fragment, "/geo2"));
+    expect(titleOf(after, "/geo2/scale1")).toEqual({ expr: "(ch /geo2/box1/count) (ch /geo1/other/count)" });
+  });
+
+  it("follows a renamed subnet into its children and keeps the holder's own parms", () => {
+    const graph = geoScene("(ch /geo1/box1/count) (ch ../box1/count) (ch count)");
+    const fragment = throughClipboard(graph, {}, "/", ["/geo1"]);
+    const after = applied(graph, paste(graph, fragment, "/"));
+    expect(titleOf(after, "/geo3/scale1")).toEqual({ expr: "(ch /geo3/box1/count) (ch ../box1/count) (ch count)" });
+  });
+
+  it("leaves a reference broken when pasted where its target does not exist", () => {
+    const graph = geoScene("(ch ../box1/count)");
+    const fragment = throughClipboard(graph, {}, "/geo1", ["/geo1/scale1"]);
+    const elsewhere = graphOf({}, []);
+    const after = applied(elsewhere, paste(elsewhere, fragment, "/"));
+    expect(titleOf(after, "/scale1")).toEqual({ expr: "(ch ../geo1/box1/count)" });
+  });
+
+  it("reads a fragment without `network` (written by hand) as if written in the network pasted into", () => {
+    const text = JSON.stringify({
+      format: "lovely-nodes",
+      version: 1,
+      nodes: {
+        "/box1": { type: "test::knobs::v1", parms: {} },
+        "/scale1": { type: "test::knobs::v1", parms: { title: { expr: "(ch ../box1/count) (ch ../other/count)" } } },
+      },
+    });
+    const fragment = parseFragment(text, types);
+    if (fragment === null) throw new Error("did not parse");
+    const graph = geoScene("1");
+    const after = applied(graph, paste(graph, fragment, "/geo1"));
+    expect(titleOf(after, "/geo1/scale2")).toEqual({ expr: "(ch ../box2/count) (ch ../other/count)" });
+  });
+
+  it("carries the network copied from through the clipboard text, ignoring a malformed one", () => {
+    const graph = geoScene("(ch ../box1/count)");
+    expect(throughClipboard(graph, {}, "/geo1", ["/geo1/scale1"]).network).toBe("/geo1");
+    expect(throughClipboard(graph, {}, "/", ["/geo1"]).network).toBe("/");
+    for (const network of ["geo1", "/geo 1", "/geo1/", 3, null]) {
+      const text = JSON.stringify({ format: "lovely-nodes", version: 1, nodes: { "/a": { type: "test::source::v1" } }, network });
+      expect(parseFragment(text, types)?.network).toBeUndefined();
+    }
+  });
+
+  it("does the same on duplicate", () => {
+    const graph = geoScene("(ch ../box1/count) (ch ../other/count) (ch /geo1/box1/count)");
+    const result = duplicateSelection({ graph, types, network: "/geo1", layout: {}, paths: ["/geo1/box1", "/geo1/scale1"] });
+    if (result === null) throw new Error("nothing duplicated");
+    const after = applied(graph, result);
+    expect(titleOf(after, "/geo1/scale2")).toEqual({ expr: "(ch ../box2/count) (ch ../other/count) (ch /geo1/box2/count)" });
   });
 });
 

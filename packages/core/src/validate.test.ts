@@ -90,6 +90,17 @@ describe("validate", () => {
     ]);
   });
 
+  it("reports nothing for an expression on a menu or any other parm", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: { expr: "(ch ../blur/radius)" } } }),
+        "/blur": node("test::vfilter::v1", { parms: { radius: { expr: "not a number" } } }),
+      },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([]);
+  });
+
   it("reports an empty required input but not an empty optional one", () => {
     const graph: Graph = {
       nodes: { "/a": node("test::video::v1"), "/over": node("test::overlay::v1") },
@@ -229,5 +240,168 @@ describe("validate", () => {
       wires: [],
     };
     expect(validate(graph, types).map((problem) => problem.path)).toEqual(["/a", "/z"]);
+  });
+});
+
+describe("validate: references (ADR 0023)", () => {
+  function expr(text: string): ParmValue {
+    return { expr: text };
+  }
+
+  it("reports a reference to a node that does not exist", () => {
+    const graph: Graph = {
+      nodes: { "/blur": node("test::vfilter::v1", { parms: { radius: expr("(ch ../gone/size)") } }) },
+      wires: [],
+    };
+    expect(validate(graph, types).filter((problem) => problem.type === "broken-reference")).toEqual([
+      { type: "broken-reference", path: "/blur", parm: "radius", reference: "../gone/size", target: "/gone/size", reason: "no-node" },
+    ]);
+  });
+
+  it("reports a reference to a parm the target node does not hold", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: "a" } }),
+        "/blur": node("test::vfilter::v1", { parms: { radius: expr("(ch /src/size)") } }),
+      },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([
+      { type: "broken-reference", path: "/blur", parm: "radius", reference: "/src/size", target: "/src/size", reason: "no-parm" },
+    ]);
+  });
+
+  it("reports a reference that climbs above the root with a null target", () => {
+    const graph: Graph = {
+      nodes: { "/blur": node("test::vfilter::v1", { parms: { radius: expr("(ch ../../x)") } }), "/src": node("test::video::v1", { parms: { mode: "a" } }) },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([
+      { type: "broken-reference", path: "/blur", parm: "radius", reference: "../../x", target: null, reason: "above-root" },
+    ]);
+  });
+
+  it("reports each broken reference of one parm, in text order", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: "a" } }),
+        "/blur": node("test::vfilter::v1", { parms: { radius: expr("(+ (ch ../a/x) (ch ../src/mode) (ch nope))") } }),
+      },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([
+      { type: "broken-reference", path: "/blur", parm: "radius", reference: "../a/x", target: "/a/x", reason: "no-node" },
+      { type: "broken-reference", path: "/blur", parm: "radius", reference: "nope", target: "/blur/nope", reason: "no-parm" },
+    ]);
+  });
+
+  it("accepts a reference to a parm an unknown-type node keeps, and checks references held by one", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: "a" } }),
+        "/blur": node("test::vfilter::v1", { parms: { radius: expr("(ch ../x/whatever)") } }),
+        "/x": node("test::gone::v1", { parms: { whatever: 1, held: expr("(ch ../gone/p)") } }),
+      },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([
+      { type: "unknown-node-type", path: "/x", nodeType: "test::gone::v1" },
+      { type: "broken-reference", path: "/x", parm: "held", reference: "../gone/p", target: "/gone/p", reason: "no-node" },
+    ]);
+  });
+
+  it("writes a target in the root as /parm", () => {
+    const graph: Graph = {
+      nodes: { "/a": node("test::gone::v1", { parms: { p: expr("(ch ../q)") } }) },
+      wires: [],
+    };
+    expect(validate(graph, types)).toContainEqual({
+      type: "broken-reference",
+      path: "/a",
+      parm: "p",
+      reference: "../q",
+      target: "/q",
+      reason: "no-node",
+    });
+  });
+
+  it("reports a self-reference", () => {
+    const graph: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: "a" } }),
+        "/blur": node("test::vfilter::v1", { parms: { radius: expr("(* 2 (ch radius))") } }),
+      },
+      wires: [wire("/src", "/blur")],
+    };
+    expect(validate(graph, types)).toEqual([
+      { type: "reference-cycle", path: "/blur", parm: "radius", cycle: [{ path: "/blur", parm: "radius" }] },
+    ]);
+  });
+
+  it("reports a cycle of two parms on each of them", () => {
+    const graph: Graph = {
+      nodes: {
+        "/a": node("test::gone::v1", { parms: { x: expr("(ch y)"), y: expr("(ch x)") } }),
+      },
+      wires: [],
+    };
+    const cycle = [
+      { path: "/a", parm: "x" },
+      { path: "/a", parm: "y" },
+    ];
+    expect(validate(graph, types).filter((problem) => problem.type === "reference-cycle")).toEqual([
+      { type: "reference-cycle", path: "/a", parm: "x", cycle },
+      { type: "reference-cycle", path: "/a", parm: "y", cycle },
+    ]);
+  });
+
+  it("reports a cycle through three nodes on each of them, and nothing on a chain that does not close", () => {
+    const graph: Graph = {
+      nodes: {
+        "/c": node("test::gone::v1", { parms: { p: expr("(ch ../a/p)") } }),
+        "/a": node("test::gone::v1", { parms: { p: expr("(ch ../b/p)") } }),
+        "/b": node("test::gone::v1", { parms: { p: expr("(ch ../c/p)") } }),
+        "/chain1": node("test::gone::v1", { parms: { p: expr("(ch ../chain2/p)") } }),
+        "/chain2": node("test::gone::v1", { parms: { p: expr("(ch ../chain3/p)") } }),
+        "/chain3": node("test::gone::v1", { parms: { p: 1 } }),
+      },
+      wires: [],
+    };
+    const cycle = [
+      { path: "/a", parm: "p" },
+      { path: "/b", parm: "p" },
+      { path: "/c", parm: "p" },
+    ];
+    expect(validate(graph, types).filter((problem) => problem.type !== "unknown-node-type")).toEqual([
+      { type: "reference-cycle", path: "/a", parm: "p", cycle },
+      { type: "reference-cycle", path: "/b", parm: "p", cycle },
+      { type: "reference-cycle", path: "/c", parm: "p", cycle },
+    ]);
+  });
+
+  it("resolves references against another node table when given one", () => {
+    // An adapter validating a subgraph resolves references against the whole graph.
+    const whole: Graph = {
+      nodes: {
+        "/src": node("test::video::v1", { parms: { mode: expr("(ch ../other/mode)") } }),
+        "/other": node("test::video::v1", { parms: { mode: expr("(ch ../src/mode)") } }),
+      },
+      wires: [],
+    };
+    const part: Graph = { nodes: { "/src": whole.nodes["/src"] ?? node("test::video::v1") }, wires: [] };
+    expect(validate(part, types)).toEqual([
+      { type: "broken-reference", path: "/src", parm: "mode", reference: "../other/mode", target: "/other/mode", reason: "no-node" },
+    ]);
+    expect(validate(part, types, { references: whole.nodes })).toEqual([
+      {
+        type: "reference-cycle",
+        path: "/src",
+        parm: "mode",
+        cycle: [
+          { path: "/other", parm: "mode" },
+          { path: "/src", parm: "mode" },
+        ],
+      },
+    ]);
   });
 });

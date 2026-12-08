@@ -62,6 +62,10 @@ _Avoid_: layout (that is the positions alone), UI data, metadata
 Everything the editor remembers while it is open: the editor data plus what lives only for the session, such as the selection.
 _Avoid_: session, UI state
 
+**Intent**:
+Something the user or an agent asks the editor to do, such as select a node, paste, enter a subnet or press the pointer at a point. The editor turns it into a change of the editor state and at most one change of the graph.
+_Avoid_: action (a keymap binding), command (a change of the graph), event
+
 **Atomic node**:
 A node implemented directly by its adapter, with no network inside to dive into, like Houdini's built-in operators.
 _Avoid_: primitive, compiled node
@@ -104,6 +108,10 @@ _Avoid_: data type, socket type
 Something wrong with a graph reported against a node, such as a wire whose port types don't match. A graph with problems still loads and edits.
 _Avoid_: warning, lint, validation error
 
+**Adapter problem**:
+A problem only the host's adapter can know, found while it cooks or compiles (a snippet that does not compile, a missing file), which the host hands to the editor to show on the node beside `validate`'s. It carries the adapter's own message and a severity, error or warning; "warning" is that severity, never another word for a problem.
+_Avoid_: cook error (one kind of it), diagnostic
+
 **Multi-input**:
 A node's last input when it takes an ordered list of wires instead of one (Houdini's Merge). Its wires continue the input numbering after the fixed inputs, and the list closes up when a wire is removed.
 _Avoid_: variadic input, array input, dynamic port
@@ -125,6 +133,14 @@ _Avoid_: param, parameter, attribute, property, setting
 **Parm template**:
 The description of a parm in a node type: its name, label, kind of value, default, help text and, for menus, the allowed items.
 _Avoid_: parm schema, parm definition
+
+**Expression**:
+Text a parm holds in place of a plain value; what it means belongs to the adapter, core sees only the references in it.
+_Avoid_: formula, script, code
+
+**Parm reference**:
+A path to a parm written inside an expression as `(ch path)`, relative to the node holding it or absolute.
+_Avoid_: channel reference, link, binding
 
 **Flag**:
 A boolean marker on a node that changes how the graph is read, such as display or bypass.

@@ -84,6 +84,12 @@ export type Drag =
       readonly visited: readonly Path[];
       /** The wires releasing now would make (`planWireStroke`), drawn dashed. */
       readonly wires: readonly Wire[];
+    }
+  | {
+      /** Alt+press on a wire: releasing inserts a dot into it at `point` (`dotOnWire`). */
+      readonly kind: "dot";
+      /** Where the press landed, in network space: where the dot goes. */
+      readonly point: Point;
     };
 
 /** Editor-side interaction state of the network view. */

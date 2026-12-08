@@ -27,6 +27,15 @@ npm install @lovely-nodes/core @lovely-nodes/editor @lovely-nodes/adapter-ffmpeg
 
 The packages are ES modules with TypeScript types and no dependencies of their own. Take only what you need: `core` alone runs headless in Node or the browser.
 
+```ts
+import { mountEditor } from "@lovely-nodes/editor";
+
+const { editorStore } = mountEditor({ network: networkElement, parms: parmsElement, graph, types });
+editorStore.subscribe(({ graph }) => recompute(graph));
+```
+
+`mountEditor` puts the network view and the Parameter panel over one editor store, which holds the editor's state and undo history beside core's store. A script or an agent drives the same editor store with plain-data intents and no DOM. `@lovely-nodes/editor/internals` exposes the editor's pure building pieces, with no stability promise.
+
 ## Try it
 
 ```bash
@@ -42,6 +51,7 @@ Open the printed URL. Press Tab over the network to add a node, drag from an out
 - [ffmpeg node reference](docs/nodes/ffmpeg.md): what every ffmpeg node does, its inputs and outputs, and its parms. It is generated from the code.
 - [Architecture](docs/ARCHITECTURE.md): layers, data model, commands and events, the ffmpeg compile pipeline.
 - [Editor specs](docs/editor/): one file per part of the editor (network view, selection, history, subnets, boxes and notes, gestures, keymap).
+- [Changelog](CHANGELOG.md): what each version changed.
 - [Decisions](docs/adr): one ADR per decision, with its context and consequences.
 - [Vocabulary](CONTEXT.md): what we mean by graph, network, subnet, parm and the other terms.
 

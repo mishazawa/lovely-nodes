@@ -25,7 +25,7 @@ jobs:
 
       - run: npm ci
       - run: npx tsc --noEmit
-      # No ffmpeg on the runner: the integration tests skip themselves.
+      # No ffmpeg and no Playwright Chromium on the runner: the integration tests and the DOM tests skip themselves.
       - run: npm test
 
       - run: npm run build -w playground

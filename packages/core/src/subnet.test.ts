@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { applyCommand } from "./apply-command.js";
 import type { Command, NodeCreate } from "./command.js";
 import { effectiveSource } from "./effective-source.js";
-import { emptyGraph, type Graph } from "./graph.js";
+import { emptyGraph, type Graph, type ParmValue } from "./graph.js";
 import { loadGraph } from "./load-graph.js";
 import { createRegistry, type NodeTypeRegistry } from "./node-type.js";
 import { portsOf } from "./ports.js";
@@ -47,7 +47,7 @@ function errorOf(graph: Graph, command: Command) {
   return result.error;
 }
 
-function create(nodeType: string, parent: string, name?: string, parms?: Record<string, number>): NodeCreate {
+function create(nodeType: string, parent: string, name?: string, parms?: Record<string, ParmValue>): NodeCreate {
   return {
     type: "node/create",
     nodeType,
@@ -114,6 +114,20 @@ describe("subnet ports", () => {
       type: "parm-fixed",
       path: "/net",
       parm: "outputs",
+    });
+  });
+
+  it("refuse an expression on inputs or outputs, at creation and through parm/set", () => {
+    const graph = applyAll(emptyGraph(), [create(SUBNET_TYPE, "/", "net")]);
+    expect(errorOf(graph, { type: "parm/set", path: "/net", parm: "inputs", value: { expr: "5" } })).toEqual({
+      type: "parm-fixed",
+      path: "/net",
+      parm: "inputs",
+    });
+    expect(errorOf(emptyGraph(), create(SUBNET_TYPE, "/", "net", { outputs: { expr: "2" } }))).toEqual({
+      type: "wrong-parm-kind",
+      parm: "outputs",
+      expected: "int",
     });
   });
 
@@ -361,6 +375,14 @@ describe("validate with subnets", () => {
         { type: "subnet-port-out-of-range", path: "/net/out1", parm: "output", value: 0, count: 1 },
       ]),
     );
+  });
+
+  it("does not check the port number of a subnet_input or subnet_output holding an expression", () => {
+    const graph = applyAll(nested(), [
+      { type: "parm/set", path: "/net/in1", parm: "input", value: { expr: "(ch ../which)" } },
+      { type: "parm/set", path: "/net/out1", parm: "output", value: { expr: "1" } },
+    ]);
+    expect(validate(graph, types).filter((problem) => problem.type === "subnet-port-out-of-range")).toEqual([]);
   });
 
   it("reports a node whose parent is not a subnet", () => {

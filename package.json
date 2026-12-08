@@ -10,11 +10,14 @@
   ],
   "scripts": {
     "test": "vitest run",
+    "bench": "vitest bench --run --reporter=verbose",
     "typecheck": "tsc --noEmit",
     "build": "npm run build --workspaces --if-present",
     "dev": "npm run dev -w playground"
   },
   "devDependencies": {
+    "@vitest/browser-playwright": "^5.1.2",
+    "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

@@ -1,0 +1,384 @@
+// Runs in a real browser (ADR 0025): the panel's behaviour here depends on the order
+// in which a browser commits a field, moves the focus and delivers a click.
+import { createRegistry, createStore, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import { afterEach, describe, expect, it } from "vitest";
+import { userEvent } from "vitest/browser";
+import { createEditorStore, type EditorStore } from "./editor-store.js";
+import { mountParmPanel } from "./parm-panel.js";
+import type { ParmPress } from "./parm-press.js";
+import { cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+
+/** A node with a code snippet (a multi-line string parm) and a one-line one. */
+const wrangleTypes: NodeTypeRegistry = createRegistry([
+  {
+    type: "test::wrangle::v1",
+    inputs: [],
+    outputs: [],
+    parms: [
+      { name: "snippet", label: "Snippet", type: "string", default: "", multiline: true },
+      { name: "group", label: "Group", type: "string", default: "" },
+    ],
+  },
+]);
+
+function wrangleGraph(snippet: string): Graph {
+  return { nodes: { "/w": { type: "test::wrangle::v1", parms: { snippet, group: "" }, flags: { display: true } } }, wires: [] };
+}
+
+type Mounted = {
+  readonly element: HTMLElement;
+  readonly editorStore: EditorStore;
+  /** The panel's control with this `data-field`, as it is now (a redraw makes new ones). */
+  readonly field: <T extends HTMLElement = HTMLInputElement>(name: string) => T;
+  readonly node: (path: Path) => Graph["nodes"][Path] | undefined;
+};
+
+const cleanups: (() => void)[] = [];
+
+afterEach(() => {
+  for (const cleanup of cleanups.splice(0)) cleanup();
+});
+
+/** The panel over a fresh editor store, showing the node at `path`; `presses` collects the button presses. */
+function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = []): Mounted {
+  const element = document.createElement("div");
+  element.style.width = "420px";
+  document.body.append(element);
+  const store = createStore({ graph, types });
+  const editorStore = createEditorStore({ store, types, onParmPress: (press) => presses.push(press) });
+  editorStore.dispatch({ type: "selection/set", nodes: [path] });
+  const panel = mountParmPanel({ element, editorStore });
+  cleanups.push(() => {
+    panel.destroy();
+    editorStore.destroy();
+    element.remove();
+  });
+  const field = <T extends HTMLElement = HTMLInputElement>(name: string): T => {
+    const found = element.querySelector<T>(`[data-field="${name}"]`);
+    if (found === null) throw new Error(`no field ${name}`);
+    return found;
+  };
+  return { element, editorStore, field, node: (at) => store.getGraph().nodes[at] };
+}
+
+function focusedField(): string | null {
+  const active = document.activeElement;
+  return active instanceof HTMLElement ? (active.dataset["field"] ?? null) : null;
+}
+
+/** Long enough for a redraw the panel put off to the next task. */
+function nextTasks(): Promise<void> {
+  return new Promise((resolve) => setTimeout(resolve, 60));
+}
+
+/** Replaces what a text field holds by typing, without committing it. */
+async function typeInto(field: HTMLInputElement, text: string): Promise<void> {
+  await userEvent.click(field);
+  // The select-all key differs by platform; the typing over the selection is real.
+  field.select();
+  await userEvent.keyboard(text);
+}
+
+describe("Parameter panel: moving on from an edited field", () => {
+  it("commits the field and still delivers the click to a button", async () => {
+    const { field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("parm-title"), "changed");
+    expect(node("/knobs")?.parms["title"]).toBe("hello");
+
+    await userEvent.click(field("flag-bypass"));
+    expect(node("/knobs")?.parms["title"]).toBe("changed");
+    expect(node("/knobs")?.flags.bypass).toBe(true);
+    await expect.poll(() => field("flag-bypass").getAttribute("aria-pressed")).toBe("true");
+    expect(focusedField()).toBe("flag-bypass");
+  });
+
+  it("keeps the focus on the field Tab moves to, its value selected", async () => {
+    const { field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("parm-gain"), "0.25");
+    await userEvent.tab();
+    await userEvent.tab();
+    await nextTasks();
+    expect(node("/knobs")?.parms["gain"]).toBe(0.25);
+    // Past the gain slider, onto the title.
+    expect(focusedField()).toBe("parm-title");
+    const title = field("parm-title");
+    expect([title.selectionStart, title.selectionEnd]).toEqual([0, "hello".length]);
+    await userEvent.keyboard("typed over");
+    expect(field("parm-title").value).toBe("typed over");
+  });
+
+  it("keeps the focus in the field clicked into, which goes on taking text", async () => {
+    const { field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("parm-count"), "7");
+    await userEvent.click(field("parm-title"));
+    await nextTasks();
+    expect(node("/knobs")?.parms["count"]).toBe(7);
+    expect(focusedField()).toBe("parm-title");
+    field("parm-title").select();
+    await userEvent.keyboard("next");
+    await userEvent.tab();
+    await nextTasks();
+    expect(node("/knobs")?.parms["title"]).toBe("next");
+    expect(focusedField()).toBe("parm-loop");
+  });
+
+  it("sends a button's edit to the node a name just committed has renamed", async () => {
+    const { element, field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("name"), "dials");
+    await userEvent.click(field("flag-bypass"));
+    expect(node("/knobs")).toBeUndefined();
+    expect(node("/dials")?.flags.bypass).toBe(true);
+    await expect.poll(() => element.querySelector(".ln-panel-title")?.textContent).toBe("dials");
+    expect(field("flag-bypass").getAttribute("aria-pressed")).toBe("true");
+  });
+
+  it("shows the stored value again after text that is not a value of the parm", async () => {
+    const { field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("parm-count"), "6.6");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-count").value).toBe("7");
+    expect(node("/knobs")?.parms["count"]).toBe(7);
+
+    await userEvent.click(field("parm-count"));
+    field("parm-count").select();
+    await userEvent.keyboard("{Backspace}");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-count").value).toBe("7");
+    expect(node("/knobs")?.parms["count"]).toBe(7);
+  });
+});
+
+describe("Parameter panel: a menu pressed right after an edit", () => {
+  it("is not replaced while its list may be open, and the pick lands on the renamed node", async () => {
+    const { element, field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("name"), "dials");
+    const menu = field<HTMLSelectElement>("parm-dir");
+    await userEvent.click(menu);
+    await nextTasks();
+    // The name is committed, but the redraw waits for the menu.
+    expect(node("/dials")).toBeDefined();
+    expect(field<HTMLSelectElement>("parm-dir")).toBe(menu);
+    expect(element.querySelector(".ln-panel-title")?.textContent).toBe("knobs");
+
+    await userEvent.selectOptions(menu, "cclock");
+    expect(node("/dials")?.parms["dir"]).toBe("cclock");
+    await expect.poll(() => element.querySelector(".ln-panel-title")?.textContent).toBe("dials");
+    expect(field<HTMLSelectElement>("parm-dir").value).toBe("cclock");
+  });
+
+  it("redraws once the menu is left without a pick", async () => {
+    const { element, field } = mount(knobsGraph(), parmTypes, "/knobs");
+    await typeInto(field("name"), "dials");
+    const menu = field<HTMLSelectElement>("parm-dir");
+    await userEvent.click(menu);
+    await nextTasks();
+    expect(element.querySelector(".ln-panel-title")?.textContent).toBe("knobs");
+
+    await userEvent.keyboard("{Escape}");
+    await userEvent.click(field("parm-title"));
+    await expect.poll(() => element.querySelector(".ln-panel-title")?.textContent).toBe("dials");
+    expect(focusedField()).toBe("parm-title");
+  });
+
+  it("picks from a menu with nothing pending, as one undo entry", async () => {
+    const { editorStore, field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    await userEvent.selectOptions(field<HTMLSelectElement>("parm-dir"), "cclock");
+    expect(node("/knobs")?.parms["dir"]).toBe("cclock");
+    await expect.poll(() => field<HTMLSelectElement>("parm-dir").value).toBe("cclock");
+    expect(editorStore.undo()).toBe(true);
+    await expect.poll(() => field<HTMLSelectElement>("parm-dir").value).toBe("clock");
+    expect(editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("Parameter panel: a multi-line string parm", () => {
+  it("is a textarea holding the text as it is stored", () => {
+    const { field } = mount(wrangleGraph("a = 1;\nb = 2;"), wrangleTypes, "/w");
+    const area = field<HTMLTextAreaElement>("parm-snippet");
+    expect(area.tagName).toBe("TEXTAREA");
+    expect(area.value).toBe("a = 1;\nb = 2;");
+    expect(field("parm-group").tagName).toBe("INPUT");
+  });
+
+  it("takes Enter as a line break and Tab as indentation, committing nothing yet", async () => {
+    const { field, node } = mount(wrangleGraph("if (a) {"), wrangleTypes, "/w");
+    const area = field<HTMLTextAreaElement>("parm-snippet");
+    await userEvent.click(area);
+    area.setSelectionRange(area.value.length, area.value.length);
+    await userEvent.keyboard("{Enter}{Tab}b = 1;");
+    expect(area.value).toBe("if (a) {\n    b = 1;");
+    expect(focusedField()).toBe("parm-snippet");
+    expect(node("/w")?.parms["snippet"]).toBe("if (a) {");
+  });
+
+  it("commits on Ctrl+Enter, keeping the focus and the caret, as one undo entry", async () => {
+    const { editorStore, field, node } = mount(wrangleGraph("ab"), wrangleTypes, "/w");
+    const area = field<HTMLTextAreaElement>("parm-snippet");
+    await userEvent.click(area);
+    area.setSelectionRange(1, 1);
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard("{Control>}{Enter}{/Control}");
+    expect(node("/w")?.parms["snippet"]).toBe("a\nb");
+    await nextTasks();
+    expect(focusedField()).toBe("parm-snippet");
+    const redrawn = field<HTMLTextAreaElement>("parm-snippet");
+    expect(redrawn.value).toBe("a\nb");
+    expect([redrawn.selectionStart, redrawn.selectionEnd]).toEqual([2, 2]);
+
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/w")?.parms["snippet"]).toBe("ab");
+    expect(editorStore.canUndo()).toBe(false);
+    await expect.poll(() => field<HTMLTextAreaElement>("parm-snippet").value).toBe("ab");
+  });
+
+  it("commits when the field is left, the focus staying where it went", async () => {
+    const { field, node } = mount(wrangleGraph(""), wrangleTypes, "/w");
+    await userEvent.click(field("parm-snippet"));
+    await userEvent.keyboard("x = 1;{Enter}y = 2;");
+    await userEvent.click(field("parm-group"));
+    await nextTasks();
+    expect(node("/w")?.parms["snippet"]).toBe("x = 1;\ny = 2;");
+    expect(focusedField()).toBe("parm-group");
+  });
+
+  it("leaves the field on Shift+Tab", async () => {
+    const { field } = mount(wrangleGraph("a"), wrangleTypes, "/w");
+    await userEvent.click(field("parm-snippet"));
+    await userEvent.keyboard("{Shift>}{Tab}{/Shift}");
+    expect(focusedField()).toBe("flag-bypass");
+    expect(field<HTMLTextAreaElement>("parm-snippet").value).toBe("a");
+  });
+});
+
+describe("Parameter panel: problems and changes from outside", () => {
+  it("lists the host's problems and colours the parm they name", async () => {
+    const { element, editorStore, field } = mount(knobsGraph(), parmTypes, "/knobs");
+    expect(element.querySelector(".ln-panel-problems")).toBeNull();
+    editorStore.setProblems([
+      { type: "adapter", path: "/knobs", severity: "warning", message: "gain clips", parm: "gain" },
+      { type: "adapter", path: "/knobs", severity: "error", message: "cook failed:\n  no frames" },
+      { type: "adapter", path: "/src", severity: "error", message: "elsewhere" },
+    ]);
+    await expect.poll(() => element.querySelectorAll(".ln-panel-problem").length).toBe(2);
+    const lines = [...element.querySelectorAll(".ln-panel-problem")];
+    expect(lines.map((line) => line.textContent)).toEqual(["▲ gain clips", "● cook failed:\n  no frames"]);
+    expect(lines.map((line) => line.classList.contains("ln-panel-warning"))).toEqual([true, false]);
+    expect(field("parm-gain").closest("tr")?.classList.contains("ln-parm-warning")).toBe(true);
+    expect(field("parm-title").closest("tr")?.className).not.toContain("ln-parm-");
+
+    editorStore.setProblems([]);
+    await expect.poll(() => element.querySelector(".ln-panel-problems")).toBeNull();
+  });
+
+  it("shows a value changed by an intent, and another node when the selection moves", async () => {
+    const { element, editorStore, field } = mount(knobsGraph(), parmTypes, "/knobs");
+    editorStore.dispatch({ type: "parm/edit", path: "/knobs", parm: "title", input: "from a script" });
+    await expect.poll(() => field("parm-title").value).toBe("from a script");
+    editorStore.dispatch({ type: "selection/set", nodes: ["/src"] });
+    await expect.poll(() => element.querySelector(".ln-panel-title")?.textContent).toBe("src");
+    editorStore.dispatch({ type: "selection/set", nodes: [] });
+    await expect.poll(() => element.querySelector(".ln-panel-empty")).not.toBeNull();
+  });
+
+  it("steps a slider with an arrow key: the parm drag starts, sets the value and ends, one undo entry", async () => {
+    const { editorStore, field, node } = mount(knobsGraph(), parmTypes, "/knobs");
+    field("slider-count").focus();
+    await userEvent.keyboard("{ArrowRight}");
+    expect(node("/knobs")?.parms["count"]).toBe(4);
+    expect(editorStore.getGesture()).toBeNull();
+    await expect.poll(() => field("parm-count").value).toBe("4");
+    expect(focusedField()).toBe("slider-count");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/knobs")?.parms["count"]).toBe(3);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("Parameter panel: long labels and help", () => {
+  const longLabel = "Geometry to process with the wrangle, read with @opinput1_name";
+  const types: NodeTypeRegistry = createRegistry([
+    { type: "test::source::v1", inputs: [], outputs: [{ type: "geo" }], parms: [] },
+    {
+      type: "test::wrangle::v1",
+      inputs: [
+        { accepts: ["geo"], label: longLabel },
+        { accepts: ["geo"], label: "Geometry", help: "What the snippet runs over." },
+      ],
+      outputs: [],
+      minInputs: 0,
+      parms: [{ name: "snippet", label: "Snippet", type: "string", default: "" }],
+    },
+  ]);
+  const graph: Graph = { nodes: { "/w": { type: "test::wrangle::v1", parms: { snippet: "" }, flags: { display: true } } }, wires: [] };
+
+  function labelCell(element: HTMLElement, text: string): HTMLTableCellElement {
+    const cells = Array.from(element.querySelectorAll<HTMLTableCellElement>("td.ln-parm-label"));
+    const found = cells.find((cell) => cell.textContent === text);
+    if (found === undefined) throw new Error(`no label ${text}`);
+    return found;
+  }
+
+  it("cuts a label longer than the column with an ellipsis, its full text the tooltip", () => {
+    const { element } = mount(graph, types, "/w");
+    const cell = labelCell(element, longLabel);
+    const text = cell.querySelector<HTMLElement>(".ln-parm-label-text");
+    expect(text).not.toBeNull();
+    expect(text!.scrollWidth).toBeGreaterThan(text!.clientWidth);
+    expect(getComputedStyle(text!).textOverflow).toBe("ellipsis");
+    expect(cell.getBoundingClientRect().width).toBeLessThan(200);
+    expect(cell.title).toBe(longLabel);
+  });
+
+  it("shows an input's help as the tooltip under its label, the label marked", () => {
+    const { element } = mount(graph, types, "/w");
+    const cell = labelCell(element, "Geometry");
+    expect(cell.title).toBe("Geometry\nWhat the snippet runs over.");
+    expect(cell.classList.contains("ln-has-help")).toBe(true);
+    expect(labelCell(element, "Snippet").classList.contains("ln-has-help")).toBe(false);
+  });
+});
+
+describe("Parameter panel: a button parm", () => {
+  it("is a button with its label and help, on a row whose label cell is empty", () => {
+    const { field } = mount(cacheGraph(), parmTypes, "/cache1");
+    const button = field<HTMLButtonElement>("parm-save");
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.textContent).toBe("Save to Cache");
+    expect(button.title).toBe("Stores what comes in, in the host's memory.");
+    expect(button.closest("tr")?.cells[0]?.textContent).toBe("");
+  });
+
+  it("tells the host on a click, changing no graph and leaving no undo entry", async () => {
+    const presses: ParmPress[] = [];
+    const { field, editorStore, node } = mount(cacheGraph(), parmTypes, "/cache1", presses);
+    const before = editorStore.getGraph();
+    await userEvent.click(field("parm-save"));
+    expect(presses).toEqual([{ path: "/cache1", parm: "save" }]);
+    expect(editorStore.getGraph()).toBe(before);
+    expect(editorStore.canUndo()).toBe(false);
+    expect(node("/cache1")?.parms).toEqual({ file: "cache.bin" });
+  });
+
+  it("is reached with Tab and pressed with Enter and Space", async () => {
+    const presses: ParmPress[] = [];
+    const { field } = mount(cacheGraph(), parmTypes, "/cache1", presses);
+    field("parm-file").focus();
+    await userEvent.keyboard("{Tab}");
+    expect(focusedField()).toBe("parm-save");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
+    expect(presses).toEqual([
+      { path: "/cache1", parm: "save" },
+      { path: "/cache1", parm: "save" },
+    ]);
+  });
+
+  it("after an edit, commits the edit and still delivers the press", async () => {
+    const presses: ParmPress[] = [];
+    const { field, node } = mount(cacheGraph(), parmTypes, "/cache1", presses);
+    await typeInto(field("parm-file"), "other.bin");
+    await userEvent.click(field("parm-save"));
+    expect(node("/cache1")?.parms["file"]).toBe("other.bin");
+    expect(presses).toEqual([{ path: "/cache1", parm: "save" }]);
+  });
+});

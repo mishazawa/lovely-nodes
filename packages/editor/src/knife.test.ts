@@ -3,7 +3,7 @@ import { describe, expect, it } from "vitest";
 import { boxAroundNodes, toggleCollapsed } from "./box-note-edits.js";
 import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes } from "./boxes-notes.js";
 import { cancelDrag } from "./cancel-drag.js";
-import { createEditorHistory } from "./editor-history.js";
+import { createEditorStore } from "./editor-store.js";
 import type { Point } from "./geometry.js";
 import { IDLE, NO_MODIFIERS, type GestureContext, type GestureResult, type GestureState } from "./gesture.js";
 import { cutCommands } from "./knife.js";
@@ -50,10 +50,10 @@ const layout: Layout = {
 };
 const KNIFE: GestureState = { ...IDLE, hold: "knife" };
 
-/** The network view's loop over a store and the editor history, with the knife key held unless said otherwise. */
+/** The network view's loop over a store and an editor store, with the knife key held unless said otherwise. */
 function editor(start: GestureState = KNIFE, boxes: BoxesAndNotes = EMPTY_BOXES_AND_NOTES) {
   const store = createStore({ graph, types });
-  const history = createEditorHistory(store);
+  const editorStore = createEditorStore({ store, types });
   let state = start;
   let dispatched = 0;
 
@@ -80,7 +80,7 @@ function editor(start: GestureState = KNIFE, boxes: BoxesAndNotes = EMPTY_BOXES_
     state = result.state;
     if (result.transaction !== null) {
       dispatched++;
-      expect(history.dispatch(result.transaction).ok).toBe(true);
+      expect(editorStore.dispatch({ type: "graph/edit", commands: result.transaction }).ok).toBe(true);
     }
   }
 
@@ -100,7 +100,7 @@ function editor(start: GestureState = KNIFE, boxes: BoxesAndNotes = EMPTY_BOXES_
     releaseKey(): void {
       state = { ...state, hold: null };
     },
-    undo: () => history.undo(),
+    undo: () => editorStore.undo(),
     state: () => state,
     scene: drawn,
     wires: () => store.getGraph().wires,

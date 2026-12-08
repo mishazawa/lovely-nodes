@@ -2,6 +2,7 @@ import type { Command, FlagName, Graph, InputRef, OutputRef, Path } from "@lovel
 import { boxRect, boxSelection, nodesTouching } from "./box-select.js";
 import { dropNodes } from "./box-note-edits.js";
 import { dragItem, pressItem, releaseItem } from "./box-note-gestures.js";
+import { dotOnWire } from "./dot-on-wire.js";
 import { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./drop-onto-wire.js";
 import type { Point } from "./geometry.js";
 import { NO_MODIFIERS, selectMode, type Drag, type GestureContext, type GestureResult, type GestureState, type Modifiers } from "./gesture.js";
@@ -147,6 +148,8 @@ export function pointerMove(
       return extendKnife(state, context, drag, point);
     case "wireStroke":
       return extendWireStroke(state, context, drag, point);
+    case "dot":
+      return unchanged(state, context);
   }
 }
 
@@ -162,6 +165,9 @@ export function pointerMove(
  * `releaseItem` says. A box ends with the selection it shows. A wire ends as one
  * transaction: the picked-up wire is disconnected and/or the new one connected.
  * The knife ends as `finishKnife` says, the wire stroke as `finishWireStroke`.
+ * An Alt+click dot ends as `dotOnWire` plans it at the press point, the dot
+ * selected; nothing when the wire is gone from under it or the context has no
+ * node types.
  */
 export function pointerUp(state: GestureState, context: GestureContext, point: Point, modifiers: Modifiers = NO_MODIFIERS): GestureResult {
   const drag = state.drag;
@@ -170,6 +176,7 @@ export function pointerUp(state: GestureState, context: GestureContext, point: P
   if (drag.kind === "item") return releaseItem(released, context, drag);
   if (drag.kind === "knife") return finishKnife(state, context, drag, point);
   if (drag.kind === "wireStroke") return finishWireStroke(state, context, drag, point);
+  if (drag.kind === "dot") return releaseDot(released, context, drag.point);
   if (drag.kind === "nodes") {
     if (!drag.moved && drag.clickSelects !== null) return unchanged({ selection: selectNode(drag.clickSelects), drag: null }, context);
     if (!drag.moved) return unchanged(released, context);
@@ -184,6 +191,14 @@ export function pointerUp(state: GestureState, context: GestureContext, point: P
   }
   const hit = hitTest(context.scene, point);
   return { state: released, layout: context.layout, transaction: wireDrop(context.graph, context.scene, drag.draft, hit) };
+}
+
+/** The release of an Alt+click dot: the dot inserted into the wire at `point`, and selected. */
+function releaseDot(released: GestureState, context: GestureContext, point: Point): GestureResult {
+  const types = context.types;
+  const dot = types === undefined ? null : dotOnWire(context, types, context.scene.view.network, point);
+  if (dot === null) return unchanged(released, context);
+  return { state: { ...released, selection: dot.selection, item: null }, layout: dot.layout, transaction: dot.transaction };
 }
 
 /** The wire a node drag would drop into at `point`; null unless the drag is insertable. */

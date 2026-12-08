@@ -8,6 +8,8 @@ export type CompileProblem =
   | { readonly type: "path-not-found"; readonly path: Path }
   | { readonly type: "loop"; readonly path: Path }
   | { readonly type: "no-emitter"; readonly path: Path; readonly nodeType: NodeTypeRef }
+  /** The parm holds an expression, which this adapter does not evaluate (ADR 0023). */
+  | { readonly type: "expression-unsupported"; readonly path: Path; readonly parm: string }
   /**
    * A target that gives the command nothing to map: a bypassed target that forwards
    * nothing (a bypassed source, or an empty input 0), or an output with no input wired.

@@ -3,9 +3,12 @@ import {
   childPath,
   freeName,
   getNodeType,
+  isExpression,
+  isFixedParm,
   nameOf,
   parentOf,
   portsOf,
+  rewriteReferences,
   ROOT,
   type Command,
   type Flags,
@@ -15,6 +18,7 @@ import {
   type ParmTemplate,
   type ParmValue,
   type Path,
+  type ReferenceMoves,
   type Wire,
 } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
@@ -54,8 +58,12 @@ export type PasteResult = {
  * unless `network` is empty, so a paste never takes display from the nodes
  * already there. Nodes of a type `types` lacks are left out with everything
  * inside them and their wires, and so are parms the type does not declare (or
- * of the wrong kind) and wires to ports a node does not have. Null when nothing
- * is left to paste or core would refuse the transaction.
+ * of the wrong kind) and wires to ports a node does not have. Expressions are
+ * rewritten with core's `rewriteReferences` from where the fragment was copied
+ * (`fragment.network`, else `network`) to where each node lands: a reference to
+ * a pasted node follows it to its new name, any other keeps its target, its path
+ * recomputed from the copy. Null when nothing is left to paste or core would
+ * refuse the transaction.
  */
 export function pasteFragment(input: PasteInput): PasteResult | null {
   const { graph, types, fragment, network } = input;
@@ -65,28 +73,33 @@ export function pasteFragment(input: PasteInput): PasteResult | null {
   const taken = new Set(nodesIn(graph, network).map(nameOf));
   const keepDisplay = taken.size === 0;
   const renamed = new Map<Path, Path>();
-  const transaction: Command[] = [];
   const tops: Path[] = [];
 
   // Sorted paths put every parent before its children.
   for (const path of fragmentPaths) {
+    if (parentOf(path) === ROOT) {
+      const name = freeName(nameOf(path), taken, false);
+      taken.add(name);
+      const target = childPath(network, name);
+      renamed.set(path, target);
+      tops.push(target);
+    } else {
+      renamed.set(path, childPath(renamed.get(parentOf(path)) ?? ROOT, nameOf(path)));
+    }
+  }
+
+  const copiedFrom = fragment.network ?? network;
+  const moved = new Map<Path, Path>();
+  for (const [path, target] of renamed) moved.set(underNetwork(copiedFrom, path), target);
+
+  const transaction: Command[] = [];
+  for (const [path, target] of renamed) {
     const node = fragment.graph.nodes[path];
     if (node === undefined) continue;
     const top = parentOf(path) === ROOT;
-    let target: Path;
-    let parent: Path;
-    if (top) {
-      const name = freeName(nameOf(path), taken, false);
-      taken.add(name);
-      parent = network;
-      target = childPath(network, name);
-      tops.push(target);
-    } else {
-      parent = renamed.get(parentOf(path)) ?? ROOT;
-      target = childPath(parent, nameOf(path));
-    }
-    renamed.set(path, target);
-    transaction.push(createCommand(node, parent, nameOf(target), declaredParms(node, types), pastedFlags(node.flags, top && !keepDisplay)));
+    const moves = { holderFrom: underNetwork(copiedFrom, path), holderTo: target, moved };
+    const parms = withReferencesRewritten(declaredParms(node, types), moves);
+    transaction.push(createCommand(node, parentOf(target), nameOf(target), parms, pastedFlags(node.flags, top && !keepDisplay)));
   }
 
   for (const wire of wiresInPasteOrder(fragment.graph.wires)) {
@@ -149,15 +162,34 @@ function createCommand(
   return Object.keys(flags).length === 0 ? command : { ...command, flags };
 }
 
-/** The node's parms its type declares with a value of the right kind. */
+/**
+ * The node's parms its type declares with a value of the right kind or an expression
+ * (any kind may hold one, ADR 0023), except an expression on a parm fixed at creation.
+ */
 function declaredParms(node: GraphNode, types: NodeTypeRegistry): Record<string, ParmValue> {
   const templates = getNodeType(types, node.type)?.parms ?? [];
   const parms: Record<string, ParmValue> = {};
   for (const template of templates) {
     const value = node.parms[template.name];
-    if (value !== undefined && fitsTemplate(value, template)) parms[template.name] = value;
+    if (value === undefined) continue;
+    const fits = isExpression(value) ? !isFixedParm(node.type, template.name) : fitsTemplate(value, template);
+    if (fits) parms[template.name] = value;
   }
   return parms;
+}
+
+/** A fragment path (`/` standing for `network`) as an absolute path: `/blur1` copied from `/net` → `/net/blur1`. */
+function underNetwork(network: Path, path: Path): Path {
+  return network === ROOT ? path : `${network}${path}`;
+}
+
+/** `parms` with every expression's references rewritten for the paste (ADR 0023). */
+function withReferencesRewritten(parms: Readonly<Record<string, ParmValue>>, moves: ReferenceMoves): Record<string, ParmValue> {
+  const rewritten: Record<string, ParmValue> = {};
+  for (const [name, value] of Object.entries(parms)) {
+    rewritten[name] = isExpression(value) ? { expr: rewriteReferences(value.expr, moves) } : value;
+  }
+  return rewritten;
 }
 
 function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
@@ -171,6 +203,8 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
       return typeof value === "string";
     case "toggle":
       return typeof value === "boolean";
+    case "button":
+      return false;
   }
 }
 

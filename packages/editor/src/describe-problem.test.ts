@@ -27,5 +27,50 @@ describe("describeProblem", () => {
       "input 7 is not in 1..4",
     );
     expect(describeProblem({ type: "missing-subnet-output", path: "/s", output: 1 })).toBe("output 2 has no subnet output inside");
+    expect(describeProblem({ type: "expression-unsupported", path: "/a", parm: "w" })).toBe(
+      "w holds an expression, which this adapter cannot evaluate",
+    );
+  });
+
+  it("shows an adapter's problem as the message the adapter wrote", () => {
+    expect(describeProblem({ type: "adapter", path: "/a", severity: "error", message: "snippet, line 3: unexpected '}'", parm: "snippet" })).toBe(
+      "snippet, line 3: unexpected '}'",
+    );
+    expect(describeProblem({ type: "adapter", path: "/a", severity: "warning", message: "File not found: a.mp4" })).toBe("File not found: a.mp4");
+  });
+
+  it("describes each reason of a broken reference, with the resolved target when it differs", () => {
+    const base = { type: "broken-reference", path: "/a", parm: "w" } as const;
+    expect(describeProblem({ ...base, reference: "../gone/x", target: "/gone/x", reason: "no-node" })).toBe(
+      "w: (ch ../gone/x) → /gone/x names no node",
+    );
+    expect(describeProblem({ ...base, reference: "/b/size", target: "/b/size", reason: "no-parm" })).toBe(
+      "w: (ch /b/size) names no parm",
+    );
+    expect(describeProblem({ ...base, reference: "../../q", target: null, reason: "above-root" })).toBe(
+      "w: (ch ../../q) climbs above the root",
+    );
+  });
+
+  it("describes a reference cycle by the other parms in it", () => {
+    expect(describeProblem({ type: "reference-cycle", path: "/a", parm: "x", cycle: [{ path: "/a", parm: "x" }] })).toBe(
+      "x references itself",
+    );
+    expect(
+      describeProblem({
+        type: "reference-cycle",
+        path: "/a",
+        parm: "x",
+        cycle: [
+          { path: "/a", parm: "x" },
+          { path: "/a", parm: "y" },
+          { path: "/b", parm: "p" },
+        ],
+      }),
+    ).toBe("x is in a reference cycle with y, /b/p");
+    const long = ["a", "b", "c", "d", "e"].map((name) => ({ path: `/${name}`, parm: "p" }));
+    expect(describeProblem({ type: "reference-cycle", path: "/a", parm: "p", cycle: long })).toBe(
+      "p is in a reference cycle with /b/p, /c/p, /d/p and 1 more",
+    );
   });
 });

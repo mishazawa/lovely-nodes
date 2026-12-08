@@ -1,23 +1,37 @@
 import { effectiveSource, forwardedSource } from "./effective-source.js";
-import type { Graph, GraphNode, OutputRef } from "./graph.js";
+import { isExpression, type Graph, type GraphNode, type OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
 import { inputPortAt, multiWireCount } from "./multi-input.js";
 import { parentOf, ROOT, type Path } from "./path.js";
 import { portsOf, type NodePorts } from "./ports.js";
 import type { Problem } from "./problem.js";
+import { referenceCycles } from "./reference-cycles.js";
+import { referenceIndex } from "./reference-index.js";
+import { referenceTargetPath } from "./resolve-reference-path.js";
 import { isSubnet, isSubnetBoundary, subnetPortCounts, SUBNET_INPUT_TYPE, subnetOutputNode } from "./subnet.js";
 import { displayHolder } from "./display.js";
+import { wiresFrom, wiresInto } from "./wires.js";
 
 /** Whether an input takes an output of `portType`; `*` accepts anything. */
 export function acceptsPortType(input: InputPort, portType: PortType): boolean {
   return input.accepts.includes("*") || input.accepts.includes(portType);
 }
 
+export type ValidateOptions = {
+  /**
+   * The node table parm references are resolved against; `graph.nodes` by default. An
+   * adapter validating part of a graph (a compile's upstream) passes the whole graph's,
+   * so a reference out of the part is not broken and a cycle through the rest is found.
+   */
+  readonly references?: Readonly<Record<Path, GraphNode>>;
+};
+
 /**
  * Every problem in the graph, ordered by node path. Pure: types never block an
  * edit, so this is where mismatches and missing pieces are found (ADR 0004).
  */
-export function validate(graph: Graph, types: NodeTypeRegistry): Problem[] {
+export function validate(graph: Graph, types: NodeTypeRegistry, options: ValidateOptions = {}): Problem[] {
+  const references = options.references ?? graph.nodes;
   const problems: Problem[] = [];
   const paths = Object.keys(graph.nodes).sort();
   for (const path of paths) {
@@ -26,9 +40,12 @@ export function validate(graph: Graph, types: NodeTypeRegistry): Problem[] {
     const nodeType = getNodeType(types, node.type);
     if (nodeType === undefined) {
       problems.push({ type: "unknown-node-type", path, nodeType: node.type });
+      // References need no type registry (ADR 0023), so they are checked on any node.
+      problems.push(...referenceProblems(references, path));
       continue;
     }
     problems.push(...parmProblems(path, node, nodeType));
+    problems.push(...referenceProblems(references, path));
     problems.push(...networkProblems(graph, path, node));
     const ports = portsOf(node, types);
     if (ports === undefined) continue;
@@ -52,11 +69,39 @@ function parmProblems(path: Path, node: GraphNode, nodeType: NodeType): Problem[
       problems.push({ type: "undeclared-parm", path, parm });
       continue;
     }
-    if (template.type !== "menu") continue;
+    // An expression's value is the adapter's business (ADR 0023): nothing to check here.
+    if (isExpression(value) || template.type !== "menu") continue;
     const menuItems = template.menuItems ?? [];
     if (typeof value !== "string" || !menuItems.includes(value)) {
       problems.push({ type: "invalid-menu-token", path, parm, value, menuItems });
     }
+  }
+  return problems;
+}
+
+/**
+ * The reference problems of the node at `path`, read against `nodes` (ADR 0023): per parm
+ * in the node's parm order, each broken reference in text order, then the parm's cycle.
+ * A target parm exists when its node holds it; the type registry is not asked.
+ */
+function referenceProblems(nodes: Readonly<Record<Path, GraphNode>>, path: Path): Problem[] {
+  const held = referenceIndex(nodes).held.get(path);
+  if (held === undefined) return [];
+  const cycles = referenceCycles(nodes).get(path);
+  const problems: Problem[] = [];
+  for (const [parm, references] of held) {
+    for (const { reference, target } of references) {
+      if (target === null) {
+        problems.push({ type: "broken-reference", path, parm, reference: reference.path, target: null, reason: "above-root" });
+        continue;
+      }
+      const targetNode = Object.hasOwn(nodes, target.node) ? nodes[target.node] : undefined;
+      const reason = targetNode === undefined ? "no-node" : Object.hasOwn(targetNode.parms, target.parm) ? undefined : "no-parm";
+      if (reason === undefined) continue;
+      problems.push({ type: "broken-reference", path, parm, reference: reference.path, target: referenceTargetPath(target), reason });
+    }
+    const cycle = cycles?.get(parm);
+    if (cycle !== undefined) problems.push({ type: "reference-cycle", path, parm, cycle });
   }
   return problems;
 }
@@ -76,6 +121,7 @@ function networkProblems(graph: Graph, path: Path, node: GraphNode): Problem[] {
   const parm = node.type === SUBNET_INPUT_TYPE ? "input" : "output";
   const count = parm === "input" ? counts.inputs : counts.outputs;
   const value = node.parms[parm];
+  if (isExpression(value)) return [];
   if (typeof value === "number" && Number.isInteger(value) && value >= 1 && value <= count) return [];
   return [{ type: "subnet-port-out-of-range", path, parm, value: value ?? null, count }];
 }
@@ -87,9 +133,7 @@ function networkProblems(graph: Graph, path: Path, node: GraphNode): Problem[] {
  */
 function missingSubnetOutputProblems(graph: Graph, path: Path): Problem[] {
   const consumed = new Set<number>();
-  for (const wire of graph.wires) {
-    if (wire.from.node === path) consumed.add(wire.from.output);
-  }
+  for (const wire of wiresFrom(graph.wires, path)) consumed.add(wire.from.output);
   const problems: Problem[] = [];
   for (const output of [...consumed].sort((a, b) => a - b)) {
     if (subnetOutputNode(graph, path, output) !== undefined) continue;
@@ -102,13 +146,13 @@ function missingSubnetOutputProblems(graph: Graph, path: Path): Problem[] {
 /** Wires into or out of this node at a port index it does not have. */
 function portRangeProblems(graph: Graph, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
-  for (const wire of graph.wires) {
-    if (wire.to.node === path && inputPortAt(ports, wire.to.input) === undefined) {
+  for (const wire of wiresInto(graph.wires, path)) {
+    if (inputPortAt(ports, wire.to.input) === undefined) {
       problems.push({ type: "port-out-of-range", path, port: "input", index: wire.to.input });
     }
   }
-  for (const wire of graph.wires) {
-    if (wire.from.node === path && wire.from.output >= ports.outputs.length) {
+  for (const wire of wiresFrom(graph.wires, path)) {
+    if (wire.from.output >= ports.outputs.length) {
       problems.push({ type: "port-out-of-range", path, port: "output", index: wire.from.output });
     }
   }
@@ -118,8 +162,7 @@ function portRangeProblems(graph: Graph, path: Path, ports: NodePorts): Problem[
 /** Wires into this node whose source's declared output type the input does not accept. */
 function portTypeProblems(graph: Graph, types: NodeTypeRegistry, path: Path, ports: NodePorts): Problem[] {
   const problems: Problem[] = [];
-  for (const wire of graph.wires) {
-    if (wire.to.node !== path) continue;
+  for (const wire of wiresInto(graph.wires, path)) {
     const input = inputPortAt(ports, wire.to.input);
     const portType = outputTypeOf(graph, types, wire.from);
     if (input === undefined || portType === undefined) continue;

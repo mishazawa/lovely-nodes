@@ -1,4 +1,4 @@
-import { createEditorHistory } from "./editor-history.js";
+import { createEditorStore } from "./editor-store.js";
 import { createStore, type ParmValue } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { panelEditCommands, parseParmInput, type PanelEdit } from "./parm-edit.js";
@@ -24,7 +24,7 @@ describe("panelEditCommands: parms", () => {
 
   it("produces values the store accepts, as one undo entry each", () => {
     const store = createStore({ graph: knobsGraph(), types: parmTypes });
-    const history = createEditorHistory(store);
+    const editorStore = createEditorStore({ store, types: parmTypes });
     const edits: PanelEdit[] = [
       { kind: "parm", parm: "count", input: "7" },
       { kind: "parm", parm: "gain", input: "2" },
@@ -35,11 +35,16 @@ describe("panelEditCommands: parms", () => {
     for (const edit of edits) {
       const commands = panelEditCommands(store.getGraph(), parmTypes, "/knobs", edit);
       if (commands === null) throw new Error(`no commands for ${JSON.stringify(edit)}`);
-      expect(history.dispatch(commands).ok).toBe(true);
+      expect(editorStore.dispatch({ type: "graph/edit", commands: commands }).ok).toBe(true);
     }
     expect(store.getGraph().nodes["/knobs"]?.parms).toEqual({ count: 7, gain: 2, title: "42", loop: true, dir: "cclock" });
-    for (let i = 0; i < edits.length; i++) expect(history.undo()).toBe(true);
+    for (let i = 0; i < edits.length; i++) expect(editorStore.undo()).toBe(true);
     expect(store.getGraph()).toEqual(knobsGraph());
+  });
+
+  it("keeps a string's text as typed, line breaks and indentation included", () => {
+    const snippet = "if (a) {\n    b = 1;\n}\n";
+    expect(commandsFor({ kind: "parm", parm: "title", input: snippet })).toEqual(parmSet("title", snippet));
   });
 
   it("rounds an int field to a whole number", () => {
@@ -59,6 +64,22 @@ describe("panelEditCommands: parms", () => {
     expect(commandsFor({ kind: "parm", parm: "count", input: "3" })).toBeNull();
     expect(commandsFor({ kind: "parm", parm: "nope", input: "1" })).toBeNull();
     expect(panelEditCommands(knobsGraph(), parmTypes, "/gone", { kind: "parm", parm: "count", input: "1" })).toBeNull();
+  });
+
+  it("replaces an expression with a plain value, even one equal to the expression's text", () => {
+    const base = knobsGraph();
+    const knobs = base.nodes["/knobs"];
+    if (knobs === undefined) throw new Error("fixture");
+    const parms = { count: { expr: "3" }, gain: { expr: "" }, title: { expr: "hello" }, loop: { expr: "1" }, dir: { expr: "clock" } };
+    const graph = { ...base, nodes: { ...base.nodes, "/knobs": { ...knobs, parms } } };
+    const edit = (parm: string, input: string | boolean) => panelEditCommands(graph, parmTypes, "/knobs", { kind: "parm", parm, input });
+    expect(edit("count", "3")).toEqual(parmSet("count", 3));
+    expect(edit("gain", "0.25")).toEqual(parmSet("gain", 0.25));
+    expect(edit("title", "hello")).toEqual(parmSet("title", "hello"));
+    expect(edit("loop", false)).toEqual(parmSet("loop", false));
+    expect(edit("dir", "clock")).toEqual(parmSet("dir", "clock"));
+    // Text that is not a value of the parm's kind leaves the expression alone.
+    expect(edit("count", "(ch x)")).toBeNull();
   });
 });
 
@@ -112,14 +133,14 @@ describe("panelEditCommands: multi-input reorder", () => {
 
   it("dispatches as one undo entry that the store applies", () => {
     const store = createStore({ graph: blendGraph(), types: parmTypes });
-    const history = createEditorHistory(store);
+    const editorStore = createEditorStore({ store, types: parmTypes });
     const commands = reorder(3, "up");
     if (commands === null) throw new Error("expected a reorder");
-    expect(history.dispatch(commands).ok).toBe(true);
+    expect(editorStore.dispatch({ type: "graph/edit", commands: commands }).ok).toBe(true);
     const layers = store.getGraph().wires.filter((wire) => wire.to.input > 0);
     expect(layers.sort((a, b) => a.to.input - b.to.input).map((wire) => wire.from.node)).toEqual(["/a", "/c", "/b"]);
-    expect(history.undo()).toBe(true);
-    expect(history.canUndo()).toBe(false);
+    expect(editorStore.undo()).toBe(true);
+    expect(editorStore.canUndo()).toBe(false);
     expect(store.getGraph()).toEqual(blendGraph());
   });
 });

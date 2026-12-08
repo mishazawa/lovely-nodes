@@ -1,6 +1,8 @@
 import {
   baseNameOfType,
   getNodeType,
+  holdsValue,
+  isExpression,
   isFixedParm,
   isSubnet,
   nameOf,
@@ -11,11 +13,12 @@ import {
   type NodeTypeRegistry,
   type OutputRef,
   type ParmKind,
-  type ParmTemplate,
+  type ButtonParmTemplate,
+  type ValueParmTemplate,
   type ParmValue,
   type Path,
-  type Problem,
 } from "@lovely-nodes/core";
+import { worstSeverity, type EditorProblem, type ProblemSeverity } from "./adapter-problem.js";
 
 /** One entry of a menu parm's dropdown. */
 export type PanelMenuOption = {
@@ -29,11 +32,28 @@ export type PanelParm = {
   readonly name: string;
   readonly label: string;
   readonly kind: ParmKind;
-  readonly value: ParmValue;
+  /** The value the node holds (the default when it holds none); null for a button, which holds nothing. */
+  readonly value: ParmValue | null;
+  /**
+   * The text of the expression the parm holds, shown read-only and marked as an
+   * expression (ADR 0023); null for a plain value. Editing the field replaces the
+   * expression with a plain value through `parm/set`.
+   */
+  readonly expression: string | null;
+  /**
+   * A `string` parm whose template says `multiline`: drawn as a multi-line text
+   * field (a code snippet). False for every other kind.
+   */
+  readonly multiline: boolean;
   /** Empty unless `kind` is `menu`. */
   readonly menu: readonly PanelMenuOption[];
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
+  /**
+   * The worst of the node's problems that name this parm (a broken reference, an
+   * adapter's problem with `parm`), so the panel can point at it; null for none.
+   */
+  readonly severity: ProblemSeverity | null;
   /** The template's `help`, shown on hover; null when it has none. */
   readonly help: string | null;
   /** Shown but not editable: a parm fixed at creation (a subnet's `inputs` / `outputs`), which `parm/set` refuses. */
@@ -53,6 +73,8 @@ export const FLOAT_SLIDER_STEPS = 100;
 export type PanelInput = {
   readonly index: number;
   readonly label: string;
+  /** The port's `help`, the label's tooltip; null when it has none. */
+  readonly help: string | null;
   readonly required: boolean;
   /** The output wired into this input, or null when it is empty. */
   readonly source: OutputRef | null;
@@ -80,26 +102,29 @@ export type ParmPanelModel = {
   readonly extractable: boolean;
   readonly inputs: readonly PanelInput[];
   readonly parms: readonly PanelParm[];
-  readonly problems: readonly Problem[];
+  /** `validate`'s problems of the node, then the host's (ADR 0024). */
+  readonly problems: readonly EditorProblem[];
 };
 
 /**
  * The panel for the node at `path`, generated from its type's parm templates,
  * or null when there is no such node. Its inputs list what feeds each one; a
- * subnet's are numbered from 1. `problems` is `validate`'s output; only
- * the node's own problems are kept.
+ * subnet's are numbered from 1. `problems` is what the editor store shows
+ * (`editorStore.getProblems()`: `validate`'s output and the host's problems);
+ * only the node's own problems are kept.
  */
 export function parmPanelModel(
   graph: Graph,
   types: NodeTypeRegistry,
   path: Path | null,
-  problems: readonly Problem[],
+  problems: readonly EditorProblem[],
 ): ParmPanelModel | null {
   if (path === null) return null;
   const node = graph.nodes[path];
   if (node === undefined) return null;
   const nodeType = getNodeType(types, node.type);
   const ports = portsOf(node, types);
+  const ownProblems = problems.filter((problem) => problem.path === path);
 
   const inputs: PanelInput[] = [];
   const parms: PanelParm[] = [];
@@ -111,6 +136,7 @@ export function parmPanelModel(
       inputs.push({
         index,
         label: port.label ?? `Input ${index + firstNumber}`,
+        help: port.help ?? null,
         required: index < required,
         source: sourceOf(graph, path, index),
         multi: false,
@@ -123,7 +149,12 @@ export function parmPanelModel(
   if (nodeType !== undefined) {
     for (const template of nodeType.parms) {
       const readOnly = isFixedParm(node.type, template.name);
-      parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly));
+      const severity = worstSeverity(ownProblems.filter((problem) => namesParm(problem, template.name)));
+      if (holdsValue(template)) {
+        parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
+      } else {
+        parms.push(buttonParm(template, severity));
+      }
     }
   }
 
@@ -139,8 +170,12 @@ export function parmPanelModel(
     extractable: isSubnet(node),
     inputs,
     parms,
-    problems: problems.filter((problem) => problem.path === path),
+    problems: ownProblems,
   };
+}
+
+function namesParm(problem: EditorProblem, parm: string): boolean {
+  return "parm" in problem && problem.parm === parm;
 }
 
 /**
@@ -150,6 +185,7 @@ export function parmPanelModel(
  */
 function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInputPort): PanelInput[] {
   const min = port.min ?? 0;
+  const help = port.help ?? null;
   const sources: OutputRef[] = [];
   let source = sourceOf(graph, path, first);
   while (source !== null) {
@@ -158,11 +194,12 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }
   if (sources.length === 0) {
     const label = port.label ?? `Input ${first}`;
-    return [{ index: first, label, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
+    return [{ index: first, label, help, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
   }
   return sources.map((source, position) => ({
     index: first + position,
     label: port.label === undefined ? `Input ${first + position}` : `${port.label} ${position + 1}`,
+    help,
     required: position < min,
     source,
     multi: true,
@@ -171,14 +208,35 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }));
 }
 
-function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean): PanelParm {
+/** A button: drawn as a button, holding nothing (ADR 0026). */
+function buttonParm(template: ButtonParmTemplate, severity: ProblemSeverity | null): PanelParm {
+  return {
+    name: template.name,
+    label: template.label ?? template.name,
+    kind: "button",
+    value: null,
+    expression: null,
+    multiline: false,
+    menu: [],
+    slider: null,
+    severity,
+    help: template.help ?? null,
+    readOnly: false,
+  };
+}
+
+function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
+  const expression = isExpression(value) ? value.expr : null;
   return {
     name: template.name,
     label: template.label ?? template.name,
     kind: template.type,
     value,
+    expression,
+    multiline: template.type === "string" && template.multiline === true,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
-    slider: readOnly ? null : sliderOf(template, value),
+    slider: readOnly || expression !== null ? null : sliderOf(template, value),
+    severity,
     help: template.help ?? null,
     readOnly,
   };
@@ -193,7 +251,7 @@ function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean):
  * for a value typed outside it. An int steps by 1, a float by a hundredth of
  * the range.
  */
-export function sliderOf(template: ParmTemplate, value: ParmValue): PanelSlider | null {
+export function sliderOf(template: ValueParmTemplate, value: ParmValue): PanelSlider | null {
   if (template.type !== "int" && template.type !== "float") return null;
   let [min, max] = template.range ?? defaultRange(template.type, template.default);
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -215,12 +273,14 @@ function defaultRange(kind: "int" | "float", fallback: ParmValue): readonly [num
   return [Math.min(0, value * 2), Math.max(0, value * 2)];
 }
 
-function menuOptions(template: ParmTemplate, value: ParmValue): PanelMenuOption[] {
+function menuOptions(template: ValueParmTemplate, value: ParmValue): PanelMenuOption[] {
   const items = template.menuItems ?? [];
   const options: PanelMenuOption[] = [];
   items.forEach((token, index) => {
     options.push({ token, label: template.menuLabels?.[index] ?? token, valid: true });
   });
+  // An expression is no token: the menu offers only its items to replace it with.
+  if (isExpression(value)) return options;
   if (!items.includes(String(value))) options.push({ token: String(value), label: String(value), valid: false });
   return options;
 }

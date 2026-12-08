@@ -2,8 +2,7 @@ import { createStore, type Command, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { chainBridge } from "./chain-bridge.js";
 import { deleteSelectionCommands } from "./delete-selection.js";
-import { createEditorHistory } from "./editor-history.js";
-import { deletedPositions, restorePositions } from "./history.js";
+import { createEditorStore } from "./editor-store.js";
 import type { Layout } from "./layout.js";
 import { selectNode, selectNodes } from "./selection.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
@@ -82,18 +81,15 @@ describe("deleteSelectionCommands", () => {
   it("is one history entry: one undo restores every node, wire and position", () => {
     const layout: Layout = { "/a": { x: 0, y: 0 }, "/b": { x: 0, y: 60 }, "/c": { x: 0, y: 120 }, "/d": { x: 0, y: 180 } };
     const store = createStore({ graph: chain, types });
-    const history = createEditorHistory(store);
-    let restored: Layout = {};
-    history.subscribe((change) => {
-      if (change.kind === "undo") restored = restorePositions(restored, change.positions);
-    });
+    const editorStore = createEditorStore({ store, types, data: { layout, boxes: {}, navigation: { network: "/", views: {} } } });
     const commands = deleteSelectionCommands(chain, selectNodes(["/b", "/c"])) ?? [];
-    expect(history.dispatch(commands, deletedPositions(layout, commands)).ok).toBe(true);
+    expect(editorStore.dispatch({ type: "graph/edit", commands }).ok).toBe(true);
     expect(Object.keys(store.getGraph().nodes).sort()).toEqual(["/a", "/d"]);
-    expect(history.undo()).toBe(true);
+    expect(editorStore.undo()).toBe(true);
     expect(store.getGraph()).toEqual(chain);
-    expect(restored).toEqual({ "/b": { x: 0, y: 60 }, "/c": { x: 0, y: 120 } });
-    expect(history.canUndo()).toBe(false);
+    const restored = editorStore.getState().layout;
+    expect({ "/b": restored["/b"], "/c": restored["/c"] }).toEqual({ "/b": { x: 0, y: 60 }, "/c": { x: 0, y: 120 } });
+    expect(editorStore.canUndo()).toBe(false);
   });
 
   it("returns null when nothing selected is in the graph", () => {

@@ -5,10 +5,13 @@ import { freeName } from "./naming.js";
 import { nodesIn } from "./network.js";
 import { childPath, isValidName, nameOf, parentOf } from "./path.js";
 import { rekeySubtree } from "./rekey-subtree.js";
+import { rewriteMovedReferences } from "./rewrite-moved-references.js";
 
 /**
  * Renames a node: re-keys it and every descendant and rewrites every wire that refers
- * to them. A name a sibling already has gets the lowest free numeric suffix.
+ * to them, and the parm references the move affects (ADR 0023). A name a sibling already
+ * has gets the lowest free numeric suffix. The inverse renames back, then sets the old
+ * text of every rewritten parm.
  */
 export function renameNode(graph: Graph, command: NodeRename): CommandResult {
   const { path } = command;
@@ -26,5 +29,11 @@ export function renameNode(graph: Graph, command: NodeRename): CommandResult {
   if (newPath === path) return { ok: true, graph, inverse, events: [] };
 
   const rekeyed = rekeySubtree(graph, path, newPath);
-  return { ok: true, graph: rekeyed.graph, inverse, events: [{ type: "node:renamed", renames: rekeyed.renames }] };
+  const references = rewriteMovedReferences(graph.nodes, rekeyed.graph.nodes, path, newPath, rekeyed.renames);
+  return {
+    ok: true,
+    graph: { nodes: references.nodes, wires: rekeyed.graph.wires },
+    inverse: [...inverse, ...references.inverse],
+    events: [{ type: "node:renamed", renames: rekeyed.renames }, ...references.events],
+  };
 }

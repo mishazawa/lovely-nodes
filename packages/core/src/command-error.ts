@@ -12,6 +12,8 @@ export type CommandError =
   | { readonly type: "wrong-parm-kind"; readonly parm: string; readonly expected: ParmKind }
   /** A subnet's `inputs` or `outputs` below its minimum. */
   | { readonly type: "parm-out-of-range"; readonly parm: string; readonly value: number; readonly min: number }
+  /** A button parm (ADR 0026): it holds no value, so neither `node/create` nor `parm/set` gives it one. */
+  | { readonly type: "parm-is-button"; readonly parm: string }
   /** A parm set only when the node is created, such as a subnet's `inputs` and `outputs`. */
   | { readonly type: "parm-fixed"; readonly path: Path; readonly parm: string }
   | { readonly type: "port-out-of-range"; readonly path: Path; readonly port: "input" | "output"; readonly index: number }
