@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { paletteStep } from "./colour-palette.js";
+import { paletteStep } from "./swatch-palette.js";
 import {
   NODE_COLOURS,
   appearanceChange,
@@ -9,7 +9,9 @@ import {
   overlayAppearances,
   putBackAppearances,
   sharedColour,
+  sharedShape,
   withColour,
+  withShape,
 } from "./node-appearance.js";
 import { graphOf, node } from "./test/fixtures.js";
 
@@ -78,7 +80,34 @@ describe("node appearances (ADR 0033)", () => {
   });
 });
 
+describe("node shapes in appearances (ADR 0034)", () => {
+  it("withShape sets or clears the shape and keeps the colour; withColour keeps the shape", () => {
+    const coloured = withColour({}, ["/a"], RED);
+    const shaped = withShape(coloured, ["/a", "/b"], "pill");
+    expect(shaped).toEqual({ "/a": { colour: RED, shape: "pill" }, "/b": { shape: "pill" } });
+    expect(withShape(shaped, ["/a"], "pill")).toBe(shaped);
+    expect(withColour(shaped, ["/a"], null)).toEqual({ "/a": { shape: "pill" }, "/b": { shape: "pill" } });
+    expect(withShape(shaped, ["/a", "/b"], null)).toEqual({ "/a": { colour: RED } });
+  });
+
+  it("sharedShape is the shape all the nodes have of their own, else null", () => {
+    const appearances = { "/a": { shape: "hexagon" as const }, "/b": { shape: "hexagon" as const, colour: RED }, "/c": { shape: "pill" as const }, "/d": { colour: RED } };
+    expect(sharedShape(appearances, ["/a", "/b"])).toBe("hexagon");
+    expect(sharedShape(appearances, ["/a", "/c"])).toBeNull();
+    expect(sharedShape(appearances, ["/a", "/d"])).toBeNull();
+    expect(sharedShape(appearances, [])).toBeNull();
+  });
+});
+
 describe("paletteStep", () => {
+  it("takes the number of columns: a single row of five moves only sideways", () => {
+    expect(paletteStep(0, "ArrowDown", 5, 5)).toBe(1);
+    expect(paletteStep(4, "ArrowRight", 5, 5)).toBe(5);
+    expect(paletteStep(5, "ArrowRight", 5, 5)).toBe(5);
+    expect(paletteStep(3, "ArrowDown", 5, 5)).toBe(3);
+    expect(paletteStep(3, "ArrowUp", 5, 5)).toBe(0);
+  });
+
   it("moves over a Default row above a grid of six columns, stopping at the edges", () => {
     expect(paletteStep(0, "ArrowDown", 12)).toBe(1);
     expect(paletteStep(0, "ArrowUp", 12)).toBe(0);

@@ -140,7 +140,7 @@ export function mountTestView(
       const ratio = canvas.width / canvas.clientWidth;
       return Array.from(canvas.getContext("2d")!.getImageData(Math.round(at.x * ratio), Math.round(at.y * ratio), 1, 1).data);
     },
-    palette: () => element.querySelector<HTMLElement>(".ln-colour-palette"),
+    palette: () => element.querySelector<HTMLElement>(".ln-palette"),
     tabMenu: () => element.querySelector<HTMLElement>(".ln-tab-menu"),
     tabSearch: () => element.querySelector<HTMLInputElement>(".ln-tab-menu input[type=text]"),
     nodeMenu: () => element.querySelector<HTMLElement>(".ln-context-menu"),

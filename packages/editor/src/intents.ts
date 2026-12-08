@@ -1,4 +1,4 @@
-import type { Command, FlagName, NodeTypeRef, OutputRef, Path } from "@lovely-nodes/core";
+import type { Command, FlagName, NodeShape, NodeTypeRef, OutputRef, Path } from "@lovely-nodes/core";
 import type { ToggledFlag } from "./flag-selection.js";
 import type { Fragment } from "./fragment.js";
 import type { TextEditorTarget } from "./editor-state.js";
@@ -43,6 +43,12 @@ export type Intent =
    * when no selected node changes.
    */
   | { readonly type: "selection/colour"; readonly colour: string | null }
+  /**
+   * Gives every selected node but dots the shape `shape` (ADR 0034), or takes
+   * their own shape away (back to the type's) for null, in one history entry;
+   * closes the shape palette.
+   */
+  | { readonly type: "selection/shape"; readonly shape: NodeShape | null }
   /** Selects exactly `nodes` (paths in the current network; the last is current). Refused when one is missing or elsewhere. */
   | { readonly type: "selection/set"; readonly nodes: readonly Path[] }
   /** Pastes `fragment` into the current network, centred on `at`, and selects it. */
@@ -117,6 +123,8 @@ export type Intent =
   | { readonly type: "overlay/node-menu"; readonly path: Path; readonly at: Point }
   /** Opens the node colour palette at `at` (Houdini's C, ADR 0033); a pick is `selection/colour`. Refused with no node selected. */
   | { readonly type: "overlay/colour-palette"; readonly at: Point }
+  /** Opens the node shape palette at `at` (Houdini's Shift+Z, ADR 0034); a pick is `selection/shape`. Refused with no node selected. */
+  | { readonly type: "overlay/shape-palette"; readonly at: Point }
   /** Opens the in-place text editor of a node's name, or of a box title or a note, of the current network. */
   | { readonly type: "overlay/text-editor"; readonly target: TextEditorTarget }
   /** Closes what is open over the network. */

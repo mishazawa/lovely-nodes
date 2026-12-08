@@ -114,7 +114,7 @@ function followOverlay(
     if (path === null) return null;
     return path === overlay.path ? overlay : { ...overlay, path };
   }
-  if (overlay.type === "colour-palette") return overlay;
+  if (overlay.type === "colour-palette" || overlay.type === "shape-palette") return overlay;
   const target = overlay.target;
   if (target.type === "node-name") {
     const path = followNode(target.path, events, graph);

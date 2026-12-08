@@ -1,14 +1,20 @@
-import type { Graph, Path, StoreEvent } from "@lovely-nodes/core";
+import type { Graph, NodeShape, Path, StoreEvent } from "@lovely-nodes/core";
 
 /**
- * How the user has made one node look (ADR 0033): editor data keyed by path,
- * outside the graph, saved in the scene file. A field left out means the node
- * type's default (`NodeType.colour`), else the editor's own.
+ * How the user has made one node look (ADR 0033, ADR 0034): editor data keyed
+ * by path, outside the graph, saved in the scene file. A field left out means
+ * the node type's default (`NodeType.colour`, `NodeType.shape`), else the
+ * editor's own.
  */
 export type NodeAppearance = {
   /** A CSS colour the box is filled with, e.g. `#8b4545`. */
   readonly colour?: string;
+  /** The outline the box is drawn with. */
+  readonly shape?: NodeShape;
 };
+
+/** The fields of an appearance, each set or cleared on its own. */
+export type AppearanceField = keyof NodeAppearance;
 
 /** Every node's appearance by path; a node without an entry looks as its type says. */
 export type Appearances = Readonly<Record<Path, NodeAppearance>>;
@@ -78,26 +84,50 @@ export function fitAppearances(appearances: Appearances, graph: Graph): Appearan
  * cleared (back to the type's default) for null. Itself when nothing changes.
  */
 export function withColour(appearances: Appearances, paths: readonly Path[], colour: string | null): Appearances {
+  return withField(appearances, paths, "colour", colour);
+}
+
+/** `appearances` with the shape of every node in `paths` set to `shape`, or cleared for null. Itself when nothing changes. */
+export function withShape(appearances: Appearances, paths: readonly Path[], shape: NodeShape | null): Appearances {
+  return withField(appearances, paths, "shape", shape);
+}
+
+function withField<F extends AppearanceField>(
+  appearances: Appearances,
+  paths: readonly Path[],
+  field: F,
+  value: NonNullable<NodeAppearance[F]> | null,
+): Appearances {
   let next: Record<Path, NodeAppearance> | null = null;
   for (const path of paths) {
-    const current = appearances[path];
-    if ((current?.colour ?? null) === colour) continue;
+    const current = appearances[path] ?? {};
+    if ((current[field] ?? null) === value) continue;
     next ??= { ...appearances };
-    const { colour: _old, ...rest } = current ?? {};
-    const updated: NodeAppearance = colour === null ? rest : { ...rest, colour };
+    const updated: Record<string, unknown> = { ...current };
+    if (value === null) delete updated[field];
+    else updated[field] = value;
     if (Object.keys(updated).length === 0) delete next[path];
-    else next[path] = updated;
+    else next[path] = updated as NodeAppearance;
   }
   return next ?? appearances;
 }
 
 /** The colour of its own every node at `paths` has, when they all have the same; null otherwise (or for none). */
 export function sharedColour(appearances: Appearances, paths: readonly Path[]): string | null {
-  let shared: string | null = null;
+  return sharedField(appearances, paths, "colour");
+}
+
+/** The shape of its own every node at `paths` has, when they all have the same; null otherwise (or for none). */
+export function sharedShape(appearances: Appearances, paths: readonly Path[]): NodeShape | null {
+  return sharedField(appearances, paths, "shape");
+}
+
+function sharedField<F extends AppearanceField>(appearances: Appearances, paths: readonly Path[], field: F): NonNullable<NodeAppearance[F]> | null {
+  let shared: NonNullable<NodeAppearance[F]> | null = null;
   for (const [index, path] of paths.entries()) {
-    const colour = appearances[path]?.colour ?? null;
-    if (colour === null || (index > 0 && colour !== shared)) return null;
-    shared = colour;
+    const value = appearances[path]?.[field] ?? null;
+    if (value === null || (index > 0 && value !== shared)) return null;
+    shared = value;
   }
   return shared;
 }
