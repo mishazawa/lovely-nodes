@@ -127,3 +127,46 @@ describe("passesTabFilter", () => {
     expect(passesTabFilter(withMerge, "fake::amerge::v1", { outputType: "video", showAll: false })).toBe(false);
   });
 });
+
+describe("tabFilterOutputType through a block's `*` outputs (ADR 0030)", () => {
+  const blockTypes = createRegistry([
+    { type: "fake::vsrc::v1", inputs: [], outputs: [{ type: "video" }], parms: [] },
+    { type: "fake::vflip::v1", inputs: [{ accepts: ["video"] }], outputs: [{ type: "video" }], parms: [] },
+    {
+      type: "fake::begin::v1",
+      inputs: [{ accepts: ["*"] }],
+      outputs: [{ type: "*" }],
+      parms: [{ name: "block", type: "node", default: "" }],
+      block: { role: "begin", link: "block" },
+    },
+    { type: "fake::end::v1", inputs: [{ accepts: ["*"] }], outputs: [{ type: "*" }], parms: [], block: { role: "end" } },
+  ]);
+  const fed = {
+    nodes: {
+      "/vsrc1": node("vsrc"),
+      "/begin1": { type: "fake::begin::v1", parms: { block: "../end1" }, flags: {} },
+      "/end1": { type: "fake::end::v1", parms: {}, flags: {} },
+    },
+    wires: [
+      { from: { node: "/vsrc1", output: 0 }, to: { node: "/begin1", input: 0 } },
+      { from: { node: "/begin1", output: 0 }, to: { node: "/end1", input: 0 } },
+    ],
+  };
+  const unfed = { ...fed, wires: fed.wires.slice(1) };
+
+  function typeFor(graphIn: typeof fed, selection: TabFilterInput["selection"]): string | null {
+    return tabFilterOutputType({ graph: graphIn, types: blockTypes, network: "/", selection });
+  }
+
+  it("is the type reaching the begin, for its wire into the end and for the begin selected", () => {
+    expect(typeFor(fed, selectWire({ node: "/end1", input: 0 }))).toBe("video");
+    expect(typeFor(fed, selectNode("/begin1"))).toBe("video");
+    expect(typeFor(fed, selectNode("/end1"))).toBe("video");
+    expect(passesTabFilter(blockTypes, "fake::vflip::v1", { outputType: "video", showAll: false, through: true })).toBe(true);
+  });
+
+  it("is null, so every type shows, when nothing reaches the begin", () => {
+    expect(typeFor(unfed, selectWire({ node: "/end1", input: 0 }))).toBeNull();
+    expect(typeFor(unfed, selectNode("/begin1"))).toBeNull();
+  });
+});
