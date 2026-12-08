@@ -67,6 +67,8 @@ export { edgePatternMask } from "./edgePattern.js";
 export { edgeAngles } from "./edgeAngles.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";
 export { triangulate, triangulatePolygon } from "./triangulate.js";
+export { writeObj } from "./objFile.js";
+export { writeGlb } from "./glbFile.js";
 export {
   computeDetailNormal,
   computePointNormals,

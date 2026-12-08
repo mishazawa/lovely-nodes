@@ -1,8 +1,11 @@
-// New, Open and Save in the page, and the autosave to localStorage (ADR 0012).
+// New, Open and Save in the page, and the autosave to localStorage (ADR 0012);
+// Export of the display geometry as OBJ or glTF (#30, exportFile.ts).
 // Edge code: the decisions (what a scene file holds, how one is read) are in
 // sceneFile.ts. Ctrl/Cmd+S saves and Ctrl/Cmd+O opens.
 import { emptyGraph } from "@lovely-nodes/core";
 import { EMPTY_EDITOR_DATA, type EditorStore } from "@lovely-nodes/editor";
+import type { Geometry } from "../geometry/index.js";
+import { exportBlob, exportFileName, type ExportFormat } from "./exportFile.js";
 import { openScene, sceneFileName, sceneText, type SceneNotice } from "./sceneFile.js";
 
 const AUTOSAVE_KEY = "123dini.scene";
@@ -40,9 +43,11 @@ export type SceneMenuOptions = {
   readonly onNotices: (notices: readonly SceneNotice[]) => void;
   /** Called when New or Open replaced the scene, before it is cooked. */
   readonly onReplaced?: () => void;
+  /** The geometry Export writes: the display node's of the current network, if there is one. */
+  readonly exportGeometry?: () => Geometry | undefined;
 };
 
-export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices, onReplaced = () => {} }: SceneMenuOptions): void {
+export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices, onReplaced = () => {}, exportGeometry = () => undefined }: SceneMenuOptions): void {
   let name: string | undefined = startName ?? undefined;
   /** The scene text when it was last saved to a file or opened; differs once edited. */
   let fileText = startEdited ? "" : currentText();
@@ -59,6 +64,8 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
     button("New", "A new, empty scene", newScene),
     button("Open…", "Open a scene file (Ctrl/Cmd+O)", () => fileInput.click()),
     button("Save", "Save the scene to a file (Ctrl/Cmd+S)", save),
+    button("Export OBJ", "Export the display node's geometry as a Wavefront OBJ file", () => exportAs("obj")),
+    button("Export glTF", "Export the display node's geometry as a binary glTF file (.glb)", () => exportAs("glb")),
     title,
     fileInput,
   );
@@ -134,15 +141,20 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
 
   function save(): void {
     const text = currentText();
-    const link = document.createElement("a");
-    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
-    link.download = sceneFileName(name);
-    link.click();
-    URL.revokeObjectURL(link.href);
-    name = link.download;
+    name = sceneFileName(name);
+    download(new Blob([text], { type: "application/json" }), name);
     fileText = text;
     autosave();
     showTitle();
+  }
+
+  function exportAs(format: ExportFormat): void {
+    const geometry = exportGeometry();
+    if (geometry === undefined) {
+      onNotices([{ severity: "warning", text: "Nothing to export: the network has no display node." }]);
+      return;
+    }
+    download(exportBlob(geometry, format), exportFileName(name, format));
   }
 
   function autosave(): void {
@@ -160,6 +172,14 @@ export function mountSceneMenu({ menu, editorStore, name: startName, edited: sta
       autosaveFailed = true;
     }
   }
+}
+
+function download(blob: Blob, fileName: string): void {
+  const link = document.createElement("a");
+  link.href = URL.createObjectURL(blob);
+  link.download = fileName;
+  link.click();
+  URL.revokeObjectURL(link.href);
 }
 
 function button(label: string, help: string, onClick: () => void): HTMLButtonElement {
