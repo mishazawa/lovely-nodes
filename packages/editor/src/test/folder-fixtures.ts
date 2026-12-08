@@ -118,3 +118,51 @@ export function conditionGraph(parms: Readonly<Record<string, ParmValue>> = {}):
   const defaults = { mode: "linear", rough: false, seed: 1, amp: 1, size: 1, bias: 0, tx: 0, ty: 0, pts: 2, use1: true, pt1: 0, use2: true, pt2: 0 };
   return { nodes: { "/c": { type: "test::cond::v1", parms: { ...defaults, ...parms }, flags: { display: true } } }, wires: [] };
 }
+
+/** A node type with a float ramp and a colour ramp (ADR 0042). */
+export const rampTypes: NodeTypeRegistry = createRegistry([
+  {
+    type: "test::ramps::v1",
+    inputs: [],
+    outputs: [{ type: "geo" }],
+    parms: [
+      {
+        name: "width",
+        label: "Width",
+        type: "ramp",
+        ramp: "float",
+        help: "Thickness along the curve.",
+        default: [
+          { pos: 0, value: 0 },
+          { pos: 1, value: 1 },
+        ],
+      },
+      { name: "tint", label: "Tint", type: "ramp", ramp: "color" },
+    ],
+  },
+]);
+
+/** `/r` of `test::ramps::v1` with its default keys, `parms` over them. */
+export function rampGraph(parms: Readonly<Record<string, ParmValue>> = {}): Graph {
+  const defaults = {
+    width: 2,
+    width1pos: 0,
+    width1value: 0,
+    width1interp: "linear",
+    width2pos: 1,
+    width2value: 1,
+    width2interp: "linear",
+    tint: 2,
+    tint1pos: 0,
+    tint1cr: 0,
+    tint1cg: 0,
+    tint1cb: 0,
+    tint1interp: "linear",
+    tint2pos: 1,
+    tint2cr: 1,
+    tint2cg: 1,
+    tint2cb: 1,
+    tint2interp: "linear",
+  };
+  return { nodes: { "/r": { type: "test::ramps::v1", parms: { ...defaults, ...parms }, flags: { display: true } } }, wires: [] };
+}

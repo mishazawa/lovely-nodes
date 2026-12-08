@@ -62,6 +62,14 @@ export const parmPanelCss = `
 .ln-parm-panel tr.ln-multi-count td:last-child { display: flex; align-items: center; }
 .ln-parm-panel tr.ln-multi-count .ln-slider-field { flex: 1; }
 .ln-parm-panel tr.ln-parm-disabled td.ln-parm-label, .ln-parm-panel tr.ln-tuple-disabled td.ln-parm-label { opacity: 0.5; }
+.ln-parm-panel .ln-ramp-wrapper { padding: 0 6px; }
+.ln-parm-panel svg.ln-ramp { display: block; width: 100%; overflow: visible; background: var(--ln-panel-field); border-radius: 3px; cursor: crosshair; outline: none; }
+.ln-parm-panel svg.ln-ramp:focus { box-shadow: 0 0 0 1px var(--ln-panel-accent); }
+.ln-parm-panel svg.ln-ramp.ln-ramp-disabled { opacity: 0.5; cursor: default; }
+.ln-parm-panel .ln-ramp-curve { fill: none; stroke: var(--ln-panel-text); stroke-width: 1.5px; }
+.ln-parm-panel .ln-ramp-key { fill: var(--ln-panel-text); stroke: #222; stroke-width: 1px; cursor: grab; }
+.ln-parm-panel .ln-ramp-key.ln-ramp-key-selected { stroke: var(--ln-panel-accent); stroke-width: 2px; }
+.ln-parm-panel tr.ln-ramp-key-head td:last-child { display: flex; align-items: center; gap: 4px; }
 .ln-parm-panel tr.ln-tabs-row td { padding-top: 8px; }
 .ln-parm-panel .ln-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ln-panel-line); }
 .ln-parm-panel button.ln-tab { margin: 0; border-radius: 4px 4px 0 0; border-bottom: none; color: var(--ln-panel-dim); }

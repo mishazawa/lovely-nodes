@@ -1,6 +1,7 @@
 import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
 import { isTuple, tupleSuffixes } from "./declared-parms.js";
+import { defaultRampKeys, rampBlock } from "./ramp.js";
 import { holdsValue, type InputPort, type NodeType, type ParmTemplate, type UnfoldedParmTemplate } from "./node-type.js";
 
 export type NodeReferenceOptions = {
@@ -111,16 +112,20 @@ function parmRows(parms: readonly ParmTemplate[], folders: string): string[] {
     }
     lines.push(parmRow(parm, folders));
     if (parm.type === "multi") for (const child of parm.parms) lines.push(parmRow(child, folders));
+    // A ramp's generated block (ADR 0042) follows it the same way.
+    if (parm.type === "ramp") for (const child of rampBlock(parm).parms) lines.push(parmRow(child, folders));
   }
   return lines;
 }
 
 /** One parm's table row: label (after its folders), stored name, kind (a tuple with its size), default, help. */
 function parmRow(parm: UnfoldedParmTemplate, folders: string): string {
-  const kind = holdsValue(parm) && isTuple(parm) ? `${parm.type}×${String(tupleSuffixes(parm).length)}` : parm.type;
+  let kind: string = holdsValue(parm) && isTuple(parm) ? `${parm.type}×${String(tupleSuffixes(parm).length)}` : parm.type;
+  if (parm.type === "ramp") kind = `ramp (${parm.ramp})`;
   let fallback = "none";
   if (holdsValue(parm)) fallback = parm.defaults === undefined ? defaultText(parm.default) : parm.defaults.map((value) => defaultText(value)).join(", ");
   if (parm.type === "multi") fallback = String(parm.default ?? 0);
+  if (parm.type === "ramp") fallback = `${String(defaultRampKeys(parm).length)} keys`;
   return `| ${cell(folders + (parm.label ?? parm.name))} | \`${parm.name}\` | ${kind} | ${fallback} | ${cell(parmHelp(parm))} |`;
 }
 
@@ -129,6 +134,7 @@ function parmHelp(parm: ParmTemplate): string {
   const parts: string[] = [];
   if (parm.help !== undefined) parts.push(parm.help);
   if (parm.type === "button") parts.push("A button: pressing it tells the host, which does the work.");
+  if (parm.type === "ramp") parts.push("A ramp: its number of keys, then the block below once per key, `#` standing for the key number from 1.");
   if (parm.type === "multi") parts.push("A multiparm: its count, then the block below once per instance, `#` standing for the instance number from 1.");
   if (holdsValue(parm) && parm.type === "color") {
     parts.push(`A colour, stored as ${tupleSuffixes(parm).map((suffix) => `\`${parm.name}${suffix}\``).join(", ")}.`);

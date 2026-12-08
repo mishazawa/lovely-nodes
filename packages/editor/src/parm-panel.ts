@@ -1,4 +1,23 @@
-import { nameOf, referenceTargetPath, resolveNodePath, type FlagName, type NodeTypeRef, type ParmValue, type Path } from "@lovely-nodes/core";
+import {
+  nameOf,
+  referenceTargetPath,
+  resolveNodePath,
+  type FlagName,
+  type HeldRampKey,
+  type NodeTypeRef,
+  type ParmValue,
+  type Path,
+} from "@lovely-nodes/core";
+import {
+  addRampKeyCommands,
+  cssColour,
+  rampCurvePoints,
+  rampDragParms,
+  rampGradientColours,
+  rampPointKey,
+  rampValueY,
+  rampViewRange,
+} from "./parm-ramp.js";
 import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorStore } from "./editor-store.js";
@@ -89,11 +108,34 @@ export type ParmPanel = {
 type LocalDrag =
   | { readonly kind: "slider" }
   | {
+      /** A ramp key being dragged (ADR 0042): the editor redrawn in place as it moves, the panel not. */
+      readonly kind: "ramp";
+      readonly svg: SVGSVGElement;
+      readonly ramp: RampPanelRow;
+      readonly index: number;
+      readonly range: readonly [number, number];
+      readonly rect: DOMRect;
+      keys: HeldRampKey[];
+    }
+  | {
       readonly kind: "ladder";
       ladder: Ladder;
       readonly overlay: LadderOverlay;
       readonly controls: readonly HTMLInputElement[];
     };
+
+type RampPanelRow = Extract<PanelRow, { kind: "ramp" }>;
+
+/** What the panel remembers per node type, none of it saved or undone. */
+type PanelMemory = { tabs: Record<string, string>; open: Record<string, boolean>; rampKeys: Record<string, number> };
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** The ramp editor's height: a float ramp's curve, a colour ramp's gradient strip with its keys below. */
+const RAMP_HEIGHT = { float: 72, color: 40 } as const;
+/** Space above and below a float ramp's curve, so a key at 0 or 1 is drawn whole. */
+const RAMP_PAD = 6;
+/** A colour ramp's gradient strip height; its keys sit below it. */
+const RAMP_STRIP = 24;
 
 /** One multi-line field's look kept across a redraw, by its `data-field`. */
 type TextareaLook = {
@@ -184,12 +226,13 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * collapsible folder, per node type (ADR 0040): kept while the panel lives,
    * never saved or undone.
    */
-  const folderMemories = new Map<NodeTypeRef, { tabs: Record<string, string>; open: Record<string, boolean> }>();
+  const folderMemories = new Map<NodeTypeRef, PanelMemory>();
 
-  function folderMemoryOf(nodeType: NodeTypeRef): { tabs: Record<string, string>; open: Record<string, boolean> } {
+  /** What the panel remembers of a node type: open tabs and folders (ADR 0040), each ramp's selected key (ADR 0042). */
+  function folderMemoryOf(nodeType: NodeTypeRef): PanelMemory {
     let memory = folderMemories.get(nodeType);
     if (memory === undefined) {
-      memory = { tabs: {}, open: {} };
+      memory = { tabs: {}, open: {}, rampKeys: {} };
       folderMemories.set(nodeType, memory);
     }
     return memory;
@@ -202,8 +245,13 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
     const shownType = selected.current === null ? undefined : graph.nodes[selected.current]?.type;
-    const folders: FolderMemory | undefined = shownType === undefined ? undefined : folderMemoryOf(shownType);
-    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems(), { folders, evaluateParm: options.evaluateParm });
+    const memory = shownType === undefined ? undefined : folderMemoryOf(shownType);
+    const folders: FolderMemory | undefined = memory;
+    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems(), {
+      folders,
+      evaluateParm: options.evaluateParm,
+      rampKeys: memory?.rampKeys,
+    });
     const sameNode = model !== null && model.path === shownPath;
     // A host menu, a context menu and an expression being typed belong to the node they opened on.
     if (!sameNode) {
@@ -433,6 +481,11 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function parmTableRows(path: Path, nodeType: NodeTypeRef, panelRow: PanelRow, depth: number): HTMLTableRowElement[] {
     let head: HTMLTableRowElement;
     let inside: readonly PanelRow[] = [];
+    if (panelRow.kind === "ramp") {
+      const heads = [rampRow(path, nodeType, panelRow), rampKeyHead(path, nodeType, panelRow)];
+      for (const tableRow of heads) indent(tableRow, depth);
+      return [...heads, ...panelRow.rows.flatMap((inner) => parmTableRows(path, nodeType, inner, depth))];
+    }
     if (panelRow.kind === "tabs") {
       head = tabsRow(nodeType, panelRow);
       inside = panelRow.tabs.find((tab) => tab.open)?.rows ?? [];
@@ -442,11 +495,194 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     } else {
       head = parmTableRow(path, panelRow);
     }
-    if (depth > 0) {
-      head.classList.add("ln-in-folder");
-      head.style.setProperty("--ln-depth", String(depth));
-    }
+    indent(head, depth);
     return [head, ...inside.flatMap((inner) => parmTableRows(path, nodeType, inner, depth + 1))];
+  }
+
+  /** A row `depth` folders deep carries a line on its left, indented per level (ADR 0040). */
+  function indent(tableRow: HTMLTableRowElement, depth: number): void {
+    if (depth === 0) return;
+    tableRow.classList.add("ln-in-folder");
+    tableRow.style.setProperty("--ln-depth", String(depth));
+  }
+
+  /**
+   * A ramp's editor (ADR 0042): the curve or gradient with its keys as handles.
+   * A press on a key selects it and drags it (the parm gesture over its position,
+   * and its value for a float ramp: live, one entry); a press elsewhere adds a key
+   * there (one entry); Delete or Backspace removes the selected key, never the last.
+   */
+  function rampRow(path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow): HTMLTableRowElement {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.classList.add("ln-ramp");
+    if (ramp.disabled) svg.classList.add("ln-ramp-disabled");
+    svg.setAttribute("height", String(RAMP_HEIGHT[ramp.ramp]));
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `${ramp.label}: ${ramp.count.value === null ? 0 : String(ramp.count.value)} keys`);
+    svg.dataset["field"] = `ramp-${ramp.name}`;
+    if (!ramp.disabled) svg.setAttribute("tabindex", "0");
+    drawRamp(svg, ramp, ramp.keys, rampViewRange(ramp.keys));
+    if (!ramp.disabled) {
+      svg.addEventListener("pointerdown", (event) => onRampPress(event, path, nodeType, ramp, svg));
+      svg.addEventListener("keydown", (event) => {
+        if (event.key !== "Delete" && event.key !== "Backspace") return;
+        event.preventDefault();
+        removeRampKey(path, nodeType, ramp);
+      });
+    }
+    const wrapper = document.createElement("div");
+    wrapper.className = "ln-ramp-wrapper";
+    wrapper.append(svg);
+    const tableRow = row(ramp.label, wrapper);
+    tableRow.classList.add("ln-ramp-row");
+    markSeverity(tableRow, ramp.severity);
+    showHelp(tableRow, ramp.label, ramp.help);
+    if (ramp.disabled) tableRow.classList.add("ln-parm-disabled");
+    return tableRow;
+  }
+
+  /** Draws the curve or the gradient and the keys of `keys` into `svg`, replacing what it held. */
+  function drawRamp(svg: SVGSVGElement, ramp: RampPanelRow, keys: readonly HeldRampKey[], range: readonly [number, number]): void {
+    const height = RAMP_HEIGHT[ramp.ramp];
+    const parts: SVGElement[] = [];
+    const area = document.createElementNS(SVG_NS, "svg");
+    area.setAttribute("x", "0");
+    area.setAttribute("width", "100%");
+    area.setAttribute("preserveAspectRatio", "none");
+    if (ramp.ramp === "float") {
+      area.setAttribute("y", String(RAMP_PAD));
+      area.setAttribute("height", String(height - 2 * RAMP_PAD));
+      area.setAttribute("viewBox", "0 0 1 1");
+      const curve = document.createElementNS(SVG_NS, "polyline");
+      curve.classList.add("ln-ramp-curve");
+      curve.setAttribute("points", rampCurvePoints(keys, range));
+      curve.setAttribute("vector-effect", "non-scaling-stroke");
+      area.append(curve);
+    } else {
+      const colours = rampGradientColours(keys);
+      area.setAttribute("y", "0");
+      area.setAttribute("height", String(RAMP_STRIP));
+      area.setAttribute("viewBox", `0 0 ${String(colours.length)} 1`);
+      colours.forEach((colour, cell) => {
+        const rect = document.createElementNS(SVG_NS, "rect");
+        rect.setAttribute("x", String(cell));
+        rect.setAttribute("width", "1.05");
+        rect.setAttribute("height", "1");
+        rect.setAttribute("fill", colour);
+        area.append(rect);
+      });
+    }
+    parts.push(area);
+    for (const key of keys) {
+      const handle = document.createElementNS(SVG_NS, "circle");
+      handle.classList.add("ln-ramp-key");
+      if (key.index === ramp.selected) handle.classList.add("ln-ramp-key-selected");
+      handle.dataset["key"] = String(key.index);
+      handle.setAttribute("cx", `${String(Math.min(Math.max(key.pos, 0), 1) * 100)}%`);
+      const value = key.value;
+      const y = typeof value === "number" ? RAMP_PAD + rampValueY(value, range) * (height - 2 * RAMP_PAD) : RAMP_STRIP + (height - RAMP_STRIP) / 2;
+      handle.setAttribute("cy", String(y));
+      handle.setAttribute("r", "5");
+      if (typeof value !== "number") handle.setAttribute("fill", cssColour(value));
+      parts.push(handle);
+    }
+    svg.replaceChildren(...parts);
+  }
+
+  function onRampPress(event: PointerEvent, path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow, svg: SVGSVGElement): void {
+    if (event.button !== 0 || local !== null) return;
+    event.preventDefault();
+    svg.focus({ preventScroll: true });
+    const rect = svg.getBoundingClientRect();
+    const range = rampViewRange(ramp.keys);
+    const key = event.target instanceof Element ? event.target.getAttribute("data-key") : null;
+    const memory = folderMemoryOf(nodeType);
+    if (key !== null) {
+      const index = Number(key);
+      memory.rampKeys[ramp.name] = index;
+      drawRamp(svg, { ...ramp, selected: index }, ramp.keys, range);
+      const drag: LocalDrag = { kind: "ramp", svg, ramp: { ...ramp, selected: index }, index, range, rect, keys: [...ramp.keys] };
+      if (!startDrag(drag, path, rampDragParms(ramp.name, ramp.ramp, index))) return;
+      document.addEventListener("pointermove", onRampMove);
+      document.addEventListener("pointerup", onRampUp);
+      return;
+    }
+    const point = rampPoint(event, rect, ramp.ramp, range);
+    const count = typeof ramp.count.value === "number" ? ramp.count.value : 0;
+    memory.rampKeys[ramp.name] = count + 1;
+    const commands = addRampKeyCommands(pathNow(path), { name: ramp.name, ramp: ramp.ramp, keys: ramp.keys, count }, point.pos, point.value);
+    editorStore.dispatch({ type: "graph/edit", commands });
+  }
+
+  /** The key a pointer in the ramp editor means, from the editor's box at the press. */
+  function rampPoint(event: PointerEvent, rect: DOMRect, kind: "float" | "color", range: readonly [number, number]): { pos: number; value: number } {
+    const x = rect.width === 0 ? 0 : (event.clientX - rect.left) / rect.width;
+    const inner = rect.height - 2 * RAMP_PAD;
+    const y = kind === "float" && inner > 0 ? (event.clientY - rect.top - RAMP_PAD) / inner : 0.5;
+    return rampPointKey(x, y, range);
+  }
+
+  function onRampMove(event: PointerEvent): void {
+    if (local === null || local.kind !== "ramp") return;
+    const drag = local;
+    const point = rampPoint(event, drag.rect, drag.ramp.ramp, drag.range);
+    drag.keys = drag.keys.map((key) =>
+      key.index !== drag.index ? key : { ...key, pos: point.pos, value: drag.ramp.ramp === "float" ? point.value : key.value },
+    );
+    drawRamp(drag.svg, drag.ramp, drag.keys, drag.range);
+    const inputs = drag.ramp.ramp === "float" ? [String(point.pos), String(point.value)] : [String(point.pos)];
+    editorStore.dispatch({ type: "parm/drag-step", inputs });
+  }
+
+  function onRampUp(event: PointerEvent): void {
+    if (event.button === 0) endDrag();
+  }
+
+  /** Removes the selected key (`multiparm/remove`, one entry); the last key stays. */
+  function removeRampKey(path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow): void {
+    const count = typeof ramp.count.value === "number" ? ramp.count.value : 0;
+    if (ramp.disabled || count <= 1 || ramp.selected === 0) return;
+    folderMemoryOf(nodeType).rampKeys[ramp.name] = Math.max(1, ramp.selected - 1);
+    editorStore.dispatch({ type: "graph/edit", commands: [{ type: "multiparm/remove", path: pathNow(path), parm: ramp.name, index: ramp.selected }] });
+  }
+
+  /** The selected key's head: its number of all, the previous and next key, and remove. */
+  function rampKeyHead(path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow): HTMLTableRowElement {
+    const count = typeof ramp.count.value === "number" ? ramp.count.value : 0;
+    const number = document.createElement("span");
+    number.className = "ln-instance-number";
+    number.textContent = count === 0 ? "No keys" : `Key ${String(ramp.selected)} of ${String(count)}`;
+    const step = (key: string, text: string, title: string, to: number): HTMLButtonElement => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-multi-button";
+      button.textContent = text;
+      button.title = title;
+      button.dataset["field"] = `ramp-${ramp.name}-${key}`;
+      button.disabled = to < 1 || to > count;
+      button.addEventListener("click", () => {
+        folderMemoryOf(nodeType).rampKeys[ramp.name] = to;
+        scheduleRender();
+      });
+      return button;
+    };
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ln-multi-button";
+    remove.textContent = "×";
+    remove.title = "Remove this key";
+    remove.dataset["field"] = `ramp-${ramp.name}-remove`;
+    remove.disabled = ramp.disabled || count <= 1;
+    remove.addEventListener("click", () => removeRampKey(path, nodeType, ramp));
+    const head = row(
+      "",
+      step("previous", "‹", "Previous key", ramp.selected - 1),
+      number,
+      step("next", "›", "Next key", ramp.selected + 1),
+      remove,
+    );
+    head.classList.add("ln-ramp-key-head");
+    return head;
   }
 
   /** A row of tabs (ADR 0040): one button per folder; a click opens it and the panel remembers it for the node type. */
@@ -516,7 +752,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   /** One row of the parm table (ADR 0029): a parm, a tuple, a multiparm's count or an instance head. */
-  function parmTableRow(path: Path, panelRow: Exclude<PanelRow, { kind: "tabs" | "folder" }>): HTMLTableRowElement {
+  function parmTableRow(path: Path, panelRow: Exclude<PanelRow, { kind: "tabs" | "folder" | "ramp" }>): HTMLTableRowElement {
     switch (panelRow.kind) {
       case "parm":
         return parmRow(path, panelRow.parm);
@@ -1077,9 +1313,11 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * false (the drag dropped, the panel redrawn) when the store refused it.
    * While it runs, Esc, a pointer cancel and the window losing focus cancel it.
    */
-  function startDrag(drag: LocalDrag, path: Path, parm: string): boolean {
+  function startDrag(drag: LocalDrag, path: Path, parm: string | readonly string[]): boolean {
     local = drag;
-    editorStore.dispatch({ type: "parm/drag-start", path: pathNow(path), parm });
+    editorStore.dispatch(
+      typeof parm === "string" ? { type: "parm/drag-start", path: pathNow(path), parm } : { type: "parm/drag-start", path: pathNow(path), parms: parm },
+    );
     if (!parmGestureRuns()) {
       settle();
       return false;
@@ -1129,6 +1367,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     document.removeEventListener("pointercancel", cancelDrag);
     document.removeEventListener("pointermove", onLadderMove);
     document.removeEventListener("pointerup", onLadderUp);
+    document.removeEventListener("pointermove", onRampMove);
+    document.removeEventListener("pointerup", onRampUp);
     if (ended.kind === "ladder") ended.overlay.remove();
     render();
   }

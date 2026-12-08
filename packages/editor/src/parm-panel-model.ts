@@ -1,6 +1,9 @@
 import {
   baseNameOfType,
   templateParms,
+  rampKeysOf,
+  type HeldRampKey,
+  type RampParmTemplate,
   conditionHolds,
   declaredParm,
   isValueOfKind,
@@ -137,7 +140,29 @@ export type PanelRow =
       /** In template order; exactly one is open. */
       readonly tabs: readonly PanelFolder[];
     }
-  | { readonly kind: "folder"; readonly folder: PanelFolder };
+  | { readonly kind: "folder"; readonly folder: PanelFolder }
+  | {
+      /**
+       * A ramp (ADR 0042): its curve or gradient with the keys as handles, then
+       * the selected key's fields (`rows`: position, value or colour,
+       * interpolation). Every key's parms are in the model's flat `parms`.
+       */
+      readonly kind: "ramp";
+      readonly name: string;
+      readonly label: string;
+      readonly help: string | null;
+      readonly ramp: "float" | "color";
+      /** Its count, a multiparm's (`multiparm/insert`, `multiparm/remove` take the ramp's name). */
+      readonly count: PanelParm;
+      /** The keys that can be drawn, in instance order (one holding an expression is left out). */
+      readonly keys: readonly HeldRampKey[];
+      /** The selected key's number from 1; 0 when there is none. */
+      readonly selected: number;
+      readonly rows: readonly PanelRow[];
+      readonly disabled: boolean;
+      /** The worst problem of any key's parm. */
+      readonly severity: ProblemSeverity | null;
+    };
 
 /** A folder (ADR 0040): a tab of a row of tabs, a collapsible heading or a simple frame. */
 export type PanelFolder = {
@@ -175,6 +200,8 @@ export type ParmPanelModelOptions = {
    * without one the term is false (ADR 0041).
    */
   readonly evaluateParm?: (path: Path, parm: string) => ParmValue | undefined;
+  /** The selected key of each ramp, by the ramp's name (ADR 0042): the panel's memory; key 1 without an entry. */
+  readonly rampKeys?: Readonly<Record<string, number>>;
 };
 
 /** Bounds and step of a parm's slider. */
@@ -278,6 +305,7 @@ export function parmPanelModel(
       problems: ownProblems,
       folders: options.folders ?? NO_MEMORY,
       evaluateParm: options.evaluateParm,
+      rampKeys: options.rampKeys ?? {},
       parms,
     };
     rows = rowsOf(nodeType.parms, context, false);
@@ -310,6 +338,7 @@ type RowsContext = {
   readonly problems: readonly EditorProblem[];
   readonly folders: FolderMemory;
   readonly evaluateParm: ParmPanelModelOptions["evaluateParm"];
+  readonly rampKeys: Readonly<Record<string, number>>;
   readonly parms: PanelParm[];
 };
 
@@ -354,6 +383,10 @@ function rowsOf(templates: readonly ParmTemplate[], context: RowsContext, disabl
     if (template.type !== "folder" || template.style !== "tabs") tabsKey = null;
     if (conditionMet(template, "hideWhen", context, null)) continue;
     const disabled = disabledAbove || conditionMet(template, "disableWhen", context, null);
+    if (template.type === "ramp") {
+      rows.push(rampRow(template, context, disabled));
+      continue;
+    }
     if (template.type !== "folder") {
       rows.push(...templateRows(template, context, disabled));
       continue;
@@ -389,6 +422,36 @@ function folderOf(template: FolderParmTemplate, open: boolean, context: RowsCont
     open,
     severity: worstOf(context.parms.slice(first)),
     rows,
+  };
+}
+
+/** A ramp's row (ADR 0042): every key's parms go to the flat list, the selected key's to its rows. */
+function rampRow(template: RampParmTemplate, context: RowsContext, disabled: boolean): PanelRow {
+  const first = context.parms.length;
+  const all = templateRows(template, context, disabled);
+  const count = context.parms[first];
+  if (count === undefined) throw new Error(`ramp ${template.name} declares no count`);
+  const keys = typeof count.value === "number" ? count.value : 0;
+  const selected = keys === 0 ? 0 : Math.min(Math.max(context.rampKeys[template.name] ?? 1, 1), keys);
+  // The selected key's rows: those after its instance head, up to the next head.
+  const rows: PanelRow[] = [];
+  let inKey = false;
+  for (const row of all) {
+    if (row.kind === "instance") inKey = row.index === selected;
+    else if (inKey) rows.push(row);
+  }
+  return {
+    kind: "ramp",
+    name: template.name,
+    label: template.label ?? template.name,
+    help: template.help ?? null,
+    ramp: template.ramp,
+    count,
+    keys: rampKeysOf(template, context.held),
+    selected,
+    rows,
+    disabled,
+    severity: worstOf(context.parms.slice(first)),
   };
 }
 

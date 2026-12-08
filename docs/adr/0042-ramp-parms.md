@@ -1,6 +1,6 @@
 # 0042: Ramp parms (float and colour)
 
-Status: accepted 2026-12-08; to be built through [#286](https://github.com/mishazawa/lovely-nodes/issues/286).
+Status: accepted 2026-12-08; built through [#286](https://github.com/mishazawa/lovely-nodes/issues/286).
 
 ## Context
 

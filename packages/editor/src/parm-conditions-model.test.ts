@@ -17,6 +17,8 @@ function drawn(rows: readonly PanelRow[]): PanelParm[] {
         return row.tabs.flatMap((tab) => drawn(tab.rows));
       case "folder":
         return drawn(row.folder.rows);
+      case "ramp":
+        return [row.count, ...drawn(row.rows)];
     }
   });
 }

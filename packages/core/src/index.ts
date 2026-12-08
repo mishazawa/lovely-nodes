@@ -22,6 +22,8 @@ export type { LoadError } from "./load-error.js";
 export { createRegistry, getNodeType, holdsValue, unfoldedTemplates } from "./node-type.js";
 export { conditionHolds, parseParmCondition } from "./parm-condition.js";
 export { isValueOfKind } from "./parms.js";
+export { RAMP_INTERPOLATIONS, defaultRampKeys, rampBlock, rampKeyBlock, rampKeysOf, rampOfBlock, rampValueAt } from "./ramp.js";
+export type { HeldRampKey, RampValue } from "./ramp.js";
 export type { ConditionGroup, ConditionOp, ConditionTerm, ConditionValue, ParsedCondition } from "./parm-condition.js";
 export { labelInitials, nodeReferenceMarkdown } from "./node-reference.js";
 export type { NodeReferenceOptions } from "./node-reference.js";
@@ -43,6 +45,9 @@ export type {
   MultiParmTemplate,
   BlockParmTemplate,
   FolderParmTemplate,
+  RampInterp,
+  RampKey,
+  RampParmTemplate,
   FolderStyle,
   UnfoldedParmTemplate,
   TupleSize,
