@@ -1,7 +1,7 @@
 import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
 import { isTuple, tupleSuffixes } from "./declared-parms.js";
-import { holdsValue, type InputPort, type NodeType, type ParmTemplate } from "./node-type.js";
+import { holdsValue, type InputPort, type NodeType, type ParmTemplate, type UnfoldedParmTemplate } from "./node-type.js";
 
 export type NodeReferenceOptions = {
   /** The page's heading, e.g. `ffmpeg nodes`. */
@@ -64,11 +64,7 @@ function typeSection(nodeType: NodeType): string[] {
     lines.push("**Parms:** none.", "");
   } else {
     lines.push("**Parms:**", "", "| Parm | Name | Kind | Default | What it does |", "|---|---|---|---|---|");
-    for (const parm of nodeType.parms) {
-      lines.push(parmRow(parm));
-      // A multiparm's block follows it, one row per child (ADR 0029).
-      if (parm.type === "multi") for (const child of parm.parms) lines.push(parmRow(child));
-    }
+    lines.push(...parmRows(nodeType.parms, ""));
     lines.push("");
   }
   return lines;
@@ -101,13 +97,31 @@ function acceptsText(port: InputPort): string {
   return port.accepts.includes("*") ? "anything" : port.accepts.join(" or ");
 }
 
-/** One parm's table row: label, stored name, kind (a tuple with its size), default, help. */
-function parmRow(parm: ParmTemplate): string {
+/**
+ * The table rows of `parms`, folders opened (ADR 0040): each parm's label carries
+ * the labels of the folders holding it (`Noise ▸ Height`), and a multiparm's block
+ * follows it, one row per child (ADR 0029).
+ */
+function parmRows(parms: readonly ParmTemplate[], folders: string): string[] {
+  const lines: string[] = [];
+  for (const parm of parms) {
+    if (parm.type === "folder") {
+      lines.push(...parmRows(parm.parms, `${folders}${parm.label} ▸ `));
+      continue;
+    }
+    lines.push(parmRow(parm, folders));
+    if (parm.type === "multi") for (const child of parm.parms) lines.push(parmRow(child, folders));
+  }
+  return lines;
+}
+
+/** One parm's table row: label (after its folders), stored name, kind (a tuple with its size), default, help. */
+function parmRow(parm: UnfoldedParmTemplate, folders: string): string {
   const kind = holdsValue(parm) && isTuple(parm) ? `${parm.type}×${String(tupleSuffixes(parm).length)}` : parm.type;
   let fallback = "none";
   if (holdsValue(parm)) fallback = parm.defaults === undefined ? defaultText(parm.default) : parm.defaults.map((value) => defaultText(value)).join(", ");
   if (parm.type === "multi") fallback = String(parm.default ?? 0);
-  return `| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${kind} | ${fallback} | ${cell(parmHelp(parm))} |`;
+  return `| ${cell(folders + (parm.label ?? parm.name))} | \`${parm.name}\` | ${kind} | ${fallback} | ${cell(parmHelp(parm))} |`;
 }
 
 /** The parm's help, followed by its menu choices when it is a menu. */

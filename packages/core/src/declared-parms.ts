@@ -7,6 +7,7 @@ import type {
   ParmTemplate,
   ValueParmTemplate,
 } from "./node-type.js";
+import { unfoldedTemplates } from "./node-type.js";
 
 /**
  * One parm a node stores or presses, as the flat parm it is stored under
@@ -41,20 +42,31 @@ export function tupleSuffixes(template: ValueParmTemplate): readonly string[] {
 
 /**
  * Every parm a node of `nodeType` holding `parms` stores or presses, in template
- * order: a tuple gives its components, a multiparm its count then each instance's
- * block in order, as many as the count `parms` holds (`multiparmCount`).
+ * order: folders opened (ADR 0040), a tuple gives its components, a multiparm its
+ * count then each instance's block in order, as many as the count `parms` holds
+ * (`multiparmCount`).
  */
 export function declaredParms(nodeType: NodeType, parms: Readonly<Record<string, ParmValue>>): DeclaredParm[] {
   const declared: DeclaredParm[] = [];
-  for (const template of nodeType.parms) {
-    if (template.type === "multi") {
-      declared.push({ template: countTemplate(template), tuple: null, countOf: template, instance: null });
-      const count = multiparmCount(template, parms);
-      for (let index = 1; index <= count; index++) declared.push(...instanceParms(template, index));
-    } else {
-      declared.push(...expandTuple(template, null));
-    }
+  for (const template of unfoldedTemplates(nodeType.parms)) declared.push(...templateParms(template, parms));
+  return declared;
+}
+
+/**
+ * The parms one template stores or presses on a node holding `parms`: a tuple's
+ * components, a multiparm's count then its instances, a folder's parms (ADR 0040),
+ * else the template itself.
+ */
+export function templateParms(template: ParmTemplate, parms: Readonly<Record<string, ParmValue>>): DeclaredParm[] {
+  if (template.type === "folder") {
+    const declared: DeclaredParm[] = [];
+    for (const child of template.parms) declared.push(...templateParms(child, parms));
+    return declared;
   }
+  if (template.type !== "multi") return expandTuple(template, null);
+  const declared: DeclaredParm[] = [{ template: countTemplate(template), tuple: null, countOf: template, instance: null }];
+  const count = multiparmCount(template, parms);
+  for (let index = 1; index <= count; index++) declared.push(...instanceParms(template, index));
   return declared;
 }
 
@@ -69,7 +81,7 @@ export function declaredParm(
 
 /** The multiparm of `nodeType` whose count is stored as `name`; undefined for any other name. */
 export function multiparmNamed(nodeType: NodeType, name: string): MultiParmTemplate | undefined {
-  for (const template of nodeType.parms) {
+  for (const template of unfoldedTemplates(nodeType.parms)) {
     if (template.type === "multi" && template.name === name) return template;
   }
   return undefined;
@@ -106,7 +118,7 @@ export function instanceParms(multi: MultiParmTemplate, index: number): Declared
  * block has `pt#` as a tuple), whatever the count; null when it fits no block.
  */
 export function instanceOfName(nodeType: NodeType, name: string): { readonly multi: MultiParmTemplate; readonly index: number } | null {
-  for (const template of nodeType.parms) {
+  for (const template of unfoldedTemplates(nodeType.parms)) {
     if (template.type !== "multi") continue;
     const index = instanceIndex(template, name);
     if (index !== null) return { multi: template, index };

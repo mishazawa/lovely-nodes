@@ -8,6 +8,7 @@ import { mountParmPanel, type ChooseFile, type FileChoiceRequest } from "./parm-
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import { folderTypes, mountainGraph } from "./test/folder-fixtures.js";
 
 /** A node with a code snippet (a multi-line string parm) and a one-line one. */
 const wrangleTypes: NodeTypeRegistry = createRegistry([
@@ -1016,5 +1017,68 @@ describe("Parameter panel: a file parm (ADR 0037)", () => {
     const { element, field } = mount(fileGraph("a.mp4"), fileTypes, "/f");
     expect(field("parm-file").value).toBe("a.mp4");
     expect(element.querySelector('[data-field="file-file"]')).toBeNull();
+  });
+});
+
+describe("Parameter panel: folders (ADR 0040)", () => {
+  /** Whether the panel holds a control with this `data-field`. */
+  function has(element: HTMLElement, name: string): boolean {
+    return element.querySelector(`[data-field="${name}"]`) !== null;
+  }
+
+  it("shows the open tab's parms only, and another tab's on a click", async () => {
+    const { element, field } = mount(mountainGraph(), folderTypes, "/m1");
+    expect(field("folder-noise").getAttribute("aria-selected")).toBe("true");
+    expect(has(element, "parm-height")).toBe(true);
+    expect(has(element, "folder-detail")).toBe(false);
+    expect(has(element, "parm-seed")).toBe(true);
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    expect(has(element, "parm-height")).toBe(false);
+    expect(field("folder-movement").getAttribute("aria-selected")).toBe("true");
+    // The focus stays on the tab clicked, through the redraw.
+    expect(focusedField()).toBe("folder-movement");
+  });
+
+  it("opens and closes a collapsible folder, which starts closed when its template says so", async () => {
+    const { element, field } = mount(mountainGraph(), folderTypes, "/m1");
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    expect(field("folder-detail").getAttribute("aria-expanded")).toBe("false");
+    expect(has(element, "parm-octaves")).toBe(false);
+    await userEvent.click(field("folder-detail"));
+    await expect.poll(() => has(element, "parm-octaves")).toBe(true);
+    await userEvent.click(field("folder-detail"));
+    await expect.poll(() => has(element, "parm-octaves")).toBe(false);
+  });
+
+  it("remembers the open tab per node type, not per node", async () => {
+    const { element, editorStore, field } = mount(mountainGraph(), folderTypes, "/m1");
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    editorStore.dispatch({ type: "selection/set", nodes: ["/o"] });
+    await expect.poll(() => has(element, "parm-x")).toBe(true);
+    editorStore.dispatch({ type: "selection/set", nodes: ["/m2"] });
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    expect(has(element, "parm-height")).toBe(false);
+  });
+
+  it("edits a parm inside a tab like any other, and an undo leaves the tab open", async () => {
+    const { element, editorStore, field, node } = mount(mountainGraph(), folderTypes, "/m1");
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "parm-pt1")).toBe(true);
+    await typeInto(field("parm-pt1"), "4");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => node("/m1")?.parms["pt1"]).toBe(4);
+    editorStore.undo();
+    await expect.poll(() => field("parm-pt1").value).toBe("0");
+    expect(field("folder-movement").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("colours a closed tab holding a parm with a problem", async () => {
+    const { editorStore, field } = mount(mountainGraph(), folderTypes, "/m1");
+    editorStore.setProblems([{ type: "adapter", path: "/m1", severity: "error", message: "bad", parm: "octaves" }]);
+    await expect.poll(() => field("folder-movement").classList.contains("ln-folder-error")).toBe(true);
+    expect(field("folder-noise").classList.contains("ln-folder-error")).toBe(false);
   });
 });

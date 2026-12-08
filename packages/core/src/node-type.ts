@@ -32,10 +32,11 @@ export type OutputPort = {
 };
 
 /**
- * The kinds of parm: the six that hold a value, `button`, which holds none, and
- * `multi`, a multiparm (ADR 0029), whose count is stored as an int.
+ * The kinds of parm: those that hold a value, `button`, which holds none, `multi`,
+ * a multiparm (ADR 0029), whose count is stored as an int, and `folder`, which
+ * only groups other templates (ADR 0040).
  */
-export type ParmKind = ValueParmKind | "button" | "multi";
+export type ParmKind = ValueParmKind | "button" | "multi" | "folder";
 
 /**
  * The kinds of parm that hold a value in the graph. A `node` parm holds a path to a
@@ -48,8 +49,51 @@ export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "no
 /** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
 export type StringMenuMode = "replace" | "toggle";
 
-/** A parm template: one that holds a value, a button, or a multiparm (ADR 0029). */
-export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate | MultiParmTemplate;
+/** A parm template: one that holds a value, a button, a multiparm (ADR 0029), or a folder of templates (ADR 0040). */
+export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate | MultiParmTemplate | FolderParmTemplate;
+
+/** A template that is no folder: what a node stores or presses, through `declaredParms`. */
+export type UnfoldedParmTemplate = Exclude<ParmTemplate, FolderParmTemplate>;
+
+/**
+ * How a folder is drawn (ADR 0040, Houdini's folder types): one of a row of tabs
+ * (folders of style `tabs` that follow each other in one list), a heading that
+ * collapses, or a framed group that is always open.
+ */
+export type FolderStyle = "tabs" | "collapsible" | "simple";
+
+/**
+ * A folder (ADR 0040): groups templates in the Parameter panel and nothing else.
+ * It holds no value; the parms inside are stored flat by their own names, as if
+ * the folder were not there, so regrouping never changes a saved graph. Folders
+ * nest; a multiparm's block holds none.
+ */
+export type FolderParmTemplate = {
+  /** Unique among the type's template names (`createRegistry` checks it); the panel remembers the folder by it. */
+  readonly name: string;
+  /** The tab's or heading's text. */
+  readonly label: string;
+  readonly type: "folder";
+  readonly style: FolderStyle;
+  /** A `collapsible` folder that starts closed; other styles ignore it. */
+  readonly collapsed?: boolean;
+  readonly parms: readonly ParmTemplate[];
+  /** The tab's or heading's tooltip. */
+  readonly help?: string;
+};
+
+/**
+ * The templates of `parms` with every folder opened, depth first in order, the
+ * folders themselves left out (ADR 0040): what a node stores is declared by these.
+ */
+export function unfoldedTemplates(parms: readonly ParmTemplate[]): UnfoldedParmTemplate[] {
+  const templates: UnfoldedParmTemplate[] = [];
+  for (const template of parms) {
+    if (template.type === "folder") templates.push(...unfoldedTemplates(template.parms));
+    else templates.push(template);
+  }
+  return templates;
+}
 
 /** A template a multiparm's block may hold: a value parm (a tuple too) or a button; no nested multiparm. */
 export type BlockParmTemplate = ValueParmTemplate | ButtonParmTemplate;
@@ -155,9 +199,9 @@ export type ButtonParmTemplate = {
   readonly help?: string;
 };
 
-/** Whether the template holds one value (every kind but `button` and `multi`). */
+/** Whether the template holds one value (every kind but `button`, `multi` and `folder`). */
 export function holdsValue(template: ParmTemplate): template is ValueParmTemplate {
-  return template.type !== "button" && template.type !== "multi";
+  return template.type !== "button" && template.type !== "multi" && template.type !== "folder";
 }
 
 /**
@@ -222,7 +266,7 @@ export type NodeTypeRegistry = Readonly<Record<NodeTypeRef, NodeType>>;
 /**
  * The registry of `nodeTypes`. Throws on a mistake in the types themselves: a type
  * registered twice, a parm locking an end of a range it does not have (ADR 0035),
- * or a colour of size 2 (ADR 0036).
+ * a colour of size 2 (ADR 0036), or a folder named like another template (ADR 0040).
  */
 export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry {
   const registry: Record<NodeTypeRef, NodeType> = {};
@@ -232,6 +276,7 @@ export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry
     }
     checkLocks(nodeType);
     checkColours(nodeType);
+    checkFolderNames(nodeType);
     registry[nodeType.type] = nodeType;
   }
   return registry;
@@ -245,14 +290,31 @@ function checkColours(nodeType: NodeType): void {
   }
 }
 
-/** Every template of the type, a multiparm's block included. */
-function parmTemplatesOf(nodeType: NodeType): ParmTemplate[] {
-  const templates: ParmTemplate[] = [];
-  for (const template of nodeType.parms) {
+/** Every template of the type that is no folder, folders opened and a multiparm's block included. */
+function parmTemplatesOf(nodeType: NodeType): UnfoldedParmTemplate[] {
+  const templates: UnfoldedParmTemplate[] = [];
+  for (const template of unfoldedTemplates(nodeType.parms)) {
     templates.push(template);
     if (template.type === "multi") templates.push(...template.parms);
   }
   return templates;
+}
+
+/** Throws when a folder's name is another folder's or a template's (ADR 0040). */
+function checkFolderNames(nodeType: NodeType): void {
+  const names = new Set(unfoldedTemplates(nodeType.parms).map((template) => template.name));
+  const folders = new Set<string>();
+  const walk = (parms: readonly ParmTemplate[]): void => {
+    for (const template of parms) {
+      if (template.type !== "folder") continue;
+      if (names.has(template.name) || folders.has(template.name)) {
+        throw new Error(`folder ${template.name} of ${nodeType.type} is named like another template`);
+      }
+      folders.add(template.name);
+      walk(template.parms);
+    }
+  };
+  walk(nodeType.parms);
 }
 
 function checkLocks(nodeType: NodeType): void {
