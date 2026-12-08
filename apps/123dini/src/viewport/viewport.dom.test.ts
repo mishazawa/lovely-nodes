@@ -3,7 +3,8 @@
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { cubeFixture, emptyGeometry } from "../geometry/index.js";
-import { DEFAULT_CAMERA, frameBounds } from "./camera.js";
+import { axisView, DEFAULT_CAMERA, frameBounds } from "./camera.js";
+import { gizmoLayout } from "./gizmo.js";
 import { geometryBounds } from "./bounds.js";
 import { meshBuffers } from "./meshBuffers.js";
 import { mountViewport, type Viewport } from "./mountViewport.js";
@@ -63,6 +64,8 @@ describe("mountViewport", () => {
     viewport = mountViewport(host, { storage: memoryStorage(), ...options });
     const canvas = host.querySelector("canvas");
     if (canvas !== null) canvas.style.cssText = "width: 100%; height: 100%";
+    const gizmo = host.querySelector<HTMLElement>(".viewport-gizmo");
+    if (gizmo !== null) gizmo.style.cssText = "position: absolute; right: 0; top: 0; width: 84px; height: 84px";
     return viewport;
   }
 
@@ -175,6 +178,30 @@ describe("mountViewport", () => {
     view.select({ type: "point", elements: [] });
     host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="frame"]')?.click();
     expect(view.camera().target).toEqual([0, 0, 0]);
+  });
+
+  it("turns to the top view from the gizmo's top circle, and Space+3/Space+1 go to the front and back", async () => {
+    const view = mount({ storage: memoryStorage() });
+    view.show(cubeFixture());
+    const gizmo = host?.querySelector<HTMLCanvasElement>(".viewport-gizmo");
+    const canvas = host?.querySelector<HTMLCanvasElement>("canvas");
+    if (gizmo == null || canvas == null) throw new Error("no gizmo");
+    const free = view.camera();
+    const top = gizmoLayout(free, 84).find((end) => end.axis === "+y");
+    if (top === undefined) throw new Error("no +y");
+    await userEvent.click(gizmo, { position: { x: top.x, y: top.y } });
+    const bounds = geometryBounds(cubeFixture());
+    const aspect = canvas.clientWidth / canvas.clientHeight;
+    expect(view.camera()).toEqual(axisView(free, "+y", bounds, aspect));
+
+    canvas.focus();
+    await userEvent.keyboard("{ >}3{/ }");
+    expect(view.camera()).toEqual(axisView(free, "+z", bounds, aspect));
+    await userEvent.keyboard("{ >}1{/ }");
+    expect(view.camera()).toEqual(free);
+    // Without Space, 3 still picks edges.
+    await userEvent.keyboard("s3");
+    expect(view.camera()).toEqual(free);
   });
 
   it("keeps a toolbar option across a remount", () => {
