@@ -55,6 +55,9 @@ type TextareaLook = {
   readonly selection: readonly [number, number] | null;
 };
 
+/** Events that reach the page only once a menu's list is no longer showing (see `openMenu`). */
+const MENU_PASSED_EVENTS = ["pointerdown", "pointermove", "keydown"] as const;
+
 /** What Tab inserts in a multi-line field. */
 const INDENT = "    ";
 /** Lines a multi-line field shows before the user resizes it. */
@@ -85,7 +88,9 @@ const MULTILINE_ROWS = 6;
  * away: the click and the focus would be lost. A field commits on `change`,
  * which fires just then, so redraws are put off (`scheduleRender`): to the
  * next task, and while a pointer is pressed on the panel until after its
- * release and click. The elements of that moment still work: they act on the
+ * release and click, and while a menu's list opened by a press may be showing
+ * (`openMenu`) until it is picked from or left. The elements of that moment
+ * still work: they act on the
  * node the panel shows, followed through a rename (`pathNow`).
  */
 export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
@@ -106,9 +111,19 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   let renderTimer: ReturnType<typeof setTimeout> | null = null;
   /** A pointer is pressed on the panel: the redraw waits for its release and click. */
   let pressed = false;
+  /**
+   * The menu (`<select>`) whose list a press opened and which may still be
+   * showing: a redraw would replace the element and close the list under the
+   * pointer. The list is the browser's and tells the page nothing when it
+   * closes without a pick, so the menu counts as open until it changes or
+   * loses focus, or the page gets input a showing list would have taken (a
+   * press or a key elsewhere, a pointer moving with no button down).
+   */
+  let openMenu: HTMLSelectElement | null = null;
 
   function render(): void {
     renderPending = false;
+    openMenu = null;
     const focused = focusedField();
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
@@ -137,25 +152,52 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    */
   function scheduleRender(): void {
     renderPending = true;
-    if (pressed || renderTimer !== null) return;
+    if (pressed || openMenu !== null || renderTimer !== null) return;
     renderTimer = setTimeout(flushRender, 0);
   }
 
   function flushRender(): void {
     renderTimer = null;
     // During its own drag the panel is not redrawn; `settle` redraws when it is over.
-    if (!renderPending || pressed || local !== null) return;
+    if (!renderPending || pressed || openMenu !== null || local !== null) return;
     render();
   }
 
-  /** A press on the panel holds redraws back. A menu is left out: its list is the browser's and may swallow the release. */
+  /**
+   * A press on the panel holds redraws back until its release. A press on a
+   * menu opens its list instead, which may swallow the release: redraws wait
+   * for the menu (`openMenu`).
+   */
   function onPanelPress(event: PointerEvent): void {
-    if (event.target instanceof HTMLSelectElement) return;
+    if (event.target instanceof HTMLSelectElement && !event.target.disabled) {
+      openMenu = event.target;
+      return;
+    }
     pressed = true;
   }
 
+  /** The menu's list is no longer showing: a redraw held back for it is made. */
+  function menuClosed(): void {
+    if (openMenu === null) return;
+    openMenu = null;
+    if (renderPending) scheduleRender();
+  }
+
+  /** The open menu was picked from or left. Its `change` commits the pick first, so the redraw shows it. */
+  function onMenuDone(event: Event): void {
+    if (event.target === openMenu) menuClosed();
+  }
+
+  /** Input a showing list would have taken reached the page: a press or a key outside the menu, or a pointer moving with no button down. */
+  function onInputPastMenu(event: Event): void {
+    if (openMenu === null || event.target === openMenu) return;
+    if (event.type === "pointermove" && event instanceof PointerEvent && event.buttons !== 0) return;
+    menuClosed();
+  }
+
   /** The release, a pointer cancel or the window losing focus: a redraw held back is made after the click. */
-  function onPanelRelease(): void {
+  function onPanelRelease(event: Event): void {
+    if (event.type === "blur") menuClosed();
     if (!pressed) return;
     pressed = false;
     if (renderPending) scheduleRender();
@@ -683,6 +725,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   document.addEventListener("pointerup", onPanelRelease, true);
   document.addEventListener("pointercancel", onPanelRelease, true);
   ownerWindow?.addEventListener("blur", onPanelRelease);
+  element.addEventListener("change", onMenuDone);
+  element.addEventListener("focusout", onMenuDone);
+  for (const type of MENU_PASSED_EVENTS) document.addEventListener(type, onInputPastMenu, true);
   render();
 
   return {
@@ -693,6 +738,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       document.removeEventListener("pointerup", onPanelRelease, true);
       document.removeEventListener("pointercancel", onPanelRelease, true);
       ownerWindow?.removeEventListener("blur", onPanelRelease);
+      element.removeEventListener("change", onMenuDone);
+      element.removeEventListener("focusout", onMenuDone);
+      for (const type of MENU_PASSED_EVENTS) document.removeEventListener(type, onInputPastMenu, true);
       if (renderTimer !== null) clearTimeout(renderTimer);
       unsubscribe();
       element.replaceChildren();
