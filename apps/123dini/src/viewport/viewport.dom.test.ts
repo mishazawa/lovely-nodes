@@ -122,14 +122,20 @@ describe("mountViewport", () => {
     expect(view.camera().yaw).not.toBe(before.yaw);
   });
 
-  it("draws point numbers when asked", async () => {
+  it("draws point numbers when asked, leaving out those the mesh hides", async () => {
     const view = mount({ storage: memoryStorage() });
     view.show(cubeFixture());
     const button = host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="pointNumbers"]');
     if (button == null) throw new Error("no toolbar button");
     button.click();
-    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
-    expect(host?.querySelectorAll(".viewport-label.point").length).toBe(8);
+    const frames = () => new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    const drawn = () => host?.querySelector<HTMLCanvasElement>(".viewport-labels")?.dataset.labels;
+    await frames();
+    // The default three-quarter view hides the cube's far corner.
+    expect(drawn()).toBe("7");
+    view.setDisplayOptions({ ...view.displayOptions(), shading: "wireframe" });
+    await frames();
+    expect(drawn()).toBe("8");
   });
 
   it("keeps a toolbar option across a remount", () => {

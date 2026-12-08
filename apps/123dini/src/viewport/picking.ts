@@ -241,38 +241,51 @@ export function pickModeFor(keys: { readonly shiftKey: boolean; readonly ctrlKey
 }
 
 /** A number drawn over an element: its text and pixel position. */
-export type NumberLabel = { readonly text: string; readonly x: number; readonly y: number };
+/** A number to draw: its text, where on screen (CSS pixels), and its distance from the eye along the view (clip w). */
+export type NumberLabel = { readonly text: string; readonly x: number; readonly y: number; readonly depth: number };
 
 /**
- * Point or primitive numbers to draw, at the point or the primitive's centre, for the
- * elements in front of the eye and inside the viewport; at most `limit` of them.
+ * Point or primitive numbers to draw, at the point or at the projection of the
+ * primitive's centroid (ADR 0018), for the elements in front of the eye and inside
+ * the viewport; at most `limit` of them.
  */
-export function numberLabels(geometry: Geometry, type: "point" | "primitive", projected: Float32Array, width: number, height: number, limit: number): NumberLabel[] {
+export function numberLabels(geometry: Geometry, type: "point" | "primitive", projected: Float32Array, matrix: mat4, width: number, height: number, limit: number): NumberLabel[] {
   const labels: NumberLabel[] = [];
-  const visible = (x: number, y: number) => x >= 0 && x <= width && y >= 0 && y <= height;
+  const inside = (x: number, y: number) => x >= 0 && x <= width && y >= 0 && y <= height;
   if (type === "point") {
     for (let i = 0; i < geometry.points.count && labels.length < limit; i++) {
       const x = projected[i * 3] as number;
       const y = projected[i * 3 + 1] as number;
-      if ((projected[i * 3 + 2] as number) > 0 && visible(x, y)) labels.push({ text: String(i), x, y });
+      const depth = projected[i * 3 + 2] as number;
+      if (depth > 0 && inside(x, y)) labels.push({ text: String(i), x, y, depth });
     }
     return labels;
   }
+  const p = positions(geometry).values;
+  const m = matrix;
   const { primStart, vertexPoint } = geometry;
   for (let prim = 0; prim < geometry.primitives.count && labels.length < limit; prim++) {
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
     if (end === start) continue;
-    let sx = 0, sy = 0, front = true;
+    let cx = 0, cy = 0, cz = 0;
     for (let v = start; v < end; v++) {
-      const point = vertexPoint[v] as number;
-      sx += projected[point * 3] as number;
-      sy += projected[point * 3 + 1] as number;
-      if ((projected[point * 3 + 2] as number) <= 0) front = false;
+      const point = (vertexPoint[v] as number) * 3;
+      cx += p[point] as number;
+      cy += p[point + 1] as number;
+      cz += p[point + 2] as number;
     }
-    const x = sx / (end - start);
-    const y = sy / (end - start);
-    if (front && visible(x, y)) labels.push({ text: String(prim), x, y });
+    const n = end - start;
+    cx /= n;
+    cy /= n;
+    cz /= n;
+    const clipX = (m[0] as number) * cx + (m[4] as number) * cy + (m[8] as number) * cz + (m[12] as number);
+    const clipY = (m[1] as number) * cx + (m[5] as number) * cy + (m[9] as number) * cz + (m[13] as number);
+    const clipW = (m[3] as number) * cx + (m[7] as number) * cy + (m[11] as number) * cz + (m[15] as number);
+    if (clipW <= 0) continue;
+    const x = ((clipX / clipW + 1) / 2) * width;
+    const y = ((1 - clipY / clipW) / 2) * height;
+    if (inside(x, y)) labels.push({ text: String(prim), x, y, depth: clipW });
   }
   return labels;
 }

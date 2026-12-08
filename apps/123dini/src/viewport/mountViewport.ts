@@ -30,6 +30,7 @@ import {
   type PixelRect,
 } from "./picking.js";
 import { applyGesture, gestureFor, selectModeGestureFor, type CameraGesture, type PressGesture } from "./pointerGesture.js";
+import { visibleLabels } from "./hiddenLabels.js";
 import { createRenderer } from "./renderer.js";
 import { loadDisplayOptions, saveDisplayOptions, type DisplayOptions, type OptionStorage } from "./displayOptions.js";
 import { ICONS, mountToolbar } from "./toolbar.js";
@@ -76,6 +77,7 @@ const CLICK_SLOP = 4;
 const POINT_RADIUS = 8;
 /** Most element numbers drawn at once; past it the screen is unreadable anyway. */
 const MAX_LABELS = 2000;
+const LABEL_COLORS = { point: "#ffd180", primitive: "#80d8ff" } as const;
 
 const EMPTY = emptyGeometry();
 
@@ -149,7 +151,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   const box = document.createElement("div");
   box.className = "viewport-box";
   box.hidden = true;
-  const labels = document.createElement("div");
+  const labels = document.createElement("canvas");
   labels.className = "viewport-labels";
   container.append(labels, hud, box);
 
@@ -171,25 +173,38 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     redraw();
   }
 
-  function drawLabels(): void {
-    const children: HTMLElement[] = [];
+  /** Point and primitive numbers on the 2D overlay; those behind the mesh are left out unless shading is wireframe. */
+  function drawLabels(width: number, height: number, ratio: number): void {
+    if (labels.width !== width || labels.height !== height) {
+      labels.width = width;
+      labels.height = height;
+    }
+    const context = labels.getContext("2d");
+    context?.clearRect(0, 0, width, height);
+    let count = 0;
     const shownNumbers = { point: display.pointNumbers, primitive: display.primitiveNumbers };
-    if (geometry !== undefined && (shownNumbers.point || shownNumbers.primitive)) {
-      const width = canvas.clientWidth;
-      const height = canvas.clientHeight;
-      const projected = projectPoints(geometry, viewProjection(camera, width, height), width, height);
+    if (context !== null && geometry !== undefined && (shownNumbers.point || shownNumbers.primitive)) {
+      const cssWidth = canvas.clientWidth;
+      const cssHeight = canvas.clientHeight;
+      const matrix = viewProjection(camera, cssWidth, cssHeight);
+      const projected = projectPoints(geometry, matrix, cssWidth, cssHeight);
+      const depth = display.shading === "wireframe" ? undefined : renderer.readDepth(camera, width, height);
+      context.setTransform(ratio, 0, 0, ratio, 0, 0);
+      context.font = "10px ui-monospace, Menlo, monospace";
+      context.textBaseline = "top";
+      context.shadowColor = "#000";
+      context.shadowBlur = 2;
       for (const type of ["point", "primitive"] as const) {
         if (!shownNumbers[type]) continue;
-        for (const label of numberLabels(geometry, type, projected, width, height, MAX_LABELS)) {
-          const span = document.createElement("span");
-          span.className = `viewport-label ${type}`;
-          span.textContent = label.text;
-          span.style.transform = `translate(${label.x}px, ${label.y}px)`;
-          children.push(span);
-        }
+        const all = numberLabels(geometry, type, projected, matrix, cssWidth, cssHeight, MAX_LABELS);
+        const shown = depth === undefined ? all : visibleLabels(all, depth, ratio);
+        context.fillStyle = LABEL_COLORS[type];
+        for (const label of shown) context.fillText(label.text, label.x, label.y);
+        count += shown.length;
       }
+      context.setTransform(1, 0, 0, 1, 0, 0);
     }
-    labels.replaceChildren(...children);
+    labels.dataset.labels = String(count);
   }
 
   function showHud(): void {
@@ -228,7 +243,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
         canvas.height = height;
       }
       renderer.draw(camera, width, height);
-      drawLabels();
+      drawLabels(width, height, ratio);
     });
   }
 

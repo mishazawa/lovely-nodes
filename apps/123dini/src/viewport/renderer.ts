@@ -7,6 +7,7 @@ import { mat4 } from "gl-matrix";
 import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 import { groundGrid } from "./groundGrid.js";
 import type { HighlightBuffers, MeshBuffers } from "./meshBuffers.js";
+import type { DepthMap } from "./hiddenLabels.js";
 
 const SHADED_VS = `#version 300 es
 in vec3 position;
@@ -79,6 +80,35 @@ void main() {
   color = flatColor;
 }`;
 
+// The depth pass for hidden numbers (ADR 0018): each fragment's distance from the eye
+// (clip w) over \`far\`, packed into the four bytes of an RGBA8 target.
+const DEPTH_VS = `#version 300 es
+in vec3 position;
+uniform mat4 viewProjection;
+out float vDistance;
+void main() {
+  gl_Position = viewProjection * vec4(position, 1.0);
+  vDistance = gl_Position.w;
+}`;
+
+const DEPTH_FS = `#version 300 es
+precision highp float;
+in float vDistance;
+uniform float far;
+out vec4 color;
+void main() {
+  float v = clamp(vDistance / far, 0.0, 0.9999);
+  vec4 enc = fract(vec4(1.0, 255.0, 65025.0, 16581375.0) * v);
+  enc -= enc.yzww * vec4(1.0 / 255.0, 1.0 / 255.0, 1.0 / 255.0, 0.0);
+  color = enc;
+}`;
+
+/** Bytes of the depth pass back to a distance; Infinity where nothing was drawn. */
+export function decodeDistance(r: number, g: number, b: number, a: number, far: number): number {
+  if (r === 255 && g === 255 && b === 255 && a === 255) return Infinity;
+  return (r / 255 + g / 65025 + b / 16581375 + a / 4228250625) * far;
+}
+
 const BACKGROUND = [0.16, 0.17, 0.19, 1] as const;
 /** Back faces: their colour times this reddish tint. */
 const BACK_TINT = [0.62, 0.43, 0.41];
@@ -101,6 +131,8 @@ export type Renderer = {
   setDisplay(display: RendererDisplay): void;
   /** Draw one frame into the current drawing buffer. */
   draw(camera: Camera, width: number, height: number): void;
+  /** The distance to the nearest face at every pixel of a `width × height` view (ADR 0018), read back from an offscreen pass. */
+  readDepth(camera: Camera, width: number, height: number): DepthMap;
   dispose(): void;
 };
 
@@ -111,6 +143,33 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   const shaded = twgl.createProgramInfo(gl, [SHADED_VS, SHADED_FS]);
   const flat = twgl.createProgramInfo(gl, [FLAT_VS, FLAT_FS]);
   const colored = twgl.createProgramInfo(gl, [COLORED_VS, COLORED_FS]);
+  const depthProgram = twgl.createProgramInfo(gl, [DEPTH_VS, DEPTH_FS]);
+  let depthFaces: Drawable | undefined;
+  let depthTarget: { framebuffer: WebGLFramebuffer; texture: WebGLTexture; renderbuffer: WebGLRenderbuffer; width: number; height: number } | undefined;
+
+  function depthTargetFor(width: number, height: number) {
+    if (depthTarget !== undefined && depthTarget.width === width && depthTarget.height === height) return depthTarget;
+    if (depthTarget !== undefined) {
+      gl.deleteFramebuffer(depthTarget.framebuffer);
+      gl.deleteTexture(depthTarget.texture);
+      gl.deleteRenderbuffer(depthTarget.renderbuffer);
+    }
+    const texture = gl.createTexture() as WebGLTexture;
+    gl.bindTexture(gl.TEXTURE_2D, texture);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA8, width, height, 0, gl.RGBA, gl.UNSIGNED_BYTE, null);
+    gl.bindTexture(gl.TEXTURE_2D, null);
+    const renderbuffer = gl.createRenderbuffer() as WebGLRenderbuffer;
+    gl.bindRenderbuffer(gl.RENDERBUFFER, renderbuffer);
+    gl.renderbufferStorage(gl.RENDERBUFFER, gl.DEPTH_COMPONENT24, width, height);
+    gl.bindRenderbuffer(gl.RENDERBUFFER, null);
+    const framebuffer = gl.createFramebuffer() as WebGLFramebuffer;
+    gl.bindFramebuffer(gl.FRAMEBUFFER, framebuffer);
+    gl.framebufferTexture2D(gl.FRAMEBUFFER, gl.COLOR_ATTACHMENT0, gl.TEXTURE_2D, texture, 0);
+    gl.framebufferRenderbuffer(gl.FRAMEBUFFER, gl.DEPTH_ATTACHMENT, gl.RENDERBUFFER, renderbuffer);
+    gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+    depthTarget = { framebuffer, texture, renderbuffer, width, height };
+    return depthTarget;
+  }
   const grid = groundGrid(10, 1);
   const gridLines = lineDrawable(gl, flat, grid.lines);
   const gridAxes = lineDrawable(gl, flat, grid.axes);
@@ -166,6 +225,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       );
       points = track(lineDrawable(gl, flat, buffers.loosePointPositions));
       allPoints = track(lineDrawable(gl, flat, buffers.allPointPositions));
+      depthFaces = track(lineDrawable(gl, depthProgram, buffers.trianglePositions));
     },
 
     setDisplay(next) {
@@ -230,8 +290,39 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
       gl.enable(gl.DEPTH_TEST);
     },
 
+    readDepth(camera, width, height) {
+      const target = depthTargetFor(width, height);
+      const far = camera.distance * 1000;
+      gl.bindFramebuffer(gl.FRAMEBUFFER, target.framebuffer);
+      gl.viewport(0, 0, width, height);
+      gl.clearColor(1, 1, 1, 1);
+      gl.clear(gl.COLOR_BUFFER_BIT | gl.DEPTH_BUFFER_BIT);
+      gl.enable(gl.DEPTH_TEST);
+      gl.depthFunc(gl.LEQUAL);
+      if (depthFaces !== undefined) {
+        const viewProjection = mat4.multiply(mat4.create(), projectionMatrix(camera, width / Math.max(1, height)), viewMatrix(camera));
+        gl.useProgram(depthProgram.program);
+        twgl.setBuffersAndAttributes(gl, depthProgram, depthFaces.info);
+        twgl.setUniforms(depthProgram, { viewProjection, far });
+        twgl.drawBufferInfo(gl, depthFaces.info, gl.TRIANGLES, depthFaces.count);
+        gl.bindVertexArray(null);
+      }
+      const bytes = new Uint8Array(width * height * 4);
+      gl.readPixels(0, 0, width, height, gl.RGBA, gl.UNSIGNED_BYTE, bytes);
+      gl.bindFramebuffer(gl.FRAMEBUFFER, null);
+      const depth = new Float32Array(width * height);
+      for (let i = 0; i < depth.length; i++) depth[i] = decodeDistance(bytes[i * 4] as number, bytes[i * 4 + 1] as number, bytes[i * 4 + 2] as number, bytes[i * 4 + 3] as number, far);
+      return { width, height, depth };
+    },
+
     dispose() {
       release();
+      if (depthTarget !== undefined) {
+        gl.deleteFramebuffer(depthTarget.framebuffer);
+        gl.deleteTexture(depthTarget.texture);
+        gl.deleteRenderbuffer(depthTarget.renderbuffer);
+      }
+      gl.deleteProgram(depthProgram.program);
       for (const drawable of [gridLines, gridAxes, highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       gl.deleteProgram(shaded.program);
       gl.deleteProgram(flat.program);
