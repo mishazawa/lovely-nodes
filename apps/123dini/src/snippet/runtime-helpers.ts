@@ -5,6 +5,8 @@
 import { aget, aset, aslice, aslot, copy, fromfloats, fromrows, tofloats, torows } from "./runtime-arrays.js";
 import { dget, dset } from "./runtime-dicts.js";
 import { addpoint, geoattrib } from "./runtime-geometry.js";
+import { addpointcopy, addprim, addvertex, removepoint, removeprim, removevertex, setattrib, setgroup } from "./runtime-edits.js";
+import { expandgroup, ingroup, ngroup } from "./runtime-groups.js";
 import { loopLimit } from "./runtime-limits.js";
 import { fit, fitv } from "./runtime-math.js";
 import { noise, vnoise } from "./runtime-noise.js";
@@ -106,6 +108,18 @@ export const HELPERS = {
   vnoise,
   geoattrib,
   addpoint,
+  // Edits and groups (runtime-edits.ts, runtime-groups.ts).
+  addpointcopy,
+  addprim,
+  addvertex,
+  removepoint,
+  removeprim,
+  removevertex,
+  setattrib,
+  setgroup,
+  ingroup,
+  expandgroup,
+  ngroup,
 } as const;
 
 export type Helpers = typeof HELPERS;

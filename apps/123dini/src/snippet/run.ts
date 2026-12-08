@@ -4,13 +4,13 @@
 // group on the detail, the loop limit) gives the first input back unchanged with
 // the problem. Warnings (a missing parm, a missing other input) do not stop it.
 //
-// Changes to the geometry itself (`addpoint`) are queued while the elements run
-// and applied after the last one, on top of the written attributes: no element
-// sees another's changes, and a run that fails changes nothing.
+// Changes to the geometry itself (`addpoint`, `setpointattrib`, `removeprim`, …)
+// are queued while the elements run and applied after the last one, on top of the
+// written attributes (run-edits.ts has the order): no element sees another's
+// changes, and a run that fails changes nothing.
 //
 // `printf` output comes back as `log`: everything printed, split into lines.
 import {
-  appendPoints,
   elementCount,
   emptyGeometry,
   withAttribute,
@@ -22,6 +22,7 @@ import type { SnippetProgram } from "./compile.js";
 import type { ProgramContext } from "./generate.js";
 import { snippetError, type SnippetProblem, type SourceRange } from "./problems.js";
 import { runClassFor } from "./run-class.js";
+import { applyEdits } from "./run-edits.js";
 import { prepareColumns } from "./run-columns.js";
 import { parmValues, type ParmValue } from "./run-parms.js";
 import { geometryEdits } from "./runtime-geometry.js";
@@ -92,7 +93,7 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     if (output.type === "attribute") geometry = withAttribute(geometry, runClass.elementClass, output.name, output.finish());
     else if (runClass.elementClass !== "detail") geometry = withGroup(geometry, runClass.elementClass, output.name, output.finish());
   }
-  geometry = appendPoints(geometry, ctx.edits.addedPoints);
+  geometry = applyEdits(geometry, ctx.edits);
   return { geometry, problems: warnings, log: logLines(log) };
 }
 
