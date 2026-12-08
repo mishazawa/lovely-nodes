@@ -1,4 +1,4 @@
-import { validate, type Graph } from "@lovely-nodes/core";
+import { validate, type Graph, type NodeTypeRegistry } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { problemMark } from "./draw-look.js";
 import type { Layout } from "./layout.js";
@@ -58,6 +58,41 @@ describe("tooltipAt", () => {
     const output = f.outputs[0];
     expect(tooltipAt(drawn, { x: input?.x ?? 0, y: input?.y ?? 0 })).toBe("input 0 (required)");
     expect(tooltipAt(drawn, { x: output?.x ?? 0, y: output?.y ?? 0 })).toBe("output 0");
+  });
+
+  it("puts a port's label before its number and its help on the next line", () => {
+    const labelled: NodeTypeRegistry = {
+      ...types,
+      "test::comp::v1": {
+        type: "test::comp::v1",
+        inputs: [{ accepts: ["video"], label: "Main", help: "The picture underneath." }, { accepts: ["video"] }],
+        multiInput: { accepts: ["video"], label: "Layers", help: "Laid over the main picture in order." },
+        outputs: [{ type: "video", label: "Result", help: "The composite." }, { type: "video" }],
+        minInputs: 1,
+        parms: [],
+      },
+    };
+    const comp = graphOf({ "/src": node("source"), "/c": node("comp") }, [wire("/src", "/c", 2), wire("/src", "/c", 3)]);
+    const built = scene({
+      graph: comp,
+      types: labelled,
+      layout: { "/src": { x: 0, y: 0 }, "/c": { x: 0, y: 100 } },
+      view: initialView(),
+      selection: EMPTY_SELECTION,
+      problems: [],
+    });
+    const c = built.nodes.find((each) => each.path === "/c");
+    if (c === undefined || c.multiInput === null) throw new Error("no /c");
+    const at = (port: { x: number; y: number } | undefined) => tooltipAt(built, { x: port?.x ?? 0, y: port?.y ?? 0 });
+    expect(at(c.inputs[0])).toBe("Main (input 0, required)\nThe picture underneath.");
+    expect(at(c.inputs[1])).toBe("input 1");
+    expect(at(c.inputs[3])).toBe("Layers (input 3)\nLaid over the main picture in order.");
+    expect(at(c.outputs[0])).toBe("Result (output 0)\nThe composite.");
+    expect(at(c.outputs[1])).toBe("output 1");
+    const bar = c.multiInput.bar;
+    expect(tooltipAt(built, { x: bar.x + 2, y: bar.y + bar.height / 2 })).toBe(
+      "Layers (inputs 2+, 2 wired)\nLaid over the main picture in order.",
+    );
   });
 
   it("lists a node's problems over its problem mark only", () => {

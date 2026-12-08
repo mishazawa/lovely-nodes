@@ -13,6 +13,7 @@ import { openItemTextEditor } from "./item-text-editor.js";
 import { nodeNameInput } from "./node-name-input.js";
 import { openColourPalette } from "./colour-palette.js";
 import { NODE_COLOURS, sharedColour } from "./node-appearance.js";
+import { readyIcon, type NodeIcon } from "./node-icon.js";
 import type { Drag } from "./gesture.js";
 import { pointerDragOf } from "./gesture-phases.js";
 import type { Intent, PointerMode, PointerModifiers } from "./intents.js";
@@ -29,6 +30,8 @@ import {
 } from "./keymap.js";
 import { typesOfferedIn } from "./navigation.js";
 import { currentView, hasCurrentView } from "./navigation-steps.js";
+import { NODE_DROP_EVENT, NODE_DROP_SELECTOR } from "./node-drop.js";
+import { droppedNodePath } from "./node-picker.js";
 import { createPathBar } from "./path-bar.js";
 import type { Scene } from "./scene.js";
 import { installNetworkViewStyles } from "./styles.js";
@@ -60,6 +63,12 @@ export type NetworkViewOptions = {
    * ADR 0033), CSS colours in order; `NODE_COLOURS` without it.
    */
   readonly nodeColours?: readonly string[];
+  /**
+   * The host's picture for a node type's `icon` id (ADR 0032), drawn inside the
+   * nodes' boxes and beside the type's label in the Tab menu; null for none. An
+   * `<img>` still loading is drawn once it loads. No icons without it.
+   */
+  readonly nodeIcon?: NodeIcon;
 };
 
 export type NetworkView = {
@@ -179,7 +188,24 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       pixelRatio: host.devicePixelRatio,
       palette: readPalette((variable) => style.getPropertyValue(variable)),
       hover,
+      icon: (id) => readyIcon(options.nodeIcon, id, drawWhenLoaded),
     });
+  }
+
+  /** Icon images already waited for, so each gets one load listener. */
+  const loadingIcons = new WeakSet<HTMLImageElement>();
+
+  /** An icon's image is still loading: draw again once it has (ADR 0032). */
+  function drawWhenLoaded(image: HTMLImageElement): void {
+    if (loadingIcons.has(image)) return;
+    loadingIcons.add(image);
+    image.addEventListener(
+      "load",
+      () => {
+        if (canvas.isConnected) requestDraw();
+      },
+      { once: true },
+    );
   }
 
   /** Follows the pointer over the scene: redraws when the highlight changes and sets the tooltip. */
@@ -303,10 +329,28 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerUp(event: PointerEvent): void {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
+      if (dropOntoNodeField(event)) return;
       act({ type: "pointer/up", point: networkPoint(event), modifiers: pointerModifiers(event) });
       return;
     }
     endPan(event);
+  }
+
+  /**
+   * A node drag released outside the view over a `node` parm's field (ADR 0038,
+   * `node-drop.ts`): the drag is cancelled, so the nodes go back with no history
+   * entry, and the field gets `ln-node-drop` with the dropped node's path. False
+   * for any other release.
+   */
+  function dropOntoNodeField(event: PointerEvent): boolean {
+    const dropped = droppedNodePath(pointerDragOf(editorStore.getGesture()), editorStore.getState().selection.current);
+    if (dropped === null) return false;
+    const under = element.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+    const target = under === null || element.contains(under) ? null : under.closest(NODE_DROP_SELECTOR);
+    if (target === null) return false;
+    act({ type: "gesture/cancel" });
+    target.dispatchEvent(new CustomEvent(NODE_DROP_EVENT, { bubbles: true, detail: { path: dropped } }));
+    return true;
   }
 
   /** The browser took the pointer away: the gesture is cancelled. */
@@ -592,6 +636,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act(wiredFrom === undefined ? { type: "node/add", nodeType, at } : { type: "node/add", nodeType, at, from: wiredFrom });
       },
       tools: editorStore.tools,
+      nodeIcon: options.nodeIcon,
       // A node tool is pasted centred where the menu opened, wired to nothing; the paste closes the menu.
       onPickTool: (tool) => act({ type: "fragment/paste", fragment: tool.fragment, at: toNetwork(currentView(state()), screen) }),
       onClose: () => widgetClosed(opened),

@@ -4,9 +4,10 @@ import { ffmpegNodeReference } from "./node-reference.js";
 import { ffmpegNodeTypes } from "./node-types.js";
 
 describe("ffmpeg node documentation", () => {
-  it("gives every node type a label and a description, and every parm help", () => {
+  it("gives every node type a label, a description and a Tab submenu, and every parm help", () => {
     for (const nodeType of ffmpegNodeTypes) {
       expect(nodeType.label, nodeType.type).toBeTruthy();
+      expect(nodeType.category, nodeType.type).toBeTruthy();
       expect(nodeType.description, nodeType.type).toBeTruthy();
       for (const parm of nodeType.parms) expect(parm.help, `${nodeType.type} ${parm.name}`).toBeTruthy();
     }

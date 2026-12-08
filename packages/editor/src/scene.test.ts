@@ -53,6 +53,18 @@ describe("scene", () => {
     expect(after).toEqual(scene(second));
   });
 
+  it("gives each node its type's icon id, and none to a type without one or an unknown type (ADR 0032)", () => {
+    const withIcon = createRegistry([...Object.values(types).map((each) => (each.type === "test::filter::v1" ? { ...each, icon: "funnel" } : each))]);
+    const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }), "/x": node("gone") }, [wire("/src", "/f")]);
+    const layout = { ...chainLayout, "/x": { x: 0, y: 200 } };
+    const result = scene(input({ graph, layout, types: withIcon, problems: [] }));
+    expect(result.nodes.map((n) => [n.path, n.icon])).toEqual([
+      ["/f", "funnel"],
+      ["/src", null],
+      ["/x", null],
+    ]);
+  });
+
   it("puts inputs on the top edge and outputs on the bottom edge", () => {
     const graph = graphOf({ "/o": node("overlay") });
     const [overlay] = scene(input({ graph, layout: { "/o": { x: 0, y: 0 } } })).nodes;
@@ -189,6 +201,8 @@ describe("scene: multi-inputs", () => {
       bar: { x: 100 + FLAG_SIDE_WIDTH, y: 100 - MULTI_BAR_HEIGHT / 2, width: barWidth, height: MULTI_BAR_HEIGHT },
       slot: { x: 100 + FLAG_SIDE_WIDTH + (barWidth * 4) / 5, y: 100 },
       problem: false,
+      label: null,
+      help: null,
     });
     expect(m?.inputs.map((p) => [p.index, p.x, p.y, p.connected])).toEqual([
       [0, 100 + FLAG_SIDE_WIDTH + barWidth / 5, 100, true],

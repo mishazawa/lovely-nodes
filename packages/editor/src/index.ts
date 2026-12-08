@@ -11,7 +11,7 @@ export type { EditorDispatchResult, EditorListener, EditorNotification, EditorSt
 export { mountNetworkView } from "./network-view.js";
 export type { NetworkView, NetworkViewOptions } from "./network-view.js";
 export { mountParmPanel } from "./parm-panel.js";
-export type { EvaluateParm, ParmPanel, ParmPanelOptions } from "./parm-panel.js";
+export type { ChooseFile, EvaluateParm, FileChoiceRequest, ParmPanel, ParmPanelOptions } from "./parm-panel.js";
 
 // Options
 export { DEFAULT_KEYMAP } from "./keymap.js";
@@ -43,6 +43,7 @@ export type { EditorData, EditorSection, EditorSectionError, EditorSectionResult
 export { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 export type { Fragment } from "./fragment.js";
 export type { NodeTool } from "./node-tool.js";
+export type { NodeIcon } from "./node-icon.js";
 
 // Texts shown to the user
 export { describePlanError } from "./describe-plan-error.js";

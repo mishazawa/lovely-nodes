@@ -1,10 +1,11 @@
-import { createStore, type Graph, type Path } from "@lovely-nodes/core";
+import { createStore, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import { userEvent } from "vitest/browser";
 import type { BoxesAndNotes } from "../boxes-notes.js";
 import { createEditorStore } from "../editor-store.js";
 import type { Point, Rect } from "../geometry.js";
 import type { Layout } from "../layout.js";
 import { mountNetworkView } from "../network-view.js";
+import type { NodeIcon } from "../node-icon.js";
 import type { NodeTool } from "../node-tool.js";
 import type { SceneNode } from "../scene.js";
 import { installNetworkViewStyles } from "../styles.js";
@@ -33,17 +34,24 @@ export function centreOf(rect: Rect): Point {
  * number of canvas pixels until a test pans or zooms. The pointer helpers
  * take network points and send real mouse input to the canvas.
  */
-export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes = {}, tools: readonly NodeTool[] = []) {
+export function mountTestView(
+  graph: Graph,
+  layout: Layout,
+  boxes: BoxesAndNotes = {},
+  tools: readonly NodeTool[] = [],
+  extra: { readonly types?: NodeTypeRegistry; readonly nodeIcon?: NodeIcon } = {},
+) {
+  const types = extra.types ?? subnetTypes;
   installNetworkViewStyles(document);
   const element = document.createElement("div");
   element.style.cssText = "position: fixed; left: 0; top: 0; width: 800px; height: 500px;";
   const outside = document.createElement("input");
   outside.style.cssText = "position: fixed; left: 820px; top: 20px; width: 120px;";
   document.body.append(element, outside);
-  const store = createStore({ graph, types: subnetTypes });
+  const store = createStore({ graph, types });
   const editorStore = createEditorStore({
     store,
-    types: subnetTypes,
+    types,
     data: { layout, boxes, navigation: { network: "/", views: { "/": { x: 0, y: 0, scale: 1 } } } },
     tools,
   });
@@ -51,7 +59,7 @@ export function mountTestView(graph: Graph, layout: Layout, boxes: BoxesAndNotes
   editorStore.subscribe((notification) => {
     if (notification.message !== null) messages.push(notification.message);
   });
-  const view = mountNetworkView({ element, editorStore });
+  const view = mountNetworkView({ element, editorStore, nodeIcon: extra.nodeIcon });
   cleanups.push(() => {
     view.destroy();
     editorStore.destroy();

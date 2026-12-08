@@ -11,6 +11,7 @@ import {
   bodyLook,
   boxLabel,
   collapseMark,
+  iconRect,
   lookKey,
   nameAt,
   sideNoteAt,
@@ -40,6 +41,12 @@ export type DrawFrame = {
   readonly pixelRatio: number;
   readonly palette: NetworkPalette;
   readonly hover: Hover;
+  /**
+   * The picture of a node type's icon id (ADR 0032), ready to draw now, or null:
+   * the view passes the host's `nodeIcon`, skipping images still loading. No
+   * icons are drawn without it.
+   */
+  readonly icon?: (id: string) => CanvasImageSource | null;
 };
 
 /** Draws scenes onto one `<canvas>`. */
@@ -52,7 +59,7 @@ export type SceneDrawer = {
  * The thin, swappable half of the network view (ADR 0007, ADR 0021): every
  * decision is already in the scene and in the pure looks of `draw-look.ts`.
  * A draw repaints the whole canvas, layer by layer (boxes, block areas, notes, wires,
- * node bodies, flags, bars, ports, text, drag marks), batching items that
+ * node bodies, flags, bars, ports, icons, text, drag marks), batching items that
  * share a look into one path, so a large network costs few canvas calls.
  * Overlapping nodes split the node layers into runs (`drawRuns`), so a node
  * lies whole over the ones before it.
@@ -205,7 +212,10 @@ function createPainter(context: CanvasRenderingContext2D, frame: DrawFrame, scal
         flags(context, palette, boxes, hover);
         multiInputs(context, palette, boxes, hover);
         ports(context, palette, boxes, hover);
-        if (text) nodeText(context, palette, boxes);
+        if (text) {
+          if (frame.icon !== undefined) icons(context, boxes, frame.icon);
+          nodeText(context, palette, boxes);
+        }
       }
     },
 
@@ -334,6 +344,17 @@ function portColour(port: ScenePort, hovered: boolean): PaletteColour {
   if (port.dimmed) return "portDimmed";
   if (port.problem) return "problem";
   return "port";
+}
+
+/** Each node type's icon (ADR 0032) inside its box, where the host gives a picture for it. */
+function icons(context: CanvasRenderingContext2D, nodes: readonly SceneNode[], icon: (id: string) => CanvasImageSource | null): void {
+  for (const node of nodes) {
+    if (node.icon === null) continue;
+    const picture = icon(node.icon);
+    if (picture === null) continue;
+    const rect = iconRect(node);
+    context.drawImage(picture, rect.x, rect.y, rect.width, rect.height);
+  }
 }
 
 /** Problem marks, subnet input numbers, then each name with its dim side note above it. */

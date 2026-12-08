@@ -11,7 +11,9 @@ import {
   type FlagName,
   type Graph,
   type GraphNode,
+  type InputPort,
   type InputRef,
+  type NodePorts,
   type NodeTypeRef,
   type NodeTypeRegistry,
   type OutputRef,
@@ -141,6 +143,12 @@ export type ScenePort = {
   readonly number: number | null;
   /** Drawn faint: an unwired subnet input. */
   readonly dimmed: boolean;
+  /**
+   * The port's `label` and `help` from its node type (a multi-input's wire end
+   * carries the multi-input's), for the tooltip; null when it declares none.
+   */
+  readonly label: string | null;
+  readonly help: string | null;
 };
 
 /**
@@ -158,6 +166,9 @@ export type SceneMultiInput = {
   readonly slot: Point;
   /** Fewer wires than the type's `min` (`too-few-inputs`). */
   readonly problem: boolean;
+  /** The multi-input's `label` and `help`, for the tooltip; null when it declares none. */
+  readonly label: string | null;
+  readonly help: string | null;
 };
 
 /** What a node is to subnet navigation; the drawer styles each differently. */
@@ -178,6 +189,8 @@ export type SceneNode = {
    * else its type's `colour`, else null for the palette's node colour.
    */
   readonly colour: string | null;
+  /** The node type's `icon` id (ADR 0032), drawn inside the box with the host's picture; null without one, and on a dot. */
+  readonly icon: string | null;
   readonly role: NodeRole;
   /**
    * Shown beside the node in place of the type label, or null: a `subnet_input`
@@ -553,7 +566,8 @@ function sceneNode(
   const node = graph.nodes[path];
   if (node === undefined) throw new Error(`scene: no node ${path}`);
   if (isDot(node)) return dotNode(graph, path, position, marks, problems, colour);
-  const counts = portCounts(graph, types, path, node);
+  const ports = portsOf(node, types);
+  const counts = portCounts(graph, ports, path);
   const box: Rect = { x: position.x, y: position.y, width: NODE_WIDTH, height: NODE_HEIGHT };
 
   const role = roleOf(graph, path);
@@ -575,6 +589,7 @@ function sceneNode(
       problem: problems.some((problem) => isInputProblem(problem, index)),
       number: role === "subnet" ? index + 1 : null,
       dimmed: role === "subnet" && !connected,
+      ...portText(inputPortAt(ports, index)),
     });
   }
   let multiInput: SceneMultiInput | null = null;
@@ -585,6 +600,7 @@ function sceneNode(
       bar: { x: box.x + top.barX, y: box.y - MULTI_BAR_HEIGHT / 2, width: top.barWidth, height: MULTI_BAR_HEIGHT },
       slot: { x: box.x + top.barX + multiSlotOffset(multi.count, multi.count, top.barWidth), y: box.y },
       problem: problems.some((problem) => problem.type === "too-few-inputs"),
+      ...portText(ports?.multiInput),
     };
   }
   const wiredOutputs = wiredOutputsOf(graph, path);
@@ -599,6 +615,7 @@ function sceneNode(
       problem: problems.some((problem) => problem.type === "port-out-of-range" && problem.port === "output" && problem.index === index),
       number: null,
       dimmed: false,
+      ...portText(ports?.outputs[index]),
     });
   }
 
@@ -608,6 +625,7 @@ function sceneNode(
     name: nameOf(path),
     typeLabel: shortTypeName(node.type),
     colour,
+    icon: getNodeType(types, node.type)?.icon ?? null,
     role,
     caption: captionOf(graph, path, role),
     sideNote: sideNoteOf(nameOf(path), shortTypeName(node.type), captionOf(graph, path, role)),
@@ -708,6 +726,7 @@ function dotNode(
     name: nameOf(path),
     typeLabel: node === undefined ? "" : shortTypeName(node.type),
     colour,
+    icon: null,
     role: "node",
     caption: null,
     sideNote: null,
@@ -733,6 +752,8 @@ function dotNode(
         problem: problems.some((problem) => isInputProblem(problem, 0)),
         number: null,
         dimmed: false,
+        label: null,
+        help: null,
       },
     ],
     outputs: [
@@ -745,6 +766,8 @@ function dotNode(
         problem: false,
         number: null,
         dimmed: false,
+        label: null,
+        help: null,
       },
     ],
     multiInput: null,
@@ -774,8 +797,7 @@ type PortCounts = {
  * to an unknown type or an out-of-range port still have an end to draw. A
  * multi-input shows one end per index up to its highest wired one.
  */
-function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, node: GraphNode): PortCounts {
-  const ports = portsOf(node, types);
+function portCounts(graph: Graph, ports: NodePorts | undefined, path: Path): PortCounts {
   let inputs = ports?.inputs.length ?? 0;
   let outputs = ports?.outputs.length ?? 0;
   for (const wire of wiresInto(graph.wires, path)) inputs = Math.max(inputs, wire.to.input + 1);
@@ -787,6 +809,21 @@ function portCounts(graph: Graph, types: NodeTypeRegistry, path: Path, node: Gra
     multi = { first, count: inputs - first };
   }
   return { inputs, outputs, minInputs, multi };
+}
+
+/**
+ * The declared port at flat input `index`: a fixed input, else the multi-input
+ * whose wire end it is; undefined past both (a wire to an out-of-range input).
+ */
+function inputPortAt(ports: NodePorts | undefined, index: number): InputPort | undefined {
+  if (ports === undefined) return undefined;
+  if (index < ports.inputs.length) return ports.inputs[index];
+  return ports.multiInput;
+}
+
+/** A port's label and help for the scene, null where it declares none. */
+function portText(port: { readonly label?: string; readonly help?: string } | undefined): { label: string | null; help: string | null } {
+  return { label: port?.label ?? null, help: port?.help ?? null };
 }
 
 /** Vertical pull of the curve's control points; never flatter than 30 units. */
