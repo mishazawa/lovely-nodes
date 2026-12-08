@@ -3,7 +3,7 @@
 // fan-triangulated from its first corner (right for convex polygons) and gets one flat
 // normal, so triangles do not share corners; a polygon of two vertices is a line, one
 // of one vertex is nothing; points no vertex refers to are drawn as dots.
-import { positions, type Geometry } from "../geometry/index.js";
+import { polygonNormal, positions, type Geometry } from "../geometry/index.js";
 
 export type MeshBuffers = {
   /** Triangle corners, `xyz` each, three corners per triangle. */
@@ -15,29 +15,6 @@ export type MeshBuffers = {
   /** Points no vertex refers to, `xyz` each. */
   readonly loosePointPositions: Float32Array;
 };
-
-/** The flat normal of a polygon by Newell's method: robust for non-planar polygons; zero for a degenerate one. */
-export function polygonNormal(p: Float32Array, vertexPoint: Int32Array, start: number, end: number): [number, number, number] {
-  let nx = 0;
-  let ny = 0;
-  let nz = 0;
-  for (let v = start; v < end; v++) {
-    const a = (vertexPoint[v] as number) * 3;
-    const b = (vertexPoint[v + 1 < end ? v + 1 : start] as number) * 3;
-    const ax = p[a] as number;
-    const ay = p[a + 1] as number;
-    const az = p[a + 2] as number;
-    const bx = p[b] as number;
-    const by = p[b + 1] as number;
-    const bz = p[b + 2] as number;
-    nx += (ay - by) * (az + bz);
-    ny += (az - bz) * (ax + bx);
-    nz += (ax - bx) * (ay + by);
-  }
-  const length = Math.hypot(nx, ny, nz);
-  if (length === 0) return [0, 0, 0];
-  return [nx / length, ny / length, nz / length];
-}
 
 /** The draw buffers of a geometry. The geometry is only read. */
 export function meshBuffers(geometry: Geometry): MeshBuffers {
