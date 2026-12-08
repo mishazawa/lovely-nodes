@@ -1,45 +1,45 @@
 // Public API of the operations layer: one file per operation, a pure function
 // (input geometries + parms -> new geometry) declared next to its node type data.
 // May import: geometry, snippet. Standard JS only. See docs/ARCHITECTURE.md.
-import { add } from "./add.js";
-import { attribCreate } from "./attribcreate.js";
-import { attribPromote } from "./attribpromote.js";
-import { attribTransfer } from "./attribtransfer.js";
-import { attribWrangle } from "./attribwrangle.js";
-import { blast } from "./blast.js";
-import { bound } from "./bound.js";
-import { box } from "./box.js";
-import { copyToPoints } from "./copytopoints.js";
-import { curve } from "./curve.js";
-import type { Operation } from "./declaration.js";
-import { divide } from "./divide.js";
-import { fileCache } from "./filecache.js";
-import { file } from "./file.js";
-import { fuse } from "./fuse.js";
-import { grid } from "./grid.js";
-import { groupCreate } from "./groupcreate.js";
-import { line } from "./line.js";
-import { measure } from "./measure.js";
-import { merge } from "./merge.js";
-import { clip } from "./clip.js";
-import { mirror } from "./mirror.js";
-import { normal } from "./normal.js";
-import { blockBegin, blockEnd, blockMeta } from "./block.js";
-import { nullOperation } from "./null.js";
-import { polyBevelOperation } from "./polybevel.js";
-import { polyExtrudeOperation } from "./polyextrude.js";
-import { reverse } from "./reverse.js";
-import { testGeometry } from "./testgeometry.js";
-import { circle } from "./circle.js";
-import { scatter } from "./scatter.js";
-import { sort } from "./sort.js";
-import { sphere } from "./sphere.js";
-import { subdivide } from "./subdivide.js";
-import { sweep } from "./sweep.js";
-import { switchOperation } from "./switch.js";
-import { torus } from "./torus.js";
-import { tube } from "./tube.js";
-import { xform } from "./xform.js";
+import { add, addDeclaration } from "./add.js";
+import { attribCreate, attribCreateDeclaration } from "./attribcreate.js";
+import { attribPromote, attribPromoteDeclaration } from "./attribpromote.js";
+import { attribTransfer, attribTransferDeclaration } from "./attribtransfer.js";
+import { attribWrangle, attribWrangleDeclaration } from "./attribwrangle.js";
+import { blast, blastDeclaration } from "./blast.js";
+import { bound, boundDeclaration } from "./bound.js";
+import { box, boxDeclaration } from "./box.js";
+import { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
+import { curve, curveDeclaration } from "./curve.js";
+import type { Operation, OperationDeclaration } from "./declaration.js";
+import { divide, divideDeclaration } from "./divide.js";
+import { fileCache, fileCacheDeclaration } from "./filecache.js";
+import { file, fileDeclaration } from "./file.js";
+import { fuse, fuseDeclaration } from "./fuse.js";
+import { grid, gridDeclaration } from "./grid.js";
+import { groupCreate, groupCreateDeclaration } from "./groupcreate.js";
+import { line, lineDeclaration } from "./line.js";
+import { measure, measureDeclaration } from "./measure.js";
+import { merge, mergeDeclaration } from "./merge.js";
+import { clip, clipDeclaration } from "./clip.js";
+import { mirror, mirrorDeclaration } from "./mirror.js";
+import { normal, normalDeclaration } from "./normal.js";
+import { blockBegin, blockBeginDeclaration, blockEnd, blockEndDeclaration, blockMeta, blockMetaDeclaration } from "./block.js";
+import { nullOperation, nullDeclaration } from "./null.js";
+import { polyBevelOperation, polyBevelDeclaration } from "./polybevel.js";
+import { polyExtrudeOperation, polyExtrudeDeclaration } from "./polyextrude.js";
+import { reverse, reverseDeclaration } from "./reverse.js";
+import { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
+import { circle, circleDeclaration } from "./circle.js";
+import { scatter, scatterDeclaration } from "./scatter.js";
+import { sort, sortDeclaration } from "./sort.js";
+import { sphere, sphereDeclaration } from "./sphere.js";
+import { subdivide, subdivideDeclaration } from "./subdivide.js";
+import { sweep, sweepDeclaration } from "./sweep.js";
+import { switchOperation, switchDeclaration } from "./switch.js";
+import { torus, torusDeclaration } from "./torus.js";
+import { tube, tubeDeclaration } from "./tube.js";
+import { xform, xformDeclaration } from "./xform.js";
 
 export { cleanResult, countParm, declaredParms, findParm, instanceName, menuToken, multiparmCount, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
 export type {
@@ -117,6 +117,14 @@ export { builtInSection, sweep, sweepDeclaration } from "./sweep.js";
 export { torus, torusDeclaration } from "./torus.js";
 export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
+
+/**
+ * Every operation's declaration, in Tab menu order: plain data, no run functions.
+ * The main thread builds node types and reads declarations from this list, so the
+ * bundler leaves the operations and the snippet compiler to the cook worker (ADR 0024).
+ * Same order as OPERATIONS (checked by a test).
+ */
+export const DECLARATIONS: readonly OperationDeclaration[] = [addDeclaration, attribCreateDeclaration, attribPromoteDeclaration, attribTransferDeclaration, attribWrangleDeclaration, blastDeclaration, blockBeginDeclaration, blockEndDeclaration, blockMetaDeclaration, boundDeclaration, boxDeclaration, circleDeclaration, clipDeclaration, copyToPointsDeclaration, curveDeclaration, divideDeclaration, fileDeclaration, fileCacheDeclaration, fuseDeclaration, gridDeclaration, groupCreateDeclaration, lineDeclaration, measureDeclaration, mergeDeclaration, mirrorDeclaration, normalDeclaration, nullDeclaration, polyBevelDeclaration, polyExtrudeDeclaration, reverseDeclaration, scatterDeclaration, sortDeclaration, sphereDeclaration, subdivideDeclaration, sweepDeclaration, switchDeclaration, testGeometryDeclaration, torusDeclaration, tubeDeclaration, xformDeclaration];
 
 /** Every operation, in Tab menu order. */
 export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, blockBegin, blockEnd, blockMeta, bound, box, circle, clip, copyToPoints, curve, divide, file, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];

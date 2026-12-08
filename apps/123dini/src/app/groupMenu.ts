@@ -3,7 +3,7 @@
 // it in when the menu opens.
 import type { Graph, Path } from "@lovely-nodes/core";
 import type { ParmMenuItem } from "@lovely-nodes/editor";
-import { operationOf } from "../adapter/index.js";
+import { declarationOf } from "../adapter/index.js";
 import { groupTableOf, type Geometry } from "../geometry/index.js";
 import type { OperationDeclaration } from "../operations/index.js";
 
@@ -29,7 +29,7 @@ const TOKEN_CLASS: Readonly<Record<string, MenuClass>> = {
 /** The node at `path` and its first input's node, when the parm has a group menu and the input is wired. */
 export function groupMenuSource(graph: Graph, path: Path, parm: string): { readonly input: Path; readonly classes: readonly MenuClass[] } | undefined {
   const node = graph.nodes[path];
-  const declaration = node === undefined ? undefined : operationOf(node.type)?.declaration;
+  const declaration = node === undefined ? undefined : declarationOf(node.type);
   if (declaration?.parms.find((candidate) => candidate.name === parm)?.groupMenu !== true) return undefined;
   const wire = graph.wires.find((candidate) => candidate.to.node === path && candidate.to.input === 0);
   if (wire === undefined) return undefined;

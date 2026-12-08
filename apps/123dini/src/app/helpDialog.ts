@@ -1,7 +1,7 @@
 // The help window (#30): a node's page or the index of every node, drawn from
 // nodeHelp.ts over the page. Edge code: only DOM. Esc, the close button or a click
 // outside closes it; an index entry opens its page, "All nodes" goes back.
-import { OPERATIONS, type OperationDeclaration } from "../operations/index.js";
+import { DECLARATIONS, type OperationDeclaration } from "../operations/index.js";
 import { nodeHelpIndex, nodeHelpPage, type HelpRow } from "./nodeHelp.js";
 
 export type HelpDialog = {
@@ -40,8 +40,8 @@ export function mountHelpDialog(): HelpDialog {
 
   function showIndex(): void {
     const list = make("div", "help-index");
-    for (const entry of nodeHelpIndex(OPERATIONS.map((operation) => operation.declaration))) {
-      const item = button("", () => show(OPERATIONS.find((operation) => operation.declaration.name === entry.name)?.declaration));
+    for (const entry of nodeHelpIndex(DECLARATIONS)) {
+      const item = button("", () => show(DECLARATIONS.find((declaration) => declaration.name === entry.name)));
       item.className = "help-entry";
       item.append(make("strong", undefined, entry.title), withCode(make("span"), entry.summary));
       list.append(item);

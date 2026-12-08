@@ -2,7 +2,7 @@
 // pattern, as in Houdini. Which node and parm a selector is for, what it starts from,
 // and the commands that end it. Pure: selectorFlow.ts cooks the input and runs the commands.
 import { parentOf, type Command, type Graph, type Path } from "@lovely-nodes/core";
-import { operationOf } from "../adapter/index.js";
+import { declarationOf } from "../adapter/index.js";
 import { edgesPattern, numbersPattern, type Geometry } from "../geometry/index.js";
 import { CLASS_TOKEN, selectorClass, selectorElements, type Parms, type PlainParmValue, type SelectorDeclaration } from "../operations/index.js";
 import type { ComponentSelection, SelectorStart } from "../viewport/index.js";
@@ -22,7 +22,7 @@ export function selectorTarget(graph: Graph, network: Path, current: Path | null
   const path = current !== null && parentOf(current) === network ? current : display;
   if (path === undefined) return undefined;
   const node = graph.nodes[path];
-  const selector = node === undefined ? undefined : operationOf(node.type)?.declaration.selector;
+  const selector = node === undefined ? undefined : declarationOf(node.type)?.selector;
   if (selector === undefined) return undefined;
   const wire = graph.wires.find((candidate) => candidate.to.node === path && candidate.to.input === 0);
   if (wire === undefined) return undefined;
