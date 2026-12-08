@@ -1,6 +1,6 @@
 // The spreadsheet's content as plain data: one row per element of one class, one
 // column per attribute component (`P[x] P[y] P[z]`), then one per group. Pure, so
-// it is tested headless; the DOM table is drawn from it in main.ts.
+// it is tested headless; the DOM table is drawn from it in sheetView.ts.
 import {
   attributeSize,
   readAttributeRow,

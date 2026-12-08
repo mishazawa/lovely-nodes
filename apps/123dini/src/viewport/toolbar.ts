@@ -1,5 +1,6 @@
 // The display toolbar (ADR 0018): a vertical strip of icon buttons along the right edge
 // of the viewport. DOM edge: what each button does is the viewport's (`ToolbarItem`).
+import type { Projection } from "./camera.js";
 import type { DisplayOptions } from "./displayOptions.js";
 
 export type ToolbarItem = {
@@ -77,3 +78,13 @@ export const ICONS = {
   home: svg('<path d="M2.5 8 L8 3 L13.5 8"/><path d="M4.5 7 L4.5 13 L11.5 13 L11.5 7"/>'),
   frame: svg('<path d="M2 5.5 V2 H5.5 M10.5 2 H14 V5.5 M14 10.5 V14 H10.5 M5.5 14 H2 V10.5"/><rect x="5.5" y="5.5" width="5" height="5"/>'),
 } as const;
+
+/** The projection button shows the camera's projection: on in orthographic, the name in its tooltip. */
+export function showProjection(container: HTMLElement, projection: Projection): void {
+  const button = container.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="projection"]');
+  if (button === null) return;
+  button.dataset["state"] = projection;
+  setTip(button, `Projection (O): ${projection}`);
+  button.classList.toggle("active", projection === "orthographic");
+  button.setAttribute("aria-pressed", String(projection === "orthographic"));
+}

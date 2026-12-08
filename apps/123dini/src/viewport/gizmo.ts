@@ -1,6 +1,6 @@
 // The navigation gizmo (ADR 0018): the world axes as the camera sees them, a circle at
 // each end. A click on a circle turns the view to look along that axis. Pure layout and
-// hit test; mountViewport draws it on a small 2D canvas and handles the pointer.
+// hit test; gizmoOverlay.ts draws it on a small 2D canvas and handles the pointer.
 import { cameraAxes, type Camera, type ViewAxis } from "./camera.js";
 
 /** One axis end as drawn: where on the gizmo (pixels from its top left), and how far it points at the viewer. */
