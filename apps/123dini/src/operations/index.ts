@@ -23,6 +23,7 @@ import { merge } from "./merge.js";
 import { clip } from "./clip.js";
 import { mirror } from "./mirror.js";
 import { normal } from "./normal.js";
+import { blockBegin, blockEnd, blockMeta } from "./block.js";
 import { nullOperation } from "./null.js";
 import { polyBevelOperation } from "./polybevel.js";
 import { polyExtrudeOperation } from "./polyextrude.js";
@@ -48,6 +49,7 @@ export type {
   MenuItem,
   Operation,
   OperationDeclaration,
+  BlockRoleDeclaration,
   OperationInputs,
   OperationProblem,
   OperationResult,
@@ -63,6 +65,22 @@ export type {
 export { CLASS_TOKEN, selectorClass, selectorElements } from "./selector.js";
 export { add, addDeclaration, keepPoints } from "./add.js";
 export { nullDeclaration, nullOperation } from "./null.js";
+export {
+  beginMethod,
+  blockBegin,
+  blockBeginDeclaration,
+  blockEnd,
+  blockEndDeclaration,
+  blockMeta,
+  blockMetaDeclaration,
+  gatherResults,
+  loopPlan,
+  metadataGeometry,
+  splitPieces,
+  type BeginMethod,
+  type LoopPlan,
+  type LoopValue,
+} from "./block.js";
 export { switchDeclaration, switchIndex, switchOperation } from "./switch.js";
 export { attribCreate, attribCreateDeclaration } from "./attribcreate.js";
 export { attribPromote, attribPromoteDeclaration } from "./attribpromote.js";
@@ -99,4 +117,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, bound, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, blockBegin, blockEnd, blockMeta, bound, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, measure, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, scatter, sort, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];

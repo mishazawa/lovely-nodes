@@ -17,6 +17,7 @@ import { startCookWorker } from "./cookClient.js";
 import type { CookReply, NodeMenus, SentGeometry } from "./cookProtocol.js";
 import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
+import { LOOP_TOOLS } from "./loopTools.js";
 import { oncePerFrame } from "./oncePerFrame.js";
 import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
@@ -208,6 +209,8 @@ const { editorStore } = mountEditor({
   graph: starting.graph,
   data: starting.editor,
   types: nodeTypes,
+  // Ready-made For-Each loops in the Tab menu (ADR 0021).
+  tools: LOOP_TOOLS,
   // The worker lists the selected node's group menus with each cook (groupMenu.ts).
   parmMenuItems: (path, parm) => (shown?.menus?.path === path ? (shown.menus.items[parm] ?? []) : []),
   onParmPress: (press) => {
