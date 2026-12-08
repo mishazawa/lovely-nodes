@@ -1,6 +1,7 @@
 import type { CommandError } from "./command-error.js";
 import { isExpression, type ParmValue } from "./graph.js";
 import { declaredParm, declaredParms, isValidCount } from "./declared-parms.js";
+import { outOfHardRange, outOfRangeFields } from "./hard-range.js";
 import { holdsValue, type NodeType, type ParmKind } from "./node-type.js";
 import { isFixedParm } from "./subnet.js";
 
@@ -11,6 +12,7 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
     case "int":
       return Number.isInteger(value);
     case "float":
+    case "color":
       return typeof value === "number" && Number.isFinite(value);
     case "string":
     case "menu":
@@ -20,6 +22,8 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
       return typeof value === "boolean";
     case "button":
     case "multi":
+    case "folder":
+    case "ramp":
       return false;
   }
 }
@@ -27,7 +31,8 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
 /**
  * Every parm the type declares, filled from its defaults and then from `overrides`;
  * a button holds nothing, so it gets no entry. Refuses an override the type does
- * not declare, of the wrong kind, or for a button. An expression
+ * not declare, of the wrong kind, past a locked end of its range (ADR 0035), or
+ * for a button. An expression
  * fits any kind, except on a parm fixed at creation, which needs a plain value.
  */
 export function fillParms(
@@ -55,6 +60,9 @@ export function fillParms(
     const fits = isExpression(value) ? !isFixedParm(nodeType.type, name) : isValueOfKind(value, template.type);
     if (!fits) {
       return { ok: false, error: { type: "wrong-parm-kind", parm: name, expected: template.type } };
+    }
+    if (typeof value === "number" && outOfHardRange(template, value)) {
+      return { ok: false, error: { type: "parm-out-of-range", ...outOfRangeFields(template, value) } };
     }
     parms[name] = value;
   }

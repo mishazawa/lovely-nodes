@@ -7,6 +7,8 @@ import type {
   ParmTemplate,
   ValueParmTemplate,
 } from "./node-type.js";
+import { unfoldedTemplates } from "./node-type.js";
+import { rampBlock, rampKeyBlock } from "./ramp.js";
 
 /**
  * One parm a node stores or presses, as the flat parm it is stored under
@@ -16,8 +18,11 @@ import type {
  */
 export type DeclaredParm = {
   readonly template: ValueParmTemplate | ButtonParmTemplate;
-  /** The tuple it is a component of, and which (0 for `x`); null for a parm that is no component. */
-  readonly tuple: { readonly name: string; readonly component: number } | null;
+  /**
+   * The tuple it is a component of, which (0 for `x` or `r`), and whether the tuple
+   * is a colour (ADR 0036); null for a parm that is no component.
+   */
+  readonly tuple: { readonly name: string; readonly component: number; readonly color: boolean } | null;
   /** The multiparm whose count it is; null for any other parm. */
   readonly countOf: MultiParmTemplate | null;
   /** The multiparm instance it belongs to; null outside a multiparm. */
@@ -27,22 +32,44 @@ export type DeclaredParm = {
 /** The suffixes of a tuple's components, in order. */
 export const TUPLE_COMPONENTS = ["x", "y", "z", "w"] as const;
 
+/** The suffixes of a colour's components, in order (ADR 0036). */
+export const COLOR_COMPONENTS = ["r", "g", "b", "a"] as const;
+
+/** The suffixes of a tuple template's components, in order: `x y z w` cut to its size, or `r g b (a)` for a colour. */
+export function tupleSuffixes(template: ValueParmTemplate): readonly string[] {
+  if (template.type === "color") return COLOR_COMPONENTS.slice(0, template.size === 4 ? 4 : 3);
+  return TUPLE_COMPONENTS.slice(0, template.size ?? 1);
+}
+
 /**
  * Every parm a node of `nodeType` holding `parms` stores or presses, in template
- * order: a tuple gives its components, a multiparm its count then each instance's
- * block in order, as many as the count `parms` holds (`multiparmCount`).
+ * order: folders opened (ADR 0040), a tuple gives its components, a multiparm its
+ * count then each instance's block in order, as many as the count `parms` holds
+ * (`multiparmCount`).
  */
 export function declaredParms(nodeType: NodeType, parms: Readonly<Record<string, ParmValue>>): DeclaredParm[] {
   const declared: DeclaredParm[] = [];
-  for (const template of nodeType.parms) {
-    if (template.type === "multi") {
-      declared.push({ template: countTemplate(template), tuple: null, countOf: template, instance: null });
-      const count = multiparmCount(template, parms);
-      for (let index = 1; index <= count; index++) declared.push(...instanceParms(template, index));
-    } else {
-      declared.push(...expandTuple(template, null));
-    }
+  for (const template of unfoldedTemplates(nodeType.parms)) declared.push(...templateParms(template, parms));
+  return declared;
+}
+
+/**
+ * The parms one template stores or presses on a node holding `parms`: a tuple's
+ * components, a multiparm's count then its instances, a folder's parms (ADR 0040),
+ * else the template itself.
+ */
+export function templateParms(template: ParmTemplate, parms: Readonly<Record<string, ParmValue>>): DeclaredParm[] {
+  if (template.type === "folder") {
+    const declared: DeclaredParm[] = [];
+    for (const child of template.parms) declared.push(...templateParms(child, parms));
+    return declared;
   }
+  if (template.type !== "multi" && template.type !== "ramp") return expandTuple(template, null);
+  // A ramp is stored as the multiparm the library generates for it (ADR 0042).
+  const multi = template.type === "ramp" ? rampBlock(template) : template;
+  const declared: DeclaredParm[] = [{ template: countTemplate(multi), tuple: null, countOf: multi, instance: null }];
+  const count = multiparmCount(multi, parms);
+  for (let index = 1; index <= count; index++) declared.push(...instanceParms(multi, index));
   return declared;
 }
 
@@ -55,10 +82,11 @@ export function declaredParm(
   return declaredParms(nodeType, parms).find((parm) => parm.template.name === name);
 }
 
-/** The multiparm of `nodeType` whose count is stored as `name`; undefined for any other name. */
+/** The multiparm of `nodeType` whose count is stored as `name` (a ramp's generated one too, ADR 0042); undefined for any other name. */
 export function multiparmNamed(nodeType: NodeType, name: string): MultiParmTemplate | undefined {
-  for (const template of nodeType.parms) {
-    if (template.type === "multi" && template.name === name) return template;
+  for (const template of unfoldedTemplates(nodeType.parms)) {
+    const multi = multiparmOf(template);
+    if (multi !== null && multi.name === name) return multi;
   }
   return undefined;
 }
@@ -78,10 +106,19 @@ export function isValidCount(value: ParmValue | undefined): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-/** The parms of instance `index` of `multi`, in block order (tuples as their components). */
+/** The multiparm a template is stored as: itself, a ramp's generated one (ADR 0042), or null for any other. */
+function multiparmOf(template: ParmTemplate): MultiParmTemplate | null {
+  if (template.type === "multi") return template;
+  return template.type === "ramp" ? rampBlock(template) : null;
+}
+
+/**
+ * The parms of instance `index` of `multi`, in block order (tuples as their
+ * components). A ramp's key takes the defaults of its default key (ADR 0042).
+ */
 export function instanceParms(multi: MultiParmTemplate, index: number): DeclaredParm[] {
   const parms: DeclaredParm[] = [];
-  for (const child of multi.parms) {
+  for (const child of rampKeyBlock(multi, index) ?? multi.parms) {
     const named = numbered(child, index);
     parms.push(...expandTuple(named, { multi, index }));
   }
@@ -94,10 +131,11 @@ export function instanceParms(multi: MultiParmTemplate, index: number): Declared
  * block has `pt#` as a tuple), whatever the count; null when it fits no block.
  */
 export function instanceOfName(nodeType: NodeType, name: string): { readonly multi: MultiParmTemplate; readonly index: number } | null {
-  for (const template of nodeType.parms) {
-    if (template.type !== "multi") continue;
-    const index = instanceIndex(template, name);
-    if (index !== null) return { multi: template, index };
+  for (const template of unfoldedTemplates(nodeType.parms)) {
+    const multi = multiparmOf(template);
+    if (multi === null) continue;
+    const index = instanceIndex(multi, name);
+    if (index !== null) return { multi, index };
   }
   return null;
 }
@@ -120,13 +158,14 @@ export function renumberedName(multi: MultiParmTemplate, name: string, index: nu
   return null;
 }
 
-/** A multiparm's count as a one-value template: an int from 0, its default the multiparm's. */
+/** A multiparm's count as a one-value template: an int locked at 0 (ADR 0035), its default the multiparm's. */
 function countTemplate(multi: MultiParmTemplate): ValueParmTemplate {
   const template: { -readonly [K in keyof ValueParmTemplate]: ValueParmTemplate[K] } = {
     name: multi.name,
     type: "int",
     default: multi.default ?? 0,
     range: [0, 10],
+    lockMin: true,
   };
   if (multi.label !== undefined) template.label = multi.label;
   if (multi.help !== undefined) template.help = multi.help;
@@ -150,22 +189,24 @@ function expandTuple(
     return [{ template: template.type === "button" ? template : withoutTuple(template), tuple: null, countOf: null, instance }];
   }
   const parms: DeclaredParm[] = [];
-  const size = template.size ?? 1;
-  for (let component = 0; component < size; component++) {
-    const suffix = TUPLE_COMPONENTS[component] ?? "";
+  const color = template.type === "color";
+  tupleSuffixes(template).forEach((suffix, component) => {
     const base = withoutTuple(template);
     const componentTemplate: ValueParmTemplate = {
       ...base,
+      // A colour's components are floats (ADR 0036).
+      type: color ? "float" : template.type,
       name: template.name + suffix,
       default: template.defaults?.[component] ?? template.default,
     };
-    parms.push({ template: componentTemplate, tuple: { name: template.name, component }, countOf: null, instance });
-  }
+    parms.push({ template: componentTemplate, tuple: { name: template.name, component, color }, countOf: null, instance });
+  });
   return parms;
 }
 
-/** Whether `template` is a tuple: an int or float with a `size`. */
-export function isTuple(template: ParmTemplate): template is ValueParmTemplate & { readonly size: 2 | 3 | 4 } {
+/** Whether `template` is a tuple: an int or float with a `size`, or a colour (ADR 0036). */
+export function isTuple(template: ParmTemplate): template is ValueParmTemplate {
+  if (template.type === "color") return true;
   return (template.type === "int" || template.type === "float") && template.size !== undefined;
 }
 
@@ -192,7 +233,7 @@ function nameParts(child: BlockParmTemplate, name: string): { before: string; in
   const digits = name.slice(before.length, end);
   if (digits === "" || (digits.length > 1 && digits.startsWith("0"))) return null;
   const after = name.slice(end);
-  const suffixes = child.type !== "button" && isTuple(child) ? TUPLE_COMPONENTS.slice(0, child.size).map((suffix) => rest + suffix) : [rest];
+  const suffixes = child.type !== "button" && isTuple(child) ? tupleSuffixes(child).map((suffix) => rest + suffix) : [rest];
   if (!suffixes.includes(after)) return null;
   return { before, index: Number(digits), after };
 }

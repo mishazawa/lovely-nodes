@@ -31,8 +31,8 @@ describe("initialEditorState", () => {
 });
 
 describe("editorDataOf", () => {
-  it("takes the saved slice: layout, boxes and navigation", () => {
+  it("takes the saved slice: layout, boxes, appearance and navigation", () => {
     const state = initialEditorState(graph);
-    expect(editorDataOf(state)).toEqual({ layout: state.layout, boxes: state.boxes, navigation: state.navigation });
+    expect(editorDataOf(state)).toEqual({ layout: state.layout, boxes: state.boxes, appearance: state.appearance, navigation: state.navigation });
   });
 });

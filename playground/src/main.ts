@@ -2,12 +2,14 @@ import { compile, formatCommand, type CompileResult } from "@lovely-nodes/adapte
 import { emptyGraph, nameOf, saveGraph, validate, type Graph, type Path } from "@lovely-nodes/core";
 import { EMPTY_EDITOR_DATA, describeProblem, loadSceneFile, mountEditor, type EditorData } from "@lovely-nodes/editor";
 import { buildSampleGraph } from "./build-graph.js";
+import { browserChooseFile } from "./choose-file.js";
 import { describeCompileProblem, describeCompileWarning, describeSceneLoadFailure } from "./describe.js";
 import { adapterProblemsOf } from "./compile-problems.js";
 import { commandSegments } from "./fused-filters.js";
 import { downloadText, onFilePicked } from "./graph-file.js";
 import { asksForSave, persistSession, restoreSession, sceneFileText, type KeyValueStorage } from "./persistence.js";
 import { recomputeNow, type SliderUpdate } from "./recompute.js";
+import { playgroundNodeIcon } from "./icons.js";
 import { playgroundTools } from "./tools.js";
 import { playgroundTypes } from "./types.js";
 import { displayNodeOf, shownNodeCaption } from "./viewer.js";
@@ -57,6 +59,8 @@ const { store, editorStore } = mountEditor({
   types,
   data: restored.editor,
   tools: playgroundTools,
+  nodeIcon: playgroundNodeIcon,
+  chooseFile: browserChooseFile(document),
   // A change core refused: the view shows its note; the status line names what was tried and why.
   onRefused: (refusal) => showStatus(`${refusal.message}: ${refusal.action} (${refusal.error.type}).`, true),
 });

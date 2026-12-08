@@ -4,10 +4,11 @@ import { createRegistry, createStore, type Graph, type NodeTypeRegistry, type Pa
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
-import { mountParmPanel } from "./parm-panel.js";
+import { mountParmPanel, type ChooseFile, type FileChoiceRequest } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import { conditionGraph, conditionTypes, folderTypes, mountainGraph, rampGraph, rampTypes } from "./test/folder-fixtures.js";
 
 /** A node with a code snippet (a multi-line string parm) and a one-line one. */
 const wrangleTypes: NodeTypeRegistry = createRegistry([
@@ -44,14 +45,21 @@ afterEach(() => {
  * The panel over a fresh editor store, showing the node at `path`; `presses`
  * collects the button presses, `parmMenuItems` gives the host menus' choices.
  */
-function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = [], parmMenuItems?: ParmMenuItems): Mounted {
+function mount(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  path: Path,
+  presses: ParmPress[] = [],
+  parmMenuItems?: ParmMenuItems,
+  chooseFile?: ChooseFile,
+): Mounted {
   const element = document.createElement("div");
   element.style.width = "420px";
   document.body.append(element);
   const store = createStore({ graph, types });
   const editorStore = createEditorStore({ store, types, onParmPress: (press) => presses.push(press) });
   editorStore.dispatch({ type: "selection/set", nodes: [path] });
-  const panel = mountParmPanel({ element, editorStore, parmMenuItems });
+  const panel = mountParmPanel({ element, editorStore, parmMenuItems, chooseFile });
   cleanups.push(() => {
     panel.destroy();
     editorStore.destroy();
@@ -686,6 +694,37 @@ describe("Parameter panel: the parm context menu (#251)", () => {
   });
 });
 
+/** The node picker's rows as `[name, pickable]`. */
+function pickerRows(): [string, boolean][] {
+  return [...document.querySelectorAll<HTMLElement>(".ln-node-picker [data-path]")].map((row) => [
+    row.textContent ?? "",
+    !row.classList.contains("ln-disabled"),
+  ]);
+}
+
+const pickTypes: NodeTypeRegistry = createRegistry([
+  { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
+  { type: "test::end::v2", inputs: [], outputs: [], parms: [] },
+  { type: "core::subnet::v1", inputs: [], outputs: [], parms: [] },
+  { type: "test::other::v1", inputs: [], outputs: [], parms: [] },
+  {
+    type: "test::begin::v1",
+    inputs: [],
+    outputs: [],
+    parms: [{ name: "block", label: "Block End", type: "node", default: "", nodeTypes: ["test::end"] }],
+  },
+]);
+const pickGraph: Graph = {
+  nodes: {
+    "/begin1": { type: "test::begin::v1", parms: { block: "" }, flags: { display: true } },
+    "/end1": { type: "test::end::v1", parms: {}, flags: {} },
+    "/net": { type: "core::subnet::v1", parms: {}, flags: {} },
+    "/net/end2": { type: "test::end::v2", parms: {}, flags: { display: true } },
+    "/net/other1": { type: "test::other::v1", parms: {}, flags: {} },
+  },
+  wires: [],
+};
+
 describe("Parameter panel: a node parm (ADR 0030)", () => {
   const linkTypes: NodeTypeRegistry = createRegistry([
     { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
@@ -721,6 +760,53 @@ describe("Parameter panel: a node parm (ADR 0030)", () => {
 
     editorStore.undo();
     expect(node("/begin1")?.parms["block"]).toBe("../end1");
+  });
+
+  it("picks a node from the searchable tree, writing its path from the holder as one undo entry (ADR 0038)", async () => {
+    const { field, node, editorStore } = mount(pickGraph, pickTypes, "/begin1");
+    await userEvent.click(field("pick-block"));
+    // Only Block Ends are offered; the subnet leading to one is greyed.
+    expect(pickerRows()).toEqual([
+      ["end1", true],
+      ["net", false],
+      ["end2", true],
+    ]);
+    await userEvent.keyboard("end2");
+    expect(pickerRows()).toEqual([
+      ["net", false],
+      ["end2", true],
+    ]);
+    await userEvent.keyboard("{Enter}");
+    expect(document.querySelector(".ln-node-picker")).toBeNull();
+    expect(node("/begin1")?.parms["block"]).toBe("../net/end2");
+    await expect.poll(() => field("parm-block").value).toBe("../net/end2");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/begin1")?.parms["block"]).toBe("");
+  });
+
+  it("highlights the node the parm names, picks with a click and closes on Escape", async () => {
+    const { field, node } = mount(pickGraph, pickTypes, "/begin1");
+    await userEvent.click(field("pick-block"));
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".ln-node-picker")).toBeNull();
+    expect(node("/begin1")?.parms["block"]).toBe("");
+
+    await userEvent.click(field("pick-block"));
+    const row = document.querySelector<HTMLElement>('.ln-node-picker [data-path="/end1"]');
+    if (row === null) throw new Error("no row for /end1");
+    await userEvent.click(row);
+    expect(node("/begin1")?.parms["block"]).toBe("../end1");
+    await nextTasks();
+    await userEvent.click(field("pick-block"));
+    expect(document.querySelector('.ln-node-picker .ln-highlight')?.getAttribute("data-path")).toBe("/end1");
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("writes the path of a node dropped on the field from the network view", async () => {
+    const { field, node } = mount(pickGraph, pickTypes, "/begin1");
+    const target = field("parm-block").closest("[data-node-drop]");
+    target?.dispatchEvent(new CustomEvent("ln-node-drop", { bubbles: true, detail: { path: "/net/end2" } }));
+    expect(node("/begin1")?.parms["block"]).toBe("../net/end2");
   });
 
   it("shows the path a rename of its target rewrote", async () => {
@@ -785,5 +871,334 @@ describe("Parameter panel: tuples and multiparms (ADR 0029)", () => {
     await pickFromContextMenu(field("parm-tx"), "paste-relative");
     expect(node("/add1")?.parms["tx"]).toEqual({ expr: "(ch pt2y)" });
     await expect.poll(() => element.querySelector('[data-field="parm-tx"]')?.classList.contains("ln-expression")).toBe(true);
+  });
+});
+
+describe("Parameter panel: a locked range (ADR 0035)", () => {
+  const lockedTypes = createRegistry([
+    {
+      type: "test::locked::v1",
+      inputs: [],
+      outputs: [],
+      parms: [
+        { name: "copies", type: "int", default: 0, range: [0, 10], lockMin: true },
+        { name: "mix", type: "float", default: 0.5, range: [0, 1], lockMin: true, lockMax: true },
+      ],
+    },
+  ]);
+  const lockedGraph = (): Graph => ({
+    nodes: { "/l": { type: "test::locked::v1", parms: { copies: 0, mix: 0.5 }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("clamps a typed value to the locked end, leaving the soft end free", async () => {
+    const { field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    await typeInto(field("parm-copies"), "-4");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-copies").value).toBe("0");
+    expect(node("/l")?.parms["copies"]).toBe(0);
+
+    await typeInto(field("parm-copies"), "25");
+    await userEvent.tab();
+    await expect.poll(() => node("/l")?.parms["copies"]).toBe(25);
+
+    await typeInto(field("parm-mix"), "1.5");
+    await userEvent.tab();
+    await expect.poll(() => field("parm-mix").value).toBe("1");
+    expect(node("/l")?.parms["mix"]).toBe(1);
+  });
+
+  it("stores an expression as typed, unchecked", async () => {
+    const { field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    await typeInto(field("parm-copies"), "-1 * 2");
+    await userEvent.tab();
+    await expect.poll(() => node("/l")?.parms["copies"]).toEqual({ expr: "-1 * 2" });
+  });
+
+  it("stops the slider at the locked end", async () => {
+    const { editorStore, field, node } = mount(lockedGraph(), lockedTypes, "/l");
+    field("slider-copies").focus();
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(node("/l")?.parms["copies"]).toBe(0);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("Parameter panel: a colour parm (ADR 0036)", () => {
+  const colourTypes = createRegistry([
+    {
+      type: "test::colour::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "cd", label: "Colour", type: "color", default: 1, size: 4 }],
+    },
+  ]);
+  const colourGraph = (): Graph => ({
+    nodes: { "/c": { type: "test::colour::v1", parms: { cdr: 1, cdg: 0.5, cdb: 0, cda: 1 }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("draws the components and a swatch of their colour", () => {
+    const { field, element } = mount(colourGraph(), colourTypes, "/c");
+    expect(["cdr", "cdg", "cdb", "cda"].map((name) => field(`parm-${name}`).value)).toEqual(["1", "0.5", "0", "1"]);
+    expect(field("swatch-cd").type).toBe("color");
+    expect(field("swatch-cd").value).toBe("#ff8000");
+    expect(element.textContent).toContain("Colour");
+  });
+
+  it("sets red, green and blue from a pick as one undo entry, and follows a typed component", async () => {
+    const { editorStore, field, node } = mount(colourGraph(), colourTypes, "/c");
+    const swatch = field("swatch-cd");
+    swatch.value = "#0000ff";
+    swatch.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(node("/c")?.parms).toEqual({ cdr: 0, cdg: 0, cdb: 1, cda: 1 });
+    await expect.poll(() => field("parm-cdr").value).toBe("0");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/c")?.parms).toEqual({ cdr: 1, cdg: 0.5, cdb: 0, cda: 1 });
+    expect(editorStore.canUndo()).toBe(false);
+
+    await typeInto(field("parm-cdb"), "1");
+    await userEvent.tab();
+    await expect.poll(() => field("swatch-cd").value).toBe("#ff80ff");
+  });
+
+  it("takes an expression in a component, as any tuple", async () => {
+    const { field, node } = mount(colourGraph(), colourTypes, "/c");
+    await typeInto(field("parm-cdg"), "(ch cdr) / 2");
+    await userEvent.tab();
+    await expect.poll(() => node("/c")?.parms["cdg"]).toEqual({ expr: "(ch cdr) / 2" });
+  });
+});
+
+describe("Parameter panel: a file parm (ADR 0037)", () => {
+  const fileTypes = createRegistry([
+    {
+      type: "test::file::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "file", label: "File", type: "string", default: "", file: true }],
+    },
+  ]);
+  const fileGraph = (file: string | { expr: string }): Graph => ({
+    nodes: { "/f": { type: "test::file::v1", parms: { file }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("asks the host's chooser with what the parm holds, and stores the pick as one undo entry", async () => {
+    const asked: FileChoiceRequest[] = [];
+    const chooseFile: ChooseFile = (request) => {
+      asked.push(request);
+      return Promise.resolve("/media/b.mp4");
+    };
+    const { editorStore, field, node } = mount(fileGraph("a.mp4"), fileTypes, "/f", [], undefined, chooseFile);
+    await userEvent.click(field("file-file"));
+    expect(asked).toEqual([{ path: "/f", parm: "file", current: "a.mp4" }]);
+    await expect.poll(() => node("/f")?.parms["file"]).toBe("/media/b.mp4");
+    await expect.poll(() => field("parm-file").value).toBe("/media/b.mp4");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/f")?.parms["file"]).toBe("a.mp4");
+    expect(editorStore.canUndo()).toBe(false);
+  });
+
+  it("changes nothing on a cancel, and stores a backticked pick as a literal path", async () => {
+    let answer: string | null = null;
+    const chooseFile: ChooseFile = () => Promise.resolve(answer);
+    const { editorStore, field, node } = mount(fileGraph({ expr: "(ch ../a/file)" }), fileTypes, "/f", [], undefined, chooseFile);
+    await userEvent.click(field("file-file"));
+    await nextTasks();
+    expect(editorStore.canUndo()).toBe(false);
+
+    answer = "`odd`.mp4`";
+    await userEvent.click(field("file-file"));
+    await expect.poll(() => node("/f")?.parms["file"]).toBe("`odd`.mp4`");
+  });
+
+  it("is a plain text field without the host's chooser", () => {
+    const { element, field } = mount(fileGraph("a.mp4"), fileTypes, "/f");
+    expect(field("parm-file").value).toBe("a.mp4");
+    expect(element.querySelector('[data-field="file-file"]')).toBeNull();
+  });
+});
+
+describe("Parameter panel: folders (ADR 0040)", () => {
+  /** Whether the panel holds a control with this `data-field`. */
+  function has(element: HTMLElement, name: string): boolean {
+    return element.querySelector(`[data-field="${name}"]`) !== null;
+  }
+
+  it("shows the open tab's parms only, and another tab's on a click", async () => {
+    const { element, field } = mount(mountainGraph(), folderTypes, "/m1");
+    expect(field("folder-noise").getAttribute("aria-selected")).toBe("true");
+    expect(has(element, "parm-height")).toBe(true);
+    expect(has(element, "folder-detail")).toBe(false);
+    expect(has(element, "parm-seed")).toBe(true);
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    expect(has(element, "parm-height")).toBe(false);
+    expect(field("folder-movement").getAttribute("aria-selected")).toBe("true");
+    // The focus stays on the tab clicked, through the redraw.
+    expect(focusedField()).toBe("folder-movement");
+  });
+
+  it("opens and closes a collapsible folder, which starts closed when its template says so", async () => {
+    const { element, field } = mount(mountainGraph(), folderTypes, "/m1");
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    expect(field("folder-detail").getAttribute("aria-expanded")).toBe("false");
+    expect(has(element, "parm-octaves")).toBe(false);
+    await userEvent.click(field("folder-detail"));
+    await expect.poll(() => has(element, "parm-octaves")).toBe(true);
+    await userEvent.click(field("folder-detail"));
+    await expect.poll(() => has(element, "parm-octaves")).toBe(false);
+  });
+
+  it("remembers the open tab per node type, not per node", async () => {
+    const { element, editorStore, field } = mount(mountainGraph(), folderTypes, "/m1");
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    editorStore.dispatch({ type: "selection/set", nodes: ["/o"] });
+    await expect.poll(() => has(element, "parm-x")).toBe(true);
+    editorStore.dispatch({ type: "selection/set", nodes: ["/m2"] });
+    await expect.poll(() => has(element, "folder-detail")).toBe(true);
+    expect(has(element, "parm-height")).toBe(false);
+  });
+
+  it("edits a parm inside a tab like any other, and an undo leaves the tab open", async () => {
+    const { element, editorStore, field, node } = mount(mountainGraph(), folderTypes, "/m1");
+    await userEvent.click(field("folder-movement"));
+    await expect.poll(() => has(element, "parm-pt1")).toBe(true);
+    await typeInto(field("parm-pt1"), "4");
+    await userEvent.keyboard("{Enter}");
+    await expect.poll(() => node("/m1")?.parms["pt1"]).toBe(4);
+    editorStore.undo();
+    await expect.poll(() => field("parm-pt1").value).toBe("0");
+    expect(field("folder-movement").getAttribute("aria-selected")).toBe("true");
+  });
+
+  it("colours a closed tab holding a parm with a problem", async () => {
+    const { editorStore, field } = mount(mountainGraph(), folderTypes, "/m1");
+    editorStore.setProblems([{ type: "adapter", path: "/m1", severity: "error", message: "bad", parm: "octaves" }]);
+    await expect.poll(() => field("folder-movement").classList.contains("ln-folder-error")).toBe(true);
+    expect(field("folder-noise").classList.contains("ln-folder-error")).toBe(false);
+  });
+});
+
+describe("Parameter panel: Disable When / Hide When (ADR 0041)", () => {
+  function has(element: HTMLElement, name: string): boolean {
+    return element.querySelector(`[data-field="${name}"]`) !== null;
+  }
+
+  it("enables and shows parms as the parms their conditions read change, values kept", async () => {
+    const { element, field, node } = mount(conditionGraph(), conditionTypes, "/c");
+    expect(field("parm-seed").disabled).toBe(true);
+    expect(has(element, "parm-amp")).toBe(false);
+    expect(has(element, "folder-extra")).toBe(false);
+    expect(field<HTMLButtonElement>("parm-go").disabled).toBe(true);
+    await userEvent.selectOptions(field<HTMLSelectElement>("parm-mode"), "noise");
+    await expect.poll(() => field("parm-seed").disabled).toBe(false);
+    expect(has(element, "folder-extra")).toBe(true);
+    await userEvent.click(field("parm-rough"));
+    await expect.poll(() => has(element, "parm-amp")).toBe(true);
+    expect(field<HTMLButtonElement>("parm-go").disabled).toBe(false);
+    expect(field("parm-tx").disabled).toBe(false);
+    // Hiding keeps the value: amp still holds its own.
+    expect(node("/c")?.parms["amp"]).toBe(1);
+  });
+
+  it("disables an instance's parm by its own toggle", async () => {
+    const { field } = mount(conditionGraph(), conditionTypes, "/c");
+    await userEvent.click(field("parm-use2"));
+    await expect.poll(() => field("parm-pt2").disabled).toBe(true);
+    expect(field("parm-pt1").disabled).toBe(false);
+  });
+
+  it("offers only Copy Parameter on a disabled parm", async () => {
+    const { field } = mount(conditionGraph(), conditionTypes, "/c");
+    await userEvent.click(field("parm-seed").closest("tr") ?? field("parm-seed"), { button: "right" });
+    const rows = [...document.querySelectorAll<HTMLElement>(".ln-parm-context-menu [data-action]")];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.filter((row) => row.getAttribute("aria-disabled") !== "true").map((row) => row.dataset["action"])).toEqual(["copy"]);
+    await userEvent.keyboard("{Escape}");
+  });
+});
+
+describe("Parameter panel: ramps (ADR 0042)", () => {
+  /** A pointer event at a point of `svg` in unit space (x across, y down), sent to `target`. */
+  function pointer(type: string, target: EventTarget, svg: Element, x: number, y: number): void {
+    const rect = svg.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 1, isPrimary: true };
+    target.dispatchEvent(new PointerEvent(type, { ...init, clientX: rect.left + x * rect.width, clientY: rect.top + y * rect.height }));
+  }
+
+  function handle(svg: Element, index: number): Element {
+    const found = svg.querySelector(`[data-key="${String(index)}"]`);
+    if (found === null) throw new Error(`no key ${String(index)}`);
+    return found;
+  }
+
+  it("draws a handle per key and shows the selected key's fields", async () => {
+    const { element, field } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-width");
+    expect(svg.querySelectorAll("[data-key]")).toHaveLength(2);
+    expect(element.querySelector('[data-field="parm-width1pos"]')).not.toBeNull();
+    expect(element.querySelector('[data-field="parm-width2pos"]')).toBeNull();
+    await userEvent.click(field<HTMLButtonElement>("ramp-width-next"));
+    await expect.poll(() => element.querySelector('[data-field="parm-width2pos"]') !== null).toBe(true);
+    // A colour ramp's key shows its colour tuple with a swatch.
+    expect(element.querySelector('[data-field="parm-tint1cr"]')).not.toBeNull();
+  });
+
+  it("drags a key live as one history entry, and undo puts it back", async () => {
+    const { editorStore, field, node } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-width");
+    pointer("pointerdown", handle(svg, 1), svg, 0, 1);
+    pointer("pointermove", document, svg, 0.25, 0.5);
+    expect(node("/r")?.parms["width1pos"]).toBeCloseTo(0.25, 2);
+    pointer("pointermove", document, svg, 0.5, 0.5);
+    pointer("pointerup", document, svg, 0.5, 0.5);
+    await expect.poll(() => editorStore.getGesture()).toBeNull();
+    expect(node("/r")?.parms["width1pos"]).toBeCloseTo(0.5, 2);
+    expect(node("/r")?.parms["width1value"]).toBeCloseTo(0.5, 1);
+    editorStore.undo();
+    expect(node("/r")?.parms["width1pos"]).toBe(0);
+    expect(node("/r")?.parms["width1value"]).toBe(0);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+
+  it("drags a colour key along the strip only", async () => {
+    const { editorStore, field, node } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-tint");
+    pointer("pointerdown", handle(svg, 2), svg, 1, 0.8);
+    pointer("pointermove", document, svg, 0.75, 0);
+    pointer("pointerup", document, svg, 0.75, 0);
+    await expect.poll(() => editorStore.getGesture()).toBeNull();
+    expect(node("/r")?.parms["tint2pos"]).toBeCloseTo(0.75, 2);
+    expect(node("/r")?.parms["tint2cr"]).toBe(1);
+  });
+
+  it("adds a key where the empty editor is pressed, selected, as one entry", async () => {
+    const { editorStore, element, field, node } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-width");
+    pointer("pointerdown", svg, svg, 0.5, 0.2);
+    pointer("pointerup", svg, svg, 0.5, 0.2);
+    await expect.poll(() => node("/r")?.parms["width"]).toBe(3);
+    expect(node("/r")?.parms["width3pos"]).toBeCloseTo(0.5, 2);
+    await expect.poll(() => element.querySelector('[data-field="parm-width3pos"]') !== null).toBe(true);
+    editorStore.undo();
+    expect(node("/r")?.parms["width"]).toBe(2);
+  });
+
+  it("removes the selected key with Delete, never the last one", async () => {
+    const { field, node } = mount(rampGraph(), rampTypes, "/r");
+    field<HTMLElement>("ramp-width").focus();
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(() => node("/r")?.parms["width"]).toBe(1);
+    // The key that was second is now the first.
+    expect(node("/r")?.parms["width1pos"]).toBe(1);
+    await expect.poll(() => field<HTMLButtonElement>("ramp-width-remove").disabled).toBe(true);
+    field<HTMLElement>("ramp-width").focus();
+    await userEvent.keyboard("{Delete}");
+    await nextTasks();
+    expect(node("/r")?.parms["width"]).toBe(1);
   });
 });

@@ -19,6 +19,7 @@ describe("saveEditorSection", () => {
     expect(section.views).toEqual(sceneEditorData().navigation.views);
     expect(section.positions).toEqual(sceneEditorData().layout);
     expect(section.boxes).toEqual(sceneEditorData().boxes);
+    expect(section.appearance).toEqual(sceneEditorData().appearance);
   });
 
   it("sorts keys so the saved text is stable", () => {
@@ -36,6 +37,7 @@ describe("saveEditorSection", () => {
         "/gone": { boxes: { box1: box }, notes: {}, members: {} },
         "/": { ...data.boxes["/"]!, members: { ...data.boxes["/"]!.members, "/deleted1": "box1" } },
       },
+      appearance: { ...data.appearance, "/deleted1": { colour: "#7a3b3b" } },
       navigation: { network: "/sub1/f1", views: { ...data.navigation.views, "/gone": { x: 0, y: 0, scale: 1 } } },
     };
     expect(saveEditorSection(stale, sceneGraph())).toEqual(saveEditorSection(data, sceneGraph()));
@@ -58,7 +60,7 @@ describe("parseEditorSection", () => {
     };
     expect(parseEditorSection(v2)).toEqual({
       ok: true,
-      data: { layout: { "/src1": { x: 3, y: 4 } }, boxes: {}, navigation: { network: "/sub1", views: { "/sub1": { x: 1, y: 2, scale: 1.5 } } } },
+      data: { layout: { "/src1": { x: 3, y: 4 } }, boxes: {}, appearance: {}, navigation: { network: "/sub1", views: { "/sub1": { x: 1, y: 2, scale: 1.5 } } } },
     });
   });
 
@@ -66,7 +68,7 @@ describe("parseEditorSection", () => {
     const v1 = { format: "lovely-nodes-playground-editor", version: 1, view: { network: "/sub1", x: 1, y: 2, scale: 1.5 }, positions: {} };
     expect(parseEditorSection(v1)).toEqual({
       ok: true,
-      data: { layout: {}, boxes: {}, navigation: { network: "/sub1", views: { "/sub1": { x: 1, y: 2, scale: 1.5 } } } },
+      data: { layout: {}, boxes: {}, appearance: {}, navigation: { network: "/sub1", views: { "/sub1": { x: 1, y: 2, scale: 1.5 } } } },
     });
     expect(parseEditorSection({ ...v1, view: null })).toEqual({ ok: true, data: EMPTY_EDITOR_DATA });
   });
@@ -100,8 +102,38 @@ describe("parseEditorSection", () => {
     });
     expect(result).toEqual({
       ok: true,
-      data: { layout: { "/good1": { x: 1, y: 2 } }, boxes: {}, navigation: { network: "/", views: { "/": { x: 0, y: 0, scale: 1 } } } },
+      data: { layout: { "/good1": { x: 1, y: 2 } }, boxes: {}, appearance: {}, navigation: { network: "/", views: { "/": { x: 0, y: 0, scale: 1 } } } },
     });
+  });
+
+  it("reads node colours, dropping an entry that is not an object, has no colour string or a path that is not absolute (ADR 0033)", () => {
+    const result = parseEditorSection({
+      version: EDITOR_SECTION_VERSION,
+      appearance: { "/a1": { colour: "#35587f" }, "/b1": { colour: 3 }, "/c1": null, "/d1": { colour: "" }, relative: { colour: "#fff" } },
+    });
+    expect(result).toEqual({ ok: true, data: { ...EMPTY_EDITOR_DATA, appearance: { "/a1": { colour: "#35587f" } } } });
+  });
+
+  it("reads node shapes, dropping one it does not know and keeping the entry's colour (ADR 0034)", () => {
+    const result = parseEditorSection({
+      version: EDITOR_SECTION_VERSION,
+      appearance: { "/a1": { shape: "pill" }, "/b1": { shape: "star" }, "/c1": { colour: "#35587f", shape: 2 }, "/d1": { colour: "#7a3b3b", shape: "arrow-down" } },
+    });
+    expect(result).toEqual({
+      ok: true,
+      data: { ...EMPTY_EDITOR_DATA, appearance: { "/a1": { shape: "pill" }, "/c1": { colour: "#35587f" }, "/d1": { colour: "#7a3b3b", shape: "arrow-down" } } },
+    });
+  });
+
+  it("writes an appearance's fields in a fixed order, colour then shape", () => {
+    const data = { ...sceneEditorData(), appearance: { "/src1": { shape: "pill" as const, colour: "#35587f" } } };
+    const section = saveEditorSection(data, sceneGraph());
+    expect(JSON.stringify(section.appearance)).toBe('{"/src1":{"colour":"#35587f","shape":"pill"}}');
+  });
+
+  it("migrates version 3: no node colours", () => {
+    const v3 = { version: 3, network: "/", views: {}, positions: { "/src1": { x: 3, y: 4 } }, boxes: {} };
+    expect(parseEditorSection(v3)).toEqual({ ok: true, data: { ...EMPTY_EDITOR_DATA, layout: { "/src1": { x: 3, y: 4 } } } });
   });
 
   it("drops broken boxes and notes, and clears links to a box that is not there", () => {

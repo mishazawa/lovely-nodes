@@ -1,6 +1,8 @@
 import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
-import { holdsValue, type InputPort, type NodeType, type ParmTemplate } from "./node-type.js";
+import { isTuple, tupleSuffixes } from "./declared-parms.js";
+import { defaultRampKeys, rampBlock } from "./ramp.js";
+import { holdsValue, type InputPort, type NodeType, type ParmTemplate, type UnfoldedParmTemplate } from "./node-type.js";
 
 export type NodeReferenceOptions = {
   /** The page's heading, e.g. `ffmpeg nodes`. */
@@ -63,11 +65,7 @@ function typeSection(nodeType: NodeType): string[] {
     lines.push("**Parms:** none.", "");
   } else {
     lines.push("**Parms:**", "", "| Parm | Name | Kind | Default | What it does |", "|---|---|---|---|---|");
-    for (const parm of nodeType.parms) {
-      lines.push(parmRow(parm));
-      // A multiparm's block follows it, one row per child (ADR 0029).
-      if (parm.type === "multi") for (const child of parm.parms) lines.push(parmRow(child));
-    }
+    lines.push(...parmRows(nodeType.parms, ""));
     lines.push("");
   }
   return lines;
@@ -100,13 +98,35 @@ function acceptsText(port: InputPort): string {
   return port.accepts.includes("*") ? "anything" : port.accepts.join(" or ");
 }
 
-/** One parm's table row: label, stored name, kind (a tuple with its size), default, help. */
-function parmRow(parm: ParmTemplate): string {
-  const kind = holdsValue(parm) && parm.size !== undefined ? `${parm.type}×${String(parm.size)}` : parm.type;
+/**
+ * The table rows of `parms`, folders opened (ADR 0040): each parm's label carries
+ * the labels of the folders holding it (`Noise ▸ Height`), and a multiparm's block
+ * follows it, one row per child (ADR 0029).
+ */
+function parmRows(parms: readonly ParmTemplate[], folders: string): string[] {
+  const lines: string[] = [];
+  for (const parm of parms) {
+    if (parm.type === "folder") {
+      lines.push(...parmRows(parm.parms, `${folders}${parm.label} ▸ `));
+      continue;
+    }
+    lines.push(parmRow(parm, folders));
+    if (parm.type === "multi") for (const child of parm.parms) lines.push(parmRow(child, folders));
+    // A ramp's generated block (ADR 0042) follows it the same way.
+    if (parm.type === "ramp") for (const child of rampBlock(parm).parms) lines.push(parmRow(child, folders));
+  }
+  return lines;
+}
+
+/** One parm's table row: label (after its folders), stored name, kind (a tuple with its size), default, help. */
+function parmRow(parm: UnfoldedParmTemplate, folders: string): string {
+  let kind: string = holdsValue(parm) && isTuple(parm) ? `${parm.type}×${String(tupleSuffixes(parm).length)}` : parm.type;
+  if (parm.type === "ramp") kind = `ramp (${parm.ramp})`;
   let fallback = "none";
   if (holdsValue(parm)) fallback = parm.defaults === undefined ? defaultText(parm.default) : parm.defaults.map((value) => defaultText(value)).join(", ");
   if (parm.type === "multi") fallback = String(parm.default ?? 0);
-  return `| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${kind} | ${fallback} | ${cell(parmHelp(parm))} |`;
+  if (parm.type === "ramp") fallback = `${String(defaultRampKeys(parm).length)} keys`;
+  return `| ${cell(folders + (parm.label ?? parm.name))} | \`${parm.name}\` | ${kind} | ${fallback} | ${cell(parmHelp(parm))} |`;
 }
 
 /** The parm's help, followed by its menu choices when it is a menu. */
@@ -114,8 +134,13 @@ function parmHelp(parm: ParmTemplate): string {
   const parts: string[] = [];
   if (parm.help !== undefined) parts.push(parm.help);
   if (parm.type === "button") parts.push("A button: pressing it tells the host, which does the work.");
+  if (parm.type === "ramp") parts.push("A ramp: its number of keys, then the block below once per key, `#` standing for the key number from 1.");
   if (parm.type === "multi") parts.push("A multiparm: its count, then the block below once per instance, `#` standing for the instance number from 1.");
-  if (holdsValue(parm) && parm.size !== undefined) parts.push(`A tuple, stored as \`${parm.name}x\`, \`${parm.name}y\`… .`);
+  if (holdsValue(parm) && parm.type === "color") {
+    parts.push(`A colour, stored as ${tupleSuffixes(parm).map((suffix) => `\`${parm.name}${suffix}\``).join(", ")}.`);
+  } else if (holdsValue(parm) && parm.size !== undefined) {
+    parts.push(`A tuple, stored as \`${parm.name}x\`, \`${parm.name}y\`… .`);
+  }
   if (parm.type === "menu" && parm.menuItems !== undefined) {
     const choices = parm.menuItems.map((token, index) => {
       const label = parm.menuLabels?.[index];
@@ -123,6 +148,9 @@ function parmHelp(parm: ParmTemplate): string {
     });
     parts.push(`One of ${choices.join(", ")}.`);
   }
+  // Disable When / Hide When as written (ADR 0041).
+  if (parm.disableWhen !== undefined) parts.push(`Disabled when \`${parm.disableWhen}\`.`);
+  if (parm.hideWhen !== undefined) parts.push(`Hidden when \`${parm.hideWhen}\`.`);
   return parts.join(" ");
 }
 

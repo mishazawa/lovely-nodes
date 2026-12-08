@@ -56,10 +56,30 @@ export const parmPanelCss = `
 .ln-parm-panel .ln-field-error { border-color: var(--ln-panel-problem); }
 .ln-parm-panel .ln-tuple { display: flex; gap: 4px; }
 .ln-parm-panel .ln-tuple input.ln-tuple-component { flex: 1; min-width: 0; width: 0; }
+.ln-parm-panel .ln-tuple input.ln-swatch { flex: none; width: 28px; height: 20px; padding: 0; border: 1px solid var(--ln-panel-line); border-radius: 3px; background: none; cursor: pointer; }
 .ln-parm-panel input.ln-tuple-component.ln-expression { font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ln-parm-panel button.ln-multi-button { flex: none; margin-left: 4px; padding: 2px 6px; line-height: 1.2; }
 .ln-parm-panel tr.ln-multi-count td:last-child { display: flex; align-items: center; }
 .ln-parm-panel tr.ln-multi-count .ln-slider-field { flex: 1; }
+.ln-parm-panel tr.ln-parm-disabled td.ln-parm-label, .ln-parm-panel tr.ln-tuple-disabled td.ln-parm-label { opacity: 0.5; }
+.ln-parm-panel .ln-ramp-wrapper { padding: 0 6px; }
+.ln-parm-panel svg.ln-ramp { display: block; width: 100%; overflow: visible; background: var(--ln-panel-field); border-radius: 3px; cursor: crosshair; outline: none; }
+.ln-parm-panel svg.ln-ramp:focus { box-shadow: 0 0 0 1px var(--ln-panel-accent); }
+.ln-parm-panel svg.ln-ramp.ln-ramp-disabled { opacity: 0.5; cursor: default; }
+.ln-parm-panel .ln-ramp-curve { fill: none; stroke: var(--ln-panel-text); stroke-width: 1.5px; }
+.ln-parm-panel .ln-ramp-key { fill: var(--ln-panel-text); stroke: #222; stroke-width: 1px; cursor: grab; }
+.ln-parm-panel .ln-ramp-key.ln-ramp-key-selected { stroke: var(--ln-panel-accent); stroke-width: 2px; }
+.ln-parm-panel tr.ln-ramp-key-head td:last-child { display: flex; align-items: center; gap: 4px; }
+.ln-parm-panel tr.ln-tabs-row td { padding-top: 8px; }
+.ln-parm-panel .ln-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ln-panel-line); }
+.ln-parm-panel button.ln-tab { margin: 0; border-radius: 4px 4px 0 0; border-bottom: none; color: var(--ln-panel-dim); }
+.ln-parm-panel button.ln-tab.ln-tab-open { color: var(--ln-panel-text); background: var(--ln-panel-line); }
+.ln-parm-panel tr.ln-folder-head td { padding-top: 6px; }
+.ln-parm-panel button.ln-folder-toggle { border: none; background: none; padding: 2px 0; font-weight: 600; color: var(--ln-panel-text); cursor: pointer; }
+.ln-parm-panel .ln-folder-title { display: block; font-weight: 600; border-bottom: 1px solid var(--ln-panel-line); }
+.ln-parm-panel .ln-folder-error { color: var(--ln-panel-problem) !important; }
+.ln-parm-panel .ln-folder-warning { color: var(--ln-panel-warning) !important; }
+.ln-parm-panel tr.ln-in-folder > td:first-child { border-left: 2px solid var(--ln-panel-line); padding-left: calc(var(--ln-depth, 1) * 8px); }
 .ln-parm-panel tr.ln-instance-head td { padding-top: 6px; border-top: 1px dashed var(--ln-panel-line); }
 .ln-parm-panel .ln-instance-number { color: var(--ln-panel-dim); font-weight: 600; margin-right: 4px; }
 .ln-parm-panel .ln-field-warning { border-color: var(--ln-panel-warning); }
@@ -82,6 +102,11 @@ export const parmPanelCss = `
 .ln-parm-menu .ln-parm-menu-item.ln-highlight { background: var(--ln-menu-accent); color: #222; }
 .ln-parm-menu .ln-parm-menu-item.ln-highlight .ln-parm-menu-check { color: #222; }
 .ln-parm-menu .ln-parm-menu-item.ln-disabled { color: var(--ln-menu-dim); font-style: italic; }
+.ln-parm-menu.ln-node-picker { min-width: 200px; max-height: 320px; padding-top: 0; }
+.ln-parm-menu.ln-node-picker input.ln-node-picker-search { position: sticky; top: 0; box-sizing: border-box; width: 100%; margin: 0 0 3px;
+  padding: 4px 8px; border: none; border-bottom: 1px solid var(--ln-menu-line); background: var(--ln-menu-bg); color: var(--ln-menu-text); font: inherit; outline: none; }
+.ln-parm-menu.ln-node-picker .ln-parm-menu-item.ln-current { font-weight: 600; }
+.ln-parm-menu.ln-node-picker .ln-parm-menu-item.ln-disabled { font-style: normal; }
 .ln-parm-menu.ln-parm-context-menu .ln-parm-menu-item { padding: 2px 12px; }
 .ln-parm-menu.ln-parm-context-menu .ln-parm-menu-item.ln-disabled { font-style: normal; }
 .ln-parm-ladder {

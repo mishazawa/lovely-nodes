@@ -1,4 +1,4 @@
-import { isValidName, nameOf, parentOf, type Command, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import { isDot, isValidName, nameOf, parentOf, type Command, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import { arrangeNodes, nodesIn } from "./auto-layout.js";
 import { boxAroundNodes, createNote, deleteItem, dropNodes, setItemText } from "./box-note-edits.js";
 import { itemsIn, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
@@ -20,6 +20,7 @@ import { panelEditCommands, type PanelEdit } from "./parm-edit.js";
 import { cornerUnderCursor, pasteFragment, type PasteResult } from "./paste-fragment.js";
 import { scene } from "./scene.js";
 import { selectNodes } from "./selection.js";
+import { withColour, withShape } from "./node-appearance.js";
 import { tabCreate } from "./tab-create.js";
 import { toScreen } from "./view.js";
 
@@ -77,6 +78,18 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
       return graphEdit(state, displaySelectionCommands(graph, state.selection));
     case "selection/template":
       return graphEdit(state, templateSelectionCommands(graph, state.selection));
+    case "selection/colour": {
+      const paths = state.selection.nodes.filter((path) => graph.nodes[path] !== undefined);
+      const appearance = withColour(state.appearance, paths, intent.colour);
+      const overlay = state.overlay?.type === "colour-palette" ? null : state.overlay;
+      return changed(appearance === state.appearance && overlay === state.overlay ? state : { ...state, appearance, overlay });
+    }
+    case "selection/shape": {
+      const paths = state.selection.nodes.filter((path) => graph.nodes[path] !== undefined && !isDot(graph.nodes[path]));
+      const appearance = withShape(state.appearance, paths, intent.shape);
+      const overlay = state.overlay?.type === "shape-palette" ? null : state.overlay;
+      return changed(appearance === state.appearance && overlay === state.overlay ? state : { ...state, appearance, overlay });
+    }
     case "selection/set": {
       for (const path of intent.nodes) {
         if (graph.nodes[path] === undefined || parentOf(path) !== network) return refused(state, `${path} is not a node of ${network}`);
@@ -165,6 +178,17 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
       }
       const selection = contextMenuSelection(state.selection, intent.path);
       return changed({ ...state, selection, selectedItem: null, overlay: { type: "node-menu", path: intent.path, at: intent.at } });
+    }
+    case "overlay/colour-palette":
+      if (!state.selection.nodes.some((path) => graph.nodes[path] !== undefined)) return refused(state, "Select nodes to colour");
+      return opened(state, { type: "colour-palette", at: intent.at });
+    case "overlay/shape-palette": {
+      const shapeable = state.selection.nodes.some((path) => {
+        const node = graph.nodes[path];
+        return node !== undefined && !isDot(node);
+      });
+      if (!shapeable) return refused(state, "Select nodes to shape");
+      return opened(state, { type: "shape-palette", at: intent.at });
     }
     case "overlay/text-editor": {
       const missing = missingTarget(input, intent.target);

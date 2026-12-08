@@ -37,7 +37,7 @@ describe("slider drags in the editor store", () => {
   it("a drag of five steps sets the parm live and is one entry; undo returns the value from before the drag", () => {
     const t = setup();
     expect(t.start().ok).toBe(true);
-    expect(t.editorStore.getGesture()?.drag).toEqual({ kind: "parm", path: "/knobs", parm: "gain" });
+    expect(t.editorStore.getGesture()?.drag).toEqual({ kind: "parm", path: "/knobs", parms: ["gain"] });
     for (const input of ["0.6", "0.7", "0.8", "0.9", "1"]) t.step(input);
     expect(t.parm("gain")).toBe(1);
     expect(t.sent).toHaveLength(5);

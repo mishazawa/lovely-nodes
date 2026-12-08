@@ -1,12 +1,13 @@
-import type { Graph } from "@lovely-nodes/core";
+import { createRegistry, type Graph } from "@lovely-nodes/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
+import { MIN_TEXT_SCALE, iconRect } from "./draw-look.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import type { NodeTool } from "./node-tool.js";
 import { graphOf, node, wire } from "./test/fixtures.js";
 import { MOD, centreOf, mountTestView, unmountTestViews } from "./test/network-view-dom.js";
-import { subnet } from "./test/subnet-fixtures.js";
+import { subnet, subnetTypes } from "./test/subnet-fixtures.js";
 
 beforeAll(async () => {
   await page.viewport(1000, 700);
@@ -168,6 +169,31 @@ describe("network view: dragging nodes", () => {
     await view.release();
     expect(view.position("/src")).toEqual({ x: 100, y: 100 });
     expect(view.editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("network view: dropping a node onto a node parm's field (ADR 0038)", () => {
+  it("cancels the drag and sends the field the node's path, leaving no undo entry", async () => {
+    const view = mount();
+    const target = document.createElement("div");
+    target.dataset["nodeDrop"] = "block";
+    target.style.cssText = "position: fixed; left: 820px; top: 80px; width: 120px; height: 24px;";
+    document.body.append(target);
+    const dropped: unknown[] = [];
+    target.addEventListener("ln-node-drop", (event) => dropped.push((event as CustomEvent).detail));
+    try {
+      const from = view.body("/src");
+      await view.press(from);
+      await view.moveTo({ x: from.x + 60, y: from.y });
+      await userEvent.pointer({ target });
+      await view.release();
+      expect(dropped).toEqual([{ path: "/src" }]);
+      expect(view.editorStore.getGesture()).toBeNull();
+      expect(view.position("/src")).toEqual({ x: 100, y: 100 });
+      expect(view.editorStore.canUndo()).toBe(false);
+    } finally {
+      target.remove();
+    }
   });
 });
 
@@ -601,6 +627,74 @@ describe("network view: the Tab menu", () => {
   });
 });
 
+describe("network view: node shapes (ADR 0034)", () => {
+  /** Just inside a box's top-left corner: inside a rectangle (its flag strip), outside a hexagon. */
+  function cornerPoint(box: { x: number; y: number }): Point {
+    return { x: box.x + 3, y: box.y + 2 };
+  }
+
+  /** Clear network just left of a box. */
+  function besidePoint(box: { x: number; y: number }): Point {
+    return { x: box.x - 6, y: box.y + 2 };
+  }
+
+  it("Shift+Z opens the shape palette at the pointer; a click shapes the selected nodes in one undo step, drawn cut to the outline", async () => {
+    const view = mount();
+    await view.click(view.body("/flt"));
+    await view.moveTo(EMPTY);
+    const box = view.sceneNode("/flt").box;
+    const background = view.pixel(besidePoint(box));
+    expect(view.pixel(cornerPoint(box))).not.toEqual(background);
+    await userEvent.keyboard("{Shift>}Z{/Shift}");
+    const palette = view.palette();
+    if (palette === null) throw new Error("no palette");
+    expect(view.state().overlay).toEqual({ type: "shape-palette", at: EMPTY });
+    expect(palette.getAttribute("aria-label")).toBe("Node shape");
+    expect(Array.from(palette.querySelectorAll<HTMLElement>(".ln-palette-swatch")).map((cell) => cell.dataset["value"])).toEqual([
+      "rectangle",
+      "pill",
+      "hexagon",
+      "funnel-down",
+      "arrow-down",
+    ]);
+    expect(palette.querySelectorAll(".ln-palette-swatch svg path")).toHaveLength(5);
+    const hexagon = palette.querySelector<HTMLElement>('[data-value="hexagon"]');
+    if (hexagon === null) throw new Error("no hexagon");
+    await userEvent.click(hexagon);
+    expect(view.palette()).toBeNull();
+    expect(view.state().appearance).toEqual({ "/flt": { shape: "hexagon" } });
+    expect(document.activeElement).toBe(view.element);
+    expect(view.sceneNode("/flt").box).toEqual(box);
+    await expect.poll(() => view.pixel(cornerPoint(box))).toEqual(background);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.state().appearance).toEqual({});
+  });
+
+  it("Shape… in the node menu opens the palette; arrows and Enter pick in one row, Default takes the shape away", async () => {
+    const view = mount();
+    view.editorStore.dispatch({ type: "selection/set", nodes: ["/flt"] });
+    view.editorStore.dispatch({ type: "selection/shape", shape: "pill" });
+    await view.rightClick(view.body("/flt"));
+    const items = Array.from(view.element.querySelectorAll<HTMLElement>(".ln-context-item"));
+    const shape = items.find((item) => item.querySelector(".ln-context-label")?.textContent === "Shape…");
+    if (shape === undefined) throw new Error("no Shape… item");
+    expect(shape.querySelector(".ln-context-key")?.textContent).toBe("Shift+Z");
+    await userEvent.click(shape);
+    const palette = view.palette();
+    if (palette === null) throw new Error("no palette");
+    const marked = palette.querySelector<HTMLElement>('[aria-selected="true"]');
+    expect(marked?.dataset["value"]).toBe("pill");
+    expect(marked?.classList.contains("ln-highlight")).toBe(true);
+    await userEvent.keyboard("{ArrowRight}{ArrowDown}{Enter}");
+    expect(view.palette()).toBeNull();
+    expect(view.state().appearance).toEqual({ "/flt": { shape: "hexagon" } });
+    view.editorStore.dispatch({ type: "overlay/shape-palette", at: EMPTY });
+    await expect.poll(() => view.palette()).not.toBeNull();
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    expect(view.state().appearance).toEqual({});
+  });
+});
+
 describe("network view: messages", () => {
   it("shows a refusal as a toast marked as a problem", async () => {
     const view = mount();
@@ -616,5 +710,133 @@ describe("network view: messages", () => {
     expect(toast?.hidden).toBe(false);
     expect(toast?.textContent).toBe(view.messages[0]);
     expect(toast?.classList.contains("ln-problem")).toBe(true);
+  });
+});
+
+describe("network view: node colours (ADR 0033)", () => {
+  /** A point inside a node's box, clear of its flags, ports, edge and problem mark. */
+  function fillPoint(box: { x: number; y: number; width: number; height: number }): Point {
+    return { x: box.x + 90, y: box.y + box.height / 2 };
+  }
+
+  it("C opens the palette at the pointer; a swatch click colours the selected nodes in one undo step, drawn in the box", async () => {
+    const view = mount();
+    await view.click(view.body("/flt"));
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("c");
+    const palette = view.palette();
+    if (palette === null) throw new Error("no palette");
+    expect(view.state().overlay).toEqual({ type: "colour-palette", at: EMPTY });
+    expect(document.activeElement).toBe(palette);
+    const swatch = palette.querySelector<HTMLElement>('[data-value="#35587f"]');
+    if (swatch === null) throw new Error("no swatch");
+    await userEvent.click(swatch);
+    expect(view.palette()).toBeNull();
+    expect(view.state().overlay).toBeNull();
+    expect(view.state().appearance).toEqual({ "/flt": { colour: "#35587f" } });
+    expect(document.activeElement).toBe(view.element);
+    await expect.poll(() => view.pixel(fillPoint(view.sceneNode("/flt").box))).toEqual([0x35, 0x58, 0x7f, 255]);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.state().appearance).toEqual({});
+  });
+
+  it("Colour… in the node menu opens the palette; arrows and Enter pick, Default takes the colour away", async () => {
+    const view = mount();
+    view.editorStore.dispatch({ type: "selection/set", nodes: ["/flt"] });
+    view.editorStore.dispatch({ type: "selection/colour", colour: "#7a3b3b" });
+    await view.rightClick(view.body("/flt"));
+    const items = Array.from(view.element.querySelectorAll<HTMLElement>(".ln-context-item"));
+    const colour = items.find((item) => item.querySelector(".ln-context-label")?.textContent === "Colour…");
+    if (colour === undefined) throw new Error("no Colour… item");
+    expect(colour.querySelector(".ln-context-key")?.textContent).toBe("C");
+    await userEvent.click(colour);
+    const palette = view.palette();
+    if (palette === null) throw new Error("no palette");
+    // The node's colour is marked and highlighted; up from the first row is Default.
+    const marked = palette.querySelector<HTMLElement>('[aria-selected="true"]');
+    expect(marked?.dataset["value"]).toBe("#7a3b3b");
+    expect(marked?.classList.contains("ln-highlight")).toBe(true);
+    await userEvent.keyboard("{ArrowUp}{Enter}");
+    expect(view.palette()).toBeNull();
+    expect(view.state().appearance).toEqual({});
+  });
+
+  it("closes on Escape without a change, and C with nothing selected opens nothing but a note", async () => {
+    const view = mount();
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("c");
+    expect(view.palette()).toBeNull();
+    expect(view.toast()?.hidden).toBe(false);
+    await view.click(view.body("/flt"));
+    await view.moveTo(EMPTY);
+    await userEvent.keyboard("c");
+    expect(view.palette()).not.toBeNull();
+    await userEvent.keyboard("{ArrowRight}{Escape}");
+    expect(view.palette()).toBeNull();
+    expect(view.state().overlay).toBeNull();
+    expect(view.state().appearance).toEqual({});
+  });
+});
+
+describe("network view: node type icons (ADR 0032)", () => {
+  /** The test types with an icon id on the filter type. */
+  const iconTypes = createRegistry(
+    Object.values(subnetTypes).map((each) => (each.type === "test::filter::v1" ? { ...each, icon: "funnel" } : each)),
+  );
+
+  /** A canvas filled with one colour: a picture that is ready at once. */
+  function swatch(colour: string): HTMLCanvasElement {
+    const picture = document.createElement("canvas");
+    picture.width = 8;
+    picture.height = 8;
+    const context = picture.getContext("2d")!;
+    context.fillStyle = colour;
+    context.fillRect(0, 0, 8, 8);
+    return picture;
+  }
+
+  it("draws the host's picture inside the box of each node whose type names an icon, and none elsewhere", async () => {
+    const asked: string[] = [];
+    const view = mountTestView(sceneGraph(), sceneLayout, {}, [], {
+      types: iconTypes,
+      nodeIcon: (id) => {
+        asked.push(id);
+        return swatch("rgb(255, 0, 0)");
+      },
+    });
+    await expect.poll(() => view.pixel(centreOf(iconRect(view.sceneNode("/flt"))))).toEqual([255, 0, 0, 255]);
+    expect(view.pixel(centreOf(iconRect(view.sceneNode("/src"))))).not.toEqual([255, 0, 0, 255]);
+    expect(new Set(asked)).toEqual(new Set(["funnel"]));
+  });
+
+  it("draws an image still loading once it has loaded", async () => {
+    const image = new Image();
+    const view = mountTestView(sceneGraph(), sceneLayout, {}, [], { types: iconTypes, nodeIcon: () => image });
+    const centre = centreOf(iconRect(view.sceneNode("/flt")));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    expect(view.pixel(centre)).not.toEqual([0, 128, 0, 255]);
+    image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(0,128,0)"/></svg>')}`;
+    await expect.poll(() => view.pixel(centre)).toEqual([0, 128, 0, 255]);
+  });
+
+  it("draws no icon while text is left out (zoomed far out)", async () => {
+    const view = mountTestView(sceneGraph(), sceneLayout, {}, [], { types: iconTypes, nodeIcon: () => swatch("rgb(255, 0, 0)") });
+    view.editorStore.dispatch({ type: "view/zoom", at: { x: 0, y: 0 }, factor: MIN_TEXT_SCALE / 2 });
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    await new Promise((resolve) => requestAnimationFrame(resolve));
+    const icon = iconRect(view.sceneNode("/flt"));
+    expect(view.pixel({ x: icon.x + 2, y: icon.y + 2 })).not.toEqual([255, 0, 0, 255]);
+  });
+
+  it("shows the picture beside the type's label in the Tab menu, with an empty slot for a type without one", async () => {
+    const view = mountTestView(sceneGraph(), sceneLayout, {}, [], { types: iconTypes, nodeIcon: () => swatch("rgb(255, 0, 0)") });
+    await view.click(EMPTY);
+    await userEvent.keyboard("{Tab}");
+    const rows = Array.from(view.tabMenu()?.querySelectorAll<HTMLElement>(".ln-tab-item") ?? []);
+    const filter = rows.find((row) => row.textContent?.includes("filter"));
+    const source = rows.find((row) => row.textContent?.includes("source"));
+    expect(filter?.querySelector(".ln-tab-icon canvas")).not.toBeNull();
+    expect(source?.querySelector(".ln-tab-icon")).not.toBeNull();
+    expect(source?.querySelector(".ln-tab-icon canvas")).toBeNull();
   });
 });

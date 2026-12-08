@@ -6,6 +6,8 @@ import {
   bodyLook,
   boxLabel,
   collapseMark,
+  iconRect,
+  ICON_SIZE,
   lookKey,
   nameAt,
   nameRect,
@@ -17,7 +19,7 @@ import {
   showsText,
   wireLook,
 } from "./draw-look.js";
-import { NODE_WIDTH } from "./geometry.js";
+import { FLAG_SIDE_WIDTH, NODE_WIDTH } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, scene, type Scene, type SceneNode, type SceneWire } from "./scene.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
@@ -40,14 +42,14 @@ const plainNode = nodeAt(sceneOf(chain, chainLayout), "/f");
 
 describe("bodyLook", () => {
   it("draws a plain node in the node colour with a thin edge, lighter under the pointer", () => {
-    expect(bodyLook(plainNode, false, false)).toEqual({ fill: "node", edge: "nodeEdge", edgeWidth: 1 });
+    expect(bodyLook(plainNode, false, false)).toEqual({ fill: "node", edge: "nodeEdge", edgeWidth: 1, tint: null, lighten: false });
     expect(bodyLook(plainNode, false, true).fill).toBe("nodeHover");
   });
 
   it("edges a selected node light grey, the current one thicker in the accent, over a problem", () => {
     const selected: SceneNode = { ...plainNode, selected: true, problems: [{ type: "empty-input", path: "/f", input: 0 }] };
-    expect(bodyLook(selected, false, false)).toEqual({ fill: "node", edge: "selected", edgeWidth: 2 });
-    expect(bodyLook({ ...selected, current: true }, false, false)).toEqual({ fill: "node", edge: "accent", edgeWidth: 3.5 });
+    expect(bodyLook(selected, false, false)).toEqual({ fill: "node", edge: "selected", edgeWidth: 2, tint: null, lighten: false });
+    expect(bodyLook({ ...selected, current: true }, false, false)).toEqual({ fill: "node", edge: "accent", edgeWidth: 3.5, tint: null, lighten: false });
   });
 
   it("edges a node in the problem colour for an error, in the warning colour when all its problems are warnings", () => {
@@ -57,14 +59,24 @@ describe("bodyLook", () => {
     expect(problemColour({ ...plainNode, problems: [warning] })).toBe("warning");
     expect(problemColour({ ...plainNode, problems: [warning, error] })).toBe("problem");
     expect(problemColour({ ...plainNode, problems: [warning, { type: "empty-input", path: "/f", input: 0 }] })).toBe("problem");
-    expect(bodyLook({ ...plainNode, problems: [warning] }, false, false)).toEqual({ fill: "node", edge: "warning", edgeWidth: 2 });
-    expect(bodyLook({ ...plainNode, problems: [error] }, false, false)).toEqual({ fill: "node", edge: "problem", edgeWidth: 2 });
+    expect(bodyLook({ ...plainNode, problems: [warning] }, false, false)).toEqual({ fill: "node", edge: "warning", edgeWidth: 2, tint: null, lighten: false });
+    expect(bodyLook({ ...plainNode, problems: [error] }, false, false)).toEqual({ fill: "node", edge: "problem", edgeWidth: 2, tint: null, lighten: false });
   });
 
   it("fills by role and bypass over hover, and a visited node over all", () => {
-    expect(bodyLook({ ...plainNode, role: "subnet" }, false, true)).toEqual({ fill: "subnet", edge: "subnetEdge", edgeWidth: 1.5 });
+    expect(bodyLook({ ...plainNode, role: "subnet" }, false, true)).toEqual({ fill: "subnet", edge: "subnetEdge", edgeWidth: 1.5, tint: null, lighten: false });
     expect(bodyLook({ ...plainNode, role: "subnet-output", bypass: true }, false, false).fill).toBe("nodeBypassed");
-    expect(bodyLook({ ...plainNode, bypass: true }, true, true)).toEqual({ fill: "visited", edge: "accent", edgeWidth: 2 });
+    expect(bodyLook({ ...plainNode, bypass: true }, true, true)).toEqual({ fill: "visited", edge: "accent", edgeWidth: 2, tint: null, lighten: false });
+  });
+
+  it("tints a coloured node in its colour, lightened under the pointer; bypass and a visit keep their fill (ADR 0033)", () => {
+    const coloured: SceneNode = { ...plainNode, colour: "#35587f" };
+    expect(bodyLook(coloured, false, false)).toMatchObject({ tint: "#35587f", lighten: false, edge: "nodeEdge" });
+    expect(bodyLook(coloured, false, true)).toMatchObject({ tint: "#35587f", lighten: true });
+    expect(bodyLook({ ...coloured, selected: true }, false, false)).toMatchObject({ tint: "#35587f", edge: "selected" });
+    expect(bodyLook({ ...coloured, bypass: true }, false, false)).toMatchObject({ fill: "nodeBypassed", tint: null });
+    expect(bodyLook(coloured, true, false)).toMatchObject({ fill: "visited", tint: null });
+    expect(lookKey(bodyLook(coloured, false, false))).not.toBe(lookKey(bodyLook({ ...coloured, colour: "#7a3b3b" }, false, false)));
   });
 });
 
@@ -109,6 +121,16 @@ describe("text placement", () => {
     expect(mark.at.x).toBeLessThan(NODE_WIDTH);
     expect(mark.rect.x).toBeLessThanOrEqual(mark.at.x);
     expect(mark.rect.y).toBeLessThan(mark.at.y);
+  });
+
+  it("puts the icon inside the box, left of centre, past the left flags and clear of the problem mark (ADR 0032)", () => {
+    const icon = iconRect(plainNode);
+    expect(icon.width).toBe(ICON_SIZE);
+    expect(icon.height).toBe(ICON_SIZE);
+    expect(icon.x).toBeGreaterThanOrEqual(plainNode.box.x + FLAG_SIDE_WIDTH);
+    expect(icon.x + icon.width).toBeLessThan(plainNode.box.x + NODE_WIDTH / 2);
+    expect(icon.y - plainNode.box.y).toBe(plainNode.box.y + plainNode.box.height - (icon.y + icon.height));
+    expect(icon.x + icon.width).toBeLessThan(problemMark(plainNode).rect.x);
   });
 
   const rect = { x: 10, y: 20, width: 200, height: 100 };

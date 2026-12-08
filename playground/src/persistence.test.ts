@@ -60,6 +60,7 @@ const editorData: EditorData = {
       members: { "/hflip1": "box1", "/testsrc1": "box1" },
     },
   },
+  appearance: { "/hflip1": { colour: "#35587f" } },
   navigation: { network: "/", views: { "/": { x: 30, y: 40, scale: 0.8 } } },
 };
 
@@ -147,7 +148,7 @@ describe("persistSession / restoreSession", () => {
     });
     expect(restoreSession(storage, ffmpegTypes, sample)).toEqual({
       graph: chain(),
-      editor: { layout: { "/testsrc1": { x: 5, y: 6 } }, boxes: {}, navigation: { network: "/", views: { "/": { x: 1, y: 2, scale: 1 } } } },
+      editor: { layout: { "/testsrc1": { x: 5, y: 6 } }, boxes: {}, appearance: {}, navigation: { network: "/", views: { "/": { x: 1, y: 2, scale: 1 } } } },
       notice: null,
     });
   });
@@ -176,6 +177,7 @@ describe("asksForSave", () => {
     expect(asksForSave([{ type: "graph:replaced" }])).toBe(true);
     expect(asksForSave([{ type: "layout:changed", paths: ["/a"] }])).toBe(true);
     expect(asksForSave([{ type: "boxes:changed", networks: ["/"] }])).toBe(true);
+    expect(asksForSave([{ type: "appearance:changed", paths: ["/a"] }])).toBe(true);
     expect(asksForSave([{ type: "network:changed", network: "/sub1" }, { type: "selection:changed" }])).toBe(true);
     expect(asksForSave([{ type: "view:changed" }])).toBe(true);
   });

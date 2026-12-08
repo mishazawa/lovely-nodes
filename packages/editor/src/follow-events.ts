@@ -5,6 +5,7 @@ import { followBoxesAndNotesEvents } from "./boxes-notes-follow.js";
 import { fitEditorData } from "./editor-section.js";
 import { editorDataOf, type EditorState, type Overlay } from "./editor-state.js";
 import { followLayoutEvents } from "./layout.js";
+import { followAppearanceEvents } from "./node-appearance.js";
 import { followNavigation, isNetwork } from "./navigation.js";
 import { EMPTY_SELECTION } from "./scene.js";
 import { followSelection } from "./selection.js";
@@ -16,6 +17,7 @@ import { followSelection } from "./selection.js";
  *   `followLayoutEvents`, `followBoxesAndNotesEvents`, `followNavigation` and
  *   `followSelection` do (a rename re-keys, a delete keeps the position and
  *   drops the membership, a deleted current subnet sends the navigation up);
+ *   appearances as `followAppearanceEvents` does (a rename re-keys, a delete drops);
  * - the selected box or note and what is open over the network are dropped
  *   when the current network was left or what they name is gone; a node menu
  *   or a node's name editor follows the node's rename;
@@ -34,6 +36,7 @@ export function followEvents(
   if (events.some((event) => event.type === "graph:replaced")) return followReplace(state, graph);
   const layout = layoutEveryNetwork(graph, followLayoutEvents(state.layout, events));
   const boxes = followBoxesAndNotesEvents(state.boxes, events);
+  const appearance = followAppearanceEvents(state.appearance, events);
   const navigation = followNavigation(state.navigation, events, graph);
   const selection = followSelection(state.selection, events, graph, types);
   // A renamed current network is the same network; going up is leaving it.
@@ -43,6 +46,7 @@ export function followEvents(
   if (
     layout === state.layout &&
     boxes === state.boxes &&
+    appearance === state.appearance &&
     navigation === state.navigation &&
     selection === state.selection &&
     selectedItem === state.selectedItem &&
@@ -50,7 +54,7 @@ export function followEvents(
   ) {
     return state;
   }
-  return { layout, boxes, navigation, selection, selectedItem, overlay };
+  return { layout, boxes, appearance, navigation, selection, selectedItem, overlay };
 }
 
 function followReplace(state: EditorState, graph: Graph): EditorState {
@@ -59,6 +63,7 @@ function followReplace(state: EditorState, graph: Graph): EditorState {
   return {
     layout: layoutEveryNetwork(graph, fitted.layout),
     boxes: fitted.boxes,
+    appearance: fitted.appearance ?? {},
     navigation: { network, views: fitted.navigation.views },
     selection: EMPTY_SELECTION,
     selectedItem: null,
@@ -109,6 +114,7 @@ function followOverlay(
     if (path === null) return null;
     return path === overlay.path ? overlay : { ...overlay, path };
   }
+  if (overlay.type === "colour-palette" || overlay.type === "shape-palette") return overlay;
   const target = overlay.target;
   if (target.type === "node-name") {
     const path = followNode(target.path, events, graph);

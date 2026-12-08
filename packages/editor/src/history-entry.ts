@@ -14,13 +14,14 @@ import {
 } from "./history.js";
 import type { Layout } from "./layout.js";
 import { isNetwork } from "./navigation.js";
+import { appearanceChange, type AppearancePatch } from "./node-appearance.js";
 
 /**
  * The history entry of a one-shot step (ADR 0019): `graph` (the inverse core
  * returned, or null) and the editor change between the states before and
  * after the step, by what it touched: the positions and the networks `diff`
  * (the comparison that also makes the editor events) found changed. Null when
- * the step changed neither the graph nor positions, boxes or notes:
+ * the step changed neither the graph nor positions, boxes, notes or appearances:
  * navigation and selection are not in the history.
  */
 export function entryOfStep(
@@ -31,8 +32,10 @@ export function entryOfStep(
 ): HistoryEntry | null {
   const layout = diff.positions.length === 0 ? null : layoutChange(before.layout, after.layout, diff.positions);
   const boxes = diff.networks.length === 0 ? null : boxesChange(before.boxes, after.boxes, diff.networks);
-  if (graph === null && layout === null && boxes === null) return null;
-  return boxes === null ? { graph, layout } : { graph, layout, boxes };
+  const appearance = appearanceChange(before.appearance, after.appearance, diff.appearance);
+  if (graph === null && layout === null && boxes === null && appearance === null) return null;
+  const entry: HistoryEntry = boxes === null ? { graph, layout } : { graph, layout, boxes };
+  return appearance === null ? entry : { ...entry, appearance };
 }
 
 /** `layout` with `positions` put back, only for nodes `graph` has; `layout` itself when nothing changes. */
@@ -105,10 +108,18 @@ export function followHistoryRenames(history: History, events: readonly StoreEve
 function followEntry(entry: HistoryEntry, moved: ReadonlyMap<Path, Path>): HistoryEntry {
   const layout: LayoutChange | null =
     entry.layout === null ? null : { before: renameKeys(entry.layout.before, moved), after: renameKeys(entry.layout.after, moved) };
-  const followed: HistoryEntry = { graph: entry.graph, layout };
+  let followed: HistoryEntry = { ...entry, layout };
   const boxes = entry.boxes;
-  if (boxes === undefined || boxes === null) return followed;
-  return { ...followed, boxes: { before: renamePatch(boxes.before, moved), after: renamePatch(boxes.after, moved) } };
+  if (boxes !== undefined && boxes !== null) {
+    followed = { ...followed, boxes: { before: renamePatch(boxes.before, moved), after: renamePatch(boxes.after, moved) } };
+  }
+  const appearance = entry.appearance;
+  if (appearance !== undefined && appearance !== null) {
+    const before: AppearancePatch = renameKeys(appearance.before, moved);
+    const after: AppearancePatch = renameKeys(appearance.after, moved);
+    followed = { ...followed, appearance: { before, after } };
+  }
+  return followed;
 }
 
 function renamePatch(patch: BoxesPatch, moved: ReadonlyMap<Path, Path>): BoxesPatch {

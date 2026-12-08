@@ -98,6 +98,12 @@ describe("block areas in the scene (ADR 0030)", () => {
     expect(validate(unwired, types)).toEqual([]);
   });
 
+  it("takes its end's colour, or none for --ln-block (ADR 0033)", () => {
+    expect(scene(input(blockGraph())).blocks[0]?.colour).toBeNull();
+    const coloured = scene(input(blockGraph(), layout, { appearance: { "/end1": { colour: "#2f6b55" }, "/begin1": { colour: "#7a3b3b" } } }));
+    expect(coloured.blocks[0]?.colour).toBe("#2f6b55");
+  });
+
   it("is empty without blocks, and for an end no begin names", () => {
     const graph = blockGraph();
     expect(scene(input({ ...graph, nodes: { ...graph.nodes, "/begin1": blockNode(BEGIN, { block: "" }) } })).blocks).toEqual([]);

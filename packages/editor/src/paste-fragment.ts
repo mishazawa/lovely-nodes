@@ -234,6 +234,7 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
     case "int":
       return Number.isInteger(value);
     case "float":
+    case "color":
       return typeof value === "number" && Number.isFinite(value);
     case "string":
     case "menu":
@@ -243,6 +244,8 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
       return typeof value === "boolean";
     case "button":
     case "multi":
+    case "folder":
+    case "ramp":
       return false;
   }
 }

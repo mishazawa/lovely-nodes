@@ -1,6 +1,6 @@
 {
   "name": "@lovely-nodes/core",
-  "version": "0.5.2",
+  "version": "0.6.0",
   "description": "Headless model for Houdini-style node graphs: node types, commands with inverses, events, validation, versioned JSON. No dependencies; runs in the browser and Node.",
   "keywords": [
     "node-graph",

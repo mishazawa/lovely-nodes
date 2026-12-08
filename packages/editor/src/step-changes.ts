@@ -4,6 +4,7 @@ import type { BoxesAndNotes, NetworkBoxesAndNotes } from "./boxes-notes.js";
 import type { EditorState } from "./editor-state.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
+import { overlayAppearances } from "./node-appearance.js";
 
 /**
  * The state after a one-shot step: `followed` (the state before the step,
@@ -12,6 +13,7 @@ import type { Layout } from "./layout.js";
  * - the positions it set (by path: a planned position wins over the one a
  *   rename carried along, e.g. the children of an extracted subnet);
  * - the boxes and notes of each network it changed;
+ * - the appearance of each node it changed (by path);
  * - the navigation, the selection, the selected box or note and the overlay,
  *   each as the step left it when it changed it (in terms of the graph after
  *   the transaction, e.g. a new subnet selected).
@@ -21,6 +23,7 @@ import type { Layout } from "./layout.js";
 export function withStepChanges(before: EditorState, stepped: EditorState, followed: EditorState, graph: Graph): EditorState {
   const layout = layoutEveryNetwork(graph, overlayLayout(followed.layout, before.layout, stepped.layout));
   const boxes = overlayBoxes(followed.boxes, before.boxes, stepped.boxes);
+  const appearance = overlayAppearances(followed.appearance, before.appearance, stepped.appearance);
   const navigation = stepped.navigation === before.navigation ? followed.navigation : stepped.navigation;
   const selection = stepped.selection === before.selection ? followed.selection : stepped.selection;
   const selectedItem = stepped.selectedItem === before.selectedItem ? followed.selectedItem : stepped.selectedItem;
@@ -28,6 +31,7 @@ export function withStepChanges(before: EditorState, stepped: EditorState, follo
   if (
     layout === followed.layout &&
     boxes === followed.boxes &&
+    appearance === followed.appearance &&
     navigation === followed.navigation &&
     selection === followed.selection &&
     selectedItem === followed.selectedItem &&
@@ -35,7 +39,7 @@ export function withStepChanges(before: EditorState, stepped: EditorState, follo
   ) {
     return followed;
   }
-  return { layout, boxes, navigation, selection, selectedItem, overlay };
+  return { layout, boxes, appearance, navigation, selection, selectedItem, overlay };
 }
 
 function overlayLayout(followed: Layout, before: Layout, stepped: Layout): Layout {

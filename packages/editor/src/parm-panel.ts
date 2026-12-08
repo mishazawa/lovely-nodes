@@ -1,4 +1,23 @@
-import { nameOf, referenceTargetPath, type FlagName, type ParmValue, type Path } from "@lovely-nodes/core";
+import {
+  nameOf,
+  referenceTargetPath,
+  resolveNodePath,
+  type FlagName,
+  type HeldRampKey,
+  type NodeTypeRef,
+  type ParmValue,
+  type Path,
+} from "@lovely-nodes/core";
+import {
+  addRampKeyCommands,
+  cssColour,
+  rampCurvePoints,
+  rampDragParms,
+  rampGradientColours,
+  rampPointKey,
+  rampValueY,
+  rampViewRange,
+} from "./parm-ramp.js";
 import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorStore } from "./editor-store.js";
@@ -6,9 +25,15 @@ import type { Intent } from "./intents.js";
 import { parmFieldText, type PanelEdit } from "./parm-edit.js";
 import { parmContextMenu, type ParmMenuAction } from "./parm-context-menu.js";
 import { openParmContextMenu, type ParmContextMenu } from "./parm-context-menu-dom.js";
+import { colourPickCommands, swatchHex } from "./colour-swatch.js";
+import { NODE_DROP_DATA, NODE_DROP_EVENT } from "./node-drop.js";
+import { pickedNodePath } from "./node-picker.js";
+import { openNodePicker } from "./node-picker-dom.js";
 import { parmSetCommands, pastedParmValue, valueTemplateOf, valueWithoutExpression } from "./parm-paste.js";
 import {
   parmPanelModel,
+  type FolderMemory,
+  type PanelFolder,
   type PanelInput,
   type PanelParm,
   type PanelRow,
@@ -44,10 +69,31 @@ export type ParmPanelOptions = {
    * evaluate an expression).
    */
   readonly evaluateParm?: EvaluateParm;
+  /**
+   * The host's file chooser for a `string` parm whose template says `file`
+   * (ADR 0037), asked each time its browse button is pressed; the library opens
+   * no dialog itself. Without it such a parm is drawn as a plain text field.
+   */
+  readonly chooseFile?: ChooseFile;
 };
 
 /** The host's value of an expression a parm holds, or undefined when it has none. */
 export type EvaluateParm = (path: Path, parm: string) => ParmValue | undefined;
+
+/** What the browse button of a file parm asks the host (ADR 0037). */
+export type FileChoiceRequest = {
+  /** The node holding the parm. */
+  readonly path: Path;
+  readonly parm: string;
+  /** The text the parm holds; empty when it holds an expression. */
+  readonly current: string;
+};
+
+/**
+ * The host's file chooser (ADR 0037): resolves to the path to store, or null
+ * when the user cancelled. The pick is stored as a plain string, one undo entry.
+ */
+export type ChooseFile = (request: FileChoiceRequest) => Promise<string | null>;
 
 export type ParmPanel = {
   /** Removes listeners and the panel's content; a slider or ladder drag under way is completed first. */
@@ -62,11 +108,34 @@ export type ParmPanel = {
 type LocalDrag =
   | { readonly kind: "slider" }
   | {
+      /** A ramp key being dragged (ADR 0042): the editor redrawn in place as it moves, the panel not. */
+      readonly kind: "ramp";
+      readonly svg: SVGSVGElement;
+      readonly ramp: RampPanelRow;
+      readonly index: number;
+      readonly range: readonly [number, number];
+      readonly rect: DOMRect;
+      keys: HeldRampKey[];
+    }
+  | {
       readonly kind: "ladder";
       ladder: Ladder;
       readonly overlay: LadderOverlay;
       readonly controls: readonly HTMLInputElement[];
     };
+
+type RampPanelRow = Extract<PanelRow, { kind: "ramp" }>;
+
+/** What the panel remembers per node type, none of it saved or undone. */
+type PanelMemory = { tabs: Record<string, string>; open: Record<string, boolean>; rampKeys: Record<string, number> };
+
+const SVG_NS = "http://www.w3.org/2000/svg";
+/** The ramp editor's height: a float ramp's curve, a colour ramp's gradient strip with its keys below. */
+const RAMP_HEIGHT = { float: 72, color: 40 } as const;
+/** Space above and below a float ramp's curve, so a key at 0 or 1 is drawn whole. */
+const RAMP_PAD = 6;
+/** A colour ramp's gradient strip height; its keys sit below it. */
+const RAMP_STRIP = 24;
 
 /** One multi-line field's look kept across a redraw, by its `data-field`. */
 type TextareaLook = {
@@ -152,6 +221,22 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * Expression): drawn as a text field until it commits, is left or Escape.
    */
   let expressionEditor: string | null = null;
+  /**
+   * The open tab of each row of tabs and the open or closed state of each
+   * collapsible folder, per node type (ADR 0040): kept while the panel lives,
+   * never saved or undone.
+   */
+  const folderMemories = new Map<NodeTypeRef, PanelMemory>();
+
+  /** What the panel remembers of a node type: open tabs and folders (ADR 0040), each ramp's selected key (ADR 0042). */
+  function folderMemoryOf(nodeType: NodeTypeRef): PanelMemory {
+    let memory = folderMemories.get(nodeType);
+    if (memory === undefined) {
+      memory = { tabs: {}, open: {}, rampKeys: {} };
+      folderMemories.set(nodeType, memory);
+    }
+    return memory;
+  }
 
   function render(): void {
     renderPending = false;
@@ -159,7 +244,14 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const focused = focusedField();
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
-    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
+    const shownType = selected.current === null ? undefined : graph.nodes[selected.current]?.type;
+    const memory = shownType === undefined ? undefined : folderMemoryOf(shownType);
+    const folders: FolderMemory | undefined = memory;
+    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems(), {
+      folders,
+      evaluateParm: options.evaluateParm,
+      rampKeys: memory?.rampKeys,
+    });
     const sameNode = model !== null && model.path === shownPath;
     // A host menu, a context menu and an expression being typed belong to the node they opened on.
     if (!sameNode) {
@@ -360,11 +452,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
-    model.rows.forEach((panelRow, index) => {
-      const tableRow = parmTableRow(model.path, panelRow);
-      if (index === 0) tableRow.classList.add("ln-section");
-      table.append(tableRow);
-    });
+    const parmRows = model.rows.flatMap((panelRow) => parmTableRows(model.path, model.nodeType, panelRow, 0));
+    parmRows[0]?.classList.add("ln-section");
+    table.append(...parmRows);
 
     const content: HTMLElement[] = [...header, table];
     if (model.extractable) content.push(extractButton(model.path));
@@ -383,8 +473,286 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return content;
   }
 
+  /**
+   * The table rows of one panel row, `depth` folders deep (ADR 0040): a row of
+   * tabs or a folder's head, then the rows of the open tab or of the folder when
+   * it is open, one level deeper; any other row is one table row.
+   */
+  function parmTableRows(path: Path, nodeType: NodeTypeRef, panelRow: PanelRow, depth: number): HTMLTableRowElement[] {
+    let head: HTMLTableRowElement;
+    let inside: readonly PanelRow[] = [];
+    if (panelRow.kind === "ramp") {
+      const heads = [rampRow(path, nodeType, panelRow), rampKeyHead(path, nodeType, panelRow)];
+      for (const tableRow of heads) indent(tableRow, depth);
+      return [...heads, ...panelRow.rows.flatMap((inner) => parmTableRows(path, nodeType, inner, depth))];
+    }
+    if (panelRow.kind === "tabs") {
+      head = tabsRow(nodeType, panelRow);
+      inside = panelRow.tabs.find((tab) => tab.open)?.rows ?? [];
+    } else if (panelRow.kind === "folder") {
+      head = folderHead(nodeType, panelRow.folder);
+      if (panelRow.folder.open) inside = panelRow.folder.rows;
+    } else {
+      head = parmTableRow(path, panelRow);
+    }
+    indent(head, depth);
+    return [head, ...inside.flatMap((inner) => parmTableRows(path, nodeType, inner, depth + 1))];
+  }
+
+  /** A row `depth` folders deep carries a line on its left, indented per level (ADR 0040). */
+  function indent(tableRow: HTMLTableRowElement, depth: number): void {
+    if (depth === 0) return;
+    tableRow.classList.add("ln-in-folder");
+    tableRow.style.setProperty("--ln-depth", String(depth));
+  }
+
+  /**
+   * A ramp's editor (ADR 0042): the curve or gradient with its keys as handles.
+   * A press on a key selects it and drags it (the parm gesture over its position,
+   * and its value for a float ramp: live, one entry); a press elsewhere adds a key
+   * there (one entry); Delete or Backspace removes the selected key, never the last.
+   */
+  function rampRow(path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow): HTMLTableRowElement {
+    const svg = document.createElementNS(SVG_NS, "svg");
+    svg.classList.add("ln-ramp");
+    if (ramp.disabled) svg.classList.add("ln-ramp-disabled");
+    svg.setAttribute("height", String(RAMP_HEIGHT[ramp.ramp]));
+    svg.setAttribute("role", "img");
+    svg.setAttribute("aria-label", `${ramp.label}: ${ramp.count.value === null ? 0 : String(ramp.count.value)} keys`);
+    svg.dataset["field"] = `ramp-${ramp.name}`;
+    if (!ramp.disabled) svg.setAttribute("tabindex", "0");
+    drawRamp(svg, ramp, ramp.keys, rampViewRange(ramp.keys));
+    if (!ramp.disabled) {
+      svg.addEventListener("pointerdown", (event) => onRampPress(event, path, nodeType, ramp, svg));
+      svg.addEventListener("keydown", (event) => {
+        if (event.key !== "Delete" && event.key !== "Backspace") return;
+        event.preventDefault();
+        removeRampKey(path, nodeType, ramp);
+      });
+    }
+    const wrapper = document.createElement("div");
+    wrapper.className = "ln-ramp-wrapper";
+    wrapper.append(svg);
+    const tableRow = row(ramp.label, wrapper);
+    tableRow.classList.add("ln-ramp-row");
+    markSeverity(tableRow, ramp.severity);
+    showHelp(tableRow, ramp.label, ramp.help);
+    if (ramp.disabled) tableRow.classList.add("ln-parm-disabled");
+    return tableRow;
+  }
+
+  /** Draws the curve or the gradient and the keys of `keys` into `svg`, replacing what it held. */
+  function drawRamp(svg: SVGSVGElement, ramp: RampPanelRow, keys: readonly HeldRampKey[], range: readonly [number, number]): void {
+    const height = RAMP_HEIGHT[ramp.ramp];
+    const parts: SVGElement[] = [];
+    const area = document.createElementNS(SVG_NS, "svg");
+    area.setAttribute("x", "0");
+    area.setAttribute("width", "100%");
+    area.setAttribute("preserveAspectRatio", "none");
+    if (ramp.ramp === "float") {
+      area.setAttribute("y", String(RAMP_PAD));
+      area.setAttribute("height", String(height - 2 * RAMP_PAD));
+      area.setAttribute("viewBox", "0 0 1 1");
+      const curve = document.createElementNS(SVG_NS, "polyline");
+      curve.classList.add("ln-ramp-curve");
+      curve.setAttribute("points", rampCurvePoints(keys, range));
+      curve.setAttribute("vector-effect", "non-scaling-stroke");
+      area.append(curve);
+    } else {
+      const colours = rampGradientColours(keys);
+      area.setAttribute("y", "0");
+      area.setAttribute("height", String(RAMP_STRIP));
+      area.setAttribute("viewBox", `0 0 ${String(colours.length)} 1`);
+      colours.forEach((colour, cell) => {
+        const rect = document.createElementNS(SVG_NS, "rect");
+        rect.setAttribute("x", String(cell));
+        rect.setAttribute("width", "1.05");
+        rect.setAttribute("height", "1");
+        rect.setAttribute("fill", colour);
+        area.append(rect);
+      });
+    }
+    parts.push(area);
+    for (const key of keys) {
+      const handle = document.createElementNS(SVG_NS, "circle");
+      handle.classList.add("ln-ramp-key");
+      if (key.index === ramp.selected) handle.classList.add("ln-ramp-key-selected");
+      handle.dataset["key"] = String(key.index);
+      handle.setAttribute("cx", `${String(Math.min(Math.max(key.pos, 0), 1) * 100)}%`);
+      const value = key.value;
+      const y = typeof value === "number" ? RAMP_PAD + rampValueY(value, range) * (height - 2 * RAMP_PAD) : RAMP_STRIP + (height - RAMP_STRIP) / 2;
+      handle.setAttribute("cy", String(y));
+      handle.setAttribute("r", "5");
+      if (typeof value !== "number") handle.setAttribute("fill", cssColour(value));
+      parts.push(handle);
+    }
+    svg.replaceChildren(...parts);
+  }
+
+  function onRampPress(event: PointerEvent, path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow, svg: SVGSVGElement): void {
+    if (event.button !== 0 || local !== null) return;
+    event.preventDefault();
+    svg.focus({ preventScroll: true });
+    const rect = svg.getBoundingClientRect();
+    const range = rampViewRange(ramp.keys);
+    const key = event.target instanceof Element ? event.target.getAttribute("data-key") : null;
+    const memory = folderMemoryOf(nodeType);
+    if (key !== null) {
+      const index = Number(key);
+      memory.rampKeys[ramp.name] = index;
+      drawRamp(svg, { ...ramp, selected: index }, ramp.keys, range);
+      const drag: LocalDrag = { kind: "ramp", svg, ramp: { ...ramp, selected: index }, index, range, rect, keys: [...ramp.keys] };
+      if (!startDrag(drag, path, rampDragParms(ramp.name, ramp.ramp, index))) return;
+      document.addEventListener("pointermove", onRampMove);
+      document.addEventListener("pointerup", onRampUp);
+      return;
+    }
+    const point = rampPoint(event, rect, ramp.ramp, range);
+    const count = typeof ramp.count.value === "number" ? ramp.count.value : 0;
+    memory.rampKeys[ramp.name] = count + 1;
+    const commands = addRampKeyCommands(pathNow(path), { name: ramp.name, ramp: ramp.ramp, keys: ramp.keys, count }, point.pos, point.value);
+    editorStore.dispatch({ type: "graph/edit", commands });
+  }
+
+  /** The key a pointer in the ramp editor means, from the editor's box at the press. */
+  function rampPoint(event: PointerEvent, rect: DOMRect, kind: "float" | "color", range: readonly [number, number]): { pos: number; value: number } {
+    const x = rect.width === 0 ? 0 : (event.clientX - rect.left) / rect.width;
+    const inner = rect.height - 2 * RAMP_PAD;
+    const y = kind === "float" && inner > 0 ? (event.clientY - rect.top - RAMP_PAD) / inner : 0.5;
+    return rampPointKey(x, y, range);
+  }
+
+  function onRampMove(event: PointerEvent): void {
+    if (local === null || local.kind !== "ramp") return;
+    const drag = local;
+    const point = rampPoint(event, drag.rect, drag.ramp.ramp, drag.range);
+    drag.keys = drag.keys.map((key) =>
+      key.index !== drag.index ? key : { ...key, pos: point.pos, value: drag.ramp.ramp === "float" ? point.value : key.value },
+    );
+    drawRamp(drag.svg, drag.ramp, drag.keys, drag.range);
+    const inputs = drag.ramp.ramp === "float" ? [String(point.pos), String(point.value)] : [String(point.pos)];
+    editorStore.dispatch({ type: "parm/drag-step", inputs });
+  }
+
+  function onRampUp(event: PointerEvent): void {
+    if (event.button === 0) endDrag();
+  }
+
+  /** Removes the selected key (`multiparm/remove`, one entry); the last key stays. */
+  function removeRampKey(path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow): void {
+    const count = typeof ramp.count.value === "number" ? ramp.count.value : 0;
+    if (ramp.disabled || count <= 1 || ramp.selected === 0) return;
+    folderMemoryOf(nodeType).rampKeys[ramp.name] = Math.max(1, ramp.selected - 1);
+    editorStore.dispatch({ type: "graph/edit", commands: [{ type: "multiparm/remove", path: pathNow(path), parm: ramp.name, index: ramp.selected }] });
+  }
+
+  /** The selected key's head: its number of all, the previous and next key, and remove. */
+  function rampKeyHead(path: Path, nodeType: NodeTypeRef, ramp: RampPanelRow): HTMLTableRowElement {
+    const count = typeof ramp.count.value === "number" ? ramp.count.value : 0;
+    const number = document.createElement("span");
+    number.className = "ln-instance-number";
+    number.textContent = count === 0 ? "No keys" : `Key ${String(ramp.selected)} of ${String(count)}`;
+    const step = (key: string, text: string, title: string, to: number): HTMLButtonElement => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-multi-button";
+      button.textContent = text;
+      button.title = title;
+      button.dataset["field"] = `ramp-${ramp.name}-${key}`;
+      button.disabled = to < 1 || to > count;
+      button.addEventListener("click", () => {
+        folderMemoryOf(nodeType).rampKeys[ramp.name] = to;
+        scheduleRender();
+      });
+      return button;
+    };
+    const remove = document.createElement("button");
+    remove.type = "button";
+    remove.className = "ln-multi-button";
+    remove.textContent = "×";
+    remove.title = "Remove this key";
+    remove.dataset["field"] = `ramp-${ramp.name}-remove`;
+    remove.disabled = ramp.disabled || count <= 1;
+    remove.addEventListener("click", () => removeRampKey(path, nodeType, ramp));
+    const head = row(
+      "",
+      step("previous", "‹", "Previous key", ramp.selected - 1),
+      number,
+      step("next", "›", "Next key", ramp.selected + 1),
+      remove,
+    );
+    head.classList.add("ln-ramp-key-head");
+    return head;
+  }
+
+  /** A row of tabs (ADR 0040): one button per folder; a click opens it and the panel remembers it for the node type. */
+  function tabsRow(nodeType: NodeTypeRef, panelRow: Extract<PanelRow, { kind: "tabs" }>): HTMLTableRowElement {
+    const bar = document.createElement("div");
+    bar.className = "ln-tabs";
+    bar.setAttribute("role", "tablist");
+    for (const tab of panelRow.tabs) {
+      const button = folderButton(tab, "ln-tab");
+      button.setAttribute("role", "tab");
+      button.setAttribute("aria-selected", String(tab.open));
+      if (tab.open) button.classList.add("ln-tab-open");
+      button.addEventListener("click", () => {
+        folderMemoryOf(nodeType).tabs[panelRow.key] = tab.name;
+        scheduleRender();
+      });
+      bar.append(button);
+    }
+    return wideRow(bar, "ln-tabs-row");
+  }
+
+  /** A folder's head (ADR 0040): a collapsible one's button opens or closes it, a simple one's title stays. */
+  function folderHead(nodeType: NodeTypeRef, folder: PanelFolder): HTMLTableRowElement {
+    if (folder.style !== "collapsible") {
+      const title = document.createElement("span");
+      title.className = "ln-folder-title";
+      title.textContent = folder.label;
+      if (folder.help !== null) title.title = folder.help;
+      markFolderSeverity(title, folder);
+      return wideRow(title, "ln-folder-head ln-folder-simple");
+    }
+    const button = folderButton(folder, "ln-folder-toggle");
+    button.textContent = `${folder.open ? "▾" : "▸"} ${folder.label}`;
+    button.setAttribute("aria-expanded", String(folder.open));
+    button.addEventListener("click", () => {
+      folderMemoryOf(nodeType).open[folder.name] = !folder.open;
+      scheduleRender();
+    });
+    return wideRow(button, "ln-folder-head");
+  }
+
+  function folderButton(folder: PanelFolder, className: string): HTMLButtonElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = className;
+    button.textContent = folder.label;
+    button.dataset["field"] = `folder-${folder.name}`;
+    if (folder.help !== null) button.title = folder.help;
+    markFolderSeverity(button, folder);
+    return button;
+  }
+
+  /** A closed folder must not hide a problem: its tab or head takes the colour of the worst one inside. */
+  function markFolderSeverity(element: HTMLElement, folder: PanelFolder): void {
+    if (folder.severity !== null) element.classList.add(folder.severity === "error" ? "ln-folder-error" : "ln-folder-warning");
+  }
+
+  /** A row whose one cell spans the label and field columns. */
+  function wideRow(content: HTMLElement, className: string): HTMLTableRowElement {
+    const tr = document.createElement("tr");
+    tr.className = className;
+    const cell = document.createElement("td");
+    cell.colSpan = 2;
+    cell.append(content);
+    tr.append(cell);
+    return tr;
+  }
+
   /** One row of the parm table (ADR 0029): a parm, a tuple, a multiparm's count or an instance head. */
-  function parmTableRow(path: Path, panelRow: PanelRow): HTMLTableRowElement {
+  function parmTableRow(path: Path, panelRow: Exclude<PanelRow, { kind: "tabs" | "folder" | "ramp" }>): HTMLTableRowElement {
     switch (panelRow.kind) {
       case "parm":
         return parmRow(path, panelRow.parm);
@@ -395,7 +763,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
         return countRow;
       }
       case "instance":
-        return instanceRow(path, panelRow.multi, panelRow.index);
+        return instanceRow(path, panelRow.multi, panelRow.index, panelRow.disabled);
       case "tuple":
         return tupleRow(path, panelRow);
     }
@@ -404,9 +772,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function parmRow(path: Path, parm: PanelParm): HTMLTableRowElement {
     // A button carries its label itself, as in Houdini; its label cell stays empty.
     const parmRow = parm.kind === "button" ? row("", buttonField(path, parm)) : row(parm.label, parmField(path, parm));
-    if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, path, parm.name));
+    if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, path, parm.name, parm.disabled));
     markSeverity(parmRow, parm.severity);
     if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
+    if (parm.disabled) parmRow.classList.add("ln-parm-disabled");
     if (parm.multiline) parmRow.classList.add("ln-multiline");
     return parmRow;
   }
@@ -424,10 +793,32 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const wrapper = document.createElement("span");
     wrapper.className = "ln-tuple";
     wrapper.append(...fields);
+    if (tuple.color) wrapper.append(colourSwatch(path, tuple));
     const tupleRow = row(tuple.label, wrapper);
     markSeverity(tupleRow, tuple.severity);
+    if (tuple.parms.every((parm) => parm.disabled)) tupleRow.classList.add("ln-tuple-disabled");
     showHelp(tupleRow, tuple.label, tuple.help);
     return tupleRow;
+  }
+
+  /**
+   * A colour's swatch (ADR 0036): the browser's colour input, showing the red,
+   * green and blue the components hold; a pick sets them in one `graph/edit`, so
+   * one undo entry, when the picker is closed (`change`), never while it is open.
+   */
+  function colourSwatch(path: Path, tuple: Extract<PanelRow, { kind: "tuple" }>): HTMLInputElement {
+    const swatch = document.createElement("input");
+    swatch.type = "color";
+    swatch.className = "ln-swatch";
+    swatch.value = swatchHex(tuple.parms.map((parm) => parm.value ?? 0));
+    swatch.title = "Pick a colour";
+    swatch.dataset["field"] = `swatch-${tuple.name}`;
+    swatch.disabled = tuple.parms.some((parm) => parm.readOnly);
+    swatch.addEventListener("change", () => {
+      const commands = colourPickCommands(editorStore.getGraph(), types, pathNow(path), tuple.name, swatch.value);
+      if (commands !== null) editorStore.dispatch({ type: "graph/edit", commands });
+    });
+    return swatch;
   }
 
   function tupleComponent(path: Path, parm: PanelParm): HTMLElement {
@@ -439,7 +830,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const field = editableField(path, parm, input);
     input.addEventListener("contextmenu", (event) => {
       event.stopPropagation();
-      openParmActions(event, path, parm.name);
+      openParmActions(event, path, parm.name, parm.disabled);
     });
     if (parm.expression === null) {
       input.addEventListener("pointerdown", (event) => onLadderPress(event, path, parm, [input]));
@@ -478,7 +869,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * here, this one and the later ones moving up) and remove (`multiparm/insert`,
    * `multiparm/remove`; references to the renumbered parms follow).
    */
-  function instanceRow(path: Path, multi: string, index: number): HTMLTableRowElement {
+  function instanceRow(path: Path, multi: string, index: number, disabled: boolean): HTMLTableRowElement {
     const number = document.createElement("span");
     number.className = "ln-instance-number";
     number.textContent = String(index);
@@ -493,6 +884,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       button.textContent = text;
       button.title = title;
       button.dataset["field"] = `instance-${key}-${multi}-${index}`;
+      button.disabled = disabled;
       button.addEventListener("click", () => {
         editorStore.dispatch({ type: "graph/edit", commands: [{ type, path: pathNow(path), parm: multi, index }] });
       });
@@ -613,6 +1005,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     button.textContent = parm.label;
     if (parm.help !== null) button.title = parm.help;
     button.dataset["field"] = `parm-${parm.name}`;
+    button.disabled = parm.disabled;
     button.addEventListener("click", () => {
       editorStore.dispatch({ type: "parm/press", path: pathNow(path), parm: parm.name });
     });
@@ -621,11 +1014,46 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
     const field = valueField(path, parm);
-    if (parm.hostMenu === null || options.parmMenuItems === undefined || parm.readOnly) return field;
+    if (parm.readOnly) return field;
+    const buttons: HTMLElement[] = [];
+    if (parm.hostMenu !== null && options.parmMenuItems !== undefined) buttons.push(menuButton(path, parm));
+    if (parm.file && options.chooseFile !== undefined) buttons.push(fileButton(path, parm, options.chooseFile));
+    if (parm.kind === "node") {
+      takeNodeDrops(path, parm, field);
+      buttons.push(nodePickerButton(path, parm));
+    }
+    if (buttons.length === 0) return field;
     const wrapper = document.createElement("span");
     wrapper.className = "ln-menu-field";
-    wrapper.append(field, menuButton(path, parm));
+    wrapper.append(field, ...buttons);
     return wrapper;
+  }
+
+  /**
+   * The browse button beside a file parm (ADR 0037): a click asks the host's
+   * chooser for a file, starting from what the parm holds; the path it resolves
+   * to is one `parm/edit` of that text as a literal (a backticked path stays a
+   * path), so one undo entry. A cancel (null), a refusal or a node gone by then
+   * changes nothing.
+   */
+  function fileButton(path: Path, parm: PanelParm, chooseFile: ChooseFile): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-menu-button";
+    button.textContent = "…";
+    button.title = "Choose a file";
+    button.dataset["field"] = `file-${parm.name}`;
+    button.addEventListener("click", () => {
+      const at = pathNow(path);
+      chooseFile({ path: at, parm: parm.name, current: textHeld(at, parm.name) ?? "" }).then(
+        (chosen) => {
+          if (chosen === null || editorStore.getGraph().nodes[pathNow(path)] === undefined) return;
+          apply(path, { kind: "parm", parm: parm.name, input: parmFieldText("string", chosen) });
+        },
+        () => undefined,
+      );
+    });
+    return button;
   }
 
   /**
@@ -669,6 +1097,65 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return button;
   }
 
+  /**
+   * The picker button beside a `node` parm (ADR 0038): a click opens the graph's
+   * nodes as a searchable tree (`openNodePicker`), narrowed to the template's
+   * `nodeTypes`; another click closes it. A pick writes the path from the holder
+   * to the node (`pickedNodePath`) as one `parm/edit`, so one undo entry.
+   */
+  function nodePickerButton(path: Path, parm: PanelParm): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-menu-button";
+    button.textContent = "⌖";
+    button.title = "Pick a node";
+    button.setAttribute("aria-haspopup", "listbox");
+    button.dataset["field"] = `pick-${parm.name}`;
+    button.addEventListener("click", () => {
+      const wasOpen = parmMenu?.parm === parm.name;
+      parmMenu?.menu.close();
+      if (wasOpen) return;
+      const holder = pathNow(path);
+      const held = textHeld(holder, parm.name);
+      const picker = openNodePicker({
+        anchor: button,
+        graph: editorStore.getGraph(),
+        ...(parm.nodeTypes === null ? {} : { nodeTypes: parm.nodeTypes }),
+        current: held === null || held === "" ? null : resolveNodePath(holder, held),
+        onPick(target) {
+          writeNodePath(path, parm.name, target);
+        },
+        onClose() {
+          if (parmMenu?.menu === picker) parmMenu = null;
+          const active = document.activeElement;
+          if (active !== null && active !== document.body) return;
+          element.querySelector<HTMLElement>(`[data-field="pick-${parm.name}"]`)?.focus({ preventScroll: true });
+        },
+      });
+      parmMenu = { menu: picker, parm: parm.name };
+    });
+    return button;
+  }
+
+  /**
+   * Makes a `node` parm's field a drop target for nodes dragged from the network
+   * view (ADR 0038): the view sends `ln-node-drop` with the node's path, and the
+   * field writes the path to it, as a pick does.
+   */
+  function takeNodeDrops(path: Path, parm: PanelParm, field: HTMLElement): void {
+    field.dataset[NODE_DROP_DATA] = parm.name;
+    field.addEventListener(NODE_DROP_EVENT, (event) => {
+      if (event instanceof CustomEvent && typeof event.detail?.path === "string") writeNodePath(path, parm.name, event.detail.path);
+    });
+  }
+
+  /** Sets the `node` parm `parm` of the node shown as `builtFor` to the path from it to `target`, one `parm/edit`. */
+  function writeNodePath(builtFor: Path, parm: string, target: Path): void {
+    const holder = pathNow(builtFor);
+    if (editorStore.getGraph().nodes[holder] === undefined) return;
+    apply(builtFor, { kind: "parm", parm, input: parmFieldText("node", pickedNodePath(holder, target)) });
+  }
+
   /** The text a string parm holds now; null for an expression or a missing node. */
   function textHeld(path: Path, parm: string): string | null {
     const value = editorStore.getGraph().nodes[path]?.parms[parm];
@@ -680,11 +1167,13 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * (`parmContextMenu`): copy the parm, paste a reference to the copied one or
    * its value, type an expression, delete one, revert to the default.
    */
-  function openParmActions(event: MouseEvent, builtFor: Path, parm: string): void {
+  /** A parm's context menu; a disabled parm (ADR 0041) can only be copied. */
+  function openParmActions(event: MouseEvent, builtFor: Path, parm: string, disabled: boolean): void {
     event.preventDefault();
     contextMenu?.close();
     const path = pathNow(builtFor);
-    const rows = parmContextMenu(editorStore.getGraph(), types, path, parm, editorStore.getCopiedParm());
+    const all = parmContextMenu(editorStore.getGraph(), types, path, parm, editorStore.getCopiedParm());
+    const rows = disabled ? all.map((menuRow) => (menuRow.action === "copy" ? menuRow : { ...menuRow, enabled: false })) : all;
     if (rows.length === 0) return;
     const menu = openParmContextMenu({
       document,
@@ -824,9 +1313,11 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * false (the drag dropped, the panel redrawn) when the store refused it.
    * While it runs, Esc, a pointer cancel and the window losing focus cancel it.
    */
-  function startDrag(drag: LocalDrag, path: Path, parm: string): boolean {
+  function startDrag(drag: LocalDrag, path: Path, parm: string | readonly string[]): boolean {
     local = drag;
-    editorStore.dispatch({ type: "parm/drag-start", path: pathNow(path), parm });
+    editorStore.dispatch(
+      typeof parm === "string" ? { type: "parm/drag-start", path: pathNow(path), parm } : { type: "parm/drag-start", path: pathNow(path), parms: parm },
+    );
     if (!parmGestureRuns()) {
       settle();
       return false;
@@ -876,6 +1367,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     document.removeEventListener("pointercancel", cancelDrag);
     document.removeEventListener("pointermove", onLadderMove);
     document.removeEventListener("pointerup", onLadderUp);
+    document.removeEventListener("pointermove", onRampMove);
+    document.removeEventListener("pointerup", onRampUp);
     if (ended.kind === "ladder") ended.overlay.remove();
     render();
   }
@@ -920,9 +1413,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       field.title = parm.problems.map(describeProblem).join("\n");
     }
     if (parm.readOnly) {
-      // Fixed at creation: `parm/set` refuses it, so it is shown but cannot change.
+      // Fixed at creation (`parm/set` refuses it), or its Disable When holds (ADR 0041): shown but cannot change.
       field.disabled = true;
-      field.title = "Set when the node was created";
+      if (!parm.disabled) field.title = "Set when the node was created";
       return field;
     }
     field.addEventListener("change", () => {

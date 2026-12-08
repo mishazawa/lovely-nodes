@@ -53,7 +53,9 @@ export const FLAG_TOOLTIPS: { readonly [flag in FlagName]: string } = {
 /**
  * The tooltip at `point` (network space), or null: what a flag does
  * (`FLAG_TOOLTIPS`, none when `options.flags` is false), a port's
- * number (`input 1 (required)`, `output 0`), a multi-input bar's wires, and the
+ * number (`input 1 (required)`, `output 0`), a multi-input bar's wires, each
+ * after the port's label when it has one (`Main (input 0, required)`) and
+ * followed by its help on the next line, and the
  * problems of a node over its problem mark or of a dot over its circle (the
  * kind of each, and the message of one the host supplied).
  */
@@ -65,20 +67,36 @@ export function tooltipAt(scene: Scene, point: Point, options: { readonly flags:
   switch (hit.kind) {
     case "flag":
       return options.flags ? FLAG_TOOLTIPS[hit.flag] : null;
-    case "output":
-      return `output ${hit.output}`;
+    case "output": {
+      const port = node.outputs[hit.output];
+      return portTooltip(port?.label ?? null, port?.help ?? null, [`output ${hit.output}`]);
+    }
     case "input": {
       const port = node.inputs[hit.input];
       if (port === undefined) return null;
-      return `input ${port.number ?? port.index}${port.required ? " (required)" : ""}`;
+      const where = [`input ${port.number ?? port.index}`];
+      if (port.required) where.push("required");
+      return portTooltip(port.label, port.help, where);
     }
     case "multi-input": {
       const multi = node.multiInput;
-      return multi === null ? null : `inputs ${multi.first}+ (${multi.count} wired)`;
+      if (multi === null) return null;
+      return portTooltip(multi.label, multi.help, [`inputs ${multi.first}+`, `${multi.count} wired`]);
     }
     case "node":
       return problemTooltip(node, point);
   }
+}
+
+/**
+ * A port's tooltip from where it is (`input 0`, `required`): without a label
+ * `input 0 (required)`, with one `Main (input 0, required)`; its help, if any,
+ * on the next line.
+ */
+function portTooltip(label: string | null, help: string | null, where: readonly string[]): string {
+  const [first, ...rest] = where;
+  const line = label === null ? `${first}${rest.length === 0 ? "" : ` (${rest.join(", ")})`}` : `${label} (${where.join(", ")})`;
+  return help === null ? line : `${line}\n${help}`;
 }
 
 function problemTooltip(node: SceneNode, point: Point): string | null {
