@@ -18,6 +18,15 @@ Settled with the developer:
 - **The palette**: twelve muted colours of our own that keep the white names and flag strips readable on the dark network (`NODE_COLOURS`); a host replaces the list with the option `nodeColours` of `mountNetworkView` and `mountEditor`. The file stores the colour itself, so changing the palette never changes saved scenes.
 - **Drawing**: `SceneNode.colour` is the colour the body is filled with (`nodeColour`); `bodyLook` gives it as `tint`, which replaces the role's fill, is lightened under the pointer, and gives way to the bypass and wire-stroke fills; edges (selection, problems) are drawn as before. A block area takes its end's colour, translucent (`SceneBlock.colour`), else `--ln-block`.
 
+## Decisions taken
+
+Choices the issue left open that were made without the developer, to revisit if wanted:
+
+- A delete drops the node's colour (positions are kept instead), so a new node at the same path starts plain; undo still restores it through the history entry.
+- A block area is tinted with its end node's colour.
+- Dots can be coloured.
+- The data is named `appearance` (not `colours`), so later cosmetics such as the shape join it as fields.
+
 ## Consequences
 
 - Copy, paste and duplicate do not carry colours yet (the clipboard fragment holds positions only); a follow-up can add them to the fragment.
