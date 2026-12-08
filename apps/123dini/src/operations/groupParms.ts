@@ -19,7 +19,7 @@ import { menuToken, stringParm, type ParmDeclaration, type Parms } from "./decla
 
 /** The `group` parm: a pattern, empty for every element. */
 export function groupParm(help: string): ParmDeclaration {
-  return { name: "group", label: "Group", kind: "string", default: "", help };
+  return { name: "group", label: "Group", kind: "string", default: "", help, groupMenu: true };
 }
 
 export const groupTypeParm: ParmDeclaration = {

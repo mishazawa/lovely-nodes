@@ -25,6 +25,8 @@ function parmTemplateOf(parm: ParmDeclaration): ValueParmTemplate {
       : { menuItems: parm.menu.map((item) => item.token), menuLabels: parm.menu.map((item) => item.label) }),
     ...(parm.range === undefined ? {} : { range: parm.range }),
     ...(parm.multiline === true ? { multiline: true } : {}),
+    // Group names are added to the pattern or taken out of it, as several can be named.
+    ...(parm.groupMenu === true ? { menu: "toggle" as const } : {}),
   };
 }
 
