@@ -138,8 +138,9 @@ function countBegins(graph: Graph, types: NodeTypeRegistry, nodes: Readonly<Reco
 /**
  * The block problems of the node at `path` (ADR 0030): on an `end`, the number of
  * begins naming it when it is not one; on a `begin` or `meta`, a link that names no end
- * of its network, else an end it does not reach along wires. The order is checked only
- * against an end in `graph` itself: one only in `nodes` is outside the part validated.
+ * of its network; on a `begin`, else an end it does not reach along wires (a meta may
+ * stay unwired: the body reads it by path). The order is checked only against an end
+ * in `graph` itself: one only in `nodes` is outside the part validated.
  */
 function blockProblems(
   graph: Graph,
@@ -157,6 +158,7 @@ function blockProblems(
   const link = blockLinkOf(nodes, types, path);
   if (link === undefined) return [];
   if (!link.ok) return [{ type: "block-link", path, parm: link.parm, target: link.target, reason: link.reason }];
+  if (nodeType.block.role !== "begin") return [];
   if (Object.hasOwn(graph.nodes, link.end) && !reaches(graph.wires, path, link.end)) {
     return [{ type: "block-order", path, end: link.end }];
   }

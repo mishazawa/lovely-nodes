@@ -134,21 +134,33 @@ describe("validate: blocks", () => {
     ]);
   });
 
-  it("reports block-order on a begin or meta that does not reach its end", () => {
+  it("reports block-order on a begin that does not reach its end", () => {
     const graph = blockGraph(
       {
         "/src": blockNode(VIDEO),
         "/begin": blockNode(BEGIN, { block: "../end" }),
-        "/meta": blockNode(META, { block: "../end" }),
         "/end": blockNode(END),
       },
       // The end feeds the begin: the wrong way round.
       [blockWire("/src", "/end"), blockWire("/end", "/begin")],
     );
-    expect(problemsOfType(graph, "block-order")).toEqual([
-      { type: "block-order", path: "/begin", end: "/end" },
-      { type: "block-order", path: "/meta", end: "/end" },
-    ]);
+    expect(problemsOfType(graph, "block-order")).toEqual([{ type: "block-order", path: "/begin", end: "/end" }]);
+  });
+
+  it("reports nothing on a meta that does not reach its end: the body may read it by path", () => {
+    const graph = blockGraph(
+      {
+        "/src": blockNode(VIDEO),
+        "/begin": blockNode(BEGIN, { block: "../end" }),
+        "/unwired": blockNode(META, { block: "../end" }),
+        "/aside": blockNode(META, { block: "../end" }),
+        "/x": blockNode(FILTER),
+        "/end": blockNode(END),
+      },
+      // /unwired has no wire out; /aside feeds /x, which does not reach the end.
+      [blockWire("/src", "/begin"), blockWire("/begin", "/end"), blockWire("/src", "/x"), blockWire("/aside", "/x", 1)],
+    );
+    expect(validate(graph, types)).toEqual([]);
   });
 
   it("checks no order against an end that is only in the references table", () => {

@@ -108,6 +108,23 @@ describe("blocksOf", () => {
     expect(blocksOf(graph, "/", types)).toEqual([]);
   });
 
+  it("lists a meta that does not reach the end among the metas, its nodes outside the body", () => {
+    // src → begin → a → end; unwired has no wire; aside → x, which does not reach the end.
+    const graph = blockGraph(
+      {
+        "/src": blockNode(VIDEO),
+        "/begin": blockNode(BEGIN, { block: "../end" }),
+        "/unwired": blockNode(META, { block: "../end" }),
+        "/aside": blockNode(META, { block: "../end" }),
+        "/a": blockNode(FILTER),
+        "/x": blockNode(FILTER),
+        "/end": blockNode(END),
+      },
+      [blockWire("/src", "/begin"), blockWire("/begin", "/a"), blockWire("/a", "/end"), blockWire("/aside", "/x", 1)],
+    );
+    expect(blocksOf(graph, "/", types)).toEqual([{ end: "/end", begin: "/begin", metas: ["/aside", "/unwired"], body: ["/a"] }]);
+  });
+
   it("gives an empty body when the begin does not reach the end", () => {
     const graph = blockGraph({ "/b": blockNode(BEGIN, { block: "../e" }), "/e": blockNode(END), "/x": blockNode(FILTER) }, [
       blockWire("/b", "/x"),

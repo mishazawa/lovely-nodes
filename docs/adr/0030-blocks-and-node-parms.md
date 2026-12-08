@@ -26,7 +26,7 @@ lovely-nodes had no way to say "repeat this" or "feed this back": wires refuse l
 - **`validate` checks only the structure**, on the nodes named:
   - `block-link` on a begin or meta whose link is an expression, empty, broken, names a node that is not an `end`, or names one in another network (`reason: "expression" | "empty" | "no-node" | "not-end" | "other-network"`);
   - `block-begin-count` on an end that no begin or more than one begin names (`count`);
-  - `block-order` on a begin or meta that does not reach its end along wires (`reaches`).
+  - `block-order` on a begin or meta that does not reach its end along wires (`reaches`). *Amended 2026-12-08 (issue #264): on a begin only. A meta may stay unwired, as Houdini's For-Each Fetch Metadata node does, the body reading it by path in parm expressions; one that does not reach its end is outside the body but still in the block's `metas`, kept with its block by collapse and extract and drawn in its area.*
   Wires from the body out to other nodes and from outside into the body are allowed; what they mean (the last iteration, a value per iteration, a constant for the loop) is the adapter's.
 - **The body** is every node that a begin or meta of the block reaches and that reaches its end. `blocksOf(graph, network, types) → { end, begin, metas, body }[]` gives them per network, for adapters and the editor.
 - **Splitting a block is refused.** Collapse, extract (`collapseIntoSubnetCommands`, `extractSubnetCommands`) refuse a plan that would put a begin or meta and its end in different networks (`splits-block`). `node/reparent` itself does not refuse, as wires do not block edits: a script that splits a block gets `block-link` `other-network` from `validate`.
