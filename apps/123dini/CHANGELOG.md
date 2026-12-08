@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- For-Each loops hold far less memory: a body node keeps two iterations' results, not one per iteration. An unchanged loop still costs nothing; an edit inside the body recooks every iteration.
+- File Cache contents stored by another version of the app are dropped on load with a notice naming them, instead of being loaded in a shape the app may not read.
 - New layout: the network view takes the full height on the right, the viewport and the spreadsheet share the left (three quarters and a quarter). Splitters between the panes move, and the layout is remembered.
 - The Parameter panel floats over the network view's top right corner; P (or Parameters in the status line) shows and hides it, and its left edge widens it.
 - The problems panel is now a status line under the network view: the count, the first error and the lines printed; a click opens the whole list.

@@ -3,8 +3,8 @@
 //
 // How to add a function
 // 1. Find its family's file (functions-math.ts, functions-noise.ts,
-//    functions-geometry.ts, or a new functions-<family>.ts listed below) and add a
-//    `FunctionEntry`: the name and one `Overload` per signature of the SideFX
+//    functions-geometry.ts, or a new functions-<family>.ts added to
+//    FUNCTION_FAMILIES below) and add a `FunctionEntry`: the name and one `Overload` per signature of the SideFX
 //    reference page that we support. An argument converts only int → float;
 //    overloads that differ only by return type are chosen by the context.
 // 2. `emit` gives the JS of the call from the JS of the arguments. Anything
@@ -24,7 +24,8 @@
 // 4. Tests in the same change (functions-<family>.test.ts): values on small
 //    inputs through a snippet, the overloads, the edge cases, and that inputs are
 //    unchanged. A behaviour the docs leave open is a test marked `// houdini-check`.
-// 5. A line in CHANGELOG.md.
+// 5. A line in CHANGELOG.md, and `docs/snippet/functions.md` regenerated:
+//    `npx vitest run src/snippet/functions-reference.test.ts -u`.
 import { arrayEditFunctions, arrayFunctions } from "./functions-array.js";
 import { CORE_FUNCTIONS } from "./functions-core.js";
 import { dictEditFunctions, dictFunctions } from "./functions-dict.js";
@@ -43,34 +44,45 @@ import { stringEditFunctions, stringFunctions } from "./functions-string.js";
 import { topologyFunctions } from "./functions-topology.js";
 import { vectorEditFunctions, vectorFunctions } from "./functions-vector.js";
 
-/** Functions that need nothing but their arguments. */
-const PURE: readonly FunctionEntry[] = [
-  ...CORE_FUNCTIONS.values(),
-  ...mathFunctions(),
-  ...vectorFunctions(),
-  ...noiseFunctions(),
-  ...randomFunctions(),
-  ...stringFunctions(),
-  ...arrayFunctions(),
-  ...dictFunctions(),
-  ...matrixFunctions(),
+/**
+ * One family of the library: its file and its entries, split into those that
+ * need nothing but their arguments (snippets and parm expressions) and those
+ * that read or change geometry or change an argument (snippets only).
+ */
+export type FunctionFamily = {
+  readonly name: string;
+  readonly file: string;
+  readonly pure: readonly FunctionEntry[];
+  readonly snippetOnly: readonly FunctionEntry[];
+};
+
+/** Every family, in the order the tables gather them. */
+export const FUNCTION_FAMILIES: readonly FunctionFamily[] = [
+  { name: "core", file: "functions-core.ts", pure: [...CORE_FUNCTIONS.values()], snippetOnly: [] },
+  { name: "math", file: "functions-math.ts", pure: mathFunctions(), snippetOnly: [] },
+  { name: "vector", file: "functions-vector.ts", pure: vectorFunctions(), snippetOnly: vectorEditFunctions() },
+  { name: "noise", file: "functions-noise.ts", pure: noiseFunctions(), snippetOnly: [] },
+  { name: "random", file: "functions-random.ts", pure: randomFunctions(), snippetOnly: [] },
+  { name: "string", file: "functions-string.ts", pure: stringFunctions(), snippetOnly: stringEditFunctions() },
+  { name: "array", file: "functions-array.ts", pure: arrayFunctions(), snippetOnly: arrayEditFunctions() },
+  { name: "dict", file: "functions-dict.ts", pure: dictFunctions(), snippetOnly: dictEditFunctions() },
+  { name: "matrix", file: "functions-matrix.ts", pure: matrixFunctions(), snippetOnly: matrixEditFunctions() },
+  { name: "geometry", file: "functions-geometry.ts", pure: [], snippetOnly: geometryFunctions() },
+  { name: "attrib", file: "functions-attrib.ts", pure: [], snippetOnly: attribFunctions() },
+  { name: "topology", file: "functions-topology.ts", pure: [], snippetOnly: topologyFunctions() },
+  { name: "hedge", file: "functions-hedge.ts", pure: [], snippetOnly: hedgeFunctions() },
+  { name: "spatial", file: "functions-spatial.ts", pure: [], snippetOnly: spatialFunctions() },
+  { name: "edit", file: "functions-edit.ts", pure: [], snippetOnly: editFunctions() },
+  { name: "groups", file: "functions-groups.ts", pure: [], snippetOnly: groupFunctions() },
 ];
+
+/** Functions that need nothing but their arguments. */
+const PURE: readonly FunctionEntry[] = FUNCTION_FAMILIES.flatMap((family) => family.pure);
 
 /** Every function of a snippet. */
 export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([
   ...PURE,
-  ...vectorEditFunctions(),
-  ...stringEditFunctions(),
-  ...arrayEditFunctions(),
-  ...dictEditFunctions(),
-  ...matrixEditFunctions(),
-  ...geometryFunctions(),
-  ...attribFunctions(),
-  ...topologyFunctions(),
-  ...hedgeFunctions(),
-  ...spatialFunctions(),
-  ...editFunctions(),
-  ...groupFunctions(),
+  ...FUNCTION_FAMILIES.flatMap((family) => family.snippetOnly),
 ]);
 
 /** Every function of a parm expression: there is no geometry to read or change. */
