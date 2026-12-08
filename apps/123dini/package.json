@@ -11,8 +11,8 @@
     "bench": "BENCH=1 vitest run --project node --silent=false src/app/speed.bench.test.ts"
   },
   "dependencies": {
-    "@lovely-nodes/core": "^0.3.0",
-    "@lovely-nodes/editor": "^0.3.0",
+    "@lovely-nodes/core": "^0.4.1",
+    "@lovely-nodes/editor": "^0.4.1",
     "gl-matrix": "^3.4.4",
     "twgl.js": "^7.0.5"
   },
