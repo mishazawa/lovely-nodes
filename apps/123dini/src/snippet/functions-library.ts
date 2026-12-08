@@ -23,10 +23,11 @@ import { CORE_FUNCTIONS } from "./functions-core.js";
 import { functionTable, type FunctionEntry, type FunctionTable } from "./functions.js";
 import { geometryFunctions } from "./functions-geometry.js";
 import { mathFunctions } from "./functions-math.js";
+import { matrixFunctions } from "./functions-matrix.js";
 import { noiseFunctions } from "./functions-noise.js";
 
 /** Functions that need nothing but their arguments. */
-const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions()];
+const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions(), ...matrixFunctions()];
 
 /** Every function of a snippet. */
 export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions()]);

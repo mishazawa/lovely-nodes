@@ -7,6 +7,7 @@ import { dget, dset } from "./runtime-dicts.js";
 import { addpoint, geoattrib } from "./runtime-geometry.js";
 import { loopLimit } from "./runtime-limits.js";
 import { fit, fitv } from "./runtime-math.js";
+import * as matrixHelpers from "./runtime-matrix.js";
 import { noise, vnoise } from "./runtime-noise.js";
 import { atof, atoi, cat, fmod, ftoa, ftoi, idiv, imod, match, printf, strlen } from "./runtime-scalar.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
@@ -106,6 +107,7 @@ export const HELPERS = {
   vnoise,
   geoattrib,
   addpoint,
+  ...matrixHelpers,
 } as const;
 
 export type Helpers = typeof HELPERS;
