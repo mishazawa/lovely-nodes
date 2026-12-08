@@ -1,5 +1,5 @@
 import { createEditorStore } from "./editor-store.js";
-import { createStore } from "@lovely-nodes/core";
+import { DOT_TYPE, createStore } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { NODE_HEIGHT, NODE_WIDTH } from "./geometry.js";
 import { EMPTY_SELECTION } from "./scene.js";
@@ -49,11 +49,40 @@ describe("tabCreate", () => {
   });
 
   it("does not insert into the selected wire when opened from a dragged wire", () => {
-    const result = tabCreate(input({ from: { node: "/source1", output: 0 }, selection: { ...EMPTY_SELECTION, wire: { node: "/filter1", input: 0 } } }));
+    const result = tabCreate(input({ from: { node: "/filter1", output: 0 }, selection: { ...EMPTY_SELECTION, wire: { node: "/filter1", input: 0 } } }));
     expect(result.transaction).toEqual([
       { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "filter2" },
+      { type: "wire/connect", from: { node: "/filter1", output: 0 }, to: { node: "/filter2", input: 0 } },
+    ]);
+  });
+
+  it("gives the new node the display flag when the dragged wire leaves the display node", () => {
+    const result = tabCreate(input({ from: { node: "/source1", output: 0 } }));
+    expect(result.transaction).toEqual([
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "filter2", flags: { display: true } },
       { type: "wire/connect", from: { node: "/source1", output: 0 }, to: { node: "/filter2", input: 0 } },
     ]);
+    const store = createStore({ graph, types });
+    expect(store.dispatch(result.transaction).ok).toBe(true);
+    expect(store.getGraph().nodes["/filter2"]?.flags.display).toBe(true);
+    expect(store.getGraph().nodes["/source1"]?.flags.display).toBeUndefined();
+  });
+
+  it("gives the new node the display flag when it is wired from the selected display node", () => {
+    const result = tabCreate(input({ selection: selectNode("/source1") }));
+    expect(result.transaction).toEqual([
+      { type: "node/create", nodeType: "test::filter::v1", parent: "/", name: "filter2", flags: { display: true } },
+      { type: "wire/connect", from: { node: "/source1", output: 0 }, to: { node: "/filter2", input: 0 } },
+    ]);
+  });
+
+  it("keeps display where it is when the wire is not connected or the node is a dot", () => {
+    const unwired = tabCreate(input({ from: { node: "/source1", output: 0 }, nodeType: "test::source::v1" }));
+    expect(unwired.transaction).toEqual([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "source2" }]);
+    const dot = tabCreate(input({ types: subnetTypes, from: { node: "/source1", output: 0 }, nodeType: DOT_TYPE }));
+    expect(dot.transaction[0]).toEqual({ type: "node/create", nodeType: DOT_TYPE, parent: "/", name: "dot1" });
+    const unwiredSelected = tabCreate(input({ selection: selectNode("/source1"), nodeType: "test::source::v1" }));
+    expect(unwiredSelected.transaction).toEqual([{ type: "node/create", nodeType: "test::source::v1", parent: "/", name: "source2" }]);
   });
 
   it("centres the new node under the cursor", () => {

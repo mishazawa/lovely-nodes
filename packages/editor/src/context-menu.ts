@@ -1,4 +1,4 @@
-import { isDot, isSubnet, parentOf, type Command, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
+import { isDot, isSubnet, parentOf, type Command, type FlagName, type Graph, type NodeTypeRegistry, type Path } from "@lovely-nodes/core";
 import { collapseSelection } from "./collapse-selection.js";
 import { describePlanError } from "./describe-plan-error.js";
 import { copyFragment } from "./fragment.js";
@@ -61,6 +61,8 @@ export function contextMenuSelection(selection: Selection, path: Path): Selectio
 export type ContextMenuItemId =
   | "display"
   | "bypass"
+  | "template"
+  | "lock"
   | "rename"
   | "copy"
   | "cut"
@@ -122,8 +124,15 @@ export type ContextMenuInput = {
   readonly keymap: ResolvedKeymap;
 };
 
+const FLAG_LABELS: { readonly [flag in FlagName]: string } = {
+  display: "Display",
+  bypass: "Bypass",
+  template: "Template",
+  lock: "Lock",
+};
+
 /**
- * The node context menu's items, in order: Display and Bypass (not on a dot),
+ * The node context menu's items, in order: Display, Bypass, Template and Lock (not on a dot),
  * Rename…; Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box
  * around selection; and for a subnet, Enter and Extract contents. Each shows
  * its key from `keymap`. Empty when the node is gone.
@@ -136,11 +145,11 @@ export function contextMenuItems(input: ContextMenuInput): readonly ContextMenuI
   const items: ContextMenuItem[] = [];
 
   if (!isDot(node)) {
-    for (const flag of ["display", "bypass"] as const) {
+    for (const flag of ["display", "bypass", "template", "lock"] as const) {
       const commands = panelEditCommands(graph, types, path, { kind: "flag", flag });
       items.push({
         id: flag,
-        label: flag === "display" ? "Display" : "Bypass",
+        label: FLAG_LABELS[flag],
         key: null,
         enabled: commands !== null,
         checked: node.flags[flag] === true,

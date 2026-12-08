@@ -53,7 +53,7 @@ there is no drag gesture for it. Reorder stays with the Parameter panel's up/dow
 
 ## Context menu (#82)
 - **Right-click on a node** opens the editor's own menu in place of the browser's. Each item shows its key.
-  - **Items:** Display and Bypass (not on a dot), Rename…, Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box around selection. A subnet also gets Enter and Extract contents.
+  - **Items:** Display, Bypass, Template and Lock (not on a dot), Rename…, Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box around selection. A subnet also gets Enter and Extract contents.
   - **Selection:** right-clicking an unselected node makes it the only selected node; right-clicking a selected node keeps the selection and makes that node current.
   - **What each item acts on:** set actions (clipboard, Delete, Collapse, Network box) act on the selection; node actions (flags, Rename, Enter, Extract) act on the node that was clicked.
   - **Behaviour:** an item runs the same transaction as its key. Unavailable items are greyed out. Esc or a click elsewhere closes the menu.

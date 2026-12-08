@@ -183,10 +183,16 @@ export type SceneNode = {
    */
   readonly sideNote: string | null;
   readonly box: Rect;
+  /** The flag strips: bypass and lock on the left edge, template and display on the right. Empty on a dot. */
   readonly bypassFlag: Rect;
+  readonly lockFlag: Rect;
+  readonly templateFlag: Rect;
   readonly displayFlag: Rect;
   readonly bypass: boolean;
   readonly display: boolean;
+  /** Template and lock are marks the host gives meaning to; the box only shows them. */
+  readonly template: boolean;
+  readonly lock: boolean;
   readonly selected: boolean;
   /** The selection's current node (also `selected`). */
   readonly current: boolean;
@@ -592,10 +598,14 @@ function sceneNode(
     caption: captionOf(graph, path, role),
     sideNote: sideNoteOf(nameOf(path), shortTypeName(node.type), captionOf(graph, path, role)),
     box,
-    bypassFlag: { x: box.x, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
-    displayFlag: { x: box.x + NODE_WIDTH - FLAG_WIDTH, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT },
+    bypassFlag: flagStrip(box, 0),
+    lockFlag: flagStrip(box, FLAG_WIDTH),
+    templateFlag: flagStrip(box, NODE_WIDTH - 2 * FLAG_WIDTH),
+    displayFlag: flagStrip(box, NODE_WIDTH - FLAG_WIDTH),
     bypass: node.flags.bypass === true,
     display: node.flags.display === true,
+    template: node.flags.template === true,
+    lock: node.flags.lock === true,
     selected: marks.selected,
     current: marks.current,
     problems,
@@ -648,6 +658,11 @@ function outputName(ref: OutputRef): string {
   return ref.output === 0 ? nameOf(ref.node) : `${nameOf(ref.node)} (output ${ref.output})`;
 }
 
+/** A full-height flag strip `offset` from the left edge of `box`. */
+function flagStrip(box: Rect, offset: number): Rect {
+  return { x: box.x + offset, y: box.y, width: FLAG_WIDTH, height: NODE_HEIGHT };
+}
+
 /**
  * A dot: a circle of `DOT_RADIUS` centred in the slot a node box would take at
  * `position`, so layout and the Tab menu place it like any node. Input 0 on top,
@@ -668,9 +683,13 @@ function dotNode(graph: Graph, path: Path, position: Point, marks: SelectionMark
     sideNote: null,
     box,
     bypassFlag: noFlag,
+    lockFlag: noFlag,
+    templateFlag: noFlag,
     displayFlag: noFlag,
     bypass: false,
     display: false,
+    template: false,
+    lock: false,
     selected: marks.selected,
     current: marks.current,
     problems,
@@ -786,7 +805,7 @@ function bezierPoint(wire: SceneCurve, t: number): Point {
 
 /** How many hit regions `hitRegions` gives a node. */
 function nodeHitCount(node: SceneNode): number {
-  return 1 + (node.shape === "box" ? 2 : 0) + (node.multiInput === null ? 0 : 1) + node.inputs.length + node.outputs.length;
+  return 1 + (node.shape === "box" ? 4 : 0) + (node.multiInput === null ? 0 : 1) + node.inputs.length + node.outputs.length;
 }
 
 /**
@@ -817,6 +836,8 @@ function hitRegions(
     hits.push({ kind: "node", path: node.path, rect: node.box });
     if (node.shape === "box") {
       hits.push({ kind: "flag", path: node.path, flag: "bypass", rect: node.bypassFlag });
+      hits.push({ kind: "flag", path: node.path, flag: "lock", rect: node.lockFlag });
+      hits.push({ kind: "flag", path: node.path, flag: "template", rect: node.templateFlag });
       hits.push({ kind: "flag", path: node.path, flag: "display", rect: node.displayFlag });
     }
     const multi = node.multiInput;

@@ -256,6 +256,32 @@ describe("network view: box titles and notes edited in place", () => {
   });
 });
 
+describe("network view: flag keys", () => {
+  it("Q and W toggle bypass and template on the selected nodes and R puts display on the current one, one undo entry each", async () => {
+    const view = mount();
+    await view.moveTo(EMPTY);
+    view.editorStore.dispatch({ type: "selection/set", nodes: ["/src", "/flt"] });
+    await userEvent.keyboard("q");
+    const flags = (path: string) => view.store.getGraph().nodes[path]?.flags;
+    expect(flags("/src")?.bypass).toBe(true);
+    expect(flags("/flt")?.bypass).toBe(true);
+    await userEvent.keyboard("r");
+    expect(flags("/flt")?.display).toBe(true);
+    expect(flags("/far")?.display).toBeUndefined();
+    await userEvent.keyboard("q");
+    expect(flags("/src")?.bypass).toBeUndefined();
+    await userEvent.keyboard("w");
+    expect(flags("/src")?.template).toBe(true);
+    expect(flags("/flt")?.template).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(flags("/far")?.display).toBe(true);
+    expect(view.editorStore.undo()).toBe(true);
+    expect(view.store.getGraph()).toEqual(sceneGraph());
+  });
+});
+
 describe("network view: the knife", () => {
   /** A stroke across the wire from /src down to /flt. */
   const from: Point = { x: 60, y: 175 };

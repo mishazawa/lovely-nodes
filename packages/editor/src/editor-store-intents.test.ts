@@ -130,6 +130,32 @@ describe("one-shot intents through the editor store", () => {
     expect(t.graph().nodes["/src1"]).toBeUndefined();
   });
 
+  describe("selection/toggle-flag and selection/display", () => {
+    it("bypass toggles the selected nodes as one entry, then back", () => {
+      const t = setup();
+      t.select("/src", "/f");
+      expect(t.run({ type: "selection/toggle-flag", flag: "bypass" })).toEqual({ ok: true, message: null });
+      expect(t.graph().nodes["/src"]?.flags.bypass).toBe(true);
+      expect(t.graph().nodes["/f"]?.flags.bypass).toBe(true);
+      t.run({ type: "selection/toggle-flag", flag: "bypass" });
+      expect(t.graph().nodes["/src"]?.flags.bypass).toBeUndefined();
+      t.editorStore.undo();
+      expect(t.graph().nodes["/f"]?.flags.bypass).toBe(true);
+    });
+
+    it("display goes to the current node, one undo entry; nothing selected changes nothing", () => {
+      const t = setup();
+      expect(t.run({ type: "selection/display" })).toEqual({ ok: true, message: null });
+      expect(t.canUndo()).toBe(false);
+      t.select("/f", "/src");
+      t.run({ type: "selection/display" });
+      expect(t.graph().nodes["/src"]?.flags.display).toBe(true);
+      expect(t.graph().nodes["/f"]?.flags.display).toBeUndefined();
+      t.editorStore.undo();
+      expect(t.graph().nodes["/f"]?.flags.display).toBe(true);
+    });
+  });
+
   describe("selection/collapse", () => {
     it("collapses into a subnet that becomes the selection; undo puts the nodes, positions and membership back", () => {
       const t = setup();

@@ -51,6 +51,8 @@ describe("tooltipAt", () => {
     const f = find("/f");
     expect(tooltipAt(drawn, { x: f.bypassFlag.x + 2, y: f.bypassFlag.y + 10 })).toBe("bypass");
     expect(tooltipAt(drawn, { x: f.displayFlag.x + 2, y: f.displayFlag.y + 10 })).toBe("display");
+    expect(tooltipAt(drawn, { x: f.lockFlag.x + 2, y: f.lockFlag.y + 10 })).toBe("lock");
+    expect(tooltipAt(drawn, { x: f.templateFlag.x + 2, y: f.templateFlag.y + 10 })).toBe("template");
     const input = f.inputs[0];
     const output = f.outputs[0];
     expect(tooltipAt(drawn, { x: input?.x ?? 0, y: input?.y ?? 0 })).toBe("input 0 (required)");
