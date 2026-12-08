@@ -42,6 +42,7 @@ export { EDITOR_SECTION_VERSION, EMPTY_EDITOR_DATA, parseEditorSection, saveEdit
 export type { EditorData, EditorSection, EditorSectionError, EditorSectionResult, NetworkItemsDocument } from "./editor-section.js";
 export { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 export type { Fragment } from "./fragment.js";
+export type { NodeTool } from "./node-tool.js";
 
 // Texts shown to the user
 export { describePlanError } from "./describe-plan-error.js";

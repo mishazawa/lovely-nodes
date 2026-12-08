@@ -34,6 +34,7 @@ import { entryOfStep, followHistoryRenames, putBackBoxes, putBackPositions } fro
 import { historyNote } from "./history-note.js";
 import { intentStep, type StepResult } from "./intent-steps.js";
 import { isNavigationIntent, type Intent, type ParmDragIntent, type PointerIntent } from "./intents.js";
+import type { NodeTool } from "./node-tool.js";
 import { parmDragStep } from "./parm-drag-steps.js";
 import { pointerStep } from "./pointer-steps.js";
 import { parmPressRefusal, type ParmPress, type ParmPressListener } from "./parm-press.js";
@@ -94,11 +95,19 @@ export type EditorStoreOptions = {
    * does nothing.
    */
   readonly onParmPress?: ParmPressListener;
+  /**
+   * Node tools (ADR 0029): ready-made pieces of network, such as an adapter's
+   * block, that the Tab menu lists beside the node types; a pick is
+   * `fragment/paste` of the tool's fragment. None when left out.
+   */
+  readonly tools?: readonly NodeTool[];
 };
 
 export type EditorStore = {
   /** The node types the editor store was made with. */
   readonly types: NodeTypeRegistry;
+  /** The node tools the editor store was made with (`[]` without). */
+  readonly tools: readonly NodeTool[];
   /** The current graph of core's store the editor store sits beside. */
   readonly getGraph: () => Graph;
   readonly getState: () => EditorState;
@@ -716,6 +725,7 @@ export function createEditorStore(options: EditorStoreOptions): EditorStore {
 
   return {
     types,
+    tools: options.tools ?? [],
     getGraph: () => store.getGraph(),
     getState: () => state,
     getGesture: () => gesture,

@@ -1,6 +1,7 @@
 import type { Path } from "@lovely-nodes/core";
 import type { SceneBox, SceneNote } from "./boxes-notes-scene.js";
 import type { NetworkItemRef } from "./boxes-notes.js";
+import { BLOCK_RADIUS, type SceneBlock } from "./block-areas.js";
 import { backingSize, canvasTransform } from "./canvas-size.js";
 import {
   DRAFT_LOOK,
@@ -48,7 +49,7 @@ export type SceneDrawer = {
 /**
  * The thin, swappable half of the network view (ADR 0007, ADR 0021): every
  * decision is already in the scene and in the pure looks of `draw-look.ts`.
- * A draw repaints the whole canvas, layer by layer (boxes and notes, wires,
+ * A draw repaints the whole canvas, layer by layer (boxes, block areas, notes, wires,
  * node bodies, flags, bars, ports, text, drag marks), batching items that
  * share a look into one path, so a large network costs few canvas calls.
  * Overlapping nodes split the node layers into runs (`drawRuns`), so a node
@@ -71,6 +72,7 @@ export function createSceneDrawer(canvas: HTMLCanvasElement): SceneDrawer {
       const shown = visibleItems(scene.nodes, scene.wires, area);
       const painter = createPainter(context, frame, scene.view.scale);
       for (const box of scene.boxes) if (rectsMeet(box.rect, area)) painter.box(box);
+      painter.blocks(scene.blocks.filter((block) => rectsMeet(block.bounds, area)));
       for (const note of scene.notes) if (rectsMeet(note.rect, area)) painter.note(note);
 
       const curves: { curve: SceneCurve; look: WireLook }[] = shown.wires.map((wire) => ({ curve: wire, look: wireLook(wire) }));
@@ -161,6 +163,16 @@ function createPainter(context: CanvasRenderingContext2D, frame: DrawFrame, scal
         context.restore();
       }
       itemButtons(item, note, "rgba(0, 0, 0, 0.55)");
+    },
+
+    /** Block areas (ADR 0029): each outline with rounded corners, filled on its own so nested blocks overlap visibly. */
+    blocks(blocks: readonly SceneBlock[]): void {
+      context.fillStyle = colour("block");
+      for (const block of blocks) {
+        context.beginPath();
+        roundedOutline(context, block.outline, BLOCK_RADIUS);
+        context.fill();
+      }
     },
 
     /** Wires sharing a look are stroked as one path. */
@@ -397,4 +409,29 @@ function fillPolygon(context: CanvasRenderingContext2D, points: readonly Point[]
 /** Adds a rounded rectangle to the current path. */
 function roundRect(context: CanvasRenderingContext2D, rect: Rect, radius: number): void {
   context.roundRect(rect.x, rect.y, rect.width, rect.height, Math.min(radius, rect.width / 2, rect.height / 2));
+}
+
+/**
+ * A closed convex polygon with its corners rounded: from the middle of each
+ * edge to the middle of the next, an arc of `radius` at the corner between
+ * (smaller where an edge is short, so two arcs never cross).
+ */
+function roundedOutline(context: CanvasRenderingContext2D, outline: readonly Point[], radius: number): void {
+  const count = outline.length;
+  const last = outline[count - 1];
+  const first = outline[0];
+  if (last === undefined || first === undefined) return;
+  context.moveTo((last.x + first.x) / 2, (last.y + first.y) / 2);
+  for (let index = 0; index < count; index++) {
+    const previous = outline[(index + count - 1) % count] ?? first;
+    const corner = outline[index] ?? first;
+    const next = outline[(index + 1) % count] ?? first;
+    const fits = Math.min(radius, distance(previous, corner) / 2, distance(corner, next) / 2);
+    context.arcTo(corner.x, corner.y, (corner.x + next.x) / 2, (corner.y + next.y) / 2, fits);
+  }
+  context.closePath();
+}
+
+function distance(a: Point, b: Point): number {
+  return Math.hypot(b.x - a.x, b.y - a.y);
 }

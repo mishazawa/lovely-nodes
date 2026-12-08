@@ -72,11 +72,11 @@ describe("scene: dots", () => {
 
 describe("Tab menu: dots", () => {
   it("offers the dot when core's types are registered", () => {
-    expect(tabMenuItems(types, "dot")[0]).toEqual({ nodeType: DOT_TYPE, label: "Dot", name: "dot" });
+    expect(tabMenuItems(types, "dot")[0]).toEqual({ kind: "type", nodeType: DOT_TYPE, label: "Dot", name: "dot" });
   });
 
   it("offers the dot whatever output type the selection filters by, since it accepts `*`", () => {
     const items = tabMenuItems(types, "", { outputType: "audio", showAll: false });
-    expect(items.map((item) => item.nodeType)).toContain(DOT_TYPE);
+    expect(items.map((item) => (item.kind === "type" ? item.nodeType : null))).toContain(DOT_TYPE);
   });
 });

@@ -29,6 +29,8 @@ export type NetworkPalette = {
   readonly subnetOutput: string;
   readonly visited: string;
   readonly noteText: string;
+  /** The area behind a block (ADR 0029); translucent, as nested blocks overlap. */
+  readonly block: string;
   /** A CSS font family list. */
   readonly font: string;
 };
@@ -61,6 +63,7 @@ export const PALETTE_VARIABLES: { readonly [key in keyof NetworkPalette]: string
   subnetOutput: "--ln-subnet-output",
   visited: "--ln-visited",
   noteText: "--ln-note-text",
+  block: "--ln-block",
   font: "--ln-font",
 };
 
@@ -88,6 +91,7 @@ export const DEFAULT_PALETTE: NetworkPalette = {
   subnetOutput: "#66444d",
   visited: "#5b4a2c",
   noteText: "#22252a",
+  block: "rgba(98, 160, 234, 0.13)",
   font: "system-ui, -apple-system, sans-serif",
 };
 

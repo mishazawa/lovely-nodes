@@ -80,7 +80,8 @@ export function intentStep(input: StepInput, intent: OneShotIntent): StepResult 
       const { fragment, at } = intent;
       const corner = cornerUnderCursor(fragment, at);
       const result = pasteFragment({ graph, types, fragment, network, layout: state.layout, corner });
-      return result === null ? refused(state, "Nothing to paste here") : placed(state, result);
+      // Closes what is open in the same step: a node tool picked in the Tab menu is this paste.
+      return result === null ? refused(state, "Nothing to paste here") : placed({ ...state, overlay: null }, result);
     }
     case "node/add": {
       const { nodeType, at } = intent;

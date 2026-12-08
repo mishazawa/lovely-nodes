@@ -1,15 +1,28 @@
-import type { NodeType, NodeTypeRef, NodeTypeRegistry } from "@lovely-nodes/core";
+import type { NodeTypeRef, NodeTypeRegistry } from "@lovely-nodes/core";
+import type { NodeTool } from "./node-tool.js";
 import { shortTypeName } from "./scene.js";
 import { NO_TAB_FILTER, passesTabFilter, type TabMenuFilter } from "./tab-filter.js";
 
 /** One node type offered by the Tab menu. */
-export type TabMenuItem = {
+export type TabMenuTypeItem = {
+  readonly kind: "type";
   readonly nodeType: NodeTypeRef;
   /** What the list shows: the type's `label`, e.g. `Flip Horizontal`, or its short name when it has none. */
   readonly label: string;
   /** The short type name, e.g. `hflip`; new nodes are named after it. */
   readonly name: string;
 };
+
+/** One node tool offered by the Tab menu (ADR 0029). */
+export type TabMenuToolItem = {
+  readonly kind: "tool";
+  readonly tool: NodeTool;
+  readonly label: string;
+  readonly name: string;
+};
+
+/** A row of the Tab menu: a node type or a node tool. */
+export type TabMenuItem = TabMenuTypeItem | TabMenuToolItem;
 
 /**
  * The node types matching `query`, best first, case ignored. Ranks, best first:
@@ -22,19 +35,42 @@ export type TabMenuItem = {
  * 6. … or in the full reference.
  * Ties are sorted by label. An empty query lists every type by label. `filter`
  * hides types by port type first (see `TabMenuFilter`); by default nothing is hidden.
+ *
+ * `tools` are listed among the types, ranked the same way (a tool's name stands
+ * for both the short name and the full reference). A tool is wired to nothing, so
+ * it is offered only when the port filter is off: no output type to filter by,
+ * or "Show all types" on; never when the pick goes into a selected wire (`through`).
  */
-export function tabMenuItems(types: NodeTypeRegistry, query: string, filter: TabMenuFilter = NO_TAB_FILTER): TabMenuItem[] {
+export function tabMenuItems(
+  types: NodeTypeRegistry,
+  query: string,
+  filter: TabMenuFilter = NO_TAB_FILTER,
+  tools: readonly NodeTool[] = [],
+): TabMenuItem[] {
   const needle = query.trim().toLowerCase();
-  const ranked: { item: TabMenuItem; rank: number }[] = [];
+  const ranked: { item: TabMenuItem; reference: string; rank: number }[] = [];
   for (const [nodeType, definition] of Object.entries(types)) {
     if (!passesTabFilter(types, nodeType, filter)) continue;
     const name = shortTypeName(nodeType);
-    const item = { nodeType, label: definition.label ?? name, name };
-    const rank = matchRank(item, definition, needle);
-    if (rank !== null) ranked.push({ item, rank });
+    const item: TabMenuTypeItem = { kind: "type", nodeType, label: definition.label ?? name, name };
+    const rank = matchRank(item, definition.aliases ?? [], nodeType, needle);
+    if (rank !== null) ranked.push({ item, reference: nodeType, rank });
   }
-  ranked.sort((a, b) => a.rank - b.rank || compareText(a.item.label, b.item.label) || compareText(a.item.nodeType, b.item.nodeType));
+  if (offersTools(filter)) {
+    for (const tool of tools) {
+      const item: TabMenuToolItem = { kind: "tool", tool, label: tool.label, name: tool.name };
+      const rank = matchRank(item, tool.aliases ?? [], tool.name, needle);
+      if (rank !== null) ranked.push({ item, reference: tool.name, rank });
+    }
+  }
+  ranked.sort((a, b) => a.rank - b.rank || compareText(a.item.label, b.item.label) || compareText(a.reference, b.reference));
   return ranked.map((entry) => entry.item);
+}
+
+/** Whether `filter` lets node tools through: no port filter in force, and no wire to insert into. */
+export function offersTools(filter: TabMenuFilter): boolean {
+  if (filter.through === true) return false;
+  return filter.outputType === null || filter.showAll;
 }
 
 /** Moves the highlighted row by `step`, staying inside the list; -1 when the list is empty. */
@@ -44,10 +80,10 @@ export function stepHighlight(index: number, step: number, count: number): numbe
 }
 
 /** Lower is better; null when the item does not match. */
-function matchRank(item: TabMenuItem, definition: NodeType, needle: string): number | null {
+function matchRank(item: TabMenuItem, aliases: readonly string[], fullReference: string, needle: string): number | null {
   if (needle === "") return 0;
-  const names = [item.label, item.name, ...(definition.aliases ?? [])].map((text) => text.toLowerCase());
-  const reference = item.nodeType.toLowerCase();
+  const names = [item.label, item.name, ...aliases].map((text) => text.toLowerCase());
+  const reference = fullReference.toLowerCase();
   if (names.some((text) => text.startsWith(needle))) return 0;
   const compact = needle.replace(/[^a-z0-9]+/g, "");
   if (compact !== "" && names.some((text) => matchesWordStarts(compact, wordsOf(text), 0))) return 1;

@@ -560,6 +560,9 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         const wiredFrom = overlay?.type === "tab-menu" ? overlay.from : undefined;
         act(wiredFrom === undefined ? { type: "node/add", nodeType, at } : { type: "node/add", nodeType, at, from: wiredFrom });
       },
+      tools: editorStore.tools,
+      // A node tool is pasted centred where the menu opened, wired to nothing; the paste closes the menu.
+      onPickTool: (tool) => act({ type: "fragment/paste", fragment: tool.fragment, at: toNetwork(currentView(state()), screen) }),
       onClose: () => widgetClosed(opened),
     });
     return menu.close;

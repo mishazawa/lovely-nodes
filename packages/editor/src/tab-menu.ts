@@ -1,4 +1,5 @@
 import type { NodeTypeRef, NodeTypeRegistry, PortType } from "@lovely-nodes/core";
+import type { NodeTool } from "./node-tool.js";
 import { stepHighlight, tabMenuItems, type TabMenuItem } from "./tab-search.js";
 
 export type TabMenuOptions = {
@@ -23,6 +24,13 @@ export type TabMenuOptions = {
    * the menu itself, as `node/add` does, comes before `onClose`).
    */
   readonly onPick: (nodeType: NodeTypeRef) => void;
+  /**
+   * The host's node tools (ADR 0029), listed among the types while the port
+   * filter is off (see `tabMenuItems`). None when left out.
+   */
+  readonly tools?: readonly NodeTool[];
+  /** Called with the picked tool, before the menu closes, as `onPick` is. */
+  readonly onPickTool?: (tool: NodeTool) => void;
   /** Called once when the menu closes, picked or not. */
   readonly onClose: () => void;
 };
@@ -36,11 +44,13 @@ const MENU_MAX_HEIGHT = 280;
  * Opens the Tab menu: a search field and the matching node types. Typing
  * filters, the arrows move the highlight, Enter or a click picks, Escape, Tab
  * or a click elsewhere closes. With an `outputType`, a "Show all types"
- * checkbox under the search toggles the port filter. Filtering is
+ * checkbox under the search toggles the port filter. Node tools are rows like
+ * the types, marked `ln-tab-tool`. Filtering is
  * `tabMenuItems`; this is only the DOM.
  */
 export function openTabMenu(options: TabMenuOptions): TabMenu {
   const { container, types } = options;
+  const tools = options.tools ?? [];
   const outputType = options.outputType ?? null;
   const through = options.through === true;
   const document = container.ownerDocument;
@@ -85,9 +95,9 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
   let open = true;
 
   function fill(): void {
-    items = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked, through });
+    items = tabMenuItems(types, search.value, { outputType, showAll: showAll.checked, through }, tools);
     if (outputType !== null) {
-      const hidden = tabMenuItems(types, search.value, { outputType: null, showAll: false, through }).length - items.length;
+      const hidden = tabMenuItems(types, search.value, { outputType: null, showAll: false, through }, tools).length - items.length;
       showAllText.textContent = showAll.checked || hidden === 0 ? "Show all types" : `Show all types (${hidden} hidden)`;
     }
     highlight = items.length === 0 ? -1 : Math.min(Math.max(highlight, 0), items.length - 1);
@@ -102,18 +112,18 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     items.forEach((item, index) => {
       const row = document.createElement("div");
       row.className = index === highlight ? "ln-tab-item ln-highlight" : "ln-tab-item";
+      if (item.kind === "tool") row.classList.add("ln-tab-tool");
       const label = document.createElement("span");
       label.textContent = item.label;
       // The short name the new node is named after (`hflip`), dimmed; the description and full reference on hover.
       const name = document.createElement("span");
       name.className = "ln-tab-ref";
       name.textContent = item.name;
-      const description = types[item.nodeType]?.description;
-      row.title = description === undefined ? item.nodeType : `${description}\n\n${item.nodeType}`;
+      row.title = rowTitle(item);
       row.append(label, name);
       row.addEventListener("pointerdown", (event) => {
         event.preventDefault();
-        pick(item.nodeType);
+        pick(item);
       });
       list.append(row);
     });
@@ -128,9 +138,17 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     options.onClose();
   }
 
-  function pick(nodeType: NodeTypeRef): void {
-    options.onPick(nodeType);
+  function pick(item: TabMenuItem): void {
+    if (item.kind === "type") options.onPick(item.nodeType);
+    else options.onPickTool?.(item.tool);
     close();
+  }
+
+  /** The hover text: the description, then the full reference (a tool's name). */
+  function rowTitle(item: TabMenuItem): string {
+    const description = item.kind === "type" ? types[item.nodeType]?.description : item.tool.description;
+    const reference = item.kind === "type" ? item.nodeType : `tool ${item.name}`;
+    return description === undefined ? reference : `${description}\n\n${reference}`;
   }
 
   function onKeyDown(event: KeyboardEvent): void {
@@ -141,7 +159,7 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     } else if (event.key === "Enter") {
       event.preventDefault();
       const item = items[highlight];
-      if (item !== undefined) pick(item.nodeType);
+      if (item !== undefined) pick(item);
     } else if (event.key === "Escape" || event.key === "Tab") {
       event.preventDefault();
       close();

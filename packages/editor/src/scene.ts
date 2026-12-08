@@ -23,6 +23,7 @@ import {
 } from "@lovely-nodes/core";
 import type { EditorProblem } from "./adapter-problem.js";
 import { nodesIn } from "./auto-layout.js";
+import { blockAreas, type SceneBlock } from "./block-areas.js";
 import { EMPTY_BOXES_AND_NOTES, type BoxesAndNotes, type NetworkItemRef } from "./boxes-notes.js";
 import { barInlet, barOutlet, itemHitRegions, sceneItems, type ItemHit, type SceneBox, type SceneNote } from "./boxes-notes-scene.js";
 import {
@@ -242,6 +243,11 @@ export type Scene = {
   readonly boxes: readonly SceneBox[];
   /** Sticky notes not hidden in a collapsed box, drawn over boxes and under wires. */
   readonly notes: readonly SceneNote[];
+  /**
+   * The areas of the network's blocks (ADR 0029), drawn over boxes and under
+   * notes, wires and nodes; recomputed each scene (`blockAreas`), never hit regions.
+   */
+  readonly blocks: readonly SceneBlock[];
   readonly hits: readonly HitRegion[];
   /** Bounding box of the drawn nodes, boxes and notes, for framing; null when there are none. */
   readonly bounds: Rect | null;
@@ -344,6 +350,7 @@ export function scene(input: SceneInput, previous: PreviousScene | null = null):
     wires,
     boxes: items.boxes,
     notes: items.notes,
+    blocks: blockAreas(graph, types, view.network, (path) => byPath.get(path)?.box),
     hits: [...itemHitRegions(items), ...hitRegions(nodes, wires, wirePoints, reuse)],
     bounds: boundsOf([...nodes.map((node) => node.box), ...items.boxes.map((box) => box.rect), ...items.notes.map((note) => note.rect)]),
     draft: draftCurve(byPath, wireDraft),
