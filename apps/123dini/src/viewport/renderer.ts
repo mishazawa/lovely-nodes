@@ -33,10 +33,11 @@ uniform vec3 backTint;
 out vec4 color;
 void main() {
   vec3 toEye = normalize(eye - vPosition);
-  // The facing of the triangle itself decides the side; the (maybe smooth) normal the light.
+  // The winding seen on screen decides the side (counter-clockwise is the front);
+  // the (maybe smooth) normal, else the triangle's own, the light.
   vec3 faceNormal = normalize(cross(dFdx(vPosition), dFdy(vPosition)));
   vec3 n = length(vNormal) > 0.0 ? normalize(vNormal) : faceNormal;
-  bool front = dot(faceNormal, toEye) >= 0.0;
+  bool front = gl_FrontFacing;
   vec3 base = front ? vColor : vColor * backTint;
   // A headlight: lit by how squarely the surface looks at the eye, either side.
   float light = 0.25 + 0.75 * abs(dot(n, toEye));
