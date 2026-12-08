@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- The app is published at https://123dini.mishazawa.workers.dev, updated with each release.
 - File node: Open File… reads a Wavefront `.obj` (polygons, polylines, `uv`, normals, point colours, and `g`/`o` names as primitive groups). The geometry is kept in this browser across reloads; a scene opened elsewhere asks for the file again.
 - The ground grid's axes are coloured as the gizmo's: X red, Z blue, and a green Y axis in orthographic views.
 - Export: Export OBJ and Export glTF in the menu bar download the display node's geometry as a Wavefront `.obj` or a binary glTF `.glb`, named after the scene. OBJ keeps polygons, polylines, `uv` and `N`; glTF keeps polygons (triangulated), polylines, `N`, `Cd` and `uv`.

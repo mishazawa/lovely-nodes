@@ -52,6 +52,7 @@ Goal: a human opens any file and edits it without learning a framework.
 
 ## How we work
 
+- **Deploy**: a push to `main` publishes the build to Cloudflare Workers static assets (`.github/workflows/deploy.yml`, `wrangler.jsonc`; https://123dini.mishazawa.workers.dev), gated by the type-check and the tests, as lovely-nodes publishes its playground. It needs the repository secrets `CLOUDFLARE_API_TOKEN` and `CLOUDFLARE_ACCOUNT_ID`. `main` takes releases from `develop`.
 - `develop` is the working branch. The repository is on GitHub (`mishazawa/123dini`, public). Tickets are GitHub issues there (`gh issue list`); push and open pull requests when the developer asks.
 - Tracer bullets: one thin slice end to end (box → transform → viewport and spreadsheet) before widening any layer.
 - A change that shifts the architecture updates `docs/ARCHITECTURE.md` and adds an ADR in the same change. A change the user sees adds a line under `## Unreleased` in [CHANGELOG.md](CHANGELOG.md).
