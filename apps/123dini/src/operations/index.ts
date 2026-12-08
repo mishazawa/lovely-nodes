@@ -23,6 +23,7 @@ import { testGeometry } from "./testgeometry.js";
 import { circle } from "./circle.js";
 import { sphere } from "./sphere.js";
 import { subdivide } from "./subdivide.js";
+import { sweep } from "./sweep.js";
 import { torus } from "./torus.js";
 import { tube } from "./tube.js";
 import { xform } from "./xform.js";
@@ -66,9 +67,10 @@ export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
 export { circle, circleDeclaration } from "./circle.js";
 export { sphere, sphereDeclaration } from "./sphere.js";
 export { subdivide, subdivideDeclaration } from "./subdivide.js";
+export { builtInSection, sweep, sweepDeclaration } from "./sweep.js";
 export { torus, torusDeclaration } from "./torus.js";
 export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyExtrudeOperation, reverse, sphere, subdivide, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyExtrudeOperation, reverse, sphere, subdivide, sweep, testGeometry, torus, tube, xform];
