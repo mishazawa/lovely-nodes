@@ -70,11 +70,12 @@ export type ContextMenuItemId =
   | "delete"
   | "collapse"
   | "networkBox"
+  | "layout"
   | "enter"
   | "extract";
 
 /** The keymap actions a menu item runs exactly as its key does. */
-export type ContextMenuKeyAction = Extract<KeymapAction, "copy" | "cut" | "delete" | "collapse" | "networkBox" | "enter">;
+export type ContextMenuKeyAction = Extract<KeymapAction, "copy" | "cut" | "delete" | "collapse" | "networkBox" | "layout" | "enter">;
 
 /**
  * What picking an item does. Set actions act on the selection, node actions on
@@ -134,8 +135,9 @@ const FLAG_LABELS: { readonly [flag in FlagName]: string } = {
 /**
  * The node context menu's items, in order: Display, Bypass, Template and Lock (not on a dot),
  * Rename…; Copy, Cut, Duplicate, Delete, Collapse into subnet, Network box
- * around selection; and for a subnet, Enter and Extract contents. Each shows
- * its key from `keymap`. Empty when the node is gone.
+ * around selection, Layout (live for two selected nodes or more); and for a
+ * subnet, Enter and Extract contents. Each shows its key from `keymap`. Empty
+ * when the node is gone.
  */
 export function contextMenuItems(input: ContextMenuInput): readonly ContextMenuItem[] {
   const { graph, types, layout, path, selection, keymap } = input;
@@ -181,6 +183,16 @@ export function contextMenuItems(input: ContextMenuInput): readonly ContextMenuI
     note: null,
     group: "set",
     action: { kind: "key", action: "networkBox" },
+  });
+  items.push({
+    id: "layout",
+    label: "Layout",
+    key: keyLabel(keymap, "layout"),
+    enabled: selection.nodes.length > 1,
+    checked: null,
+    note: null,
+    group: "set",
+    action: { kind: "key", action: "layout" },
   });
 
   if (isSubnet(node)) {

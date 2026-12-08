@@ -18,7 +18,7 @@ export function autoLayout(graph: Graph, layout: Layout, network: Path): Layout 
   if (missing.length === 0) return layout;
 
   const layers = layerNodes(graph, paths);
-  const placed = positionLayers(layers);
+  const placed = positionLayers(graph, layers);
   const block: Point[] = [];
   for (const path of missing) {
     const position = placed.get(path);
@@ -49,6 +49,47 @@ export function layoutEveryNetwork(graph: Graph, layout: Layout): Layout {
   return next;
 }
 
+/**
+ * Houdini's L: lays `paths` out afresh in layers, as `autoLayout` places new
+ * nodes, with the top-left corner of the laid-out block where the top-left
+ * corner of their old positions was, so they stay in view. Wires to nodes
+ * outside `paths` are ignored. Paths that are not nodes of `graph` or have no
+ * position are left out. Returns only the positions that change (empty when
+ * the nodes already sit so).
+ */
+export function arrangeNodes(graph: Graph, layout: Layout, paths: readonly Path[]): Layout {
+  const arranged: Path[] = [];
+  for (const path of paths) {
+    if (graph.nodes[path] !== undefined && layout[path] !== undefined) arranged.push(path);
+  }
+  arranged.sort();
+  const placed = positionLayers(graph, layerNodes(graph, arranged));
+
+  const oldCorner = cornerOf(arranged.map((path) => layout[path]));
+  const newCorner = cornerOf(arranged.map((path) => placed.get(path)));
+  const result: Record<Path, Point> = {};
+  for (const path of arranged) {
+    const position = placed.get(path);
+    const before = layout[path];
+    if (position === undefined || before === undefined) continue;
+    const after = { x: position.x - newCorner.x + oldCorner.x, y: position.y - newCorner.y + oldCorner.y };
+    if (after.x !== before.x || after.y !== before.y) result[path] = after;
+  }
+  return result;
+}
+
+/** The smallest x and the smallest y of `points` (undefined ones skipped); the origin for none. */
+function cornerOf(points: readonly (Point | undefined)[]): Point {
+  let x = Number.POSITIVE_INFINITY;
+  let y = Number.POSITIVE_INFINITY;
+  for (const point of points) {
+    if (point === undefined) continue;
+    x = Math.min(x, point.x);
+    y = Math.min(y, point.y);
+  }
+  return x === Number.POSITIVE_INFINITY ? { x: 0, y: 0 } : { x, y };
+}
+
 /** Paths of the nodes directly inside `network`, sorted. */
 export function nodesIn(graph: Graph, network: Path): Path[] {
   const paths: Path[] = [];
@@ -64,12 +105,7 @@ export function nodesIn(graph: Graph, network: Path): Path[] {
  * the walk first meets it.
  */
 export function layerNodes(graph: Graph, paths: readonly Path[]): Path[][] {
-  const inSet = new Set(paths);
-  const upstream = new Map<Path, Path[]>();
-  for (const path of paths) upstream.set(path, []);
-  for (const wire of graph.wires) {
-    if (inSet.has(wire.from.node) && inSet.has(wire.to.node)) upstream.get(wire.to.node)?.push(wire.from.node);
-  }
+  const upstream = upstreamWithin(graph, paths);
 
   const depth = new Map<Path, number>();
   const visiting = new Set<Path>();
@@ -92,6 +128,17 @@ export function layerNodes(graph: Graph, paths: readonly Path[]): Path[][] {
     layers[d]?.push(path);
   }
   return orderLayers(layers, upstream);
+}
+
+/** For each of `paths`, the nodes of `paths` wired into it (one entry per wire). */
+function upstreamWithin(graph: Graph, paths: readonly Path[]): Map<Path, Path[]> {
+  const inSet = new Set(paths);
+  const upstream = new Map<Path, Path[]>();
+  for (const path of paths) upstream.set(path, []);
+  for (const wire of graph.wires) {
+    if (inSet.has(wire.from.node) && inSet.has(wire.to.node)) upstream.get(wire.to.node)?.push(wire.from.node);
+  }
+  return upstream;
 }
 
 /**
@@ -123,17 +170,48 @@ function meanColumn(sources: readonly Path[], column: ReadonlyMap<Path, number>)
   return count === 0 ? Number.POSITIVE_INFINITY : sum / count;
 }
 
-/** Each layer is a centred row; the top layer is at y = 0, centred on x = 0. */
-function positionLayers(layers: readonly (readonly Path[])[]): Map<Path, Point> {
+/**
+ * Rows top to bottom, the top one at y = 0 and centred on x = 0. Below it, each
+ * node wants the mean x of its upstream nodes, so a chain stays straight; the
+ * row keeps its order with at least one node width and a gap between
+ * neighbours, and is then shifted so that on average its nodes sit where they
+ * wanted (a lone node exactly so).
+ */
+function positionLayers(graph: Graph, layers: readonly (readonly Path[])[]): Map<Path, Point> {
   const step = NODE_WIDTH + LAYOUT_GAP_X;
+  const upstream = upstreamWithin(graph, layers.flat());
   const positions = new Map<Path, Point>();
   layers.forEach((layer, depth) => {
-    layer.forEach((path, index) => {
-      const centre = (index - (layer.length - 1) / 2) * step;
-      positions.set(path, { x: centre - NODE_WIDTH / 2, y: depth * LAYOUT_LAYER_HEIGHT });
+    const y = depth * LAYOUT_LAYER_HEIGHT;
+    const wanted = layer.map((path, index) => {
+      const above = meanX(upstream.get(path) ?? [], positions);
+      return above ?? (index - (layer.length - 1) / 2) * step - NODE_WIDTH / 2;
     });
+    const xs: number[] = [];
+    for (let index = 0; index < layer.length; index++) {
+      const want = wanted[index] ?? 0;
+      const previous = xs[index - 1];
+      xs.push(previous === undefined ? want : Math.max(want, previous + step));
+    }
+    let drift = 0;
+    for (let index = 0; index < xs.length; index++) drift += (xs[index] ?? 0) - (wanted[index] ?? 0);
+    const shift = xs.length === 0 ? 0 : drift / xs.length;
+    layer.forEach((path, index) => positions.set(path, { x: (xs[index] ?? 0) - shift, y }));
   });
   return positions;
+}
+
+/** The mean x of the placed nodes among `paths`, or null when none is placed. */
+function meanX(paths: readonly Path[], positions: ReadonlyMap<Path, Point>): number | null {
+  let sum = 0;
+  let count = 0;
+  for (const path of paths) {
+    const position = positions.get(path);
+    if (position === undefined) continue;
+    sum += position.x;
+    count += 1;
+  }
+  return count === 0 ? null : sum / count;
 }
 
 /**

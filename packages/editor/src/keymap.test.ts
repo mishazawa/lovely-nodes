@@ -58,6 +58,7 @@ describe("matchKey", () => {
     expect(matchKey(press("Tab"), mac)).toBe("tabMenu");
     expect(matchKey(press("h"), mac)).toBe("frame");
     expect(matchKey(press("O", { shift: true }), mac)).toBe("networkBox");
+    expect(matchKey(press("l"), mac)).toBe("layout");
     expect(matchKey(press("y"), mac)).toBe("knife");
     expect(matchKey(press("j"), mac)).toBe("wireStroke");
     expect(matchKey(press("Escape"), mac)).toBe("cancel");

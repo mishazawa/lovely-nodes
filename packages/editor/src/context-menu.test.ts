@@ -108,9 +108,9 @@ describe("contextMenuSelection", () => {
 describe("contextMenuItems", () => {
   it("lists the node items with their keys", () => {
     const { items } = menuFor("/f");
-    expect(items.map((entry) => entry.id)).toEqual(["display", "bypass", "template", "lock", "rename", "copy", "cut", "duplicate", "delete", "collapse", "networkBox"]);
-    expect(items.map((entry) => entry.key)).toEqual([null, null, null, null, null, "Cmd+C", "Cmd+X", null, "Delete", "Shift+C", "Shift+O"]);
-    expect(items.every((entry) => entry.enabled)).toBe(true);
+    expect(items.map((entry) => entry.id)).toEqual(["display", "bypass", "template", "lock", "rename", "copy", "cut", "duplicate", "delete", "collapse", "networkBox", "layout"]);
+    expect(items.map((entry) => entry.key)).toEqual([null, null, null, null, null, "Cmd+C", "Cmd+X", null, "Delete", "Shift+C", "Shift+O", "L"]);
+    expect(items.filter((entry) => !entry.enabled).map((entry) => entry.id)).toEqual(["layout"]);
     expect(item(items, "rename").label).toBe("Rename…");
   });
 
@@ -124,7 +124,12 @@ describe("contextMenuItems", () => {
 
   it("leaves the flags out on a dot", () => {
     const { items } = menuFor("/dot");
-    expect(items.map((entry) => entry.id)).toEqual(["rename", "copy", "cut", "duplicate", "delete", "collapse", "networkBox"]);
+    expect(items.map((entry) => entry.id)).toEqual(["rename", "copy", "cut", "duplicate", "delete", "collapse", "networkBox", "layout"]);
+  });
+
+  it("offers Layout for two selected nodes or more, run as its key", () => {
+    const { items } = menuFor("/f", selectNodes(["/src", "/f"]));
+    expect(item(items, "layout")).toMatchObject({ label: "Layout", enabled: true, action: { kind: "key", action: "layout" } });
   });
 
   it("adds Enter and Extract contents on a subnet; Extract has no key", () => {

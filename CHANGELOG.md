@@ -4,6 +4,10 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+## 0.5.1 — 2026-12-08
+
+- **editor: L lays out nodes, as in Houdini.** In the network view, L (or Layout in the node menu, live for two selected nodes or more) lays the selected nodes out afresh in rows along their wires, or every node of the network when none is selected; the top-left corner of the group stays where it was, and it is one undo step. Agents send the new intent `layout/arrange`; the new keymap action is `layout`. Auto-placed nodes (a graph with no positions) now keep chains straight too: a node sits under the nodes wired into it instead of in a row centred on its own. If you switch over `KeymapAction`, `ContextMenuItemId` or `Intent['type']` exhaustively, add the new cases.
+
 ## 0.5.0 — 2026-12-08
 
 - **core, editor: template and lock flags** ([ADR 0031](docs/adr/0031-template-and-lock-flags.md)). `Flags` gains `template` and `lock`, saved, loaded and undone like bypass, on any number of nodes; core gives them no meaning, so your host decides what they do (draw templated nodes as a reference in your viewer, keep a locked node's last result). Core exports `FLAG_NAMES` and `isFlagName`. The network view draws two strips per edge (bypass and lock on the left, template and display on the right, colours `--ln-template` and `--ln-lock`); the node menu and the Parameter panel get Template and Lock; W toggles template on the selected nodes, and the `lock` keymap action has no default key. `selection/toggle-flag { flag }` toggles bypass, template or lock on the selection. If you switch over `FlagName` or `ContextMenuItemId` exhaustively, add the new cases; a file using the new flags does not load in older versions.

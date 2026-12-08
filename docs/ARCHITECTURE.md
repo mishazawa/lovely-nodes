@@ -296,6 +296,7 @@ Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O o
 | `subnet/extract` | `path` | G, L, B, S: the children where the subnet was, selected |
 | `graph/edit` | `commands` (core commands) | G as one transaction and one entry; L, B, S, N by follow |
 | `layout/move` | `positions` (path → point) | L, and B as on the release of a node drag (nodes join or leave boxes) |
+| `layout/arrange` | none | L, and B as `layout/move`: the selected nodes (every node of the current network when none is) laid out afresh in rows along their wires, top-left corner kept (`arrangeNodes`); nothing when they already sit so |
 | `view/pan` | `by` (screen pixels) | N |
 | `view/zoom` | `at: point`, `factor` | N |
 | `view/frame` | `size` (element size, screen pixels) | N |
