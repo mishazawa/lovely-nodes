@@ -7,7 +7,14 @@ import { DEFAULT_CAMERA, frameBounds } from "./camera.js";
 import { geometryBounds } from "./bounds.js";
 import { meshBuffers } from "./meshBuffers.js";
 import { mountViewport, type Viewport } from "./mountViewport.js";
+import type { OptionStorage } from "./displayOptions.js";
 import { createRenderer } from "./renderer.js";
+
+/** A Storage stand-in, so tests do not share the browser's localStorage. */
+function memoryStorage(): OptionStorage {
+  const items = new Map<string, string>();
+  return { getItem: (key) => items.get(key) ?? null, setItem: (key, value) => void items.set(key, value) };
+}
 
 function pixel(gl: WebGL2RenderingContext, x: number, y: number): number[] {
   const out = new Uint8Array(4);
@@ -53,7 +60,7 @@ describe("mountViewport", () => {
     host = document.createElement("div");
     host.style.cssText = "width: 300px; height: 200px; display: flex; position: relative";
     document.body.append(host);
-    viewport = mountViewport(host, options);
+    viewport = mountViewport(host, { storage: memoryStorage(), ...options });
     const canvas = host.querySelector("canvas");
     if (canvas !== null) canvas.style.cssText = "width: 100%; height: 100%";
     return viewport;
@@ -116,12 +123,24 @@ describe("mountViewport", () => {
   });
 
   it("draws point numbers when asked", async () => {
-    const view = mount();
+    const view = mount({ storage: memoryStorage() });
     view.show(cubeFixture());
-    const button = host?.querySelector<HTMLButtonElement>(".viewport-toggles button");
-    if (button == null) throw new Error("no toggle");
+    const button = host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="pointNumbers"]');
+    if (button == null) throw new Error("no toolbar button");
     button.click();
     await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
     expect(host?.querySelectorAll(".viewport-label.point").length).toBe(8);
+  });
+
+  it("keeps a toolbar option across a remount", () => {
+    const storage = memoryStorage();
+    mount({ storage });
+    host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="primitiveNumbers"]')?.click();
+    expect(viewport?.displayOptions().primitiveNumbers).toBe(true);
+    viewport?.dispose();
+    host?.remove();
+    const again = mount({ storage });
+    expect(again.displayOptions().primitiveNumbers).toBe(true);
+    expect(host?.querySelector('.viewport-toolbar button[data-item="primitiveNumbers"]')?.classList.contains("active")).toBe(true);
   });
 });

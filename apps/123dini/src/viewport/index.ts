@@ -10,3 +10,5 @@ export type { MeshBuffers } from "./meshBuffers.js";
 export { mountViewport } from "./mountViewport.js";
 export type { ComponentSelection, SelectionCommand, SelectorStart, Viewport, ViewportOptions } from "./mountViewport.js";
 export type { ComponentType } from "./picking.js";
+export { DEFAULT_DISPLAY_OPTIONS, loadDisplayOptions, nextShading, parseDisplayOptions, saveDisplayOptions } from "./displayOptions.js";
+export type { DisplayOptions, OptionStorage, Shading } from "./displayOptions.js";
