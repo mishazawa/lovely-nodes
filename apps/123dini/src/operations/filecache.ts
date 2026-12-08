@@ -1,5 +1,5 @@
 // File Cache: passes its input through, or, with Load from Cache on, outputs the
-// geometry stored under its Cache Name without cooking anything above it (ADR 0006).
+// geometry stored under its Cache Name without cooking anything above it (ADR 0008).
 // The operation only names the stored geometry; the cook looks it up in the stash
 // the app holds. For now the stash lives in memory; files come later (issue #21).
 import { emptyGeometry } from "../geometry/index.js";

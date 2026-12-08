@@ -37,6 +37,11 @@ export type InputDeclaration = {
   readonly required: boolean;
 };
 
+export type MultiInputDeclaration = {
+  readonly label: string;
+  readonly min: number;
+};
+
 export type OperationDeclaration = {
   /** Short and unique, lower case (`attribwrangle`); new nodes are named after it. */
   readonly name: string;
@@ -47,6 +52,12 @@ export type OperationDeclaration = {
   readonly aliases?: readonly string[];
   /** Fixed inputs in order; the required ones come first. */
   readonly inputs: readonly InputDeclaration[];
+  /**
+   * An ordered list of wires after the fixed inputs, as Houdini's Merge has (lovely-nodes'
+   * multi-input). Its wires are the inputs after the fixed ones, in wire order, no gaps;
+   * `min` is the fewest wires the node runs with.
+   */
+  readonly multiInput?: MultiInputDeclaration;
   readonly parms: readonly ParmDeclaration[];
 };
 
@@ -65,7 +76,9 @@ export type OperationResult = {
 };
 
 /**
- * Input geometries by input index; `undefined` where an input is not connected.
+ * Input geometries by input index; `undefined` where an input is not connected. The
+ * fixed inputs come first, then one entry per wire of the multi-input, in wire order
+ * (`undefined` where a wire leads to nothing, e.g. through a bypassed node).
  * The cook only runs an operation whose required inputs are all present.
  */
 export type OperationInputs = readonly (Geometry | undefined)[];
@@ -103,4 +116,43 @@ export function menuToken(parms: Parms, declaration: ParmDeclaration): string {
 export function stringParm(parms: Parms, name: string, fallback: string): string {
   const value = parms[name];
   return value === undefined ? fallback : String(value);
+}
+
+/** A float or int parm's value as a finite number: the fallback when it is missing or not a finite number. */
+export function numberParm(parms: Parms, name: string, fallback: number): number {
+  const value = parms[name];
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  return fallback;
+}
+
+/** A toggle parm's value; a number is on when non-zero. */
+export function toggleParm(parms: Parms, name: string, fallback: boolean): boolean {
+  const value = parms[name];
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  return fallback;
+}
+
+/** Three float parms `<prefix>x`, `<prefix>y`, `<prefix>z`, as Houdini names a vector parm's components (ADR 0006). */
+export function vectorParms(
+  prefix: string,
+  label: string,
+  fallback: number,
+  help: string,
+  range: readonly [number, number] = [-10, 10],
+): ParmDeclaration[] {
+  return (["x", "y", "z"] as const).map((axis) => ({
+    name: `${prefix}${axis}`,
+    label: `${label} ${axis.toUpperCase()}`,
+    kind: "float",
+    default: fallback,
+    range,
+    help,
+  }));
+}
+
+/** The values of three parms made by `vectorParms`. */
+export function vectorParm(parms: Parms, prefix: string, fallback: number): [number, number, number] {
+  return [numberParm(parms, `${prefix}x`, fallback), numberParm(parms, `${prefix}y`, fallback), numberParm(parms, `${prefix}z`, fallback)];
 }

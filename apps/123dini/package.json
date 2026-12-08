@@ -11,9 +11,13 @@
   },
   "dependencies": {
     "@lovely-nodes/core": "file:../lovely-nodes/packages/core",
-    "@lovely-nodes/editor": "file:../lovely-nodes/packages/editor"
+    "@lovely-nodes/editor": "file:../lovely-nodes/packages/editor",
+    "gl-matrix": "^3.4.4",
+    "twgl.js": "^7.0.5"
   },
   "devDependencies": {
+    "@vitest/browser-playwright": "^5.1.2",
+    "playwright": "^1.65.2",
     "typescript": "^7.0.2",
     "vite": "^8.4.1",
     "vitest": "^5.1.2"

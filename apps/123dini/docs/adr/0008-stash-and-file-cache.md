@@ -1,4 +1,4 @@
-# 0006. The stash: nodes that load instead of computing (File Cache)
+# 0008. The stash: nodes that load instead of computing (File Cache)
 
 Status: accepted, 2026-12-08. Issue #21.
 

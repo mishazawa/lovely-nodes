@@ -1,6 +1,7 @@
-// The application edge: mounts the lovely-nodes editor, cooks the display node of
-// the current network whenever the graph or the network changes, and draws the
-// spreadsheet and the problems panel, and hands the cook's problems to the editor.
+// The application edge: mounts the lovely-nodes editor and the viewport, cooks the
+// display node of the current network whenever the graph or the network changes,
+// shows the result in the viewport, the spreadsheet and the problems panel, and hands
+// the cook's problems to the editor.
 // Decisions live in the pure modules beside this one (cookDisplay, spreadsheetTable,
 // problemLines, editorProblems); this file only wires
 // them to the DOM.
@@ -9,6 +10,7 @@ import { mountEditor } from "@lovely-nodes/editor";
 import { nodeTypes } from "../adapter/index.js";
 import { EMPTY_COOK_CACHE, type CookCache, type GeometryStash } from "../cook/index.js";
 import type { ElementClass } from "../geometry/index.js";
+import { mountViewport } from "../viewport/index.js";
 import { cookDisplay, type DisplayCook } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
@@ -35,12 +37,13 @@ const CLASSES: readonly { readonly elementClass: ElementClass; readonly label: s
   { elementClass: "detail", label: "Detail" },
 ];
 
+const viewport = mountViewport(element("viewport"));
 const sheet = element("sheet");
 const problemsPanel = element("problems");
 
 let cache: CookCache = EMPTY_COOK_CACHE;
 /**
- * Geometry File Cache nodes load by Cache Name, in memory only (ADR 0006). Nothing
+ * Geometry File Cache nodes load by Cache Name, in memory only (ADR 0008). Nothing
  * writes it yet: the Save to Cache button waits for a button parm in lovely-nodes
  * (mishazawa/lovely-nodes#243, mishazawa/123dini#21).
  */
@@ -129,6 +132,7 @@ function update(graph: Graph, network: Path): void {
   cooked = cookDisplay(graph, network, cache, stash);
   cache = cooked.cache;
   editorStore.setProblems(editorProblems(cooked.problems));
+  viewport.show(cooked.geometry);
   drawSheet();
   drawProblems();
 }

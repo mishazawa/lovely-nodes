@@ -67,3 +67,23 @@ export { nearestPointsBruteForce } from "./nearestPoints.js";
 export type { PointQuery } from "./nearestPoints.js";
 export { nearestPointsInGrid, pointGrid } from "./pointGrid.js";
 export type { PointGrid } from "./pointGrid.js";
+export { polygonGeometry } from "./polygonGeometry.js";
+export { mergeGeometries } from "./mergeGeometries.js";
+export type { MergeResult } from "./mergeGeometries.js";
+export { transformGeometry, transformPositions } from "./transformGeometry.js";
+export { copyGeometry, pointInstanceMatrices } from "./copyGeometry.js";
+export {
+  axisRotation,
+  composeTransform,
+  eulerRotation,
+  frameRotation,
+  IDENTITY,
+  multiply,
+  normalMatrix,
+  quaternionRotation,
+  ROTATE_ORDERS,
+  scaling,
+  TRANSFORM_ORDERS,
+  translation,
+} from "./transformMatrix.js";
+export type { Matrix4, RotateOrder, TransformOrder, TransformParts, Vector3 } from "./transformMatrix.js";

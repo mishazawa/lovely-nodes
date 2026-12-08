@@ -12,9 +12,9 @@
 // object as it was, but changes its values.
 //
 // A node whose operation names stashed geometry (File Cache with Load from Cache
-// on) outputs that geometry and its inputs are not cooked at all (ADR 0006). The
+// on) outputs that geometry and its inputs are not cooked at all (ADR 0008). The
 // stash is the app's, passed in like the cache; the cook only reads it.
-import { effectiveSource, forwardedSource, type Graph, type GraphNode, type Path } from "@lovely-nodes/core";
+import { effectiveSource, forwardedSource, wiresInto, type Graph, type GraphNode, type Path } from "@lovely-nodes/core";
 import { emptyGeometry, type Geometry } from "../geometry/index.js";
 import type { Operation, OperationInputs, OperationProblem, OperationResult } from "../operations/index.js";
 import type { OperationLookup } from "./operationLookup.js";
@@ -73,6 +73,10 @@ function computeNode(operation: Operation, inputs: OperationInputs, parms: NodeP
     if (input?.required === true && inputs[i] === undefined) {
       return failed(`input ${i + 1} (${input.label}) is not connected`);
     }
+  }
+  const multi = declaration.multiInput;
+  if (multi !== undefined && inputs.length - declaration.inputs.length < multi.min) {
+    return failed(`${multi.label} needs at least ${multi.min} wires`);
   }
   if (parms.type === "problem") return failed(parms.message, inputs[0] ?? emptyGeometry());
   try {
@@ -134,6 +138,15 @@ export function cook(
     for (let i = 0; i < operation.declaration.inputs.length; i++) {
       const source = effectiveSource(graph, { node: path, input: i });
       inputs.push(source === undefined ? undefined : cookNode(source.node).geometry);
+    }
+    if (operation.declaration.multiInput !== undefined) {
+      // The multi-input's wires follow the fixed inputs, numbered on with no gaps.
+      const first = operation.declaration.inputs.length;
+      const count = wiresInto(graph.wires, path).filter((wire) => wire.to.input >= first).length;
+      for (let i = first; i < first + count; i++) {
+        const source = effectiveSource(graph, { node: path, input: i });
+        inputs.push(source === undefined ? undefined : cookNode(source.node).geometry);
+      }
     }
     visiting.delete(path);
 
