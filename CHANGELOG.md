@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **editor: port tooltips name the port.** Hovering an input, an output or a multi-input bar in the network view now shows the port's `label` and, on the next line, its `help` from the node type, e.g. `Main (input 0, required)`; ports without a label keep the old text. Scene ports (`ScenePort`, `SceneMultiInput` in `/internals`) gained `label` and `help` fields. Nothing to change in your code.
+
 ## 0.5.2 — 2026-12-08
 
 - **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.

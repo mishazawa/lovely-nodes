@@ -171,6 +171,8 @@ describe("scene: multi-inputs", () => {
       bar: { x: 100 + FLAG_SIDE_WIDTH, y: 100 - MULTI_BAR_HEIGHT / 2, width: barWidth, height: MULTI_BAR_HEIGHT },
       slot: { x: 100 + FLAG_SIDE_WIDTH + (barWidth * 4) / 5, y: 100 },
       problem: false,
+      label: null,
+      help: null,
     });
     expect(m?.inputs.map((p) => [p.index, p.x, p.y, p.connected])).toEqual([
       [0, 100 + FLAG_SIDE_WIDTH + barWidth / 5, 100, true],
