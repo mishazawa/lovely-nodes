@@ -45,10 +45,31 @@ export type ParmPanelOptions = {
    * evaluate an expression).
    */
   readonly evaluateParm?: EvaluateParm;
+  /**
+   * The host's file chooser for a `string` parm whose template says `file`
+   * (ADR 0037), asked each time its browse button is pressed; the library opens
+   * no dialog itself. Without it such a parm is drawn as a plain text field.
+   */
+  readonly chooseFile?: ChooseFile;
 };
 
 /** The host's value of an expression a parm holds, or undefined when it has none. */
 export type EvaluateParm = (path: Path, parm: string) => ParmValue | undefined;
+
+/** What the browse button of a file parm asks the host (ADR 0037). */
+export type FileChoiceRequest = {
+  /** The node holding the parm. */
+  readonly path: Path;
+  readonly parm: string;
+  /** The text the parm holds; empty when it holds an expression. */
+  readonly current: string;
+};
+
+/**
+ * The host's file chooser (ADR 0037): resolves to the path to store, or null
+ * when the user cancelled. The pick is stored as a plain string, one undo entry.
+ */
+export type ChooseFile = (request: FileChoiceRequest) => Promise<string | null>;
 
 export type ParmPanel = {
   /** Removes listeners and the panel's content; a slider or ladder drag under way is completed first. */
@@ -643,11 +664,42 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
     const field = valueField(path, parm);
-    if (parm.hostMenu === null || options.parmMenuItems === undefined || parm.readOnly) return field;
+    if (parm.readOnly) return field;
+    const buttons: HTMLElement[] = [];
+    if (parm.hostMenu !== null && options.parmMenuItems !== undefined) buttons.push(menuButton(path, parm));
+    if (parm.file && options.chooseFile !== undefined) buttons.push(fileButton(path, parm, options.chooseFile));
+    if (buttons.length === 0) return field;
     const wrapper = document.createElement("span");
     wrapper.className = "ln-menu-field";
-    wrapper.append(field, menuButton(path, parm));
+    wrapper.append(field, ...buttons);
     return wrapper;
+  }
+
+  /**
+   * The browse button beside a file parm (ADR 0037): a click asks the host's
+   * chooser for a file, starting from what the parm holds; the path it resolves
+   * to is one `parm/edit` of that text as a literal (a backticked path stays a
+   * path), so one undo entry. A cancel (null), a refusal or a node gone by then
+   * changes nothing.
+   */
+  function fileButton(path: Path, parm: PanelParm, chooseFile: ChooseFile): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-menu-button";
+    button.textContent = "…";
+    button.title = "Choose a file";
+    button.dataset["field"] = `file-${parm.name}`;
+    button.addEventListener("click", () => {
+      const at = pathNow(path);
+      chooseFile({ path: at, parm: parm.name, current: textHeld(at, parm.name) ?? "" }).then(
+        (chosen) => {
+          if (chosen === null || editorStore.getGraph().nodes[pathNow(path)] === undefined) return;
+          apply(path, { kind: "parm", parm: parm.name, input: parmFieldText("string", chosen) });
+        },
+        () => undefined,
+      );
+    });
+    return button;
   }
 
   /**

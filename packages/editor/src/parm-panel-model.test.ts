@@ -160,6 +160,27 @@ describe("parmPanelModel", () => {
     ]);
   });
 
+  it("marks a string parm with a file hint, and no other (ADR 0037)", () => {
+    const types = createRegistry([
+      {
+        type: "test::file::v1",
+        inputs: [],
+        outputs: [],
+        parms: [
+          { name: "path", type: "string", default: "", file: true },
+          { name: "name", type: "string", default: "" },
+          { name: "count", type: "int", default: 1, file: true },
+        ],
+      },
+    ]);
+    const graph = graphOf({ "/f": { type: "test::file::v1", parms: { path: "", name: "", count: 1 }, flags: {} } });
+    expect(parmPanelModel(graph, types, "/f", [])?.parms.map((parm) => [parm.name, parm.file])).toEqual([
+      ["path", true],
+      ["name", false],
+      ["count", false],
+    ]);
+  });
+
   it("lists the host's problems of the node after validate's and marks the parms they name", () => {
     const graph = { ...knobsGraph(), wires: [] };
     const problems = [

@@ -57,6 +57,11 @@ export type PanelParm = {
    * a token in the text. Null for every other parm.
    */
   readonly hostMenu: StringMenuMode | null;
+  /**
+   * A `string` parm whose template says `file` (ADR 0037): a browse button beside
+   * the field asks the host to choose a file. False for every other parm.
+   */
+  readonly file: boolean;
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
   /**
@@ -312,6 +317,7 @@ function buttonParm(template: ButtonParmTemplate, problems: readonly EditorProbl
     multiline: false,
     menu: [],
     hostMenu: null,
+    file: false,
     slider: null,
     severity: worstSeverity(problems),
     problems,
@@ -331,6 +337,7 @@ function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: bool
     multiline: template.type === "string" && template.multiline === true,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
     hostMenu: template.type === "string" ? (template.menu ?? null) : null,
+    file: template.type === "string" && template.file === true,
     slider: readOnly || expression !== null ? null : sliderOf(template, value),
     severity: worstSeverity(problems),
     problems,
