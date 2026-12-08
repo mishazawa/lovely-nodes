@@ -1,5 +1,5 @@
 // The problems panel's content as plain data: one line per problem, naming the
-// node and, for a snippet problem, where in the snippet. Pure; drawn in main.ts.
+// node and, for a snippet problem, where in the snippet. Pure; drawn in problemsView.ts.
 import type { CookProblem } from "../cook/index.js";
 
 export type ProblemLine = {

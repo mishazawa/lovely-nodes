@@ -1,6 +1,6 @@
 // Selectors (ADR 0016): Enter over the viewport picks elements for a node's group
 // pattern, as in Houdini. Which node and parm a selector is for, what it starts from,
-// and the commands that end it. Pure: main.ts cooks the input and runs the commands.
+// and the commands that end it. Pure: selectorFlow.ts cooks the input and runs the commands.
 import { parentOf, type Command, type Graph, type Path } from "@lovely-nodes/core";
 import { operationOf } from "../adapter/index.js";
 import { edgesPattern, numbersPattern, type Geometry } from "../geometry/index.js";

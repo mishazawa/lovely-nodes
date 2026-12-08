@@ -1,7 +1,7 @@
 // What Delete and G over a viewport selection make (ADR 0013): a Blast or a Group node
 // after the display node, wired from it, holding the picked numbers as its Group
 // pattern, with the display flag. As in Houdini, the selection itself is not part of
-// the graph; only the node it makes is. Pure: core commands out, run by main.ts.
+// the graph; only the node it makes is. Pure: core commands out, run by selectorFlow.ts.
 import { childPath, type Command, type Graph, type Path } from "@lovely-nodes/core";
 import { nodeTypeRefOf } from "../adapter/index.js";
 import { edgesPattern, numbersPattern } from "../geometry/index.js";
