@@ -8,6 +8,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Circle](#circle) | `circle` |  | Creates a circle as one polygon in a plane, or an arc of one as a polyline or a wedge. |
+| [Clip](#clip) | `clip` |  | Cuts polygons and polylines by a plane and keeps the part above it, below it, or both. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [Curve](#curve) | `curve` |  | Creates one polyline through the points listed in Coordinates, open unless Close is on. |
 | [Divide](#divide) | `divide` |  | Splits polygons into convex pieces of at most a number of sides; with 3 it triangulates. |
@@ -125,6 +126,37 @@ Creates a circle as one polygon in a plane, or an arc of one as a polyline or a 
 | Arc Type | `arc` | menu | `closed` | Closed: the whole circle, one polygon. Open Arc: an open polyline from Begin Angle to End Angle. Sliced Arc: that arc closed through the centre. One of `closed` (Closed), `openarc` (Open Arc), `slicedarc` (Sliced Arc). |
 | Begin Angle | `angle1` | float | `0` | Arcs only: where the arc starts, in degrees from the plane's first axis. |
 | End Angle | `angle2` | float | `360` | Arcs only: where the arc ends, in degrees. |
+
+## Clip
+
+`sop::clip::v1` · new nodes are named `clip1`, `clip2`, … · Tab finds it by `clip`, `cut`, `slice`
+
+Cuts polygons and polylines by a plane and keeps the part above it, below it, or both.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry to clip.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to clip: a pattern, empty for all. The others are kept whole. |
+| Keep | `clipop` | menu | `above` | Which part to keep. Above is the side the direction points to; All splits the primitives on the plane and keeps both sides. One of `above` (Primitives Above the Plane), `below` (Primitives Below the Plane), `both` (All Primitives). |
+| Origin X | `originx` | float | `0` | A point on the plane. |
+| Origin Y | `originy` | float | `0` | A point on the plane. |
+| Origin Z | `originz` | float | `0` | A point on the plane. |
+| Direction X | `dirx` | float | `0` | The plane's normal, pointing to the side called above; only its direction counts. |
+| Direction Y | `diry` | float | `1` | The plane's normal, pointing to the side called above; only its direction counts. |
+| Direction Z | `dirz` | float | `0` | The plane's normal, pointing to the side called above; only its direction counts. |
+| Distance | `dist` | float | `0` | Moves the plane from the origin along the direction. |
+| Create Groups | `creategroups` | toggle | `false` | Put the kept pieces in primitive groups by side. |
+| Above Group | `abovegroup` | string | `above` | The group of the pieces above the plane. |
+| Below Group | `belowgroup` | string | `below` | The group of the pieces below the plane. |
 
 ## Copy to Points
 

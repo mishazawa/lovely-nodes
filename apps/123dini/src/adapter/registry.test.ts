@@ -11,6 +11,7 @@ describe("node types from declarations", () => {
       "sop::blast::v1",
       "sop::box::v1",
       "sop::circle::v1",
+      "sop::clip::v1",
       "sop::copytopoints::v1",
       "sop::curve::v1",
       "sop::divide::v1",
