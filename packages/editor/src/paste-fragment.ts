@@ -245,6 +245,7 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
     case "button":
     case "multi":
     case "folder":
+    case "ramp":
       return false;
   }
 }

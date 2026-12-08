@@ -185,10 +185,20 @@ export type PointerIntent =
  * start, and a cancel puts that value back with none.
  */
 export type ParmDragIntent =
-  /** Starts a drag on `parm` of the node at `path`; refused while a gesture runs or when there is no such parm. */
+  /**
+   * Starts a drag on `parm` of the node at `path`, or on several of its `parms` at
+   * once (a ramp key's position and value, ADR 0042); refused while a gesture runs
+   * or when there is no such parm.
+   */
   | { readonly type: "parm/drag-start"; readonly path: Path; readonly parm: string }
-  /** Sets the dragged parm from `input`, the text of the value (an int is rounded as in its field); nothing without a parm drag. */
+  | { readonly type: "parm/drag-start"; readonly path: Path; readonly parms: readonly string[] }
+  /**
+   * Sets the dragged parm from `input`, the text of the value (an int is rounded
+   * as in its field), or each dragged parm from its entry of `inputs`; nothing
+   * without a parm drag.
+   */
   | { readonly type: "parm/drag-step"; readonly input: string }
+  | { readonly type: "parm/drag-step"; readonly inputs: readonly string[] }
   /** Completes the parm drag as one history entry (none when the value never changed); nothing without one. */
   | { readonly type: "parm/drag-end" };
 

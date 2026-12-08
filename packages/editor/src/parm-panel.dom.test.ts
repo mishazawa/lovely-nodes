@@ -8,7 +8,7 @@ import { mountParmPanel, type ChooseFile, type FileChoiceRequest } from "./parm-
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
-import { conditionGraph, conditionTypes, folderTypes, mountainGraph } from "./test/folder-fixtures.js";
+import { conditionGraph, conditionTypes, folderTypes, mountainGraph, rampGraph, rampTypes } from "./test/folder-fixtures.js";
 
 /** A node with a code snippet (a multi-line string parm) and a one-line one. */
 const wrangleTypes: NodeTypeRegistry = createRegistry([
@@ -1119,5 +1119,86 @@ describe("Parameter panel: Disable When / Hide When (ADR 0041)", () => {
     expect(rows.length).toBeGreaterThan(1);
     expect(rows.filter((row) => row.getAttribute("aria-disabled") !== "true").map((row) => row.dataset["action"])).toEqual(["copy"]);
     await userEvent.keyboard("{Escape}");
+  });
+});
+
+describe("Parameter panel: ramps (ADR 0042)", () => {
+  /** A pointer event at a point of `svg` in unit space (x across, y down), sent to `target`. */
+  function pointer(type: string, target: EventTarget, svg: Element, x: number, y: number): void {
+    const rect = svg.getBoundingClientRect();
+    const init = { bubbles: true, cancelable: true, button: 0, buttons: type === "pointerup" ? 0 : 1, pointerId: 1, isPrimary: true };
+    target.dispatchEvent(new PointerEvent(type, { ...init, clientX: rect.left + x * rect.width, clientY: rect.top + y * rect.height }));
+  }
+
+  function handle(svg: Element, index: number): Element {
+    const found = svg.querySelector(`[data-key="${String(index)}"]`);
+    if (found === null) throw new Error(`no key ${String(index)}`);
+    return found;
+  }
+
+  it("draws a handle per key and shows the selected key's fields", async () => {
+    const { element, field } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-width");
+    expect(svg.querySelectorAll("[data-key]")).toHaveLength(2);
+    expect(element.querySelector('[data-field="parm-width1pos"]')).not.toBeNull();
+    expect(element.querySelector('[data-field="parm-width2pos"]')).toBeNull();
+    await userEvent.click(field<HTMLButtonElement>("ramp-width-next"));
+    await expect.poll(() => element.querySelector('[data-field="parm-width2pos"]') !== null).toBe(true);
+    // A colour ramp's key shows its colour tuple with a swatch.
+    expect(element.querySelector('[data-field="parm-tint1cr"]')).not.toBeNull();
+  });
+
+  it("drags a key live as one history entry, and undo puts it back", async () => {
+    const { editorStore, field, node } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-width");
+    pointer("pointerdown", handle(svg, 1), svg, 0, 1);
+    pointer("pointermove", document, svg, 0.25, 0.5);
+    expect(node("/r")?.parms["width1pos"]).toBeCloseTo(0.25, 2);
+    pointer("pointermove", document, svg, 0.5, 0.5);
+    pointer("pointerup", document, svg, 0.5, 0.5);
+    await expect.poll(() => editorStore.getGesture()).toBeNull();
+    expect(node("/r")?.parms["width1pos"]).toBeCloseTo(0.5, 2);
+    expect(node("/r")?.parms["width1value"]).toBeCloseTo(0.5, 1);
+    editorStore.undo();
+    expect(node("/r")?.parms["width1pos"]).toBe(0);
+    expect(node("/r")?.parms["width1value"]).toBe(0);
+    expect(editorStore.canUndo()).toBe(false);
+  });
+
+  it("drags a colour key along the strip only", async () => {
+    const { editorStore, field, node } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-tint");
+    pointer("pointerdown", handle(svg, 2), svg, 1, 0.8);
+    pointer("pointermove", document, svg, 0.75, 0);
+    pointer("pointerup", document, svg, 0.75, 0);
+    await expect.poll(() => editorStore.getGesture()).toBeNull();
+    expect(node("/r")?.parms["tint2pos"]).toBeCloseTo(0.75, 2);
+    expect(node("/r")?.parms["tint2cr"]).toBe(1);
+  });
+
+  it("adds a key where the empty editor is pressed, selected, as one entry", async () => {
+    const { editorStore, element, field, node } = mount(rampGraph(), rampTypes, "/r");
+    const svg = field<HTMLElement>("ramp-width");
+    pointer("pointerdown", svg, svg, 0.5, 0.2);
+    pointer("pointerup", svg, svg, 0.5, 0.2);
+    await expect.poll(() => node("/r")?.parms["width"]).toBe(3);
+    expect(node("/r")?.parms["width3pos"]).toBeCloseTo(0.5, 2);
+    await expect.poll(() => element.querySelector('[data-field="parm-width3pos"]') !== null).toBe(true);
+    editorStore.undo();
+    expect(node("/r")?.parms["width"]).toBe(2);
+  });
+
+  it("removes the selected key with Delete, never the last one", async () => {
+    const { field, node } = mount(rampGraph(), rampTypes, "/r");
+    field<HTMLElement>("ramp-width").focus();
+    await userEvent.keyboard("{Delete}");
+    await expect.poll(() => node("/r")?.parms["width"]).toBe(1);
+    // The key that was second is now the first.
+    expect(node("/r")?.parms["width1pos"]).toBe(1);
+    await expect.poll(() => field<HTMLButtonElement>("ramp-width-remove").disabled).toBe(true);
+    field<HTMLElement>("ramp-width").focus();
+    await userEvent.keyboard("{Delete}");
+    await nextTasks();
+    expect(node("/r")?.parms["width"]).toBe(1);
   });
 });

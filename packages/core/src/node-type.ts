@@ -1,5 +1,6 @@
 import type { ParmValue } from "./graph.js";
 import { parseParmCondition } from "./parm-condition.js";
+import { rampBlock } from "./ramp.js";
 
 /** `namespace::name::vN`, e.g. `ffmpeg::transpose::v1`. */
 export type NodeTypeRef = string;
@@ -34,10 +35,10 @@ export type OutputPort = {
 
 /**
  * The kinds of parm: those that hold a value, `button`, which holds none, `multi`,
- * a multiparm (ADR 0029), whose count is stored as an int, and `folder`, which
- * only groups other templates (ADR 0040).
+ * a multiparm (ADR 0029), whose count is stored as an int, `folder`, which only
+ * groups other templates (ADR 0040), and `ramp`, a multiparm of keys (ADR 0042).
  */
-export type ParmKind = ValueParmKind | "button" | "multi" | "folder";
+export type ParmKind = ValueParmKind | "button" | "multi" | "folder" | "ramp";
 
 /**
  * The kinds of parm that hold a value in the graph. A `node` parm holds a path to a
@@ -51,7 +52,37 @@ export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "no
 export type StringMenuMode = "replace" | "toggle";
 
 /** A parm template: one that holds a value, a button, a multiparm (ADR 0029), or a folder of templates (ADR 0040). */
-export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate | MultiParmTemplate | FolderParmTemplate;
+export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate | MultiParmTemplate | FolderParmTemplate | RampParmTemplate;
+
+/** How a ramp key leads to the next one (ADR 0042), Houdini's tokens. */
+export type RampInterp = "constant" | "linear" | "catmull-rom" | "monotonecubic";
+
+/** One key of a ramp's default: a position from 0 to 1, a number (a float ramp) or red, green and blue (a colour ramp). */
+export type RampKey = {
+  readonly pos: number;
+  readonly value: number | readonly [number, number, number];
+  /** `linear` without one. */
+  readonly interp?: RampInterp;
+};
+
+/**
+ * A ramp (ADR 0042, Houdini's Float Ramp and Color Ramp): a curve or a gradient
+ * edited as one parm. Stored as a multiparm the library generates (`rampBlock`):
+ * the count under `name`, per key `name#pos`, `name#value` (float) or the colour
+ * `name#c`, and the menu `name#interp`, all flat. Evaluating it is the host's
+ * (`rampValueAt` draws it in the panel and may serve the host too).
+ */
+export type RampParmTemplate = {
+  readonly name: string;
+  readonly label?: string;
+  readonly type: "ramp";
+  readonly ramp: "float" | "color";
+  /** The keys a new node starts with; two linear keys 0 → 1 (black → white) without it. */
+  readonly default?: readonly RampKey[];
+  readonly help?: string;
+  readonly disableWhen?: string;
+  readonly hideWhen?: string;
+};
 
 /** A template that is no folder: what a node stores or presses, through `declaredParms`. */
 export type UnfoldedParmTemplate = Exclude<ParmTemplate, FolderParmTemplate>;
@@ -232,9 +263,9 @@ export type ButtonParmTemplate = {
   readonly hideWhen?: string;
 };
 
-/** Whether the template holds one value (every kind but `button`, `multi` and `folder`). */
+/** Whether the template holds one value (every kind but `button`, `multi`, `folder` and `ramp`). */
 export function holdsValue(template: ParmTemplate): template is ValueParmTemplate {
-  return template.type !== "button" && template.type !== "multi" && template.type !== "folder";
+  return template.type !== "button" && template.type !== "multi" && template.type !== "folder" && template.type !== "ramp";
 }
 
 /**
@@ -344,6 +375,7 @@ function parmTemplatesOf(nodeType: NodeType): UnfoldedParmTemplate[] {
   for (const template of unfoldedTemplates(nodeType.parms)) {
     templates.push(template);
     if (template.type === "multi") templates.push(...template.parms);
+    if (template.type === "ramp") templates.push(...rampBlock(template).parms);
   }
   return templates;
 }

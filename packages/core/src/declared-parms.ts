@@ -8,6 +8,7 @@ import type {
   ValueParmTemplate,
 } from "./node-type.js";
 import { unfoldedTemplates } from "./node-type.js";
+import { rampBlock, rampKeyBlock } from "./ramp.js";
 
 /**
  * One parm a node stores or presses, as the flat parm it is stored under
@@ -63,10 +64,12 @@ export function templateParms(template: ParmTemplate, parms: Readonly<Record<str
     for (const child of template.parms) declared.push(...templateParms(child, parms));
     return declared;
   }
-  if (template.type !== "multi") return expandTuple(template, null);
-  const declared: DeclaredParm[] = [{ template: countTemplate(template), tuple: null, countOf: template, instance: null }];
-  const count = multiparmCount(template, parms);
-  for (let index = 1; index <= count; index++) declared.push(...instanceParms(template, index));
+  if (template.type !== "multi" && template.type !== "ramp") return expandTuple(template, null);
+  // A ramp is stored as the multiparm the library generates for it (ADR 0042).
+  const multi = template.type === "ramp" ? rampBlock(template) : template;
+  const declared: DeclaredParm[] = [{ template: countTemplate(multi), tuple: null, countOf: multi, instance: null }];
+  const count = multiparmCount(multi, parms);
+  for (let index = 1; index <= count; index++) declared.push(...instanceParms(multi, index));
   return declared;
 }
 
@@ -79,10 +82,11 @@ export function declaredParm(
   return declaredParms(nodeType, parms).find((parm) => parm.template.name === name);
 }
 
-/** The multiparm of `nodeType` whose count is stored as `name`; undefined for any other name. */
+/** The multiparm of `nodeType` whose count is stored as `name` (a ramp's generated one too, ADR 0042); undefined for any other name. */
 export function multiparmNamed(nodeType: NodeType, name: string): MultiParmTemplate | undefined {
   for (const template of unfoldedTemplates(nodeType.parms)) {
-    if (template.type === "multi" && template.name === name) return template;
+    const multi = multiparmOf(template);
+    if (multi !== null && multi.name === name) return multi;
   }
   return undefined;
 }
@@ -102,10 +106,19 @@ export function isValidCount(value: ParmValue | undefined): value is number {
   return typeof value === "number" && Number.isInteger(value) && value >= 0;
 }
 
-/** The parms of instance `index` of `multi`, in block order (tuples as their components). */
+/** The multiparm a template is stored as: itself, a ramp's generated one (ADR 0042), or null for any other. */
+function multiparmOf(template: ParmTemplate): MultiParmTemplate | null {
+  if (template.type === "multi") return template;
+  return template.type === "ramp" ? rampBlock(template) : null;
+}
+
+/**
+ * The parms of instance `index` of `multi`, in block order (tuples as their
+ * components). A ramp's key takes the defaults of its default key (ADR 0042).
+ */
 export function instanceParms(multi: MultiParmTemplate, index: number): DeclaredParm[] {
   const parms: DeclaredParm[] = [];
-  for (const child of multi.parms) {
+  for (const child of rampKeyBlock(multi, index) ?? multi.parms) {
     const named = numbered(child, index);
     parms.push(...expandTuple(named, { multi, index }));
   }
@@ -119,9 +132,10 @@ export function instanceParms(multi: MultiParmTemplate, index: number): Declared
  */
 export function instanceOfName(nodeType: NodeType, name: string): { readonly multi: MultiParmTemplate; readonly index: number } | null {
   for (const template of unfoldedTemplates(nodeType.parms)) {
-    if (template.type !== "multi") continue;
-    const index = instanceIndex(template, name);
-    if (index !== null) return { multi: template, index };
+    const multi = multiparmOf(template);
+    if (multi === null) continue;
+    const index = instanceIndex(multi, name);
+    if (index !== null) return { multi, index };
   }
   return null;
 }

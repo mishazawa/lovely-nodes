@@ -22,14 +22,15 @@ export type GestureBefore = {
 };
 
 /**
- * A Parameter panel slider or ladder drag on one parm (ADR 0019, "Parameter
- * panel"): every step sets the parm, live; the release makes one entry.
+ * A Parameter panel slider, ladder or ramp key drag (ADR 0019, "Parameter
+ * panel"; ADR 0042): every step sets the parms, live; the release makes one entry.
  */
 export type ParmDrag = {
   readonly kind: "parm";
-  /** The node whose parm is dragged. */
+  /** The node whose parms are dragged. */
   readonly path: Path;
-  readonly parm: string;
+  /** One for a slider or ladder; a ramp key's position and value together. */
+  readonly parms: readonly string[];
 };
 
 /** What a gesture drags: the pointer in the network view (`Drag`), or a parm in the Parameter panel. */
