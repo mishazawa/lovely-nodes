@@ -29,6 +29,8 @@ export type MeshBuffers = {
   readonly curveColors: Float32Array;
   /** Points no vertex refers to, `xyz` each. */
   readonly loosePointPositions: Float32Array;
+  /** Every point, `xyz` each (the P column itself), for the Points display option (ADR 0018). */
+  readonly allPointPositions: Float32Array;
 };
 
 /** The draw buffers of a geometry. The geometry is only read. */
@@ -71,6 +73,7 @@ export function meshBuffers(geometry: Geometry): MeshBuffers {
     curvePositions: positionsOfVertices(geometry, p, curves),
     curveColors: colorsOfVertices(geometry, color, curves),
     loosePointPositions: loosePoints(geometry, p),
+    allPointPositions: p,
   };
 }
 

@@ -156,15 +156,18 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   const storage = options.storage ?? defaultStorage();
   let display: DisplayOptions = loadDisplayOptions(storage);
   const toolbar = mountToolbar(container, [
+    { id: "points", title: "Points", icon: ICONS.points, active: (o) => o.points, press: () => setDisplayOptions({ ...display, points: !display.points }) },
     { id: "pointNumbers", title: "Point numbers", icon: ICONS.pointNumbers, active: (o) => o.pointNumbers, press: () => setDisplayOptions({ ...display, pointNumbers: !display.pointNumbers }) },
     { id: "primitiveNumbers", title: "Primitive numbers", icon: ICONS.primitiveNumbers, active: (o) => o.primitiveNumbers, press: () => setDisplayOptions({ ...display, primitiveNumbers: !display.primitiveNumbers }) },
   ]);
   toolbar.refresh(display);
+  renderer.setDisplay({ points: display.points });
 
   function setDisplayOptions(next: DisplayOptions): void {
     display = next;
     saveDisplayOptions(storage, display);
     toolbar.refresh(display);
+    renderer.setDisplay({ points: display.points });
     redraw();
   }
 
