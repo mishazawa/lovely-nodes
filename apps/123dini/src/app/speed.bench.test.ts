@@ -1,6 +1,9 @@
 // The speed benchmark (stage 6, #29): a grid of a million points through the steps a
 // cook and a redraw take, timed in Node. Skipped in `npm test`; `npm run bench` runs it
-// and prints a table. The numbers to hold are in docs/benchmark.md.
+// and prints a table. The numbers to hold are in docs/benchmark.md. It fails when a step
+// takes more than three times the target: CI runs it as its own job on shared runners,
+// slow and noisy, so the limit catches a step that got several times slower, not a few
+// percent (#107).
 import { describe, expect, it } from "vitest";
 import { geometryEdges, type Geometry } from "../geometry/index.js";
 import { attribWrangle, grid, normal, xform, type Operation, type Parms } from "../operations/index.js";
@@ -9,6 +12,10 @@ import { meshBuffers } from "../viewport/index.js";
 /** Rows × columns of the benchmark grid: a million points, about a million quads. */
 const SIDE = 1000;
 const RUNS = 3;
+/** No step above this on a million points (docs/benchmark.md, "To hold"). */
+const TARGET_MS = 250;
+/** What fails the benchmark: loose, for slow shared CI runners. */
+const LIMIT_MS = 3 * TARGET_MS;
 
 function run(operation: Operation, inputs: readonly (Geometry | undefined)[], parms: Parms): Geometry {
   const declared = Object.fromEntries(operation.declaration.parms.map((parm) => [parm.name, parm.default]));
@@ -49,5 +56,7 @@ describe.skipIf(!benchRequested)("speed benchmark", () => {
     console.log(`\n${source.points.count} points, ${source.primitives.count} primitives; median of ${RUNS} runs, ms`);
     console.table(Object.fromEntries(Object.entries(rows).map(([step, ms]) => [step, Math.round(ms)])));
     expect(source.points.count).toBe(SIDE * SIDE);
+    const tooSlow = Object.entries(rows).filter(([, ms]) => ms > LIMIT_MS);
+    expect(tooSlow.map(([step, ms]) => `${step}: ${Math.round(ms)} ms`), `steps above ${LIMIT_MS} ms`).toEqual([]);
   }, 300_000);
 });

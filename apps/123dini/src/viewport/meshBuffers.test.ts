@@ -1,5 +1,18 @@
 import { describe, expect, it } from "vitest";
-import { cubeFixture, emptyGeometry, geometryFromArrays, gridFixture, linePointsFixture, quadFixture } from "../geometry/index.js";
+import {
+  cubeFixture,
+  emptyGeometry,
+  geometryFromArrays,
+  gridFixture,
+  linePointsFixture,
+  normalizePairs,
+  polygonNormal,
+  positions,
+  quadFixture,
+  triangulate,
+  type Geometry,
+} from "../geometry/index.js";
+import { cornerRow, cornerSource } from "./cornerAttributes.js";
 import { DEFAULT_CURVE_COLOR, DEFAULT_FACE_COLOR, highlightBuffers, meshBuffers } from "./meshBuffers.js";
 
 /** The `xyz` triples of a flat array, as plain arrays. */
@@ -136,6 +149,17 @@ describe("meshBuffers", () => {
     expect(buffers.trianglePositions.length + buffers.edgePositions.length + buffers.loosePointPositions.length).toBe(0);
   });
 
+  it("gives the same triangles, normals, colours and edges as a plain per-corner reference", () => {
+    for (const geometry of mixedGeometries()) {
+      const buffers = meshBuffers(geometry);
+      const expected = referenceBuffers(geometry);
+      expect(Array.from(buffers.trianglePositions)).toEqual(Array.from(expected.trianglePositions));
+      expect(Array.from(buffers.triangleNormals)).toEqual(Array.from(expected.triangleNormals));
+      expect(Array.from(buffers.triangleColors)).toEqual(Array.from(expected.triangleColors));
+      expect(Array.from(buffers.edgePositions)).toEqual(Array.from(expected.edgePositions));
+    }
+  });
+
   it("does not change the geometry", () => {
     const cube = cubeFixture();
     const before = Array.from((cube.points.attributes.get("P") as { values: Float32Array }).values);
@@ -174,3 +198,74 @@ describe("highlightBuffers of edges", () => {
     expect(highlight.trianglePositions).toHaveLength(0);
   });
 });
+
+/**
+ * Bumpy quads, a concave L, a triangle, a pentagon, an open polyline, a two-vertex
+ * polygon and a loose point, without attributes and with each kind of `N` and `Cd`.
+ */
+function mixedGeometries(): Geometry[] {
+  const points: number[][] = [];
+  for (let r = 0; r < 4; r++) for (let c = 0; c < 4; c++) points.push([c, Math.sin(c * 1.3 + r * 0.7), r]);
+  const quads: number[][] = [];
+  for (let r = 0; r < 3; r++) for (let c = 0; c < 3; c++) quads.push([r * 4 + c, (r + 1) * 4 + c, (r + 1) * 4 + c + 1, r * 4 + c + 1]);
+  const at = points.length;
+  points.push([10, 0, 0], [12, 0, 0], [12, 1, 0], [11, 1, 0], [11, 2, 0], [10, 2, 0]);
+  points.push([20, 0, 0], [21, 0, 1], [20, 1, 2]);
+  points.push([30, 0, 0], [31, 0, 0], [31.5, 1, 0], [30.5, 2, 0], [29.5, 1, 0]);
+  points.push([40, 0, 0], [41, 1, 0], [42, 0, 0]);
+  points.push([50, 0, 0], [51, 0, 0]);
+  points.push([60, 6, 6]);
+  const polygons = [
+    ...quads,
+    [at, at + 1, at + 2, at + 3, at + 4, at + 5],
+    [at + 6, at + 7, at + 8],
+    [at + 9, at + 10, at + 11, at + 12, at + 13],
+    [at + 14, at + 15, at + 16],
+    [at + 17, at + 18],
+  ];
+  const open = [polygons.length - 2];
+  const vertexCount = polygons.reduce((sum, polygon) => sum + polygon.length, 0);
+  const vectors = (count: number, seed: number) => Array.from({ length: count }, (_, i) => [((i * 7 + seed) % 11) / 11, ((i * 3 + seed) % 5) / 5, ((i + seed) % 3) / 3]);
+  const base = { points, polygons, open };
+  return [
+    geometryFromArrays(base),
+    geometryFromArrays({ ...base, pointAttributes: { N: { type: "vector", values: vectors(points.length, 1) }, Cd: { type: "vector", values: vectors(points.length, 2) } } }),
+    geometryFromArrays({ ...base, vertexAttributes: { N: { type: "vector", values: vectors(vertexCount, 3) }, Cd: { type: "vector", values: vectors(vertexCount, 4) } } }),
+    geometryFromArrays({ ...base, primitiveAttributes: { Cd: { type: "vector", values: vectors(polygons.length, 5) } } }),
+    geometryFromArrays({ ...base, detailAttributes: { Cd: { type: "vector", values: [[0.1, 0.2, 0.3]] } } }),
+  ];
+}
+
+/** The triangle and edge buffers worked out the plain way: `triangulate`, then one lookup per corner. */
+function referenceBuffers(geometry: Geometry) {
+  const p = positions(geometry).values;
+  const { primStart, vertexPoint, primClosed } = geometry;
+  const { vertices, primitives } = triangulate(geometry);
+  const normal = cornerSource(geometry, "N", ["vertex", "point"]);
+  const color = cornerSource(geometry, "Cd", ["vertex", "point", "primitive", "detail"]);
+  const trianglePositions = new Float32Array(vertices.length * 3);
+  const triangleNormals = new Float32Array(vertices.length * 3);
+  const triangleColors = new Float32Array(vertices.length * 3);
+  for (let corner = 0; corner < vertices.length; corner++) {
+    const vertex = vertices[corner] as number;
+    const prim = primitives[Math.floor(corner / 3)] as number;
+    const flat = polygonNormal(p, vertexPoint, primStart[prim] as number, primStart[prim + 1] as number);
+    for (let k = 0; k < 3; k++) {
+      trianglePositions[corner * 3 + k] = p[(vertexPoint[vertex] as number) * 3 + k] as number;
+      triangleNormals[corner * 3 + k] = normal === undefined ? flat[k]! : (normal.values[cornerRow(normal, geometry, vertex, prim) * 3 + k] as number);
+      triangleColors[corner * 3 + k] = color === undefined ? DEFAULT_FACE_COLOR[k]! : (color.values[cornerRow(color, geometry, vertex, prim) * 3 + k] as number);
+    }
+  }
+  const pairs: number[] = [];
+  for (let prim = 0; prim < geometry.primitives.count; prim++) {
+    const start = primStart[prim] as number;
+    const end = primStart[prim + 1] as number;
+    if (primClosed[prim] === 0 || end - start < 2) continue;
+    const last = end - start === 2 ? end - 1 : end;
+    for (let v = start; v < last; v++) pairs.push(vertexPoint[v] as number, vertexPoint[v + 1 < end ? v + 1 : start] as number);
+  }
+  const ends = normalizePairs(pairs);
+  const edgePositions = new Float32Array(ends.length * 3);
+  for (let i = 0; i < ends.length; i++) for (let k = 0; k < 3; k++) edgePositions[i * 3 + k] = p[(ends[i] as number) * 3 + k] as number;
+  return { trianglePositions, triangleNormals, triangleColors, edgePositions };
+}
