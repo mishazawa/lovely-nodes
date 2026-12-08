@@ -1,4 +1,4 @@
-import type { NodeTypeRef, PortType } from "@lovely-nodes/core";
+import type { NodeType, NodeTypeRef, NodeTypeRegistry, PortType } from "@lovely-nodes/core";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { installNetworkViewStyles } from "./styles.js";
@@ -19,10 +19,12 @@ afterEach(() => {
  * The Tab menu alone, opened in a container beside a button that stands for
  * "elsewhere". `picked` and `closed` record what its callbacks were given.
  */
-function open(options: { outputType?: PortType; through?: boolean } = {}) {
+function open(
+  options: { outputType?: PortType; through?: boolean; types?: NodeTypeRegistry; at?: { x: number; y: number }; width?: number } = {},
+) {
   installNetworkViewStyles(document);
   const container = document.createElement("div");
-  container.style.cssText = "position: fixed; left: 0; top: 0; width: 600px; height: 400px;";
+  container.style.cssText = `position: fixed; left: 0; top: 0; width: ${options.width ?? 600}px; height: 400px;`;
   const elsewhere = document.createElement("button");
   elsewhere.textContent = "elsewhere";
   elsewhere.style.cssText = "position: fixed; left: 620px; top: 20px;";
@@ -31,9 +33,9 @@ function open(options: { outputType?: PortType; through?: boolean } = {}) {
   const calls: string[] = [];
   const menu = openTabMenu({
     container,
-    at: { x: 40, y: 40 },
-    types,
     ...options,
+    at: options.at ?? { x: 40, y: 40 },
+    types: options.types ?? types,
     onPick: (nodeType) => {
       picked.push(nodeType);
       calls.push("pick");
@@ -61,6 +63,12 @@ function open(options: { outputType?: PortType; through?: boolean } = {}) {
     highlighted: () => container.querySelector<HTMLElement>(".ln-tab-item.ln-highlight"),
     showAll: () => container.querySelector<HTMLInputElement>(".ln-tab-filter input"),
     showAllText: () => container.querySelector<HTMLElement>(".ln-tab-filter")?.textContent ?? "",
+    /** The submenu panels open beside the menu, outermost first. */
+    panels: () => Array.from(container.querySelectorAll<HTMLElement>(".ln-tab-panel")),
+    /** The text of each row of the top level (the menu's own list). */
+    topTexts: () => Array.from(container.querySelectorAll<HTMLElement>(".ln-tab-menu > .ln-tab-list > .ln-tab-item")).map((row) => row.textContent ?? ""),
+    /** The text of each row of a submenu panel. */
+    panelTexts: (panel: HTMLElement) => Array.from(panel.querySelectorAll<HTMLElement>(".ln-tab-item")).map((row) => row.textContent ?? ""),
   };
 }
 
@@ -214,5 +222,117 @@ describe("Tab menu: the port filter", () => {
     expect(menu.search.value).toBe("so");
     await userEvent.keyboard("{Enter}");
     expect(menu.picked).toEqual(["test::source::v1"]);
+  });
+});
+
+/** The fixture's types with Tab submenu paths: Generate holds source, Video filter and overlay (in Transform), the rest none. */
+function withCategories(): NodeTypeRegistry {
+  const filed = (ref: string, category: string): NodeType => {
+    const nodeType = types[ref];
+    if (nodeType === undefined) throw new Error(`no fixture type ${ref}`);
+    return { ...nodeType, category };
+  };
+  return {
+    ...types,
+    "test::source::v1": filed("test::source::v1", "Generate"),
+    "test::filter::v1": filed("test::filter::v1", "Video/Transform"),
+    "test::overlay::v1": filed("test::overlay::v1", "Video"),
+  };
+}
+
+describe("Tab menu: submenus", () => {
+  it("shows submenus, then the types with no category, while nothing is typed; typing searches them all, flat", async () => {
+    const menu = open({ types: withCategories() });
+    expect(menu.topTexts()).toEqual(["Generate▸", "Video▸", "audioaudio", "mergemerge", "mixmix"]);
+    await userEvent.keyboard("filt");
+    expect(menu.topTexts()).toEqual(["filterfilter"]);
+    await userEvent.keyboard("{Backspace>4/}");
+    expect(menu.topTexts()[0]).toBe("Generate▸");
+  });
+
+  it("opens a submenu beside the menu with the right arrow or Enter, picks in it, and closes it with the left arrow", async () => {
+    const menu = open({ types: withCategories() });
+    // The pointer rests away from the menu, so panels opening under it do not take the highlight;
+    // the arrows start from the top row, whichever row the pointer lit as the menu opened under it.
+    await userEvent.hover(menu.elsewhere);
+    await userEvent.keyboard("{ArrowUp>5/}{ArrowDown}{ArrowRight}");
+    const [video] = menu.panels();
+    if (video === undefined) throw new Error("no submenu panel");
+    expect(menu.panelTexts(video)).toEqual(["Transform▸", "overlayoverlay"]);
+    const menuBox = menu.container.querySelector(".ln-tab-menu")?.getBoundingClientRect();
+    const panelBox = video.getBoundingClientRect();
+    expect(panelBox.left).toBeGreaterThan((menuBox?.right ?? 0) - 10);
+    expect(video.querySelector(".ln-highlight")?.textContent).toBe("Transform▸");
+    await userEvent.keyboard("{Enter}");
+    expect(menu.panels()).toHaveLength(2);
+    await userEvent.keyboard("{ArrowLeft}");
+    expect(menu.panels()).toHaveLength(1);
+    expect(menu.search).toBe(document.activeElement);
+    await userEvent.keyboard("{ArrowDown}{Enter}");
+    expect(menu.picked).toEqual(["test::overlay::v1"]);
+    expect(menu.calls).toEqual(["pick", "close"]);
+  });
+
+  it("opens a submenu when the pointer rests on its row, and picks the row clicked in it", async () => {
+    const menu = open({ types: withCategories() });
+    const video = menu.rows().find((row) => row.textContent === "Video▸");
+    if (video === undefined) throw new Error("no Video row");
+    await userEvent.hover(video);
+    await expect.poll(() => menu.panels().length).toBe(1);
+    const transform = menu.rows().find((row) => row.textContent === "Transform▸");
+    if (transform === undefined) throw new Error("no Transform row");
+    await userEvent.click(transform);
+    expect(menu.panels()).toHaveLength(2);
+    expect(menu.isOpen()).toBe(true);
+    const filter = menu.rows().find((row) => row.textContent === "filterfilter");
+    if (filter === undefined) throw new Error("no filter row");
+    await userEvent.click(filter);
+    expect(menu.picked).toEqual(["test::filter::v1"]);
+    expect(menu.isOpen()).toBe(false);
+  });
+
+  it("keeps the open submenu while the pointer crosses another row on its way into it", async () => {
+    const menu = open({ types: withCategories() });
+    const row = (text: string): HTMLElement => {
+      const found = menu.rows().find((each) => each.textContent === text);
+      if (found === undefined) throw new Error(`no row ${text}`);
+      return found;
+    };
+    await userEvent.hover(row("Video▸"));
+    await expect.poll(() => menu.panels().length).toBe(1);
+    // Across Generate and straight on into the Video panel, quicker than the rest
+    // that would switch: the events are sent in one go, as a fast move sends them.
+    row("Generate▸").dispatchEvent(new PointerEvent("pointerenter"));
+    const [entered] = menu.panels();
+    entered?.dispatchEvent(new PointerEvent("pointerenter"));
+    row("overlayoverlay").dispatchEvent(new PointerEvent("pointerenter"));
+    await new Promise((resolve) => setTimeout(resolve, 300));
+    const [panel] = menu.panels();
+    expect(panel === undefined ? [] : menu.panelTexts(panel)).toEqual(["Transform▸", "overlayoverlay"]);
+    expect(row("Video▸").classList.contains("ln-open")).toBe(true);
+  });
+
+  it("opens to the left where the view has no room on the right", async () => {
+    const menu = open({ types: withCategories(), at: { x: 400, y: 40 } });
+    await userEvent.hover(menu.elsewhere);
+    await userEvent.keyboard("{ArrowUp>5/}{ArrowDown}{ArrowRight}");
+    const [panel] = menu.panels();
+    const menuBox = menu.container.querySelector(".ln-tab-menu")?.getBoundingClientRect();
+    expect(panel?.getBoundingClientRect().right ?? Infinity).toBeLessThan((menuBox?.left ?? 0) + 10);
+    expect(panel?.getBoundingClientRect().left ?? -1).toBeGreaterThanOrEqual(0);
+  });
+
+  it("closes the submenus with the menu on a press elsewhere but not inside a panel", async () => {
+    const menu = open({ types: withCategories() });
+    await userEvent.hover(menu.elsewhere);
+    await userEvent.keyboard("{ArrowUp>5/}{ArrowDown}{ArrowRight}");
+    const [panel] = menu.panels();
+    if (panel === undefined) throw new Error("no panel");
+    // On its padding, between no rows.
+    await userEvent.click(panel, { position: { x: 2, y: 2 } });
+    expect(menu.isOpen()).toBe(true);
+    await userEvent.click(menu.elsewhere);
+    expect(menu.isOpen()).toBe(false);
+    expect(menu.panels()).toHaveLength(0);
   });
 });

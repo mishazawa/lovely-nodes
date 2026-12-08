@@ -13,6 +13,7 @@ export const playgroundTools: readonly NodeTool[] = [
     label: "For Loop",
     description: "A Block Begin and a Block End, wired and linked: put the nodes to repeat between them.",
     aliases: ["block", "loop", "repeat"],
+    category: "Utility",
     fragment: {
       graph: {
         nodes: {

@@ -155,6 +155,12 @@ export type NodeType = {
   readonly description?: string;
   /** More names the Tab menu finds the type by, e.g. `mirror` for a horizontal flip. */
   readonly aliases?: readonly string[];
+  /**
+   * Where the Tab menu files the type while nothing is typed: a submenu path,
+   * levels split by `/`, e.g. `Video/Transform` (ADR 0039). Left out, the type
+   * sits at the menu's top level. Typing searches every type regardless.
+   */
+  readonly category?: string;
   /** Fixed inputs, numbered from 0; each keeps its index. */
   readonly inputs: readonly InputPort[];
   /** At most one, always after the fixed inputs: its wires are inputs `inputs.length`, `inputs.length + 1`, … */

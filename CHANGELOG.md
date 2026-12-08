@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **core, editor: Tab menu submenus.** Give a node type or a node tool a `category`, a submenu path such as `Video/Transform`, and the Tab menu shows it in cascading submenus while nothing is typed (hover, click, Enter or the right arrow opens one; the left arrow closes it); typing still searches every entry, flat. Types without a category stay at the top level, so nothing changes until you add one. The ffmpeg adapter files all its types; the playground's For Loop is under Utility.
+
 ## 0.5.2 — 2026-12-08
 
 - **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.
