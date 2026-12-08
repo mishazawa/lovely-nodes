@@ -44,6 +44,21 @@ type LocalDrag =
       readonly controls: readonly HTMLInputElement[];
     };
 
+/** One multi-line field's look kept across a redraw, by its `data-field`. */
+type TextareaLook = {
+  readonly field: string;
+  readonly height: string;
+  readonly scrollTop: number;
+  readonly scrollLeft: number;
+  /** The caret or selection, when the field has the focus. */
+  readonly selection: readonly [number, number] | null;
+};
+
+/** What Tab inserts in a multi-line field. */
+const INDENT = "    ";
+/** Lines a multi-line field shows before the user resizes it. */
+const MULTILINE_ROWS = 6;
+
 /**
  * The Parameter panel for the current node (with a note when more are
  * selected): name, flags, input sources, one field per parm template and the
@@ -51,6 +66,9 @@ type LocalDrag =
  * panel"): redrawn from `parmPanelModel` after every notification that changes
  * the graph or the selection; each edit is an intent (`parm/edit`,
  * `node/rename`, `flag/set`, `wire/reorder`, `subnet/extract`).
+ * A `multiline` string parm is a `<textarea>`: Enter is a line break, Tab
+ * indents, and the text is committed on blur or Ctrl/Cmd+Enter, one
+ * `parm/edit` per edit.
  * Int and float parms get a slider beside the field, and a middle-button
  * press on such a field or its slider opens a ladder. Both are the editor
  * store's gesture: `parm/drag-start`, a `parm/drag-step` per changed value
@@ -68,17 +86,49 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   element.classList.add("ln-parm-panel");
   /** The panel's slider or ladder drag, while the editor store's parm gesture runs. */
   let local: LocalDrag | null = null;
+  /** The node the panel shows, to tell a redraw of the same node from a new one. */
+  let shownPath: Path | null = null;
 
   function render(): void {
     const focused = focusedField();
     const graph = editorStore.getGraph();
     const selected = editorStore.getState().selection;
     const model = parmPanelModel(graph, types, selected.current, validate(graph, types));
+    const textareas = model !== null && model.path === shownPath ? textareaLooks() : [];
+    shownPath = model?.path ?? null;
     const content = model === null ? emptyContent() : nodeContent(model);
     const more = selected.nodes.length - 1;
     if (model !== null && more > 0) content.splice(2, 0, moreSelectedNote(more));
     element.replaceChildren(...content);
+    for (const look of textareas) restoreTextarea(look);
     if (focused !== null) element.querySelector<HTMLElement>(`[data-field="${focused}"]`)?.focus({ preventScroll: true });
+  }
+
+  /**
+   * What a redraw of the same node would lose on its multi-line fields: the
+   * height the user dragged it to, the scroll position and the caret.
+   */
+  function textareaLooks(): TextareaLook[] {
+    const looks: TextareaLook[] = [];
+    for (const area of element.querySelectorAll<HTMLTextAreaElement>("textarea[data-field]")) {
+      looks.push({
+        field: area.dataset["field"] ?? "",
+        height: area.style.height,
+        scrollTop: area.scrollTop,
+        scrollLeft: area.scrollLeft,
+        selection: area === document.activeElement ? [area.selectionStart, area.selectionEnd] : null,
+      });
+    }
+    return looks;
+  }
+
+  function restoreTextarea(look: TextareaLook): void {
+    const area = element.querySelector<HTMLTextAreaElement>(`textarea[data-field="${look.field}"]`);
+    if (area === null) return;
+    area.style.height = look.height;
+    area.scrollTop = look.scrollTop;
+    area.scrollLeft = look.scrollLeft;
+    if (look.selection !== null) area.setSelectionRange(look.selection[0], look.selection[1]);
   }
 
   /** Keeps keyboard focus on the same field across a redraw. */
@@ -164,6 +214,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
         }
       }
       if (index === 0) parmRow.classList.add("ln-section");
+      if (parm.multiline) parmRow.classList.add("ln-multiline");
       table.append(parmRow);
     });
 
@@ -269,6 +320,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
     if (parm.expression !== null) return expressionField(path, parm, parm.expression);
+    if (parm.multiline) return multilineField(path, parm);
     const field = parmControl(parm);
     const fieldElement = editableField(path, parm, field);
     if (parm.slider === null || !(field instanceof HTMLInputElement)) return fieldElement;
@@ -376,7 +428,34 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     render();
   }
 
-  function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement): HTMLElement {
+  /**
+   * A multi-line string parm (a code snippet): Enter is a line break and Tab
+   * indents (Shift+Tab still leaves the field). The text is committed when the
+   * field loses focus (`change`) or on Ctrl/Cmd+Enter, which keeps the focus:
+   * one `parm/edit` per edit, so one undo entry.
+   */
+  function multilineField(path: Path, parm: PanelParm): HTMLElement {
+    const area = document.createElement("textarea");
+    area.className = "ln-multiline-field";
+    area.rows = MULTILINE_ROWS;
+    area.wrap = "off";
+    area.spellcheck = false;
+    area.value = String(parm.value);
+    area.addEventListener("keydown", (event) => {
+      if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
+        event.preventDefault();
+        apply(path, { kind: "parm", parm: parm.name, input: area.value });
+        return;
+      }
+      if (event.key === "Tab" && !event.shiftKey && !event.metaKey && !event.ctrlKey && !event.altKey) {
+        event.preventDefault();
+        area.setRangeText(INDENT, area.selectionStart, area.selectionEnd, "end");
+      }
+    });
+    return editableField(path, parm, area);
+  }
+
+  function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): HTMLElement {
     field.dataset["field"] = `parm-${parm.name}`;
     if (parm.readOnly) {
       // Fixed at creation: `parm/set` refuses it, so it is shown but cannot change.

@@ -20,15 +20,20 @@ export const parmPanelCss = `
 .ln-parm-panel td { padding: 3px 0; vertical-align: middle; }
 .ln-parm-panel td.ln-parm-label { width: 90px; padding-right: 10px; color: var(--ln-panel-dim); text-align: right; white-space: nowrap; }
 .ln-parm-panel tr.ln-section td { padding-top: 10px; }
-.ln-parm-panel input, .ln-parm-panel select, .ln-parm-panel button {
+.ln-parm-panel input, .ln-parm-panel select, .ln-parm-panel button, .ln-parm-panel textarea {
   box-sizing: border-box; font: inherit; color: inherit; background: var(--ln-panel-field);
   border: 1px solid var(--ln-panel-line); border-radius: 4px; padding: 2px 6px; }
 .ln-parm-panel input[type="text"] { width: 100%; }
 .ln-parm-panel input[type="number"] { width: 90px; }
+.ln-parm-panel textarea.ln-multiline-field {
+  display: block; width: 100%; min-height: 3em; padding: 4px 6px; resize: vertical; tab-size: 4;
+  font: 12px/1.45 ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-parm-panel tr.ln-multiline td.ln-parm-label { vertical-align: top; padding-top: 7px; }
+.ln-parm-panel tr.ln-multiline.ln-section td.ln-parm-label { padding-top: 14px; }
 .ln-parm-panel .ln-slider-field { display: flex; align-items: center; gap: 8px; }
 .ln-parm-panel input[type="range"].ln-slider {
   flex: 1; min-width: 60px; margin: 0; padding: 0; border: none; background: transparent; accent-color: var(--ln-panel-accent); }
-.ln-parm-panel input:focus, .ln-parm-panel select:focus { outline: none; border-color: var(--ln-panel-accent); }
+.ln-parm-panel input:focus, .ln-parm-panel select:focus, .ln-parm-panel textarea:focus { outline: none; border-color: var(--ln-panel-accent); }
 .ln-parm-panel input.ln-name-field { font-weight: 600; }
 .ln-parm-panel button { cursor: pointer; margin-right: 4px; }
 .ln-parm-panel button.ln-on.ln-display { background: var(--ln-panel-display); border-color: var(--ln-panel-display); color: #fff; }
@@ -36,7 +41,7 @@ export const parmPanelCss = `
 .ln-parm-panel .ln-unwired { color: var(--ln-panel-dim); }
 .ln-parm-panel button.ln-reorder { margin: 0 0 0 4px; padding: 0 5px; font-size: 10px; }
 .ln-parm-panel button.ln-reorder:disabled { opacity: 0.35; cursor: default; }
-.ln-parm-panel input:disabled { color: var(--ln-panel-dim); background: transparent; cursor: default; }
+.ln-parm-panel input:disabled, .ln-parm-panel textarea:disabled { color: var(--ln-panel-dim); background: transparent; cursor: default; }
 .ln-parm-panel button.ln-extract { margin-top: 12px; }
 .ln-parm-panel .ln-panel-problems { margin-top: 10px; }
 .ln-parm-panel .ln-panel-problem { color: var(--ln-panel-problem); }

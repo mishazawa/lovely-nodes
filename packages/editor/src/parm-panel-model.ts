@@ -37,6 +37,11 @@ export type PanelParm = {
    * expression with a plain value through `parm/set`.
    */
   readonly expression: string | null;
+  /**
+   * A `string` parm whose template says `multiline`: drawn as a multi-line text
+   * field (a code snippet). False for every other kind.
+   */
+  readonly multiline: boolean;
   /** Empty unless `kind` is `menu`. */
   readonly menu: readonly PanelMenuOption[];
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
@@ -186,6 +191,7 @@ function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean):
     kind: template.type,
     value,
     expression,
+    multiline: template.type === "string" && template.multiline === true,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
     slider: readOnly || expression !== null ? null : sliderOf(template, value),
     help: template.help ?? null,
