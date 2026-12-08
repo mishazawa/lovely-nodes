@@ -28,16 +28,17 @@ export function triangulate(geometry: Geometry): Triangulation {
   const vertices = new Int32Array(count * 3);
   const primitives = new Int32Array(count);
   let at = 0;
-  const scratch: number[] = [];
+  const corners: number[] = [];
   for (let prim = 0; prim < geometry.primitives.count; prim++) {
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
     if (primClosed[prim] === 0 || end - start < 3) continue;
-    scratch.length = 0;
-    triangulatePolygon(p, vertexPoint, start, end, scratch);
-    vertices.set(scratch, at * 3);
-    primitives.fill(prim, at, at + scratch.length / 3);
-    at += scratch.length / 3;
+    corners.length = 0;
+    triangulatePolygon(p, vertexPoint, start, end, corners);
+    for (let i = 0; i < corners.length; i++) vertices[at * 3 + i] = corners[i] as number;
+    const made = corners.length / 3;
+    for (let t = 0; t < made; t++) primitives[at + t] = prim;
+    at += made;
   }
   return { vertices, primitives };
 }
@@ -75,16 +76,18 @@ export function triangulatePolygon(p: Float32Array, vertexPoint: Int32Array, sta
     vAxis = 0;
     flip = ny < 0 ? -1 : 1;
   }
-  const u = new Float64Array(n);
-  const v = new Float64Array(n);
+  const { u, v, prev, next } = scratchFor(n);
   for (let i = 0; i < n; i++) {
     const point = (vertexPoint[start + i] as number) * 3;
     u[i] = p[point + uAxis] as number;
     v[i] = (p[point + vAxis] as number) * flip;
   }
+  if (n === 4 && convexQuad(u, v)) {
+    // The ear clipping's own result for a convex quad, without the bookkeeping.
+    out.push(start + 3, start, start + 1, start + 3, start + 1, start + 2);
+    return;
+  }
 
-  const prev = new Int32Array(n);
-  const next = new Int32Array(n);
   for (let i = 0; i < n; i++) {
     prev[i] = (i + n - 1) % n;
     next[i] = (i + 1) % n;
@@ -108,6 +111,29 @@ export function triangulatePolygon(p: Float32Array, vertexPoint: Int32Array, sta
     }
   }
   out.push(start + (prev[current] as number), start + current, start + (next[current] as number));
+}
+
+/**
+ * Working arrays for one polygon, reused between polygons (a million quads would
+ * otherwise allocate four arrays each); grown when a polygon has more corners. Only
+ * entries `0 .. n - 1` are used, each written before it is read.
+ */
+let scratch = { u: new Float64Array(16), v: new Float64Array(16), prev: new Int32Array(16), next: new Int32Array(16) };
+
+function scratchFor(n: number): typeof scratch {
+  if (scratch.u.length < n) {
+    const size = Math.max(n, scratch.u.length * 2);
+    scratch = { u: new Float64Array(size), v: new Float64Array(size), prev: new Int32Array(size), next: new Int32Array(size) };
+  }
+  return scratch;
+}
+
+/** Whether the quad 0-1-2-3 in (u, v) turns counter-clockwise at every corner, with no two corners in one place. */
+function convexQuad(u: Float64Array, v: Float64Array): boolean {
+  for (let i = 0; i < 4; i++) {
+    if (turn(u, v, (i + 3) % 4, i, (i + 1) % 4) <= 0) return false;
+  }
+  return true;
 }
 
 /** Twice the signed area of triangle (a, b, c): positive when it turns counter-clockwise. */

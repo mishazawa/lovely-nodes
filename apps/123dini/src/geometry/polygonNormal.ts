@@ -20,7 +20,7 @@ export function polygonNormal(p: Float32Array, vertexPoint: Int32Array, start: n
     ny += (az - bz) * (ax + bx);
     nz += (ax - bx) * (ay + by);
   }
-  const length = Math.hypot(nx, ny, nz);
+  const length = Math.sqrt(nx * nx + ny * ny + nz * nz);
   if (length === 0) return [0, 0, 0];
   return [nx / length, ny / length, nz / length];
 }
@@ -59,7 +59,8 @@ export function pointNormals(geometry: Geometry): Float32Array {
     }
   }
   for (let i = 0; i < out.length; i += 3) {
-    const length = Math.hypot(out[i] as number, out[i + 1] as number, out[i + 2] as number);
+    const x = out[i] as number, y = out[i + 1] as number, z = out[i + 2] as number;
+    const length = Math.sqrt(x * x + y * y + z * z);
     if (length === 0) continue;
     out[i] = (out[i] as number) / length;
     out[i + 1] = (out[i + 1] as number) / length;
