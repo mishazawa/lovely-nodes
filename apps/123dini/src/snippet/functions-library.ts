@@ -30,6 +30,7 @@ import { geometryFunctions } from "./functions-geometry.js";
 import { hedgeFunctions } from "./functions-hedge.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
+import { randomFunctions } from "./functions-random.js";
 import { spatialFunctions } from "./functions-spatial.js";
 import { stringFunctions } from "./functions-string.js";
 import { topologyFunctions } from "./functions-topology.js";
@@ -41,6 +42,7 @@ const PURE: readonly FunctionEntry[] = [
   ...mathFunctions(),
   ...vectorFunctions(),
   ...noiseFunctions(),
+  ...randomFunctions(),
   ...stringFunctions(),
 ];
 

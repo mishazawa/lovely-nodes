@@ -56,6 +56,11 @@ import {
   vmin,
 } from "./runtime-math.js";
 import { noise, vnoise } from "./runtime-noise.js";
+import { curlnoise, curlxnoise } from "./runtime-curl.js";
+import { pnoise, vpnoise } from "./runtime-noise.js";
+import { rand, random, vrand, vrandom } from "./runtime-random.js";
+import { onoise, snoise, vonoise, vsnoise } from "./runtime-snoise.js";
+import { vxnoise, xnoise } from "./runtime-xnoise.js";
 import { atof, atoi, cat, fmod, ftoa, ftoi, idiv, imod, match, printf, strlen } from "./runtime-scalar.js";
 import {
   compavg,
@@ -210,6 +215,20 @@ export const HELPERS = {
   fitv,
   noise,
   vnoise,
+  rand,
+  vrand,
+  random,
+  vrandom,
+  xnoise,
+  vxnoise,
+  onoise,
+  vonoise,
+  snoise,
+  vsnoise,
+  pnoise,
+  vpnoise,
+  curlnoise,
+  curlxnoise,
   geoattrib,
   addpoint,
   // Scalar and vector math (functions-math.ts, functions-vector.ts).
