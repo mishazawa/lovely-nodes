@@ -10,6 +10,7 @@ import type { EditorNotification, EditorStore } from "./editor-store.js";
 import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { NODE_HEIGHT, type Point } from "./geometry.js";
 import { openItemTextEditor } from "./item-text-editor.js";
+import { nodeNameInput } from "./node-name-input.js";
 import type { Drag } from "./gesture.js";
 import { pointerDragOf } from "./gesture-phases.js";
 import type { Intent, PointerMode, PointerModifiers } from "./intents.js";
@@ -50,6 +51,8 @@ export type NetworkViewOptions = {
    * cannot be read throws here.
    */
   readonly keymap?: Keymap;
+  /** Tooltips over the flag strips, saying what a click does; on unless false. */
+  readonly flagTooltips?: boolean;
 };
 
 export type NetworkView = {
@@ -175,7 +178,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   /** Follows the pointer over the scene: redraws when the highlight changes and sets the tooltip. */
   function updateHover(at: Point | null): void {
     const next = at === null ? null : hoverAt(current, at);
-    const tooltip = at === null ? null : tooltipAt(current, at);
+    const tooltip = at === null ? null : tooltipAt(current, at, { flags: options.flagTooltips !== false });
     const title = tooltip ?? "";
     if (canvas.title !== title) canvas.title = title;
     if (hoverKey(next) === hoverKey(hover)) return;
@@ -409,9 +412,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act({ type: "selection/collapse" });
         return;
       case "bypass":
-      case "template":
       case "lock":
         act({ type: "selection/toggle-flag", flag: action });
+        return;
+      case "template":
+        act({ type: "selection/template" });
+        return;
+      case "templateAdd":
+        act({ type: "selection/toggle-flag", flag: "template" });
         return;
       case "display":
         act({ type: "selection/display" });
@@ -655,6 +663,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       rect: { x: corner.x, y: corner.y, width: 120, height: Math.max(NODE_HEIGHT * view.scale, 22) },
       multiline: false,
       value: nameOf(path),
+      filter: nodeNameInput,
       onCommit: (text) => {
         const target = opened.overlay.type === "text-editor" ? opened.overlay.target : null;
         if (target?.type === "node-name") act({ type: "node/rename", path: target.path, name: text });

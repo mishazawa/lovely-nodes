@@ -373,6 +373,13 @@ describe("pointer gestures in the editor store", () => {
     expect(t.state().navigation.network).toBe("/s");
   });
 
+  it("a double-click on a node's name opens its name editor", () => {
+    const t = setup();
+    t.run({ type: "pointer/double", point: offset("/n", 165, 15) });
+    expect(t.state().overlay).toEqual({ type: "text-editor", target: { type: "node-name", path: "/n" } });
+    expect(t.canUndo()).toBe(false);
+  });
+
   it("a right-click opens the node menu on a node and the Tab menu on empty space, dropping a selected wire", () => {
     const t = setup();
     t.run({ type: "pointer/context", point: at.body("/n") });

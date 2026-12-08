@@ -77,7 +77,7 @@ export function compileProblemText(problem: NodeCompileProblem): string {
     case "no-emitter":
       return `${problem.nodeType} has no ffmpeg filter`;
     case "nothing-to-compile":
-      return "bypassed with nothing to pass through";
+      return "nothing to compile: no input reaches it, or it is bypassed with nothing to pass through";
     case "misplaced-output":
       return "an output node only writes a file; it can't feed other nodes";
     case "stream-mismatch":

@@ -149,6 +149,12 @@ describe("compile across subnets", () => {
     ]);
   });
 
+  it("compiles a subnet_output target (the display node inside a subnet) as what is wired into it", () => {
+    expect(compile(splitChain(), types, { target: "/sub1/out1" })).toEqual(compile(splitChain(), types, { target: "/sub1" }));
+    const unwired = build([createIn("/", SUBNET_TYPE, "sub1"), createIn("/sub1", SUBNET_OUTPUT_TYPE, "out1", { output: 1 })]);
+    expect(compile(unwired, types, { target: "/sub1/out1" })).toEqual({ ok: false, problems: [{ type: "nothing-to-compile", path: "/sub1/out1" }] });
+  });
+
   it("compiles a subnet target whose output is another output than 0 of the node inside", () => {
     // sub1[input1 (file); input1 audio → out1]
     const graph = build([

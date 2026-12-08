@@ -4,7 +4,7 @@ import { problemMark } from "./draw-look.js";
 import type { Layout } from "./layout.js";
 import { EMPTY_SELECTION, scene, type Scene } from "./scene.js";
 import { graphOf, node, types, wire } from "./test/fixtures.js";
-import { hoverAt, hoverKey, hoveredNode, tooltipAt } from "./view-hover.js";
+import { FLAG_TOOLTIPS, hoverAt, hoverKey, hoveredNode, tooltipAt } from "./view-hover.js";
 import { initialView } from "./view.js";
 
 function sceneOf(graph: Graph, layout: Layout): Scene {
@@ -49,10 +49,11 @@ describe("hover", () => {
 describe("tooltipAt", () => {
   it("names flags and ports", () => {
     const f = find("/f");
-    expect(tooltipAt(drawn, { x: f.bypassFlag.x + 2, y: f.bypassFlag.y + 10 })).toBe("bypass");
-    expect(tooltipAt(drawn, { x: f.displayFlag.x + 2, y: f.displayFlag.y + 10 })).toBe("display");
-    expect(tooltipAt(drawn, { x: f.lockFlag.x + 2, y: f.lockFlag.y + 10 })).toBe("lock");
-    expect(tooltipAt(drawn, { x: f.templateFlag.x + 2, y: f.templateFlag.y + 10 })).toBe("template");
+    expect(tooltipAt(drawn, { x: f.bypassFlag.x + 2, y: f.bypassFlag.y + 10 })).toBe(FLAG_TOOLTIPS.bypass);
+    expect(tooltipAt(drawn, { x: f.displayFlag.x + 2, y: f.displayFlag.y + 10 })).toBe(FLAG_TOOLTIPS.display);
+    expect(tooltipAt(drawn, { x: f.lockFlag.x + 2, y: f.lockFlag.y + 10 })).toBe(FLAG_TOOLTIPS.lock);
+    expect(tooltipAt(drawn, { x: f.templateFlag.x + 2, y: f.templateFlag.y + 10 })).toBe(FLAG_TOOLTIPS.template);
+    expect(tooltipAt(drawn, { x: f.templateFlag.x + 2, y: f.templateFlag.y + 10 }, { flags: false })).toBeNull();
     const input = f.inputs[0];
     const output = f.outputs[0];
     expect(tooltipAt(drawn, { x: input?.x ?? 0, y: input?.y ?? 0 })).toBe("input 0 (required)");

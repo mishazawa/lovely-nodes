@@ -80,12 +80,14 @@ export {
   collapseMark,
   lookKey,
   nameAt,
+  nameRect,
   noteText,
   portNumberAt,
   problemColour,
   problemMark,
   resizeMark,
   showsText,
+  sideNoteAt,
   wireLook,
 } from "./draw-look.js";
 export type { BodyLook, WireLook } from "./draw-look.js";

@@ -6,12 +6,14 @@ import { backingSize, canvasTransform } from "./canvas-size.js";
 import {
   DRAFT_LOOK,
   PLANNED_LOOK,
-  SIDE_NOTE_GAP,
+  NAME_FONT_SIZE,
+  SIDE_NOTE_FONT_SIZE,
   bodyLook,
   boxLabel,
   collapseMark,
   lookKey,
   nameAt,
+  sideNoteAt,
   noteText,
   portNumberAt,
   problemColour,
@@ -324,7 +326,7 @@ function portColour(port: ScenePort, hovered: boolean): PaletteColour {
   return "port";
 }
 
-/** Problem marks, subnet input numbers, then each name with its dim side note after it. */
+/** Problem marks, subnet input numbers, then each name with its dim side note above it. */
 function nodeText(context: CanvasRenderingContext2D, palette: NetworkPalette, nodes: readonly SceneNode[]): void {
   const family = palette.font;
   context.textAlign = "left";
@@ -351,18 +353,18 @@ function nodeText(context: CanvasRenderingContext2D, palette: NetworkPalette, no
   context.globalAlpha = 1;
   context.textAlign = "left";
 
-  context.font = `600 12px ${family}`;
+  context.font = `400 ${NAME_FONT_SIZE}px ${family}`;
   context.fillStyle = palette.name;
-  const noteStarts: { node: SceneNode; x: number; y: number }[] = [];
   for (const node of nodes) {
     const at = nameAt(node);
     context.fillText(node.name, at.x, at.y);
-    if (node.sideNote !== null) noteStarts.push({ node, x: at.x + context.measureText(node.name).width + SIDE_NOTE_GAP, y: at.y });
   }
-  context.font = `400 11px ${family}`;
-  for (const { node, x, y } of noteStarts) {
+  context.font = `400 ${SIDE_NOTE_FONT_SIZE}px ${family}`;
+  for (const node of nodes) {
+    if (node.sideNote === null) continue;
+    const at = sideNoteAt(node);
     context.fillStyle = node.caption === null ? palette.dim : palette.caption;
-    context.fillText(node.sideNote ?? "", x, y);
+    context.fillText(node.sideNote, at.x, at.y);
   }
 }
 

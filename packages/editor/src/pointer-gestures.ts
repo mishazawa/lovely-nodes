@@ -7,6 +7,7 @@ import { canDropOntoWire, dropOntoWireCommands, dropOntoWireTarget } from "./dro
 import type { Point } from "./geometry.js";
 import { NO_MODIFIERS, selectMode, type Drag, type GestureContext, type GestureResult, type GestureState, type Modifiers } from "./gesture.js";
 import { hitTest } from "./hit-test.js";
+import { moveTemplateCommands } from "./flag-selection.js";
 import { extendKnife, finishKnife, startKnife } from "./knife.js";
 import type { Layout } from "./layout.js";
 import type { HitRegion, InsertTarget, Scene, SceneNode, Selection, WireDraft } from "./scene.js";
@@ -51,7 +52,7 @@ export function pointerDown(
 
   switch (hit.kind) {
     case "flag":
-      return { state: idle, layout: context.layout, transaction: flagToggle(context.graph, hit.path, hit.flag) };
+      return { state: idle, layout: context.layout, transaction: flagToggle(context.graph, hit.path, hit.flag, modifiers.shift) };
     case "output":
       return startWire(idle, context, { node: hit.path, output: hit.output }, null, point);
     case "input": {
@@ -312,12 +313,17 @@ function afterDetach(node: SceneNode | undefined, under: InputRef, detach: Input
   return { node: under.node, input: under.input - 1 };
 }
 
-function flagToggle(graph: Graph, path: Path, flag: FlagName): readonly Command[] | null {
+/**
+ * A click on a flag strip. Display cannot be cleared, only moved: clicking the
+ * holder changes nothing. Template moves like display (`moveTemplateCommands`)
+ * unless Shift is held, which toggles it on this node alone. Others toggle.
+ */
+function flagToggle(graph: Graph, path: Path, flag: FlagName, shift: boolean): readonly Command[] | null {
   const node = graph.nodes[path];
   if (node === undefined) return null;
   const on = node.flags[flag] === true;
-  // Display cannot be cleared, only moved; clicking the holder changes nothing.
   if (flag === "display") return on ? null : [{ type: "flag/set", path, flag, value: true }];
+  if (flag === "template" && !shift) return moveTemplateCommands(graph, path);
   return [{ type: "flag/set", path, flag, value: !on }];
 }
 

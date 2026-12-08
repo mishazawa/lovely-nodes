@@ -143,16 +143,38 @@ describe("one-shot intents through the editor store", () => {
       expect(t.graph().nodes["/f"]?.flags.bypass).toBe(true);
     });
 
-    it("display goes to the current node, one undo entry; nothing selected changes nothing", () => {
+    it("display goes to the one selected node, one undo entry; none or several selected change nothing", () => {
       const t = setup();
       expect(t.run({ type: "selection/display" })).toEqual({ ok: true, message: null });
       expect(t.canUndo()).toBe(false);
       t.select("/f", "/src");
       t.run({ type: "selection/display" });
+      expect(t.canUndo()).toBe(false);
+      t.select("/src");
+      t.run({ type: "selection/display" });
       expect(t.graph().nodes["/src"]?.flags.display).toBe(true);
       expect(t.graph().nodes["/f"]?.flags.display).toBeUndefined();
       t.editorStore.undo();
       expect(t.graph().nodes["/f"]?.flags.display).toBe(true);
+    });
+  });
+
+  describe("selection/template", () => {
+    it("moves template to the one selected node, off its siblings, as one entry; several selected change nothing", () => {
+      const t = setup();
+      t.select("/src", "/f");
+      t.run({ type: "selection/toggle-flag", flag: "template" });
+      expect(t.graph().nodes["/src"]?.flags.template).toBe(true);
+      t.run({ type: "selection/template" });
+      expect(t.graph().nodes["/src"]?.flags.template).toBe(true);
+      t.select("/f");
+      t.run({ type: "selection/template" });
+      expect(t.graph().nodes["/f"]?.flags.template).toBe(true);
+      expect(t.graph().nodes["/src"]?.flags.template).toBeUndefined();
+      t.run({ type: "selection/template" });
+      expect(t.graph().nodes["/f"]?.flags.template).toBeUndefined();
+      t.editorStore.undo();
+      expect(t.graph().nodes["/f"]?.flags.template).toBe(true);
     });
   });
 
