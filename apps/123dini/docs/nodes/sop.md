@@ -18,6 +18,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
+| [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
@@ -357,6 +358,37 @@ Computes the normal attribute N from the faces, on points, vertices, primitives 
 | Add Normals To | `type` | menu | `vertices` | Where N goes. Vertices keep edges sharper than the Cusp Angle hard; points are smooth everywhere. One of `points` (Points), `vertices` (Vertices), `primitives` (Primitives), `detail` (Detail). |
 | Cusp Angle | `cuspangle` | float | `60` | Vertices only: faces meeting at a sharper angle than this, in degrees, keep a hard edge. 180 smooths everything, 0 gives flat faces. |
 | Weighting Method | `method` | menu | `angle` | How much each face around a point counts: the same, by its corner's angle there, or by its area. One of `equal` (Each Vertex Equally), `angle` (By Vertex Angle), `area` (By Face Area). |
+
+## PolyExtrude
+
+`sop::polyextrude::v1` · new nodes are named `polyextrude1`, `polyextrude2`, … · Tab finds it by `polyextrude`, `extrude`
+
+Extrudes faces along their normals into a front with side walls, and open polylines into ribbons.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry whose faces and polylines are extruded.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives to extrude: a pattern, empty for all. Closed polygons extrude as faces, open polylines as ribbons. |
+| Divide Into | `splittype` | menu | `components` | Connected Components: faces sharing an edge move as one piece, with walls only round its outline. Individual Elements: every face on its own. One of `components` (Connected Components), `elements` (Individual Elements). |
+| Distance | `dist` | float | `0` | How far the front moves: faces along their normals, polylines along point N, else up (+Y). |
+| Inset | `inset` | float | `0` | Faces only: how far the front's outline moves in along the face; negative moves it out. |
+| Twist | `twist` | float | `0` | Faces only: degrees the front turns about its piece's normal. |
+| Divisions | `divs` | int | `1` | Rings of side walls between the back and the front, at least 1. |
+| Output Front | `outputfront` | toggle | `true` | Keep the extruded faces (or the moved polyline) as the front. |
+| Output Back | `outputback` | toggle | `false` | Also keep a copy of the original faces (or polyline), facing the other way, so the extrusion is closed. |
+| Output Side | `outputside` | toggle | `true` | Make the side walls. |
+| Front Group | `frontgroup` | string | `extrudeFront` | The primitive group of the front; empty for none. |
+| Side Group | `sidegroup` | string | `extrudeSide` | The primitive group of the side walls; empty for none. |
+| Back Group | `backgroup` | string | `extrudeBack` | The primitive group of the back, made with Output Back; empty for none. |
 
 ## Reverse
 

@@ -15,6 +15,7 @@ import { groupCreate } from "./groupcreate.js";
 import { line } from "./line.js";
 import { merge } from "./merge.js";
 import { normal } from "./normal.js";
+import { polyExtrudeOperation } from "./polyextrude.js";
 import { reverse } from "./reverse.js";
 import { testGeometry } from "./testgeometry.js";
 import { circle } from "./circle.js";
@@ -54,6 +55,7 @@ export { groupCreate, groupCreateDeclaration } from "./groupcreate.js";
 export { line, lineDeclaration } from "./line.js";
 export { merge, mergeDeclaration } from "./merge.js";
 export { normal, normalDeclaration } from "./normal.js";
+export { polyExtrudeDeclaration, polyExtrudeOperation } from "./polyextrude.js";
 export { reverse, reverseDeclaration } from "./reverse.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
 export { circle, circleDeclaration } from "./circle.js";
@@ -63,4 +65,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, normal, reverse, sphere, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, normal, polyExtrudeOperation, reverse, sphere, testGeometry, torus, tube, xform];

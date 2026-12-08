@@ -36,6 +36,8 @@ export { reversePrimitives } from "./reversePrimitives.js";
 export { dividePolygons } from "./dividePolygons.js";
 export type { DivideOptions } from "./dividePolygons.js";
 export { fusePoints } from "./fusePoints.js";
+export { polyExtrude } from "./polyExtrude.js";
+export type { ExtrudeOptions } from "./polyExtrude.js";
 export type { FuseOptions, FuseResult } from "./fusePoints.js";
 export { globMatch } from "./glob.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";

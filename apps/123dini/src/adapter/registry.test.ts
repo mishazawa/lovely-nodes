@@ -21,6 +21,7 @@ describe("node types from declarations", () => {
       "sop::line::v1",
       "sop::merge::v1",
       "sop::normal::v1",
+      "sop::polyextrude::v1",
       "sop::reverse::v1",
       "sop::sphere::v1",
       "sop::testgeometry::v1",
