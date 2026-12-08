@@ -17,6 +17,16 @@ Settled with the developer:
 - **Picking**: keymap action `shape` (Shift+Z, as in Houdini) and Shape… in the node menu open the overlay `shape-palette { at }` (`overlay/shape-palette`); a pick is `selection/shape { shape | null }`, which closes the palette in the same step. The palette is the colour palette's, made generic (`openSwatchPalette`): a Default row (back to the type's shape) over a row of previews drawn from the same outlines as the canvas.
 - **Drawing**: `shapeOutline(shape, box)` (pure) gives a rounded rectangle (rectangle, pill) or a convex polygon (hexagon, funnel, arrow) whose corners the drawer rounds a little. The body's fill and edge (selection, problems, hover) follow the outline.
 
+## Decisions taken
+
+Choices the issue left open that were made without the developer (the set of five shapes was the developer's), to revisit if wanted:
+
+- Shift+Z and Shape… in the node menu, with the same palette as the colours (Default row, then one row of previews).
+- Dots keep their circle: `selection/shape` skips them, and the palette and menu item are not offered for dots alone.
+- The flag strips are cut to the outline, but their hit areas stay rectangles.
+- The editor section stays version 4, which is still unreleased.
+- The playground gives the ffmpeg output node the `funnel-down` shape by default.
+
 ## Consequences
 
 - Copy, paste and duplicate do not carry shapes yet, as for colours (ADR 0033).
