@@ -212,12 +212,8 @@ Creates the axis-aligned bounding box of the input, or of a group of it, as a bo
 |---|---|---|---|---|
 | Group | `group` | string | (empty) | Which points or primitives to bound (the points of the primitives). Empty: everything. |
 | Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
-| Lower Padding X | `minpadx` | float | `0` | How far to move the low corner out along each axis. |
-| Lower Padding Y | `minpady` | float | `0` | How far to move the low corner out along each axis. |
-| Lower Padding Z | `minpadz` | float | `0` | How far to move the low corner out along each axis. |
-| Upper Padding X | `maxpadx` | float | `0` | How far to move the high corner out along each axis. |
-| Upper Padding Y | `maxpady` | float | `0` | How far to move the high corner out along each axis. |
-| Upper Padding Z | `maxpadz` | float | `0` | How far to move the high corner out along each axis. |
+| Lower Padding | `minpad` | float×3 | `0`, `0`, `0` | How far to move the low corner out along each axis. A tuple, stored as `minpadx`, `minpady`… . |
+| Upper Padding | `maxpad` | float×3 | `0`, `0`, `0` | How far to move the high corner out along each axis. A tuple, stored as `maxpadx`, `maxpady`… . |
 
 ## Box
 
@@ -235,12 +231,8 @@ Creates a box: 8 points shared by 6 four-sided polygons, each facing outward.
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
-| Size X | `sizex` | float | `1` | The box's extent along each axis before the uniform scale. |
-| Size Y | `sizey` | float | `1` | The box's extent along each axis before the uniform scale. |
-| Size Z | `sizez` | float | `1` | The box's extent along each axis before the uniform scale. |
-| Center X | `tx` | float | `0` | Where the middle of the box is. |
-| Center Y | `ty` | float | `0` | Where the middle of the box is. |
-| Center Z | `tz` | float | `0` | Where the middle of the box is. |
+| Size | `size` | float×3 | `1`, `1`, `1` | The box's extent along each axis before the uniform scale. A tuple, stored as `sizex`, `sizey`… . |
+| Center | `t` | float×3 | `0`, `0`, `0` | Where the middle of the box is. A tuple, stored as `tx`, `ty`… . |
 | Uniform Scale | `scale` | float | `1` | Multiplies every size. |
 
 ## Circle
@@ -261,9 +253,7 @@ Creates a circle as one polygon in a plane, or an arc of one as a polyline or a 
 |---|---|---|---|---|
 | Radius X | `radx` | float | `1` | The radius along the plane's first axis. |
 | Radius Y | `rady` | float | `1` | The radius along the plane's second axis. |
-| Center X | `tx` | float | `0` | Where the middle of the circle is. |
-| Center Y | `ty` | float | `0` | Where the middle of the circle is. |
-| Center Z | `tz` | float | `0` | Where the middle of the circle is. |
+| Center | `t` | float×3 | `0`, `0`, `0` | Where the middle of the circle is. A tuple, stored as `tx`, `ty`… . |
 | Orientation | `orient` | menu | `xy` | The plane the shape lies in. It faces +Z, +X or +Y. One of `xy` (XY Plane), `yz` (YZ Plane), `zx` (ZX Plane). |
 | Divisions | `divs` | int | `12` | Segments of the circle, or of the arc; at least 3 for a closed circle, 1 for an arc. |
 | Arc Type | `arc` | menu | `closed` | Closed: the whole circle, one polygon. Open Arc: an open polyline from Begin Angle to End Angle. Sliced Arc: that arc closed through the centre. One of `closed` (Closed), `openarc` (Open Arc), `slicedarc` (Sliced Arc). |
@@ -290,12 +280,8 @@ Cuts polygons and polylines by a plane and keeps the part above it, below it, or
 |---|---|---|---|---|
 | Group | `group` | string | (empty) | Primitives to clip: a pattern, empty for all. The others are kept whole. |
 | Keep | `clipop` | menu | `above` | Which part to keep. Above is the side the direction points to; All splits the primitives on the plane and keeps both sides. One of `above` (Primitives Above the Plane), `below` (Primitives Below the Plane), `both` (All Primitives). |
-| Origin X | `originx` | float | `0` | A point on the plane. |
-| Origin Y | `originy` | float | `0` | A point on the plane. |
-| Origin Z | `originz` | float | `0` | A point on the plane. |
-| Direction X | `dirx` | float | `0` | The plane's normal, pointing to the side called above; only its direction counts. |
-| Direction Y | `diry` | float | `1` | The plane's normal, pointing to the side called above; only its direction counts. |
-| Direction Z | `dirz` | float | `0` | The plane's normal, pointing to the side called above; only its direction counts. |
+| Origin | `origin` | float×3 | `0`, `0`, `0` | A point on the plane. A tuple, stored as `originx`, `originy`… . |
+| Direction | `dir` | float×3 | `0`, `1`, `0` | The plane's normal, pointing to the side called above; only its direction counts. A tuple, stored as `dirx`, `diry`… . |
 | Distance | `dist` | float | `0` | Moves the plane from the origin along the direction. |
 | Create Groups | `creategroups` | toggle | `false` | Put the kept pieces in primitive groups by side. |
 | Above Group | `abovegroup` | string | `above` | The group of the pieces above the plane. |
@@ -427,9 +413,7 @@ Creates a flat grid of points joined by four-sided polygons. With fewer than 2 r
 | Orientation | `orient` | menu | `zx` | The plane the grid lies in. Its polygons face +Z, +X or +Y. One of `xy` (XY Plane), `yz` (YZ Plane), `zx` (ZX Plane). |
 | Size X | `sizex` | float | `10` | The extent along the plane's first axis (X for XY and ZX, Y for YZ). |
 | Size Y | `sizey` | float | `10` | The extent along the plane's second axis (Y for XY, Z for YZ and ZX). |
-| Center X | `tx` | float | `0` | Where the middle of the grid is. |
-| Center Y | `ty` | float | `0` | Where the middle of the grid is. |
-| Center Z | `tz` | float | `0` | Where the middle of the grid is. |
+| Center | `t` | float×3 | `0`, `0`, `0` | Where the middle of the grid is. A tuple, stored as `tx`, `ty`… . |
 | Rows | `rows` | int | `10` | Points along the second axis, at least 1. |
 | Columns | `cols` | int | `10` | Points along the first axis, at least 1. |
 
@@ -457,16 +441,10 @@ Makes a point, primitive or edge group from the elements that pass every enabled
 | Base Group | `groupbase` | toggle | `true` | Test the elements against a pattern. |
 | Base Pattern | `basegroup` | string | (empty) | Group names, globs, numbers and ranges, `^` to exclude; for edges `p3-7` and paths `p0-1-2`. Empty: every element. |
 | Keep in Bounding Box | `groupbounding` | toggle | `false` | Keep points inside the box, or primitives with every point inside. |
-| Box Size X | `sizex` | float | `1` | The box's size along each axis. |
-| Box Size Y | `sizey` | float | `1` | The box's size along each axis. |
-| Box Size Z | `sizez` | float | `1` | The box's size along each axis. |
-| Box Center X | `tx` | float | `0` | The box's center. |
-| Box Center Y | `ty` | float | `0` | The box's center. |
-| Box Center Z | `tz` | float | `0` | The box's center. |
+| Box Size | `size` | float×3 | `1`, `1`, `1` | The box's size along each axis. A tuple, stored as `sizex`, `sizey`… . |
+| Box Center | `t` | float×3 | `0`, `0`, `0` | The box's center. A tuple, stored as `tx`, `ty`… . |
 | Keep by Normal | `groupnormal` | toggle | `false` | Keep elements facing within the spread angle of a direction. |
-| Direction X | `dirx` | float | `0` | The direction elements should face. |
-| Direction Y | `diry` | float | `1` | The direction elements should face. |
-| Direction Z | `dirz` | float | `0` | The direction elements should face. |
+| Direction | `dir` | float×3 | `0`, `1`, `0` | The direction elements should face. A tuple, stored as `dirx`, `diry`… . |
 | Spread Angle | `angle` | float | `20` | Degrees an element's normal may turn away from Direction. |
 | Keep by Edge Angle | `groupedgeangle` | toggle | `false` | Edges only: keep edges where the two faces sharing them meet at an angle in the range (0 where they lie flat). |
 | Min Edge Angle | `minedgeangle` | float | `20` | The smallest angle, in degrees, between the faces' normals. |
@@ -490,12 +468,8 @@ Creates a straight open polyline: points evenly spaced from an origin along a di
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
-| Origin X | `originx` | float | `0` | Where the line starts. |
-| Origin Y | `originy` | float | `0` | Where the line starts. |
-| Origin Z | `originz` | float | `0` | Where the line starts. |
-| Direction X | `dirx` | float | `0` | The way the line runs from its origin; only its direction counts, not its length. |
-| Direction Y | `diry` | float | `1` | The way the line runs from its origin; only its direction counts, not its length. |
-| Direction Z | `dirz` | float | `0` | The way the line runs from its origin; only its direction counts, not its length. |
+| Origin | `origin` | float×3 | `0`, `0`, `0` | Where the line starts. A tuple, stored as `originx`, `originy`… . |
+| Direction | `dir` | float×3 | `0`, `1`, `0` | The way the line runs from its origin; only its direction counts, not its length. A tuple, stored as `dirx`, `diry`… . |
 | Length | `dist` | float | `1` | The distance from the first point to the last. |
 | Points | `points` | int | `2` | How many points, at least 1; with one there is only the origin. |
 
@@ -555,12 +529,8 @@ Adds a mirrored copy of the geometry across a plane, facing out like the origina
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Group | `group` | string | (empty) | Primitives to mirror: a pattern, empty for all. The rest of the input is kept as it is. |
-| Origin X | `originx` | float | `0` | A point on the mirror plane. |
-| Origin Y | `originy` | float | `0` | A point on the mirror plane. |
-| Origin Z | `originz` | float | `0` | A point on the mirror plane. |
-| Direction X | `dirx` | float | `1` | The mirror plane's normal; only its direction counts, not its length. |
-| Direction Y | `diry` | float | `0` | The mirror plane's normal; only its direction counts, not its length. |
-| Direction Z | `dirz` | float | `0` | The mirror plane's normal; only its direction counts, not its length. |
+| Origin | `origin` | float×3 | `0`, `0`, `0` | A point on the mirror plane. A tuple, stored as `originx`, `originy`… . |
+| Direction | `dir` | float×3 | `1`, `0`, `0` | The mirror plane's normal; only its direction counts, not its length. A tuple, stored as `dirx`, `diry`… . |
 | Distance | `dist` | float | `0` | Moves the plane from the origin along the direction. |
 | Keep Original | `keepOriginal` | toggle | `true` | Keep the input and add the copy after it; off: only the copy. |
 | Consolidate Seam | `consolidatepts` | toggle | `true` | Fuse points of the original and the copy that meet on the plane. |
@@ -727,16 +697,12 @@ Renumbers points and primitives: by vertex order, at random, along an axis or a 
 |---|---|---|---|---|
 | Point Sort | `ptsort` | menu | `none` | How to renumber points. By Vertex Order: in the order primitives first use them. One of `none` (No Change), `vertex` (By Vertex Order), `random` (Random), `x` (By X), `y` (By Y), `z` (By Z), `vector` (Along Vector), `attribute` (By Attribute), `reverse` (Reverse). |
 | Point Seed | `pointseed` | float | `0` | The seed of Random for points. |
-| Point Vector X | `pointdirx` | float | `0` | The direction Along Vector sorts points by. |
-| Point Vector Y | `pointdiry` | float | `0` | The direction Along Vector sorts points by. |
-| Point Vector Z | `pointdirz` | float | `0` | The direction Along Vector sorts points by. |
+| Point Vector | `pointdir` | float×3 | `0`, `0`, `0` | The direction Along Vector sorts points by. A tuple, stored as `pointdirx`, `pointdiry`… . |
 | Point Attribute | `pointattrib` | string | (empty) | The point attribute By Attribute sorts by (its first component). |
 | Reverse Point Sort | `pointrev` | toggle | `false` | Turn the point order round after sorting. |
 | Primitive Sort | `primsort` | menu | `none` | How to renumber primitives; positions are their centroids. One of `none` (No Change), `random` (Random), `x` (By X), `y` (By Y), `z` (By Z), `vector` (Along Vector), `attribute` (By Attribute), `reverse` (Reverse). |
 | Primitive Seed | `primseed` | float | `0` | The seed of Random for primitives. |
-| Primitive Vector X | `primdirx` | float | `0` | The direction Along Vector sorts primitives by. |
-| Primitive Vector Y | `primdiry` | float | `0` | The direction Along Vector sorts primitives by. |
-| Primitive Vector Z | `primdirz` | float | `0` | The direction Along Vector sorts primitives by. |
+| Primitive Vector | `primdir` | float×3 | `0`, `0`, `0` | The direction Along Vector sorts primitives by. A tuple, stored as `primdirx`, `primdiry`… . |
 | Primitive Attribute | `primattrib` | string | (empty) | The primitive attribute By Attribute sorts by (its first component). |
 | Reverse Primitive Sort | `primrev` | toggle | `false` | Turn the primitive order round after sorting. |
 
@@ -757,12 +723,8 @@ Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of t
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Primitive Type | `type` | menu | `polymesh` | Polygon Mesh: rings of quads, triangles at the poles (Rows, Columns). Polygon: a subdivided icosahedron, all triangles (Frequency). One of `polymesh` (Polygon Mesh), `poly` (Polygon). |
-| Radius X | `radx` | float | `1` | The radius along each world axis: unequal radii make an ellipsoid. |
-| Radius Y | `rady` | float | `1` | The radius along each world axis: unequal radii make an ellipsoid. |
-| Radius Z | `radz` | float | `1` | The radius along each world axis: unequal radii make an ellipsoid. |
-| Center X | `tx` | float | `0` | Where the middle of the sphere is. |
-| Center Y | `ty` | float | `0` | Where the middle of the sphere is. |
-| Center Z | `tz` | float | `0` | Where the middle of the sphere is. |
+| Radius | `rad` | float×3 | `1`, `1`, `1` | The radius along each world axis: unequal radii make an ellipsoid. A tuple, stored as `radx`, `rady`… . |
+| Center | `t` | float×3 | `0`, `0`, `0` | Where the middle of the sphere is. A tuple, stored as `tx`, `ty`… . |
 | Orientation | `orient` | menu | `y` | The axis the shape is built around. One of `x` (X Axis), `y` (Y Axis), `z` (Z Axis). |
 | Frequency | `freq` | int | `2` | Polygon only: each icosahedron edge is cut into this many parts; 20 × Frequency² triangles. |
 | Rows | `rows` | int | `13` | Polygon Mesh only: rings from pole to pole, the poles included; at least 3. |
@@ -873,9 +835,7 @@ Creates a torus of four-sided polygons around an axis.
 |---|---|---|---|---|
 | Major Radius | `rad1` | float | `1` | From the axis to the middle of the tube. |
 | Minor Radius | `rad2` | float | `0.5` | The radius of the tube itself. |
-| Center X | `tx` | float | `0` | Where the middle of the torus is. |
-| Center Y | `ty` | float | `0` | Where the middle of the torus is. |
-| Center Z | `tz` | float | `0` | Where the middle of the torus is. |
+| Center | `t` | float×3 | `0`, `0`, `0` | Where the middle of the torus is. A tuple, stored as `tx`, `ty`… . |
 | Orientation | `orient` | menu | `y` | The axis the shape is built around. One of `x` (X Axis), `y` (Y Axis), `z` (Z Axis). |
 | Rows | `rows` | int | `12` | Points around the tube, at least 3. |
 | Columns | `cols` | int | `24` | Points around the axis, at least 3. |
@@ -899,9 +859,7 @@ Creates a tube of four-sided polygons around an axis, open or with end caps; dif
 | Top Radius | `rad1` | float | `1` | The radius at the top end. |
 | Bottom Radius | `rad2` | float | `1` | The radius at the bottom end. |
 | Height | `height` | float | `1` | The length along the axis. |
-| Center X | `tx` | float | `0` | Where the middle of the tube is. |
-| Center Y | `ty` | float | `0` | Where the middle of the tube is. |
-| Center Z | `tz` | float | `0` | Where the middle of the tube is. |
+| Center | `t` | float×3 | `0`, `0`, `0` | Where the middle of the tube is. A tuple, stored as `tx`, `ty`… . |
 | Orientation | `orient` | menu | `y` | The axis the shape is built around. One of `x` (X Axis), `y` (Y Axis), `z` (Z Axis). |
 | Rows | `rows` | int | `2` | Rings of points from bottom to top, at least 2. |
 | Columns | `cols` | int | `12` | Points around each ring, at least 3. |
@@ -929,16 +887,8 @@ Moves, rotates and scales the input geometry about a pivot. Normals (N) turn wit
 | Group Type | `grouptype` | menu | `guess` | Whether Group names points, primitives or edges (the points at their ends). Guess: edges when it names an edge group or edges such as `p0-1` and nothing else, points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives), `edges` (Edges). |
 | Transform Order | `xOrd` | menu | `srt` | The order in which scale, rotate and translate apply. One of `srt` (Scale Rot Trans), `str` (Scale Trans Rot), `rst` (Rot Scale Trans), `rts` (Rot Trans Scale), `tsr` (Trans Scale Rot), `trs` (Trans Rot Scale). |
 | Rotate Order | `rOrd` | menu | `xyz` | The order in which the rotations about X, Y and Z apply. One of `xyz` (X Y Z), `xzy` (X Z Y), `yxz` (Y X Z), `yzx` (Y Z X), `zxy` (Z X Y), `zyx` (Z Y X). |
-| Translate X | `tx` | float | `0` | How far to move. |
-| Translate Y | `ty` | float | `0` | How far to move. |
-| Translate Z | `tz` | float | `0` | How far to move. |
-| Rotate X | `rx` | float | `0` | Degrees about each axis. |
-| Rotate Y | `ry` | float | `0` | Degrees about each axis. |
-| Rotate Z | `rz` | float | `0` | Degrees about each axis. |
-| Scale X | `sx` | float | `1` | Scale along each axis; negative mirrors. |
-| Scale Y | `sy` | float | `1` | Scale along each axis; negative mirrors. |
-| Scale Z | `sz` | float | `1` | Scale along each axis; negative mirrors. |
-| Pivot X | `px` | float | `0` | The point rotation and scale happen about. |
-| Pivot Y | `py` | float | `0` | The point rotation and scale happen about. |
-| Pivot Z | `pz` | float | `0` | The point rotation and scale happen about. |
+| Translate | `t` | float×3 | `0`, `0`, `0` | How far to move. A tuple, stored as `tx`, `ty`… . |
+| Rotate | `r` | float×3 | `0`, `0`, `0` | Degrees about each axis. A tuple, stored as `rx`, `ry`… . |
+| Scale | `s` | float×3 | `1`, `1`, `1` | Scale along each axis; negative mirrors. A tuple, stored as `sx`, `sy`… . |
+| Pivot | `p` | float×3 | `0`, `0`, `0` | The point rotation and scale happen about. A tuple, stored as `px`, `py`… . |
 | Uniform Scale | `scale` | float | `1` | Multiplies the scale on every axis. |

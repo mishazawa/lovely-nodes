@@ -30,6 +30,11 @@ export type ParmDeclaration = {
   readonly multiline?: boolean;
   /** One or two sentences: what the parm does, its units, its special values. */
   readonly help: string;
+  /**
+   * A component of a vector parm (`vectorParms`): the parms of one tuple share it and
+   * sit next to each other, x first. The editor draws them as one row (`t` → `tx ty tz`).
+   */
+  readonly tuple?: { readonly name: string; readonly label: string };
 };
 
 export type InputDeclaration = {
@@ -194,6 +199,7 @@ export function vectorParms(
     default: fallback,
     range,
     help,
+    tuple: { name: prefix, label },
   }));
 }
 
