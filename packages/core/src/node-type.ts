@@ -40,9 +40,10 @@ export type ParmKind = ValueParmKind | "button" | "multi";
 /**
  * The kinds of parm that hold a value in the graph. A `node` parm holds a path to a
  * node (ADR 0030), relative to the holder (`../end1`) or absolute (`/net/end1`), as a
- * plain string; `""` names no node.
+ * plain string; `""` names no node. A `color` (ADR 0036) is a tuple of 3 (RGB) or 4
+ * (RGBA) floats, stored as `float` components named `name` plus `r`, `g`, `b`, `a`.
  */
-export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node";
+export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node" | "color";
 
 /** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
 export type StringMenuMode = "replace" | "toggle";
@@ -89,6 +90,15 @@ export type ValueParmTemplate = {
    */
   readonly range?: readonly [number, number];
   /**
+   * Locks the low end of `range` (Houdini's strict min, ADR 0035): `node/create`
+   * and `parm/set` refuse a plain value below it (`parm-out-of-range`), `validate`
+   * reports one loaded from a file, and the editor clamps what is typed or dragged.
+   * An expression is not checked. A tuple applies it to each component. Needs `range`.
+   */
+  readonly lockMin?: boolean;
+  /** Locks the high end of `range`, as `lockMin` does the low end. */
+  readonly lockMax?: boolean;
+  /**
    * A `string` parm holding several lines (a code snippet): the editor draws
    * it as a multi-line text field. Only a hint for the editor: the value is
    * still one plain string, and other parm kinds ignore it.
@@ -102,13 +112,22 @@ export type ValueParmTemplate = {
    * for the editor: the text stays free to edit, and other parm kinds ignore it.
    */
   readonly menu?: StringMenuMode;
+  /**
+   * A `string` parm holding a file path (ADR 0037, Houdini's File parm): the
+   * editor draws a browse button beside the field, which asks the host to choose
+   * a file (`chooseFile`). Only a hint for the editor: the value is still one
+   * plain string, and other parm kinds ignore it.
+   */
+  readonly file?: boolean;
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
   /**
    * An `int` or `float` tuple (ADR 0029): 2 to 4 components stored flat as parms
    * named `name` plus `x`, `y`, `z`, `w` (`t` gives `tx`, `ty`, `tz`), drawn in one
-   * row. Other kinds ignore it. Each component defaults to `default`, or to its
-   * entry of `defaults` when given.
+   * row. A `color` is always a tuple (ADR 0036): 3 components without `size`, 4
+   * with `size: 4`, named `name` plus `r`, `g`, `b`, `a` (`cd` gives `cdr`, `cdg`,
+   * `cdb`); 2 is refused. Other kinds ignore it. Each component defaults to
+   * `default`, or to its entry of `defaults` when given.
    */
   readonly size?: TupleSize;
   /** Per-component defaults of a tuple, e.g. `[1, 1, 1]`; `default` for a missing entry. */
@@ -156,6 +175,13 @@ export type NodeType = {
   /** More names the Tab menu finds the type by, e.g. `mirror` for a horizontal flip. */
   readonly aliases?: readonly string[];
   /**
+   * The id of the picture drawn inside the node's box and beside its label in the
+   * Tab menu (ADR 0032), e.g. `flip-horizontal`. The host turns the id into a
+   * picture (the editor's `nodeIcon` option); the library ships none. Display data
+   * like `label`: never saved in graphs.
+   */
+  readonly icon?: string;
+  /**
    * Where the Tab menu files the type while nothing is typed: a submenu path,
    * levels split by `/`, e.g. `Video/Transform` (ADR 0039). Left out, the type
    * sits at the menu's top level. Typing searches every type regardless.
@@ -180,15 +206,49 @@ export type NodeType = {
 /** Immutable lookup of node types by reference. */
 export type NodeTypeRegistry = Readonly<Record<NodeTypeRef, NodeType>>;
 
+/**
+ * The registry of `nodeTypes`. Throws on a mistake in the types themselves: a type
+ * registered twice, a parm locking an end of a range it does not have (ADR 0035),
+ * or a colour of size 2 (ADR 0036).
+ */
 export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry {
   const registry: Record<NodeTypeRef, NodeType> = {};
   for (const nodeType of nodeTypes) {
     if (Object.hasOwn(registry, nodeType.type)) {
       throw new Error(`node type ${nodeType.type} is registered twice`);
     }
+    checkLocks(nodeType);
+    checkColours(nodeType);
     registry[nodeType.type] = nodeType;
   }
   return registry;
+}
+
+function checkColours(nodeType: NodeType): void {
+  for (const template of parmTemplatesOf(nodeType)) {
+    if (template.type === "color" && template.size !== undefined && template.size !== 3 && template.size !== 4) {
+      throw new Error(`colour parm ${template.name} of ${nodeType.type} has size ${String(template.size)}; a colour has 3 or 4 components`);
+    }
+  }
+}
+
+/** Every template of the type, a multiparm's block included. */
+function parmTemplatesOf(nodeType: NodeType): ParmTemplate[] {
+  const templates: ParmTemplate[] = [];
+  for (const template of nodeType.parms) {
+    templates.push(template);
+    if (template.type === "multi") templates.push(...template.parms);
+  }
+  return templates;
+}
+
+function checkLocks(nodeType: NodeType): void {
+  for (const template of parmTemplatesOf(nodeType)) {
+    if (!holdsValue(template) || template.range !== undefined) continue;
+    for (const lock of ["lockMin", "lockMax"] as const) {
+      if (template[lock] === true) throw new Error(`parm ${template.name} of ${nodeType.type} sets ${lock} without a range`);
+    }
+  }
 }
 
 export function getNodeType(types: NodeTypeRegistry, ref: NodeTypeRef): NodeType | undefined {

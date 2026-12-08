@@ -2,9 +2,10 @@ import { createStore, type Graph, type NodeTypeRegistry, type Store } from "@lov
 import type { EditorData } from "./editor-section.js";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
 import type { Keymap } from "./keymap.js";
+import type { NodeIcon } from "./node-icon.js";
 import type { NodeTool } from "./node-tool.js";
 import { mountNetworkView } from "./network-view.js";
-import { mountParmPanel, type EvaluateParm } from "./parm-panel.js";
+import { mountParmPanel, type ChooseFile, type EvaluateParm } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPressListener } from "./parm-press.js";
 import type { RefusalListener } from "./refusal.js";
@@ -27,6 +28,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly keymap?: Keymap;
   /** Tooltips over the flag strips of the network view; on unless false. */
   readonly flagTooltips?: boolean;
+  /** The host's picture for a node type's `icon` id, in the boxes and the Tab menu; see `mountNetworkView`. */
+  readonly nodeIcon?: NodeIcon;
   /** When dragging nodes counts as a shake; see `createEditorStore`. */
   readonly shake?: Partial<ShakeOptions>;
   /** Called for every transaction core refused; see `createEditorStore`. Without it refusals go to the console. */
@@ -39,6 +42,8 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly tools?: readonly NodeTool[];
   /** The host's value of a parm's expression, kept when Delete Expression replaces it; see `mountParmPanel`. */
   readonly evaluateParm?: EvaluateParm;
+  /** The host's file chooser for a string parm with a `file` hint, asked when its browse button is pressed; see `mountParmPanel`. */
+  readonly chooseFile?: ChooseFile;
 };
 
 export type MountedEditor = {
@@ -68,8 +73,8 @@ export function mountEditor(options: MountEditorOptions): MountedEditor {
     onParmPress: options.onParmPress,
     tools: options.tools,
   });
-  const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap, flagTooltips: options.flagTooltips });
-  const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems, evaluateParm: options.evaluateParm });
+  const view = mountNetworkView({ element: options.network, editorStore, keymap: options.keymap, flagTooltips: options.flagTooltips, nodeIcon: options.nodeIcon });
+  const panel = mountParmPanel({ element: options.parms, editorStore, parmMenuItems: options.parmMenuItems, evaluateParm: options.evaluateParm, chooseFile: options.chooseFile });
   return {
     store,
     editorStore,

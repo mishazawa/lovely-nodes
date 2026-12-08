@@ -175,6 +175,17 @@ describe("parseParmInput", () => {
     expect(parseParmInput({ name: "n", type: "int", default: 0 }, "-4")).toBe(-4);
   });
 
+  it("clamps a number to the locked ends of the range, never an expression", () => {
+    const count = { name: "count", type: "int", default: 1, range: [0, 10], lockMin: true } as const;
+    expect(parseParmInput(count, "-3")).toBe(0);
+    expect(parseParmInput(count, "25")).toBe(25);
+    expect(parseParmInput(count, "-1 * 3")).toEqual({ expr: "-1 * 3" });
+    const mix = { name: "mix", type: "float", default: 0.5, range: [0, 1], lockMin: true, lockMax: true } as const;
+    expect(parseParmInput(mix, "1.5")).toBe(1);
+    expect(parseParmInput(mix, "-0.2")).toBe(0);
+    expect(parseParmInput({ name: "s", type: "float", default: 0, range: [0, 1] }, "4")).toBe(4);
+  });
+
   it("reads a node parm's text as a path, backticks making it an expression as in a string field", () => {
     const template = { name: "block", type: "node", default: "" } as const;
     expect(parseParmInput(template, "../block_end1")).toBe("../block_end1");

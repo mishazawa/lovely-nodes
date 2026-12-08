@@ -45,6 +45,9 @@ export const networkViewCss = `
 .ln-tab-item { display: flex; justify-content: space-between; gap: 8px; padding: 4px 8px; border-radius: 4px; cursor: pointer; }
 .ln-tab-item.ln-highlight, .ln-tab-item.ln-open, .ln-tab-item:hover { background: #3a3f47; }
 .ln-tab-ref, .ln-tab-none { color: var(--ln-dim); font-size: 11px; }
+.ln-tab-icon { flex: none; width: 16px; height: 16px; align-self: center; }
+.ln-tab-icon canvas { display: block; width: 16px; height: 16px; }
+.ln-tab-icon + span { flex: 1; }
 .ln-tab-none { padding: 4px 8px; }
 .ln-context-menu { position: absolute; z-index: 10; width: 240px; box-sizing: border-box; padding: 4px; background: #2a2d32;
   color: var(--ln-name); border: 1px solid #41464e; border-radius: 6px; box-shadow: 0 8px 24px rgba(0, 0, 0, 0.5);

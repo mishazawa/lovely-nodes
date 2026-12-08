@@ -1,4 +1,5 @@
-import type { NodeType, NodeTypeRef, NodeTypeRegistry, PortType } from "@lovely-nodes/core";
+import { createRegistry, type NodeType, type NodeTypeRef, type NodeTypeRegistry, type PortType } from "@lovely-nodes/core";
+import type { NodeIcon } from "./node-icon.js";
 import { afterEach, beforeAll, describe, expect, it } from "vitest";
 import { page, userEvent } from "vitest/browser";
 import { installNetworkViewStyles } from "./styles.js";
@@ -20,7 +21,14 @@ afterEach(() => {
  * "elsewhere". `picked` and `closed` record what its callbacks were given.
  */
 function open(
-  options: { outputType?: PortType; through?: boolean; types?: NodeTypeRegistry; at?: { x: number; y: number }; width?: number } = {},
+  options: {
+    outputType?: PortType;
+    through?: boolean;
+    types?: NodeTypeRegistry;
+    nodeIcon?: NodeIcon;
+    at?: { x: number; y: number };
+    width?: number;
+  } = {},
 ) {
   installNetworkViewStyles(document);
   const container = document.createElement("div");
@@ -110,6 +118,28 @@ describe("Tab menu: search", () => {
     expect(menu.isOpen()).toBe(true);
     await userEvent.keyboard("{Backspace}{Backspace}{Backspace}");
     expect(menu.rows()).toHaveLength(Object.keys(types).length);
+  });
+});
+
+describe("Tab menu: icons (ADR 0032)", () => {
+  it("has no icon slots without the host's nodeIcon", () => {
+    const menu = open();
+    expect(menu.container.querySelector(".ln-tab-icon")).toBeNull();
+  });
+
+  it("lines the labels up after the icon slots, and paints a picture that loads after the menu opened", async () => {
+    const withIcon = createRegistry(Object.values(types).map((each) => ({ ...each, icon: "pic" })));
+    const image = new Image();
+    const menu = open({ types: withIcon, nodeIcon: () => image });
+    const canvases = Array.from(menu.container.querySelectorAll<HTMLCanvasElement>(".ln-tab-icon canvas"));
+    expect(canvases).toHaveLength(menu.rows().length);
+    const labels = menu.rows().map((row) => row.querySelector(".ln-tab-icon + span")!.getBoundingClientRect().left);
+    expect(new Set(labels).size).toBe(1);
+    const first = canvases[0]!;
+    const centre = () => Array.from(first.getContext("2d")!.getImageData(first.width / 2, first.height / 2, 1, 1).data);
+    expect(centre()).toEqual([0, 0, 0, 0]);
+    image.src = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="8" height="8"><rect width="8" height="8" fill="rgb(0,0,255)"/></svg>')}`;
+    await expect.poll(centre).toEqual([0, 0, 255, 255]);
   });
 });
 
@@ -310,6 +340,15 @@ describe("Tab menu: submenus", () => {
     const [panel] = menu.panels();
     expect(panel === undefined ? [] : menu.panelTexts(panel)).toEqual(["Transform▸", "overlayoverlay"]);
     expect(row("Video▸").classList.contains("ln-open")).toBe(true);
+  });
+
+  it("gives submenu rows an empty icon slot with the host's nodeIcon, so all labels line up", () => {
+    const image = document.createElement("canvas");
+    const menu = open({ types: withCategories(), nodeIcon: () => image });
+    const submenu = menu.rows().find((row) => row.textContent === "Video▸");
+    expect(submenu?.querySelector(".ln-tab-icon")?.children).toHaveLength(0);
+    const labels = menu.rows().map((row) => row.querySelector(".ln-tab-icon + span")?.getBoundingClientRect().left);
+    expect(new Set(labels).size).toBe(1);
   });
 
   it("opens to the left where the view has no room on the right", async () => {

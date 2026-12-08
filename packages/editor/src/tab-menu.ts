@@ -1,4 +1,5 @@
 import type { NodeTypeRef, NodeTypeRegistry, PortType } from "@lovely-nodes/core";
+import { iconReady, isImage, type NodeIcon } from "./node-icon.js";
 import type { NodeTool } from "./node-tool.js";
 import { stepHighlight, tabMenuItems, type TabMenuItem } from "./tab-search.js";
 import { submenuPlacement, tabMenuLevel, type SubmenuSide, type TabMenuRow, type TabMenuSubmenu } from "./tab-tree.js";
@@ -30,6 +31,12 @@ export type TabMenuOptions = {
    * filter is off (see `tabMenuItems`). None when left out.
    */
   readonly tools?: readonly NodeTool[];
+  /**
+   * The host's picture for a type's `icon` id (ADR 0032), shown beside its
+   * label. With it every row has an icon slot (empty for a type without an icon
+   * or a tool), so the labels line up; without it rows have none.
+   */
+  readonly nodeIcon?: NodeIcon;
   /** Called with the picked tool, before the menu closes, as `onPick` is. */
   readonly onPickTool?: (tool: NodeTool) => void;
   /** Called once when the menu closes, picked or not. */
@@ -40,6 +47,8 @@ export type TabMenu = { readonly close: () => void };
 
 const MENU_WIDTH = 230;
 const MENU_MAX_HEIGHT = 280;
+/** The side of a row's icon, in CSS pixels. */
+const ICON_PIXELS = 16;
 /** The menu's padding plus its border: a submenu panel's first row lines up with the row it opens from. */
 const MENU_INSET = 7;
 /** The menu's border: a panel inside it is placed from inside the border. */
@@ -183,6 +192,7 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     name.className = "ln-tab-ref";
     name.textContent = item.name;
     row.title = rowTitle(item);
+    if (options.nodeIcon !== undefined) row.append(iconSlot(item, options.nodeIcon));
     row.append(label, name);
     return row;
   }
@@ -195,6 +205,8 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     const arrow = document.createElement("span");
     arrow.className = "ln-tab-ref";
     arrow.textContent = "▸";
+    // An empty icon slot, so its label lines up with the rows' labels.
+    if (options.nodeIcon !== undefined) row.append(emptyIconSlot());
     row.append(label, arrow);
     return row;
   }
@@ -347,6 +359,33 @@ export function openTabMenu(options: TabMenuOptions): TabMenu {
     if (item.kind === "type") options.onPick(item.nodeType);
     else options.onPickTool?.(item.tool);
     close();
+  }
+
+  /** A row's icon (ADR 0032): the type's picture drawn on a small canvas, or an empty slot; an image still loading is drawn when it loads. */
+  function iconSlot(item: TabMenuItem, nodeIcon: NodeIcon): HTMLElement {
+    const slot = document.createElement("span");
+    slot.className = "ln-tab-icon";
+    const id = item.kind === "type" ? types[item.nodeType]?.icon : undefined;
+    const picture = id === undefined ? null : nodeIcon(id);
+    if (picture === null) return slot;
+    const ratio = document.defaultView?.devicePixelRatio ?? 1;
+    const canvas = document.createElement("canvas");
+    canvas.width = Math.round(ICON_PIXELS * ratio);
+    canvas.height = Math.round(ICON_PIXELS * ratio);
+    const paint = (): void => {
+      if (iconReady(picture)) canvas.getContext("2d")?.drawImage(picture, 0, 0, canvas.width, canvas.height);
+    };
+    if (!iconReady(picture) && isImage(picture)) picture.addEventListener("load", paint, { once: true });
+    paint();
+    slot.append(canvas);
+    return slot;
+  }
+
+  /** An icon slot holding no picture, for a submenu row. */
+  function emptyIconSlot(): HTMLElement {
+    const slot = document.createElement("span");
+    slot.className = "ln-tab-icon";
+    return slot;
   }
 
   /** The hover text: the description, then the full reference (a tool's name). */

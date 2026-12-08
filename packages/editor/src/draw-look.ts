@@ -135,6 +135,23 @@ export function nameRect(node: SceneNode): Rect {
   return { x: at.x - 4, y: node.box.y, width, height: node.box.height };
 }
 
+/** The side of a node type's icon (ADR 0032) inside the box, in network units. */
+export const ICON_SIZE = 20;
+
+/**
+ * Where a node's icon is drawn: a square inside the box, left of centre, just
+ * right of the left flag strips and centred on the box's height. Scaled with the
+ * view like the box; drawn only while text is (`showsText`).
+ */
+export function iconRect(node: SceneNode): Rect {
+  return {
+    x: node.box.x + FLAG_SIDE_WIDTH + 8,
+    y: node.box.y + (node.box.height - ICON_SIZE) / 2,
+    width: ICON_SIZE,
+    height: ICON_SIZE,
+  };
+}
+
 /**
  * The problem mark (`!`) inside a box, left of the template flag: `at` is its
  * baseline, `rect` the area that shows the problems as a tooltip.

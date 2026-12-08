@@ -1,8 +1,9 @@
+import { outOfHardRange, outOfRangeFields } from "./hard-range.js";
 import { blockLinkOf, blockRoleOf } from "./blocks.js";
 import { declaredParm } from "./declared-parms.js";
 import { effectiveSource, forwardedSource } from "./effective-source.js";
 import { isExpression, type Graph, type GraphNode, type OutputRef } from "./graph.js";
-import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
+import { getNodeType, holdsValue, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
 import { inputPortAt, multiWireCount } from "./multi-input.js";
 import { resolveNodePath } from "./node-path.js";
 import { parentOf, ROOT, type Path } from "./path.js";
@@ -79,6 +80,10 @@ function parmProblems(nodes: Readonly<Record<Path, GraphNode>>, path: Path, node
     }
     // An expression's value is the adapter's business (ADR 0023): nothing to check here.
     if (isExpression(value)) continue;
+    if (holdsValue(template) && typeof value === "number" && outOfHardRange(template, value)) {
+      problems.push({ type: "parm-out-of-range", path, ...outOfRangeFields(template, value) });
+      continue;
+    }
     if (template.type === "node" && parm !== link && typeof value === "string" && value !== "") {
       const target = resolveNodePath(path, value);
       if (target === null) problems.push({ type: "broken-node-path", path, parm, value, target, reason: "above-root" });
