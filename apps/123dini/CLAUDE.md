@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-123dini is a browser application for procedural polygon modeling in the style of Houdini's SOPs. It is built on [lovely-nodes](../lovely-nodes) (`@lovely-nodes/*`), which supplies the graph model, the network editor and the Parameter panel; this repo adds the geometry engine, the geometry operations, the cook, the 3D viewport and the attribute spreadsheet. Scope is modeling only: no simulations, no volumes, no sculpting.
+123dini is a browser application for procedural polygon modeling in the style of Houdini's SOPs. It is built on [lovely-nodes](https://www.npmjs.com/package/@lovely-nodes/core) (`@lovely-nodes/*`), which supplies the graph model, the network editor and the Parameter panel; this repo adds the geometry engine, the geometry operations, the cook, the 3D viewport and the attribute spreadsheet. Scope is modeling only: no simulations, no volumes, no sculpting.
 
 **Before every task, read [docs/ARCHITECTURE.md](docs/ARCHITECTURE.md) and check the plan against it.** It is the single source of truth for layers, the data model and dependency rules. Vocabulary is in [CONTEXT.md](CONTEXT.md). Decisions are recorded in `docs/adr/NNNN-title.md` (context, decision, consequences).
 
@@ -19,13 +19,13 @@ npm run dev                       # Vite dev server (index.html → src/app/main
 npm run build                     # Vite production build into dist/
 ```
 
-Done means green: `npm test` and `npm run typecheck` both pass. There is no CI; these local runs are the gate. Update this section when scripts change.
+Done means green: `npm test` and `npm run typecheck` both pass, locally and in CI (`.github/workflows/ci.yml`, on pushes and pull requests). Update this section when scripts change.
 
 ## Stack
 
 - TypeScript `strict: true` with `noUncheckedIndexedAccess`, ES modules, `NodeNext` resolution: relative imports use `.js` extensions. Vite for the app, Vitest for tests (`environment: "node"`).
 - One package, layers as folders under `src/` (geometry, snippet, operations, cook, adapter, viewport, app). Each layer's public API is its `index.ts`; another layer imports it only through that file. `src/layers.test.ts` enforces which layer may import which; `tsconfig.headless.json` type-checks geometry, snippet, operations, cook and adapter with lib `ES2022` only, so DOM or WebGL there fails `npm run typecheck`.
-- **lovely-nodes is a local-path dependency for now** (`file:../lovely-nodes/packages/*`, its `develop` branch), resolved to its TypeScript sources through the `"source"` export condition (`tsconfig.json` `customConditions`, `resolve.conditions` in both Vite configs, `server.fs.allow` in `vite.config.ts`). Its sources are type-checked by our `tsc`, so a lovely-nodes checkout that does not compile breaks ours. How to switch to npm: [ADR 0001](docs/adr/0001-foundations.md), "Depending on lovely-nodes".
+- **lovely-nodes comes from npm** (`@lovely-nodes/core` and `@lovely-nodes/editor`, `^0.2.0`), used from their published `dist/`. A newer release is taken with `npm install @lovely-nodes/core@^<version> @lovely-nodes/editor@^<version>`; [ADR 0001](docs/adr/0001-foundations.md), "Depending on lovely-nodes", has the history.
 - **Never change lovely-nodes from this repo.** It knows nothing about geometry and must stay that way. If something is missing there, stop and tell the developer what and why.
 - We use lovely-nodes' public API only: `@lovely-nodes/core` and `@lovely-nodes/editor` (`mountEditor`, or `createEditorStore` + `mountNetworkView` + `mountParmPanel`, ADR 0019 there). Not `@lovely-nodes/editor/internals`: it has no stability promise.
 - Dependencies allowed: `typescript`, `vite`, `vitest`, `@vitest/browser-playwright`, `playwright`, `@lovely-nodes/*`, `twgl.js`, `gl-matrix`. **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer. No three.js or other scene-graph library: camera, orbit and picking are our own code.

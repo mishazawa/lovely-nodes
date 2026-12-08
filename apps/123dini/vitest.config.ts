@@ -1,7 +1,6 @@
 import { existsSync } from "node:fs";
 import { playwright } from "@vitest/browser-playwright";
 import { chromium } from "playwright";
-import { defaultServerConditions } from "vite";
 import { defineConfig, type TestProjectConfiguration } from "vitest/config";
 
 /** Tests that need a real browser (DOM, WebGL2): `*.dom.test.ts` (ADR 0007). Everything else runs headless in Node. */
@@ -40,10 +39,7 @@ const domTests: TestProjectConfiguration = {
   },
 };
 
-// "source" resolves @lovely-nodes/* to their TypeScript sources (see vite.config.ts).
 export default defineConfig({
-  resolve: { conditions: ["source", ...defaultServerConditions] },
-  ssr: { resolve: { conditions: ["source", ...defaultServerConditions] } },
   test: {
     projects: chromiumInstalled ? [nodeTests, domTests] : [nodeTests],
   },

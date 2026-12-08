@@ -30,19 +30,16 @@ Status: accepted, 2026-12-07.
 
 ### Depending on lovely-nodes
 
-The editor API we build on (`mountEditor`, `createEditorStore`, `mountNetworkView`, `mountParmPanel`; lovely-nodes ADR 0019) is on lovely-nodes' `develop` branch but not yet on npm, where the latest release is 0.1.0 with the older API. Until a release with it is published, we depend on lovely-nodes by local path:
+We depend on the published packages from npm:
 
 ```json
-"@lovely-nodes/core": "file:../lovely-nodes/packages/core",
-"@lovely-nodes/editor": "file:../lovely-nodes/packages/editor"
+"@lovely-nodes/core": "^0.2.0",
+"@lovely-nodes/editor": "^0.2.0"
 ```
 
-lovely-nodes is not built (`dist/` does not exist in a checkout), so we resolve its packages to their TypeScript sources through their `"source"` export condition: `customConditions: ["source"]` in `tsconfig.json`, `resolve.conditions` in `vite.config.ts` and `vitest.config.ts`, and `server.fs.allow` for `../lovely-nodes` in `vite.config.ts`. The checkout must be on `develop` and up to date; our `tsc` type-checks its sources too.
+0.2.0 is the first release with the editor API we build on (`mountEditor`, `createEditorStore`, `mountNetworkView`, `mountParmPanel`; lovely-nodes ADR 0019). Vite, Vitest and `tsc` resolve them to their built `dist/` and its type declarations.
 
-To switch to npm once a release with the ADR 0019 API is out (0.2.0 or later):
-1. `npm install @lovely-nodes/core@^<version> @lovely-nodes/editor@^<version>` (replaces the `file:` entries).
-2. Remove `"source"` from `customConditions` in `tsconfig.json` and from `resolve.conditions` in `vite.config.ts` and `vitest.config.ts`, so the published `dist/` is used instead of the shipped sources; remove `server.fs.allow`.
-3. Update this section, the Stack section of `CLAUDE.md`, and add a CHANGELOG line if anything visible changed.
+Before 0.2.0 we depended on a sibling checkout by local path (`file:../lovely-nodes/packages/*`, its `develop` branch), resolved to its TypeScript sources through the packages' `"source"` export condition (`customConditions` in `tsconfig.json`, `resolve.conditions` in the Vite configs, `server.fs.allow` for `../lovely-nodes`). That path dangled in every git worktree, so tests could not run there; the switch removed all of it. To try an unreleased lovely-nodes change, build its packages and `npm link` them for the time of the experiment; never commit the link.
 
 ## Consequences
 
