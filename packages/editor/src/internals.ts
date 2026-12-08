@@ -200,7 +200,13 @@ export { createPathBar } from "./path-bar.js";
 export type { PathBar } from "./path-bar.js";
 export { openItemTextEditor } from "./item-text-editor.js";
 export type { ItemTextEditor, ItemTextEditorOptions } from "./item-text-editor.js";
-export { panelEditCommands, parseParmInput } from "./parm-edit.js";
+export { panelEditCommands, parmFieldText, parseParmInput, plainParmValue, sameParmValue } from "./parm-edit.js";
+export { parmSetCommands, parmValueOf, pastedParmValue, valueTemplateOf, valueWithoutExpression } from "./parm-paste.js";
+export type { ParmPasteKind } from "./parm-paste.js";
+export { parmContextMenu } from "./parm-context-menu.js";
+export type { ParmContextRow, ParmMenuAction } from "./parm-context-menu.js";
+export { openParmContextMenu } from "./parm-context-menu-dom.js";
+export type { ParmContextMenu, ParmContextMenuOptions } from "./parm-context-menu-dom.js";
 export type { PanelEdit } from "./parm-edit.js";
 export { sameAdapterProblems, severityOf, worstSeverity } from "./adapter-problem.js";
 export { FLOAT_SLIDER_STEPS, parmPanelModel, sliderOf } from "./parm-panel-model.js";
@@ -220,6 +226,10 @@ export {
   valueDecimals,
 } from "./parm-ladder.js";
 export type { Ladder, LadderKind } from "./parm-ladder.js";
+export { parmMenuRows, pickParmMenuItem } from "./parm-menu.js";
+export type { ParmMenuRow } from "./parm-menu.js";
+export { NOTHING_TO_PICK, openParmMenu } from "./parm-menu-dom.js";
+export type { ParmMenu, ParmMenuOptions } from "./parm-menu-dom.js";
 export { installParmPanelStyles, parmPanelCss } from "./parm-panel-styles.js";
 export { cornerUnderCursor, pasteFragment } from "./paste-fragment.js";
 export type { PasteInput, PasteResult } from "./paste-fragment.js";

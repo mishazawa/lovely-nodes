@@ -1,17 +1,23 @@
-import { nameOf, type FlagName, type Path } from "@lovely-nodes/core";
+import { nameOf, referenceTargetPath, type FlagName, type ParmValue, type Path } from "@lovely-nodes/core";
 import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorStore } from "./editor-store.js";
 import type { Intent } from "./intents.js";
-import type { PanelEdit } from "./parm-edit.js";
+import { parmFieldText, type PanelEdit } from "./parm-edit.js";
+import { parmContextMenu, type ParmMenuAction } from "./parm-context-menu.js";
+import { openParmContextMenu, type ParmContextMenu } from "./parm-context-menu-dom.js";
+import { parmSetCommands, pastedParmValue, valueTemplateOf, valueWithoutExpression } from "./parm-paste.js";
 import {
   parmPanelModel,
   type PanelInput,
   type PanelParm,
+  type PanelRow,
   type PanelSlider,
   type ParmPanelModel,
 } from "./parm-panel-model.js";
 import { moveLadder, openLadder, type Ladder } from "./parm-ladder.js";
+import { parmMenuRows, pickParmMenuItem, type ParmMenuItems } from "./parm-menu.js";
+import { openParmMenu, type ParmMenu } from "./parm-menu-dom.js";
 import { showLadder, type LadderOverlay } from "./parm-ladder-dom.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
 
@@ -24,7 +30,24 @@ export type ParmPanelOptions = {
    * the node types come from it too.
    */
   readonly editorStore: EditorStore;
+  /**
+   * The host's choices for a `string` parm whose template has a `menu`
+   * (ADR 0027), asked for each time its menu button is pressed. Without it
+   * such a parm is drawn as a plain text field.
+   */
+  readonly parmMenuItems?: ParmMenuItems;
+  /**
+   * The host's value of the expression parm `parm` of the node at `path`
+   * holds (#251), asked when Delete Expression replaces it with a plain value:
+   * that value is kept when it is one of the parm's kind. Without it, or when
+   * it returns undefined, the parm goes back to its default (the editor cannot
+   * evaluate an expression).
+   */
+  readonly evaluateParm?: EvaluateParm;
 };
+
+/** The host's value of an expression a parm holds, or undefined when it has none. */
+export type EvaluateParm = (path: Path, parm: string) => ParmValue | undefined;
 
 export type ParmPanel = {
   /** Removes listeners and the panel's content; a slider or ladder drag under way is completed first. */
@@ -120,6 +143,15 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * press or a key elsewhere, a pointer moving with no button down).
    */
   let openMenu: HTMLSelectElement | null = null;
+  /** A string parm's host menu that is open, on `document.body`, and the parm it is for. */
+  let parmMenu: { readonly menu: ParmMenu; readonly parm: string } | null = null;
+  /** A parm's context menu that is open, on `document.body`. */
+  let contextMenu: ParmContextMenu | null = null;
+  /**
+   * The toggle or menu parm whose expression is being typed (Alt+E or Edit
+   * Expression): drawn as a text field until it commits, is left or Escape.
+   */
+  let expressionEditor: string | null = null;
 
   function render(): void {
     renderPending = false;
@@ -129,6 +161,12 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const selected = editorStore.getState().selection;
     const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
     const sameNode = model !== null && model.path === shownPath;
+    // A host menu, a context menu and an expression being typed belong to the node they opened on.
+    if (!sameNode) {
+      parmMenu?.menu.close();
+      contextMenu?.close();
+      expressionEditor = null;
+    }
     const textareas = sameNode ? textareaLooks() : [];
     const caret = sameNode ? focusedCaret() : null;
     builtPath = model?.path ?? null;
@@ -169,7 +207,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * for the menu (`openMenu`).
    */
   function onPanelPress(event: PointerEvent): void {
-    if (event.target instanceof HTMLSelectElement && !event.target.disabled) {
+    if (event.button === 0 && event.target instanceof HTMLSelectElement && !event.target.disabled) {
       openMenu = event.target;
       return;
     }
@@ -322,14 +360,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
-    model.parms.forEach((parm, index) => {
-      // A button carries its label itself, as in Houdini; its label cell stays empty.
-      const parmRow = parm.kind === "button" ? row("", buttonField(model.path, parm)) : row(parm.label, parmField(model.path, parm));
-      if (parm.severity !== null) parmRow.classList.add(parm.severity === "error" ? "ln-parm-error" : "ln-parm-warning");
-      if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
-      if (index === 0) parmRow.classList.add("ln-section");
-      if (parm.multiline) parmRow.classList.add("ln-multiline");
-      table.append(parmRow);
+    model.rows.forEach((panelRow, index) => {
+      const tableRow = parmTableRow(model.path, panelRow);
+      if (index === 0) tableRow.classList.add("ln-section");
+      table.append(tableRow);
     });
 
     const content: HTMLElement[] = [...header, table];
@@ -347,6 +381,126 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       content.push(problems);
     }
     return content;
+  }
+
+  /** One row of the parm table (ADR 0029): a parm, a tuple, a multiparm's count or an instance head. */
+  function parmTableRow(path: Path, panelRow: PanelRow): HTMLTableRowElement {
+    switch (panelRow.kind) {
+      case "parm":
+        return parmRow(path, panelRow.parm);
+      case "count": {
+        const countRow = parmRow(path, panelRow.parm);
+        countRow.classList.add("ln-multi-count");
+        countRow.cells[1]?.append(...countButtons(path, panelRow.parm));
+        return countRow;
+      }
+      case "instance":
+        return instanceRow(path, panelRow.multi, panelRow.index);
+      case "tuple":
+        return tupleRow(path, panelRow);
+    }
+  }
+
+  function parmRow(path: Path, parm: PanelParm): HTMLTableRowElement {
+    // A button carries its label itself, as in Houdini; its label cell stays empty.
+    const parmRow = parm.kind === "button" ? row("", buttonField(path, parm)) : row(parm.label, parmField(path, parm));
+    if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, path, parm.name));
+    markSeverity(parmRow, parm.severity);
+    if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
+    if (parm.multiline) parmRow.classList.add("ln-multiline");
+    return parmRow;
+  }
+
+  function markSeverity(tableRow: HTMLTableRowElement, severity: PanelParm["severity"]): void {
+    if (severity !== null) tableRow.classList.add(severity === "error" ? "ln-parm-error" : "ln-parm-warning");
+  }
+
+  /**
+   * A tuple (ADR 0029): one text field per component side by side, each its own
+   * parm (`tx`, `ty`, `tz`): typed into, laddered and right-clicked alone.
+   */
+  function tupleRow(path: Path, tuple: Extract<PanelRow, { kind: "tuple" }>): HTMLTableRowElement {
+    const fields = tuple.parms.map((parm) => tupleComponent(path, parm));
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-tuple";
+    wrapper.append(...fields);
+    const tupleRow = row(tuple.label, wrapper);
+    markSeverity(tupleRow, tuple.severity);
+    showHelp(tupleRow, tuple.label, tuple.help);
+    return tupleRow;
+  }
+
+  function tupleComponent(path: Path, parm: PanelParm): HTMLElement {
+    const input = document.createElement("input");
+    input.type = "text";
+    input.spellcheck = false;
+    input.className = parm.expression === null ? "ln-tuple-component" : "ln-tuple-component ln-expression";
+    input.value = fieldText(parm);
+    const field = editableField(path, parm, input);
+    input.addEventListener("contextmenu", (event) => {
+      event.stopPropagation();
+      openParmActions(event, path, parm.name);
+    });
+    if (parm.expression === null) {
+      input.addEventListener("pointerdown", (event) => onLadderPress(event, path, parm, [input]));
+      input.addEventListener("mousedown", preventMiddle);
+      input.addEventListener("auxclick", preventMiddle);
+    }
+    return field;
+  }
+
+  /**
+   * A multiparm count's + (one instance more, at the end), − (the last one
+   * less) and Clear (none): each one `parm/set` of the count, one undo entry.
+   */
+  function countButtons(path: Path, parm: PanelParm): HTMLElement[] {
+    const count = typeof parm.value === "number" ? parm.value : 0;
+    const buttons = [
+      { key: "add", text: "+", title: "Add an instance at the end", to: count + 1 },
+      { key: "remove", text: "−", title: "Remove the last instance", to: count - 1 },
+      { key: "clear", text: "Clear", title: "Remove every instance", to: 0 },
+    ];
+    return buttons.map(({ key, text, title, to }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-multi-button";
+      button.textContent = text;
+      button.title = title;
+      button.disabled = parm.readOnly || to < 0 || to === count;
+      button.dataset["field"] = `count-${key}-${parm.name}`;
+      button.addEventListener("click", () => setParm(pathNow(path), parm.name, to));
+      return button;
+    });
+  }
+
+  /**
+   * The head of a multiparm instance: its number, then insert (a new instance
+   * here, this one and the later ones moving up) and remove (`multiparm/insert`,
+   * `multiparm/remove`; references to the renumbered parms follow).
+   */
+  function instanceRow(path: Path, multi: string, index: number): HTMLTableRowElement {
+    const number = document.createElement("span");
+    number.className = "ln-instance-number";
+    number.textContent = String(index);
+    const actions = [
+      { key: "insert", text: "+", title: "Insert an instance before this one", type: "multiparm/insert" as const },
+      { key: "remove", text: "×", title: "Remove this instance", type: "multiparm/remove" as const },
+    ];
+    const buttons = actions.map(({ key, text, title, type }) => {
+      const button = document.createElement("button");
+      button.type = "button";
+      button.className = "ln-multi-button";
+      button.textContent = text;
+      button.title = title;
+      button.dataset["field"] = `instance-${key}-${multi}-${index}`;
+      button.addEventListener("click", () => {
+        editorStore.dispatch({ type: "graph/edit", commands: [{ type, path: pathNow(path), parm: multi, index }] });
+      });
+      return button;
+    });
+    const instanceRow = row("", number, ...buttons);
+    instanceRow.classList.add("ln-instance-head");
+    return instanceRow;
   }
 
   /** A subnet's "Extract contents" (`subnet/extract`): replaces it with its children (one undo entry). */
@@ -464,7 +618,158 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
-    if (parm.expression !== null) return expressionField(path, parm, parm.expression);
+    const field = valueField(path, parm);
+    if (parm.hostMenu === null || options.parmMenuItems === undefined || parm.readOnly) return field;
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-menu-field";
+    wrapper.append(field, menuButton(path, parm));
+    return wrapper;
+  }
+
+  /**
+   * The menu button beside a string parm with a host menu (ADR 0027): a click
+   * asks the host for its choices and opens them; another click closes them.
+   * A pick is one `parm/edit` of the text the pick makes from what the parm
+   * holds then (an expression counts as empty text), so one undo entry.
+   */
+  function menuButton(path: Path, parm: PanelParm): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-menu-button";
+    button.textContent = "▾";
+    button.title = parm.hostMenu === "toggle" ? "Add or remove a choice" : "Pick a choice";
+    button.setAttribute("aria-haspopup", "menu");
+    button.dataset["field"] = `menu-${parm.name}`;
+    button.addEventListener("click", () => {
+      const wasOpen = parmMenu?.parm === parm.name;
+      parmMenu?.menu.close();
+      if (wasOpen || parm.hostMenu === null || options.parmMenuItems === undefined) return;
+      const mode = parm.hostMenu;
+      const items = options.parmMenuItems(pathNow(path), parm.name);
+      const rows = parmMenuRows(mode, textHeld(pathNow(path), parm.name), items);
+      const menu = openParmMenu({
+        anchor: button,
+        rows,
+        onPick(token) {
+          const input = pickParmMenuItem(mode, textHeld(pathNow(path), parm.name) ?? "", token);
+          apply(path, { kind: "parm", parm: parm.name, input });
+        },
+        onClose() {
+          if (parmMenu?.menu === menu) parmMenu = null;
+          // The keyboard goes back to the menu button, the one a redraw may have made since.
+          const active = document.activeElement;
+          if (active !== null && active !== document.body) return;
+          element.querySelector<HTMLElement>(`[data-field="menu-${parm.name}"]`)?.focus({ preventScroll: true });
+        },
+      });
+      parmMenu = { menu, parm: parm.name };
+    });
+    return button;
+  }
+
+  /** The text a string parm holds now; null for an expression or a missing node. */
+  function textHeld(path: Path, parm: string): string | null {
+    const value = editorStore.getGraph().nodes[path]?.parms[parm];
+    return typeof value === "string" ? value : null;
+  }
+
+  /**
+   * A right click on a parm's row (#251): its context menu at the pointer
+   * (`parmContextMenu`): copy the parm, paste a reference to the copied one or
+   * its value, type an expression, delete one, revert to the default.
+   */
+  function openParmActions(event: MouseEvent, builtFor: Path, parm: string): void {
+    event.preventDefault();
+    contextMenu?.close();
+    const path = pathNow(builtFor);
+    const rows = parmContextMenu(editorStore.getGraph(), types, path, parm, editorStore.getCopiedParm());
+    if (rows.length === 0) return;
+    const menu = openParmContextMenu({
+      document,
+      at: { x: event.clientX, y: event.clientY },
+      rows,
+      onPick: (action) => runParmAction(builtFor, parm, action),
+      onClose() {
+        if (contextMenu === menu) contextMenu = null;
+      },
+    });
+    contextMenu = menu;
+  }
+
+  /**
+   * What a context menu row does. Copy remembers the parm in the editor store
+   * and puts its absolute reference on the system clipboard as text; a paste,
+   * Delete Expression and Revert are one `parm/set` each (`graph/edit`, one
+   * history entry); Edit Expression opens the expression field.
+   */
+  function runParmAction(builtFor: Path, parm: string, action: ParmMenuAction): void {
+    const path = pathNow(builtFor);
+    const graph = editorStore.getGraph();
+    switch (action) {
+      case "copy": {
+        const target = { node: path, parm };
+        editorStore.copyParm(target);
+        writeClipboardText(`(ch ${referenceTargetPath(target)})`);
+        return;
+      }
+      case "paste-relative":
+      case "paste-absolute":
+      case "paste-value": {
+        const copied = editorStore.getCopiedParm();
+        if (copied === null) return;
+        const kind = action === "paste-relative" ? "relative-reference" : action === "paste-absolute" ? "absolute-reference" : "value";
+        const value = pastedParmValue(graph, types, copied, path, parm, kind);
+        if (value !== null) setParm(path, parm, value);
+        return;
+      }
+      case "edit-expression":
+        openExpressionEditor(parm);
+        return;
+      case "delete-expression": {
+        const template = valueTemplateOf(graph, types, path, parm);
+        if (template !== null) setParm(path, parm, valueWithoutExpression(template, options.evaluateParm?.(path, parm)));
+        return;
+      }
+      case "revert": {
+        const template = valueTemplateOf(graph, types, path, parm);
+        if (template !== null) setParm(path, parm, template.default);
+        return;
+      }
+    }
+  }
+
+  function setParm(path: Path, parm: string, value: ParmValue): void {
+    const commands = parmSetCommands(editorStore.getGraph(), types, path, parm, value);
+    if (commands !== null) editorStore.dispatch({ type: "graph/edit", commands });
+  }
+
+  /** The system clipboard gets `text` when the page may write it; a refusal is ignored (the copied parm is kept anyway). */
+  function writeClipboardText(text: string): void {
+    try {
+      ownerWindow?.navigator.clipboard?.writeText(text).catch(() => undefined);
+    } catch {
+      // No clipboard here (an insecure page): the copied parm still works for pasting.
+    }
+  }
+
+  /** Draws the toggle or menu parm `parm` as a text field to type an expression into, focused. */
+  function openExpressionEditor(parm: string): void {
+    expressionEditor = parm;
+    render();
+    const field = element.querySelector<HTMLInputElement>(`input[data-field="parm-${parm}"]`);
+    field?.focus({ preventScroll: true });
+    field?.select();
+  }
+
+  /** The expression field stops being typed into: the parm is drawn as it holds again. */
+  function closeExpressionEditor(): void {
+    if (expressionEditor === null) return;
+    expressionEditor = null;
+    scheduleRender();
+  }
+
+  function valueField(path: Path, parm: PanelParm): HTMLElement {
+    if (parm.expression !== null || expressionEditor === parm.name) return expressionField(path, parm);
     if (parm.multiline) return multilineField(path, parm);
     const field = parmControl(parm);
     const fieldElement = editableField(path, parm, field);
@@ -600,8 +905,18 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return editableField(path, parm, area);
   }
 
+  /**
+   * Makes `field` the parm's field: it commits on `change` (one `parm/edit`),
+   * shows the parm's problems (a broken reference, a cycle) as its tooltip and
+   * colour, and in a one-line text field Escape puts back what the parm holds.
+   * On a toggle's box or a menu Alt+E opens the expression field.
+   */
   function editableField(path: Path, parm: PanelParm, field: HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement): HTMLElement {
     field.dataset["field"] = `parm-${parm.name}`;
+    if (parm.problems.length > 0) {
+      field.classList.add(parm.severity === "warning" ? "ln-field-warning" : "ln-field-error");
+      field.title = parm.problems.map(describeProblem).join("\n");
+    }
     if (parm.readOnly) {
       // Fixed at creation: `parm/set` refuses it, so it is shown but cannot change.
       field.disabled = true;
@@ -612,7 +927,28 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       const input = field instanceof HTMLInputElement && field.type === "checkbox" ? field.checked : field.value;
       apply(path, { kind: "parm", parm: parm.name, input });
     });
+    field.addEventListener("keydown", (event) => {
+      if (!(event instanceof KeyboardEvent)) return;
+      if (event.altKey && event.code === "KeyE" && (field instanceof HTMLSelectElement || (field instanceof HTMLInputElement && field.type === "checkbox"))) {
+        event.preventDefault();
+        openExpressionEditor(parm.name);
+        return;
+      }
+      if (event.key !== "Escape" || !(field instanceof HTMLInputElement) || field.type !== "text") return;
+      event.preventDefault();
+      event.stopPropagation();
+      if (expressionEditor === parm.name && parm.expression === null) {
+        closeExpressionEditor();
+        return;
+      }
+      field.value = fieldText(parm);
+    });
     return field;
+  }
+
+  /** What a parm's text field shows for the value it holds (`parmFieldText`). */
+  function fieldText(parm: PanelParm): string {
+    return parm.value === null || parm.kind === "button" ? "" : parmFieldText(parm.kind, parm.value);
   }
 
   /**
@@ -648,53 +984,38 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   /**
-   * A parm holding an expression (ADR 0023): an `expr` mark and the expression's text,
-   * which is never edited as an expression. Entering a value replaces the expression
-   * with that plain value (`parm/set`): text in a number or text field, an item picked
-   * from a menu, a click on a toggle's box.
+   * A parm holding an expression (ADR 0023), or a toggle or menu whose
+   * expression is being typed (#251): an `expr` mark and a text field with the
+   * expression's text (in backticks for a string parm), edited like any field:
+   * text that is a value of the parm's kind replaces the expression with that
+   * value, other text is the new expression (`parseParmInput`). A toggle or
+   * menu being typed into goes back to its box or list when the field is left.
    */
-  function expressionField(path: Path, parm: PanelParm, expression: string): HTMLElement {
+  function expressionField(path: Path, parm: PanelParm): HTMLElement {
     const mark = document.createElement("span");
     mark.className = "ln-expression-mark";
     mark.textContent = "expr";
     const wrapper = document.createElement("span");
     wrapper.className = "ln-expression-field";
-    wrapper.title = "An expression, shown read-only. Enter a value to replace it.";
     wrapper.append(mark);
-
-    if (parm.kind === "toggle") {
-      const box = document.createElement("input");
-      box.type = "checkbox";
-      box.indeterminate = true;
-      const text = document.createElement("span");
-      text.className = "ln-expression-text";
-      text.textContent = expression;
-      wrapper.append(editableField(path, parm, box), text);
-      return wrapper;
-    }
-    if (parm.kind === "menu") {
-      const select = document.createElement("select");
-      select.className = "ln-expression";
-      const shown = document.createElement("option");
-      shown.value = "";
-      shown.textContent = expression;
-      shown.disabled = true;
-      shown.selected = true;
-      select.append(shown);
-      for (const option of parm.menu) {
-        const item = document.createElement("option");
-        item.value = option.token;
-        item.textContent = option.label;
-        select.append(item);
-      }
-      wrapper.append(editableField(path, parm, select));
-      return wrapper;
-    }
     const input = document.createElement("input");
     input.type = "text";
     input.spellcheck = false;
     input.className = "ln-expression";
-    input.value = expression;
+    input.value = fieldText(parm);
+    input.title =
+      parm.kind === "string"
+        ? "An expression: the text between the backticks. Text without them is a plain string."
+        : "An expression. A value typed here replaces it.";
+    if (parm.expression === null) {
+      // Typed into from a toggle or menu: leaving it without a change shows the box or list again.
+      input.addEventListener("blur", () => {
+        if (expressionEditor === parm.name) closeExpressionEditor();
+      });
+      input.addEventListener("change", () => {
+        if (expressionEditor === parm.name) expressionEditor = null;
+      });
+    }
     wrapper.append(editableField(path, parm, input));
     return wrapper;
   }
@@ -721,8 +1042,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       input.spellcheck = false;
       input.value = String(parm.value);
     } else {
-      input.type = "number";
-      input.step = parm.kind === "int" ? "1" : "any";
+      // Text, not `type="number"`: anything that is not a number is an expression (#251).
+      input.type = "text";
+      input.spellcheck = false;
+      input.className = "ln-number";
       input.value = String(parm.value);
     }
     return input;
@@ -759,6 +1082,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   return {
     destroy() {
       endDrag();
+      parmMenu?.menu.close();
+      contextMenu?.close();
       document.removeEventListener("pointerup", endSlider);
       element.removeEventListener("pointerdown", onPanelPress, true);
       document.removeEventListener("pointerup", onPanelRelease, true);

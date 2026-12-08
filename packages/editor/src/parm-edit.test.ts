@@ -1,7 +1,7 @@
 import { createEditorStore } from "./editor-store.js";
 import { createStore, type ParmValue } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { panelEditCommands, parseParmInput, type PanelEdit } from "./parm-edit.js";
+import { panelEditCommands, parmFieldText, parseParmInput, type PanelEdit } from "./parm-edit.js";
 import { blendGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 function commandsFor(edit: PanelEdit) {
@@ -51,13 +51,35 @@ describe("panelEditCommands: parms", () => {
     expect(commandsFor({ kind: "parm", parm: "count", input: "6.6" })).toEqual(parmSet("count", 7));
   });
 
-  it("dispatches nothing for text that is not a value of the parm's kind", () => {
+  it("stores text that is not a value of the parm's kind as an expression, trimmed", () => {
+    expect(commandsFor({ kind: "parm", parm: "count", input: "abc" })).toEqual(parmSet("count", { expr: "abc" }));
+    expect(commandsFor({ kind: "parm", parm: "gain", input: " (ch ../box1/sizey) * 2 " })).toEqual(
+      parmSet("gain", { expr: "(ch ../box1/sizey) * 2" }),
+    );
+    expect(commandsFor({ kind: "parm", parm: "gain", input: "Infinity" })).toEqual(parmSet("gain", { expr: "Infinity" }));
+    expect(commandsFor({ kind: "parm", parm: "dir", input: "sideways" })).toEqual(parmSet("dir", { expr: "sideways" }));
+    expect(commandsFor({ kind: "parm", parm: "loop", input: "(ch count)" })).toEqual(parmSet("loop", { expr: "(ch count)" }));
+  });
+
+  it("reads a toggle's text as on or off when it says so", () => {
+    expect(commandsFor({ kind: "parm", parm: "loop", input: "1" })).toEqual(parmSet("loop", true));
+    expect(commandsFor({ kind: "parm", parm: "loop", input: " On " })).toEqual(parmSet("loop", true));
+    expect(commandsFor({ kind: "parm", parm: "loop", input: "true" })).toEqual(parmSet("loop", true));
+    expect(commandsFor({ kind: "parm", parm: "loop", input: "off" })).toBeNull();
+  });
+
+  it("dispatches nothing for empty text outside a string, or a checked state outside a toggle", () => {
     expect(commandsFor({ kind: "parm", parm: "count", input: "" })).toBeNull();
-    expect(commandsFor({ kind: "parm", parm: "count", input: "abc" })).toBeNull();
-    expect(commandsFor({ kind: "parm", parm: "gain", input: "Infinity" })).toBeNull();
-    expect(commandsFor({ kind: "parm", parm: "dir", input: "sideways" })).toBeNull();
-    expect(commandsFor({ kind: "parm", parm: "loop", input: "true" })).toBeNull();
+    expect(commandsFor({ kind: "parm", parm: "gain", input: "  " })).toBeNull();
     expect(commandsFor({ kind: "parm", parm: "title", input: false })).toBeNull();
+  });
+
+  it("reads a string wholly wrapped in backticks as an expression, and a backslash before it as an escape", () => {
+    expect(commandsFor({ kind: "parm", parm: "title", input: "`(ch ../box1/name)`" })).toEqual(
+      parmSet("title", { expr: "(ch ../box1/name)" }),
+    );
+    expect(commandsFor({ kind: "parm", parm: "title", input: "\\`quoted`" })).toEqual(parmSet("title", "`quoted`"));
+    expect(commandsFor({ kind: "parm", parm: "title", input: "box_`$F`.bgeo" })).toEqual(parmSet("title", "box_`$F`.bgeo"));
   });
 
   it("dispatches nothing when the value does not change, or for an unknown parm or node", () => {
@@ -78,8 +100,10 @@ describe("panelEditCommands: parms", () => {
     expect(edit("title", "hello")).toEqual(parmSet("title", "hello"));
     expect(edit("loop", false)).toEqual(parmSet("loop", false));
     expect(edit("dir", "clock")).toEqual(parmSet("dir", "clock"));
-    // Text that is not a value of the parm's kind leaves the expression alone.
-    expect(edit("count", "(ch x)")).toBeNull();
+    // Other text is a new expression; the same text changes nothing.
+    expect(edit("count", "(ch x)")).toEqual(parmSet("count", { expr: "(ch x)" }));
+    expect(edit("title", "`hello`")).toBeNull();
+    expect(edit("dir", "clock ")).toEqual(parmSet("dir", "clock"));
   });
 });
 
@@ -151,7 +175,51 @@ describe("parseParmInput", () => {
     expect(parseParmInput({ name: "n", type: "int", default: 0 }, "-4")).toBe(-4);
   });
 
-  it("treats a menu without items as having no valid token", () => {
-    expect(parseParmInput({ name: "m", type: "menu", default: "a" }, "a")).toBeNull();
+  it("treats a menu without items as having no valid token: any text is an expression", () => {
+    expect(parseParmInput({ name: "m", type: "menu", default: "a" }, "a")).toEqual({ expr: "a" });
+  });
+});
+
+describe("parmFieldText", () => {
+  const kinds = [
+    { name: "n", type: "int", default: 0 },
+    { name: "n", type: "float", default: 0 },
+    { name: "n", type: "string", default: "" },
+    { name: "n", type: "toggle", default: false },
+    { name: "n", type: "menu", default: "a", menuItems: ["a", "b"] },
+  ] as const;
+
+  it("shows an expression's text, in backticks in a string field", () => {
+    expect(parmFieldText("float", { expr: "(ch x) * 2" })).toBe("(ch x) * 2");
+    expect(parmFieldText("toggle", { expr: "(ch x)" })).toBe("(ch x)");
+    expect(parmFieldText("string", { expr: "(ch ../a/name)" })).toBe("`(ch ../a/name)`");
+  });
+
+  it("escapes a literal string that would read as an expression", () => {
+    expect(parmFieldText("string", "`x`")).toBe("\\`x`");
+    expect(parmFieldText("string", "\\`x`")).toBe("\\\\`x`");
+    expect(parmFieldText("string", "`")).toBe("`");
+    expect(parmFieldText("string", "a`x`")).toBe("a`x`");
+  });
+
+  it("is read back by parseParmInput as the same value", () => {
+    const values = [
+      [kinds[0], 7],
+      [kinds[1], -0.25],
+      [kinds[2], "plain"],
+      [kinds[2], "`x`"],
+      [kinds[2], "\\`x`"],
+      [kinds[2], "``"],
+      [kinds[2], { expr: "a`b" }],
+      [kinds[2], { expr: "" }],
+      [kinds[3], true],
+      [kinds[3], false],
+      [kinds[4], "b"],
+      [kinds[0], { expr: "(ch ../a/n) + 1" }],
+      [kinds[4], { expr: "(ch x)" }],
+    ] as const;
+    for (const [template, value] of values) {
+      expect(parseParmInput(template, parmFieldText(template.type, value))).toEqual(value);
+    }
   });
 });

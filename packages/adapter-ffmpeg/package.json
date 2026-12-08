@@ -1,6 +1,6 @@
 {
   "name": "@lovely-nodes/adapter-ffmpeg",
-  "version": "0.2.0",
+  "version": "0.3.0",
   "description": "ffmpeg adapter for @lovely-nodes/core: ffmpeg filter node types and a compiler from a node graph to an ffmpeg -filter_complex command.",
   "keywords": [
     "ffmpeg",
@@ -40,6 +40,6 @@
     "access": "public"
   },
   "dependencies": {
-    "@lovely-nodes/core": "0.2.0"
+    "@lovely-nodes/core": "0.3.0"
   }
 }

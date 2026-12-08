@@ -1,3 +1,4 @@
+import { declaredParms } from "./declared-parms.js";
 import { isDot } from "./dot.js";
 import { normalizeFlags } from "./flags.js";
 import type { Flags, Graph, GraphNode, ParmValue, Wire } from "./graph.js";
@@ -152,7 +153,8 @@ function withDefaults(
   if (nodeType === undefined) return fileParms;
   const parms: Record<string, ParmValue> = {};
   const buttons = new Set<string>();
-  for (const template of nodeType.parms) {
+  // The file's counts decide how many multiparm instances get defaults (ADR 0029).
+  for (const { template } of declaredParms(nodeType, fileParms)) {
     if (holdsValue(template)) parms[template.name] = template.default;
     else buttons.add(template.name);
   }

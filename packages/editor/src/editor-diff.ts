@@ -1,4 +1,4 @@
-import type { InputRef, Path } from "@lovely-nodes/core";
+import type { InputRef, OutputRef, Path } from "@lovely-nodes/core";
 import type { NetworkBoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 import type { Point } from "./geometry.js";
@@ -123,6 +123,11 @@ function sameInputRef(a: InputRef | null, b: InputRef | null): boolean {
   return a.node === b.node && a.input === b.input;
 }
 
+function sameOutputRef(a: OutputRef | null, b: OutputRef | null): boolean {
+  if (a === null || b === null) return a === b;
+  return a.node === b.node && a.output === b.output;
+}
+
 function sameItemRef(a: NetworkItemRef | null, b: NetworkItemRef | null): boolean {
   if (a === null || b === null) return a === b;
   return a.type === b.type && a.id === b.id;
@@ -130,7 +135,7 @@ function sameItemRef(a: NetworkItemRef | null, b: NetworkItemRef | null): boolea
 
 function sameOverlay(a: Overlay | null, b: Overlay | null): boolean {
   if (a === null || b === null) return a === b;
-  if (a.type === "tab-menu" && b.type === "tab-menu") return samePoint(a.at, b.at);
+  if (a.type === "tab-menu" && b.type === "tab-menu") return samePoint(a.at, b.at) && sameOutputRef(a.from ?? null, b.from ?? null);
   if (a.type === "node-menu" && b.type === "node-menu") return a.path === b.path && samePoint(a.at, b.at);
   if (a.type === "text-editor" && b.type === "text-editor") return sameTextTarget(a.target, b.target);
   return false;

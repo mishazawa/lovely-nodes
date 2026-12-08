@@ -1,3 +1,4 @@
+import { declaredParm } from "./declared-parms.js";
 import { effectiveSource, forwardedSource } from "./effective-source.js";
 import { isExpression, type Graph, type GraphNode, type OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
@@ -64,7 +65,7 @@ export function validate(graph: Graph, types: NodeTypeRegistry, options: Validat
 function parmProblems(path: Path, node: GraphNode, nodeType: NodeType): Problem[] {
   const problems: Problem[] = [];
   for (const [parm, value] of Object.entries(node.parms)) {
-    const template = nodeType.parms.find((candidate) => candidate.name === parm);
+    const template = declaredParm(nodeType, node.parms, parm)?.template;
     if (template === undefined) {
       problems.push({ type: "undeclared-parm", path, parm });
       continue;

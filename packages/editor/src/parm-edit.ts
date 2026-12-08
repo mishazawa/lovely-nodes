@@ -1,5 +1,7 @@
 import {
+  declaredParm,
   getNodeType,
+  isExpression,
   isValidName,
   nameOf,
   portsOf,
@@ -53,10 +55,11 @@ export function panelEditCommands(
       return [{ type: "flag/set", path, flag: edit.flag, value: node.flags[edit.flag] !== true }];
     }
     case "parm": {
-      const template = getNodeType(types, node.type)?.parms.find((parm) => parm.name === edit.parm);
+      const nodeType = getNodeType(types, node.type);
+      const template = nodeType === undefined ? undefined : declaredParm(nodeType, node.parms, edit.parm)?.template;
       if (template === undefined) return null;
       const value = parseParmInput(template, edit.input);
-      if (value === null || value === node.parms[edit.parm]) return null;
+      if (value === null || sameParmValue(value, node.parms[edit.parm])) return null;
       return [{ type: "parm/set", path, parm: edit.parm, value }];
     }
     case "reorder":
@@ -89,28 +92,88 @@ function hasWireInto(graph: Graph, path: Path, input: number): boolean {
 }
 
 /**
- * Turns what a field holds into a value of the parm's kind: an integer for
- * `int` (rounded), a finite number for `float`, a boolean for `toggle`, one of
- * the menu's tokens for `menu`, the text itself for `string`. Null when it
- * cannot be one.
+ * Turns what a field holds into what the parm should hold (ADR 0023, #251):
+ * - `int` / `float` / `menu` / `toggle`: text that is a value of the kind is
+ *   that value (`plainParmValue`); any other text is an expression `{ expr }`
+ *   of the trimmed text, so `(ch ../box1/sizey) * 2` typed into a float field
+ *   is stored as an expression. A toggle's box gives its checked state.
+ * - `string`: the text itself, except text wholly wrapped in backticks,
+ *   `` `(ch ../box1/name)` ``, which is the expression between them. A leading
+ *   backslash escapes that: `` \`text` `` is the literal `` `text` `` (one
+ *   backslash is removed, so `parmFieldText` can show any literal).
+ * Null when it is nothing to store: empty text in a field that is not a
+ * string, a checked state for a parm that is not a toggle, a button.
  */
 export function parseParmInput(template: ParmTemplate, input: string | boolean): ParmValue | null {
-  if (template.type === "toggle") return typeof input === "boolean" ? input : null;
-  if (typeof input !== "string") return null;
+  if (typeof input === "boolean") return template.type === "toggle" ? input : null;
+  if (template.type === "button") return null;
+  if (template.type === "string") return parseStringInput(input);
+  const plain = plainParmValue(template, input);
+  if (plain !== null) return plain;
+  const text = input.trim();
+  return text === "" ? null : { expr: text };
+}
+
+/**
+ * The plain value of the parm's kind that `text` means, or null when it is
+ * none: an integer for `int` (rounded), a finite number for `float`, one of the
+ * menu's tokens for `menu`, `1` / `true` / `on` or `0` / `false` / `off` for a
+ * `toggle`, the text itself for `string`.
+ */
+export function plainParmValue(template: ParmTemplate, text: string): ParmValue | null {
   switch (template.type) {
     case "string":
-      return input;
-    case "menu":
-      return (template.menuItems ?? []).includes(input) ? input : null;
+      return text;
+    case "menu": {
+      const token = text.trim();
+      return (template.menuItems ?? []).includes(token) ? token : null;
+    }
     case "int": {
-      const number = parseNumber(input);
+      const number = parseNumber(text);
       return number === null ? null : Math.round(number);
     }
     case "float":
-      return parseNumber(input);
+      return parseNumber(text);
+    case "toggle": {
+      const word = text.trim().toLowerCase();
+      if (word === "1" || word === "true" || word === "on") return true;
+      if (word === "0" || word === "false" || word === "off") return false;
+      return null;
+    }
     case "button":
+    case "multi":
       return null;
   }
+}
+
+/**
+ * The text a parm field shows for `value`, which `parseParmInput` turns back
+ * into the same value: an expression's text (wrapped in backticks in a string
+ * field), a number as written, a toggle as `1` or `0`, and a string as it is,
+ * with a backslash added before one that would read as a backticked expression.
+ */
+export function parmFieldText(kind: ParmTemplate["type"], value: ParmValue): string {
+  if (isExpression(value)) return kind === "string" ? `\`${value.expr}\`` : value.expr;
+  if (typeof value === "boolean") return value ? "1" : "0";
+  if (typeof value === "string" && kind === "string" && BACKTICKED.test(value)) return `\\${value}`;
+  return String(value);
+}
+
+/** Whether two parm values are the same: equal plain values, or expressions with the same text. */
+export function sameParmValue(a: ParmValue, b: ParmValue | undefined): boolean {
+  if (b === undefined) return false;
+  if (isExpression(a) || isExpression(b)) return isExpression(a) && isExpression(b) && a.expr === b.expr;
+  return a === b;
+}
+
+/** Backslashes, then text wholly wrapped in backticks (two at least). */
+const BACKTICKED = /^(\\*)(`[\s\S]*`)$/;
+
+function parseStringInput(input: string): ParmValue {
+  const match = BACKTICKED.exec(input);
+  if (match === null) return input;
+  const [, backslashes = "", wrapped = ""] = match;
+  return backslashes === "" ? { expr: wrapped.slice(1, -1) } : input.slice(1);
 }
 
 function parseNumber(text: string): number | null {

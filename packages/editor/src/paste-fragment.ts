@@ -21,6 +21,7 @@ import {
   type ReferenceMoves,
   type Wire,
 } from "@lovely-nodes/core";
+import { declaredParms as declaredParmsOf } from "@lovely-nodes/core";
 import { nodesIn } from "./auto-layout.js";
 import { topLevelCorner, type Fragment } from "./fragment.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
@@ -37,6 +38,13 @@ export type PasteInput = {
   readonly layout: Layout;
   /** Where the top-left corner of the pasted top-level nodes' bounding box lands. */
   readonly corner: Point;
+  /**
+   * Wires from nodes of `graph` that are not pasted into the fragment's nodes:
+   * `from` in the graph's paths, `to` in the fragment's. Each is connected to
+   * the pasted copy, in input order with the fragment's own wires, so an
+   * Alt+drag copy keeps its inputs. None when absent.
+   */
+  readonly inputsFrom?: readonly Wire[];
 };
 
 export type PasteResult = {
@@ -102,10 +110,13 @@ export function pasteFragment(input: PasteInput): PasteResult | null {
     transaction.push(createCommand(node, parentOf(target), nameOf(target), parms, pastedFlags(node.flags, top && !keepDisplay)));
   }
 
-  for (const wire of wiresInPasteOrder(fragment.graph.wires)) {
-    const from = renamed.get(wire.from.node);
+  const outside = new Set(input.inputsFrom ?? []);
+  for (const wire of wiresInPasteOrder([...fragment.graph.wires, ...outside])) {
+    const isOutside = outside.has(wire);
+    const from = isOutside ? wire.from.node : renamed.get(wire.from.node);
     const to = renamed.get(wire.to.node);
-    if (from === undefined || to === undefined || !portsExist(fragment.graph, types, wire)) continue;
+    if (from === undefined || to === undefined) continue;
+    if (!isOutside && !portsExist(fragment.graph, types, wire)) continue;
     transaction.push({ type: "wire/connect", from: { node: from, output: wire.from.output }, to: { node: to, input: wire.to.input } });
   }
 
@@ -167,12 +178,14 @@ function createCommand(
  * (any kind may hold one, ADR 0023), except an expression on a parm fixed at creation.
  */
 function declaredParms(node: GraphNode, types: NodeTypeRegistry): Record<string, ParmValue> {
-  const templates = getNodeType(types, node.type)?.parms ?? [];
+  const nodeType = getNodeType(types, node.type);
   const parms: Record<string, ParmValue> = {};
-  for (const template of templates) {
+  if (nodeType === undefined) return parms;
+  // Tuple components and multiparm instances included (ADR 0029); a count takes no expression.
+  for (const { template, countOf } of declaredParmsOf(nodeType, node.parms)) {
     const value = node.parms[template.name];
     if (value === undefined) continue;
-    const fits = isExpression(value) ? !isFixedParm(node.type, template.name) : fitsTemplate(value, template);
+    const fits = isExpression(value) ? !isFixedParm(node.type, template.name) && countOf === null : fitsTemplate(value, template);
     if (fits) parms[template.name] = value;
   }
   return parms;
@@ -204,6 +217,7 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
     case "toggle":
       return typeof value === "boolean";
     case "button":
+    case "multi":
       return false;
   }
 }

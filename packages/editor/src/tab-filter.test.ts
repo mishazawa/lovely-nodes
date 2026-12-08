@@ -57,6 +57,15 @@ describe("tabFilterOutputType", () => {
   });
 });
 
+describe("the Tab filter opened from a dragged wire", () => {
+  it("filters by the wire's output, not the selection, and never as an insert", () => {
+    const input: TabFilterInput = { graph, types, network: "/", selection: selectNode("/vsrc1"), from: { node: "/asrc1", output: 0 } };
+    expect(tabFilterOutputType(input)).toBe("audio");
+    const wired: TabFilterInput = { ...input, selection: selectWire({ node: "/sink1", input: 0 }) };
+    expect(tabFilterThrough(wired)).toBe(false);
+  });
+});
+
 describe("tabMenuItems with a port filter", () => {
   it("offers only types with an input accepting the selected output type", () => {
     expect(labels({ outputType: "audio", showAll: false })).toEqual(["mux", "null", "sink", "volume"]);

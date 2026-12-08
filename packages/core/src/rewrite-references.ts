@@ -1,6 +1,6 @@
 import { findReferences } from "./parm-reference.js";
 import { ROOT, parentOf, type Path } from "./path.js";
-import { referenceTargetPath, resolveReferencePath, type ReferenceTarget } from "./resolve-reference-path.js";
+import { referencePathBetween, referenceTargetPath, resolveReferencePath, type ReferenceTarget } from "./resolve-reference-path.js";
 
 /**
  * What moved, for `rewriteReferences`. `holderFrom` and `holderTo` are where the node
@@ -47,7 +47,7 @@ function rewrittenPath(path: string, { holderFrom, holderTo, moved }: ReferenceM
   const newTarget: ReferenceTarget = { node: mappedPath(target.node, moved), parm: target.parm };
   const asWritten = resolveReferencePath(holderTo, path);
   if (asWritten !== null && asWritten.node === newTarget.node && asWritten.parm === newTarget.parm) return path;
-  return path.startsWith("/") ? referenceTargetPath(newTarget) : relativeReferencePath(holderTo, newTarget);
+  return path.startsWith("/") ? referenceTargetPath(newTarget) : referencePathBetween(holderTo, newTarget);
 }
 
 /** Where `path` is after the moves: under its deepest mapped ancestor-or-self, else unchanged. */
@@ -59,21 +59,4 @@ function mappedPath(path: Path, moved: ReadonlyMap<Path, Path>): Path {
     ancestor = parentOf(ancestor);
   }
   return path;
-}
-
-function segmentsOf(path: Path): string[] {
-  return path === ROOT ? [] : path.slice(1).split("/");
-}
-
-/** The shortest relative path from `holder` to `target`: `../` per level up, then down. */
-function relativeReferencePath(holder: Path, target: ReferenceTarget): string {
-  const from = segmentsOf(holder);
-  const to = segmentsOf(target.node);
-  let common = 0;
-  while (common < from.length && common < to.length && from[common] === to[common]) common++;
-  const parts: string[] = [];
-  for (let level = common; level < from.length; level++) parts.push("..");
-  for (const segment of to.slice(common)) parts.push(segment);
-  parts.push(target.parm);
-  return parts.join("/");
 }

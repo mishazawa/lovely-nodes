@@ -251,7 +251,8 @@ describe("one-shot intents through the editor store", () => {
       const knobs = createEditorStore({ store, types: parmTypes });
       knobs.dispatch({ type: "parm/edit", path: "/knobs", parm: "count", input: "7" });
       expect(store.getGraph().nodes["/knobs"]?.parms["count"]).toBe(7);
-      knobs.dispatch({ type: "parm/edit", path: "/knobs", parm: "count", input: "not a number" });
+      // Empty text in a number field is nothing to store: no entry.
+      knobs.dispatch({ type: "parm/edit", path: "/knobs", parm: "count", input: "" });
       expect(knobs.undo()).toBe(true);
       expect(knobs.canUndo()).toBe(false);
 

@@ -136,6 +136,30 @@ describe("parmPanelModel", () => {
     expect(model?.parms[0]?.value).toBe("a = 1;\nb = 2;");
   });
 
+  it("gives a string parm with a menu its mode, and no other kind", () => {
+    const types = createRegistry([
+      {
+        type: "test::blast::v1",
+        inputs: [],
+        outputs: [],
+        parms: [
+          { name: "group", type: "string", default: "", menu: "toggle" },
+          { name: "attrib", type: "string", default: "", menu: "replace" },
+          { name: "name", type: "string", default: "" },
+          { name: "count", type: "int", default: 1, menu: "toggle" },
+        ],
+      },
+    ]);
+    const graph = graphOf({ "/b": { type: "test::blast::v1", parms: { group: "", attrib: "", name: "", count: 1 }, flags: {} } });
+    const model = parmPanelModel(graph, types, "/b", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.hostMenu])).toEqual([
+      ["group", "toggle"],
+      ["attrib", "replace"],
+      ["name", null],
+      ["count", null],
+    ]);
+  });
+
   it("lists the host's problems of the node after validate's and marks the parms they name", () => {
     const graph = { ...knobsGraph(), wires: [] };
     const problems = [
@@ -251,5 +275,37 @@ describe("sliderOf", () => {
 
   it("gives other kinds no slider", () => {
     expect(sliderOf({ name: "s", type: "string", default: "" }, "")).toBeNull();
+  });
+});
+
+describe("parmPanelModel: tuples and multiparms (ADR 0029)", () => {
+  it("lays out a tuple as one row, a count, and each instance's head and block", async () => {
+    const { addGraph, addTypes } = await import("./test/parm-fixtures.js");
+    const model = parmPanelModel(addGraph(), addTypes, "/add1", []);
+    const rows = model?.rows.map((row) => {
+      switch (row.kind) {
+        case "parm":
+        case "count":
+          return `${row.kind} ${row.parm.name}`;
+        case "tuple":
+          return `tuple ${row.label}: ${row.parms.map((parm) => parm.name).join(" ")}`;
+        case "instance":
+          return `instance ${row.multi} ${row.index}`;
+      }
+    });
+    expect(rows).toEqual([
+      "tuple Translate: tx ty tz",
+      "count points",
+      "instance points 1",
+      "parm usept1",
+      "tuple Point 1: pt1x pt1y pt1z",
+      "instance points 2",
+      "parm usept2",
+      "tuple Point 2: pt2x pt2y pt2z",
+      "parm note",
+    ]);
+    expect(model?.parms.find((parm) => parm.name === "pt2y")?.value).toBe(2);
+    expect(model?.parms.find((parm) => parm.name === "pt2y")?.slider).toBeNull();
+    expect(model?.parms.find((parm) => parm.name === "points")?.slider).not.toBeNull();
   });
 });

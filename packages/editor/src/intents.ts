@@ -1,4 +1,4 @@
-import type { Command, FlagName, NodeTypeRef, Path } from "@lovely-nodes/core";
+import type { Command, FlagName, NodeTypeRef, OutputRef, Path } from "@lovely-nodes/core";
 import type { Fragment } from "./fragment.js";
 import type { TextEditorTarget } from "./editor-state.js";
 import type { Point } from "./geometry.js";
@@ -33,8 +33,12 @@ export type Intent =
   | { readonly type: "selection/set"; readonly nodes: readonly Path[] }
   /** Pastes `fragment` into the current network, centred on `at`, and selects it. */
   | { readonly type: "fragment/paste"; readonly fragment: Fragment; readonly at: Point }
-  /** Creates a node of `nodeType` under `at`, wired to the selected node or inserted into the selected wire. */
-  | { readonly type: "node/add"; readonly nodeType: NodeTypeRef; readonly at: Point }
+  /**
+   * Creates a node of `nodeType` under `at`, wired from `from` (an output of
+   * the current network) when given, else to the selected node or inserted
+   * into the selected wire.
+   */
+  | { readonly type: "node/add"; readonly nodeType: NodeTypeRef; readonly at: Point; readonly from?: OutputRef }
   /**
    * A network box around the selected nodes. `at` is where an empty box goes
    * when no node is selected (the pointer; the network's origin without it).
@@ -78,8 +82,12 @@ export type Intent =
   /** Makes the network at `path` current, as the path bar does. */
   | { readonly type: "network/go"; readonly path: Path }
   // Overlays: at most one is open; opening one closes another. No history entry.
-  /** Opens the Tab menu at `at` (the pointer, or the middle of the view). */
-  | { readonly type: "overlay/tab-menu"; readonly at: Point }
+  /**
+   * Opens the Tab menu at `at` (the pointer, or the middle of the view). With
+   * `from` (an output of the current network, the start of a dragged wire),
+   * the menu offers what that output can feed and its pick is wired from it.
+   */
+  | { readonly type: "overlay/tab-menu"; readonly at: Point; readonly from?: OutputRef }
   /**
    * Opens the context menu of the node at `path` (in the current network) at
    * `at`. An unselected node becomes the only selected node; a selected one

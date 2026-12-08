@@ -31,14 +31,44 @@ export type OutputPort = {
   readonly help?: string;
 };
 
-/** The kinds of parm: the five that hold a value, and `button`, which holds none. */
-export type ParmKind = ValueParmKind | "button";
+/**
+ * The kinds of parm: the five that hold a value, `button`, which holds none, and
+ * `multi`, a multiparm (ADR 0029), whose count is stored as an int.
+ */
+export type ParmKind = ValueParmKind | "button" | "multi";
 
 /** The kinds of parm that hold a value in the graph. */
 export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu";
 
-/** A parm template: one that holds a value, or a button. */
-export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate;
+/** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
+export type StringMenuMode = "replace" | "toggle";
+
+/** A parm template: one that holds a value, a button, or a multiparm (ADR 0029). */
+export type ParmTemplate = ValueParmTemplate | ButtonParmTemplate | MultiParmTemplate;
+
+/** A template a multiparm's block may hold: a value parm (a tuple too) or a button; no nested multiparm. */
+export type BlockParmTemplate = ValueParmTemplate | ButtonParmTemplate;
+
+/** How many components a tuple parm has (ADR 0029). */
+export type TupleSize = 2 | 3 | 4;
+
+/**
+ * A multiparm (ADR 0029, Houdini's): a variable number of instances of a block of
+ * parms. The count is stored as an int parm named `name`; each child's name holds
+ * one `#`, replaced by the instance number from 1 (`pt#` gives `pt1`, `pt2`, …),
+ * and each instance's parms are stored flat beside the others (`pt1x`, `usept1`).
+ */
+export type MultiParmTemplate = {
+  readonly name: string;
+  /** The count's label, e.g. `Number of Points`. */
+  readonly label?: string;
+  readonly type: "multi";
+  /** Instances a new node starts with; 0 without it. */
+  readonly default?: number;
+  /** The block repeated per instance. */
+  readonly parms: readonly BlockParmTemplate[];
+  readonly help?: string;
+};
 
 export type ValueParmTemplate = {
   readonly name: string;
@@ -60,8 +90,25 @@ export type ValueParmTemplate = {
    * still one plain string, and other parm kinds ignore it.
    */
   readonly multiline?: boolean;
+  /**
+   * A `string` parm with a menu of choices the host supplies when it opens
+   * (a geometry's group names, ADR 0027): the editor draws a menu button beside
+   * the field. A pick replaces the text (`"replace"`), or adds the item to the
+   * space-separated text, or removes it when present (`"toggle"`). Only a hint
+   * for the editor: the text stays free to edit, and other parm kinds ignore it.
+   */
+  readonly menu?: StringMenuMode;
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
+  /**
+   * An `int` or `float` tuple (ADR 0029): 2 to 4 components stored flat as parms
+   * named `name` plus `x`, `y`, `z`, `w` (`t` gives `tx`, `ty`, `tz`), drawn in one
+   * row. Other kinds ignore it. Each component defaults to `default`, or to its
+   * entry of `defaults` when given.
+   */
+  readonly size?: TupleSize;
+  /** Per-component defaults of a tuple, e.g. `[1, 1, 1]`; `default` for a missing entry. */
+  readonly defaults?: readonly number[];
 };
 
 /**
@@ -78,9 +125,9 @@ export type ButtonParmTemplate = {
   readonly help?: string;
 };
 
-/** Whether the template holds a value (every kind but `button`). */
+/** Whether the template holds one value (every kind but `button` and `multi`). */
 export function holdsValue(template: ParmTemplate): template is ValueParmTemplate {
-  return template.type !== "button";
+  return template.type !== "button" && template.type !== "multi";
 }
 
 /** The schema an adapter registers for a kind of node. */
