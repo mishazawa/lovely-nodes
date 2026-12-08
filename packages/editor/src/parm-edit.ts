@@ -135,7 +135,8 @@ export function plainParmValue(template: ParmTemplate, text: string): ParmValue 
       const number = parseNumber(text);
       return number === null ? null : clampToHardRange(template, Math.round(number));
     }
-    case "float": {
+    case "float":
+    case "color": {
       const number = parseNumber(text);
       return number === null ? null : clampToHardRange(template, number);
     }

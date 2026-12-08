@@ -12,6 +12,7 @@ export function isValueOfKind(value: ParmValue, kind: ParmKind): boolean {
     case "int":
       return Number.isInteger(value);
     case "float":
+    case "color":
       return typeof value === "number" && Number.isFinite(value);
     case "string":
     case "menu":

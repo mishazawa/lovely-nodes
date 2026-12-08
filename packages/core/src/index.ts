@@ -57,6 +57,7 @@ export type { HeldNodePath, IncomingNodePath } from "./node-path-index.js";
 export { blockLinkOf, blockRoleOf, blocksOf } from "./blocks.js";
 export type { Block, BlockLink } from "./blocks.js";
 export {
+  COLOR_COMPONENTS,
   TUPLE_COMPONENTS,
   declaredParm,
   declaredParms,
@@ -64,6 +65,7 @@ export {
   instanceOfName,
   instanceParms,
   isTuple,
+  tupleSuffixes,
   isValidCount,
   multiparmCount,
   multiparmNamed,

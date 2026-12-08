@@ -40,9 +40,10 @@ export type ParmKind = ValueParmKind | "button" | "multi";
 /**
  * The kinds of parm that hold a value in the graph. A `node` parm holds a path to a
  * node (ADR 0030), relative to the holder (`../end1`) or absolute (`/net/end1`), as a
- * plain string; `""` names no node.
+ * plain string; `""` names no node. A `color` (ADR 0036) is a tuple of 3 (RGB) or 4
+ * (RGBA) floats, stored as `float` components named `name` plus `r`, `g`, `b`, `a`.
  */
-export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node";
+export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node" | "color";
 
 /** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
 export type StringMenuMode = "replace" | "toggle";
@@ -116,8 +117,10 @@ export type ValueParmTemplate = {
   /**
    * An `int` or `float` tuple (ADR 0029): 2 to 4 components stored flat as parms
    * named `name` plus `x`, `y`, `z`, `w` (`t` gives `tx`, `ty`, `tz`), drawn in one
-   * row. Other kinds ignore it. Each component defaults to `default`, or to its
-   * entry of `defaults` when given.
+   * row. A `color` is always a tuple (ADR 0036): 3 components without `size`, 4
+   * with `size: 4`, named `name` plus `r`, `g`, `b`, `a` (`cd` gives `cdr`, `cdg`,
+   * `cdb`); 2 is refused. Other kinds ignore it. Each component defaults to
+   * `default`, or to its entry of `defaults` when given.
    */
   readonly size?: TupleSize;
   /** Per-component defaults of a tuple, e.g. `[1, 1, 1]`; `default` for a missing entry. */
@@ -185,7 +188,8 @@ export type NodeTypeRegistry = Readonly<Record<NodeTypeRef, NodeType>>;
 
 /**
  * The registry of `nodeTypes`. Throws on a mistake in the types themselves: a type
- * registered twice, or a parm locking an end of a range it does not have (ADR 0035).
+ * registered twice, a parm locking an end of a range it does not have (ADR 0035),
+ * or a colour of size 2 (ADR 0036).
  */
 export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry {
   const registry: Record<NodeTypeRef, NodeType> = {};
@@ -194,18 +198,32 @@ export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry
       throw new Error(`node type ${nodeType.type} is registered twice`);
     }
     checkLocks(nodeType);
+    checkColours(nodeType);
     registry[nodeType.type] = nodeType;
   }
   return registry;
 }
 
-function checkLocks(nodeType: NodeType): void {
+function checkColours(nodeType: NodeType): void {
+  for (const template of parmTemplatesOf(nodeType)) {
+    if (template.type === "color" && template.size !== undefined && template.size !== 3 && template.size !== 4) {
+      throw new Error(`colour parm ${template.name} of ${nodeType.type} has size ${String(template.size)}; a colour has 3 or 4 components`);
+    }
+  }
+}
+
+/** Every template of the type, a multiparm's block included. */
+function parmTemplatesOf(nodeType: NodeType): ParmTemplate[] {
   const templates: ParmTemplate[] = [];
   for (const template of nodeType.parms) {
     templates.push(template);
     if (template.type === "multi") templates.push(...template.parms);
   }
-  for (const template of templates) {
+  return templates;
+}
+
+function checkLocks(nodeType: NodeType): void {
+  for (const template of parmTemplatesOf(nodeType)) {
     if (!holdsValue(template) || template.range !== undefined) continue;
     for (const lock of ["lockMin", "lockMax"] as const) {
       if (template[lock] === true) throw new Error(`parm ${template.name} of ${nodeType.type} sets ${lock} without a range`);

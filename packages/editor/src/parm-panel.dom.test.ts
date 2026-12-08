@@ -837,3 +837,49 @@ describe("Parameter panel: a locked range (ADR 0035)", () => {
     expect(editorStore.canUndo()).toBe(false);
   });
 });
+
+describe("Parameter panel: a colour parm (ADR 0036)", () => {
+  const colourTypes = createRegistry([
+    {
+      type: "test::colour::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "cd", label: "Colour", type: "color", default: 1, size: 4 }],
+    },
+  ]);
+  const colourGraph = (): Graph => ({
+    nodes: { "/c": { type: "test::colour::v1", parms: { cdr: 1, cdg: 0.5, cdb: 0, cda: 1 }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("draws the components and a swatch of their colour", () => {
+    const { field, element } = mount(colourGraph(), colourTypes, "/c");
+    expect(["cdr", "cdg", "cdb", "cda"].map((name) => field(`parm-${name}`).value)).toEqual(["1", "0.5", "0", "1"]);
+    expect(field("swatch-cd").type).toBe("color");
+    expect(field("swatch-cd").value).toBe("#ff8000");
+    expect(element.textContent).toContain("Colour");
+  });
+
+  it("sets red, green and blue from a pick as one undo entry, and follows a typed component", async () => {
+    const { editorStore, field, node } = mount(colourGraph(), colourTypes, "/c");
+    const swatch = field("swatch-cd");
+    swatch.value = "#0000ff";
+    swatch.dispatchEvent(new Event("change", { bubbles: true }));
+    expect(node("/c")?.parms).toEqual({ cdr: 0, cdg: 0, cdb: 1, cda: 1 });
+    await expect.poll(() => field("parm-cdr").value).toBe("0");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/c")?.parms).toEqual({ cdr: 1, cdg: 0.5, cdb: 0, cda: 1 });
+    expect(editorStore.canUndo()).toBe(false);
+
+    await typeInto(field("parm-cdb"), "1");
+    await userEvent.tab();
+    await expect.poll(() => field("swatch-cd").value).toBe("#ff80ff");
+  });
+
+  it("takes an expression in a component, as any tuple", async () => {
+    const { field, node } = mount(colourGraph(), colourTypes, "/c");
+    await typeInto(field("parm-cdg"), "(ch cdr) / 2");
+    await userEvent.tab();
+    await expect.poll(() => node("/c")?.parms["cdg"]).toEqual({ expr: "(ch cdr) / 2" });
+  });
+});
