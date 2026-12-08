@@ -8,7 +8,7 @@ import type { Assignment, BinaryOperator, Expression, Update } from "./ast.js";
 import { bindingRoot, useBinding } from "./check-binding.js";
 import { AMBIGUOUS_DICT_READ, checkDictKey } from "./check-container.js";
 import { convertForAssignment, convertTo, owned } from "./check-convert.js";
-import { checkExpression, checkIntExpression } from "./check-expression.js";
+import { checkExpression, checkIntExpression, operandExpected } from "./check-expression.js";
 import { checkIndexPart, swizzleComponents } from "./check-member.js";
 import { binaryTyping } from "./check-operator.js";
 import { errorExpression, lookupLocal, reportError, SILENT_ERROR, type CheckState, type LocalVariable } from "./check-state.js";
@@ -140,7 +140,8 @@ export function checkAssignment(state: CheckState, e: Assignment): TExpr {
     return { type: "assign", target, value: owned(converted), result: "new", valueType: target.valueType };
   }
   const operator = e.operator.slice(0, -1) as BinaryOperator;
-  const right = checkExpression(state, e.value);
+  const arithmetic = operator === "*" || operator === "/" || operator === "%" || operator === "+" || operator === "-";
+  const right = checkExpression(state, e.value, arithmetic ? operandExpected(e.value, target.valueType) : undefined);
   if (isError(right.valueType) || isError(target.valueType)) return SILENT_ERROR;
   const typing = binaryTyping(operator, target.valueType, right.valueType);
   if (typing.type === "error") return errorExpression(state, typing.message, e.range);

@@ -4,8 +4,13 @@
 // group on the detail, the loop limit) gives the first input back unchanged with
 // the problem. Warnings (a missing parm, a missing other input) do not stop it.
 //
+// Changes to the geometry itself (`addpoint`) are queued while the elements run
+// and applied after the last one, on top of the written attributes: no element
+// sees another's changes, and a run that fails changes nothing.
+//
 // `printf` output comes back as `log`: everything printed, split into lines.
 import {
+  appendPoints,
   elementCount,
   emptyGeometry,
   withAttribute,
@@ -19,6 +24,7 @@ import { snippetError, type SnippetProblem, type SourceRange } from "./problems.
 import { runClassFor } from "./run-class.js";
 import { prepareColumns } from "./run-columns.js";
 import { parmValues, type ParmValue } from "./run-parms.js";
+import { geometryEdits } from "./runtime-geometry.js";
 import { HELPERS } from "./runtime-helpers.js";
 import { LOG_TRUNCATED, LOOP_LIMIT_REACHED, MAX_LOG_LINES, limitMessage } from "./runtime-limits.js";
 
@@ -62,6 +68,8 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     log,
     columns: prepared.columns,
     parmValues: parms.values,
+    inputs: options.inputs,
+    edits: geometryEdits(input),
     numpt: input.points.count,
     numprim: input.primitives.count,
     numelem: elementCount(input, runClass.elementClass),
@@ -84,6 +92,7 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     if (output.type === "attribute") geometry = withAttribute(geometry, runClass.elementClass, output.name, output.finish());
     else if (runClass.elementClass !== "detail") geometry = withGroup(geometry, runClass.elementClass, output.name, output.finish());
   }
+  geometry = appendPoints(geometry, ctx.edits.addedPoints);
   return { geometry, problems: warnings, log: logLines(log) };
 }
 

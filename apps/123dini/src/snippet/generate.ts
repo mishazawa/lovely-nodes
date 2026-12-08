@@ -27,6 +27,8 @@
 // `loopBudget`.
 import { functionReturn, generateStatements, BODY_LABEL, LOOP_BUDGET } from "./generate-statement.js";
 import { generateExpression, outName, structFactory, structLiteral, type GenerateState } from "./generate-expression.js";
+import type { Geometry } from "../geometry/index.js";
+import type { GeometryEdits } from "./runtime-geometry.js";
 import type { Helpers } from "./runtime-helpers.js";
 import type { BindingInfo, BuiltinName, TExpr, TFunction, TStruct, TypedProgram } from "./typed.js";
 import { componentCount, type Type } from "./types.js";
@@ -66,6 +68,10 @@ export type ProgramContext = {
   readonly columns: readonly ProgramColumn[];
   /** In the program's parm order, converted to each parm's type. */
   readonly parmValues: readonly unknown[];
+  /** The run's inputs, for the library functions that read geometry by name (`point`). */
+  readonly inputs: readonly (Geometry | undefined)[];
+  /** Changes to the geometry the run has queued (`addpoint`); the runtime applies them after the last element. */
+  readonly edits: GeometryEdits;
   readonly numpt: number;
   readonly numprim: number;
   readonly numelem: number;

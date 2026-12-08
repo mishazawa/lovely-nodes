@@ -7,11 +7,12 @@
 import { checkExpression } from "./check-expression.js";
 import { createCheckState } from "./check-state.js";
 import { hasErrors, preprocessSource, type CompileOptions } from "./compile.js";
-import { CORE_FUNCTIONS } from "./functions-core.js";
+import { EXPRESSION_FUNCTIONS } from "./functions-library.js";
 import { generateExpressionProgram, type ProgramContext } from "./generate.js";
 import { parseExpressionText } from "./parse.js";
 import { snippetError, type SnippetProblem, type SourceRange } from "./problems.js";
 import { cachedExpressionFactory } from "./program-cache.js";
+import { geometryEdits } from "./runtime-geometry.js";
 import { HELPERS } from "./runtime-helpers.js";
 import { limitMessage } from "./runtime-limits.js";
 import { typeName } from "./types.js";
@@ -43,7 +44,7 @@ function evaluateStages(text: string, options: CompileOptions): ExpressionResult
   problems.push(...parsed.problems.map((p) => ({ ...p, range: pre.mapRange(p.range) })));
   if (parsed.expression === null || hasErrors(problems)) return { ok: false, problems };
 
-  const state = createCheckState(CORE_FUNCTIONS, "expression");
+  const state = createCheckState(EXPRESSION_FUNCTIONS, "expression");
   const typed = checkExpression(state, parsed.expression);
   problems.push(...state.problems.map((p) => ({ ...p, range: pre.mapRange(p.range) })));
   if (hasErrors(problems)) return { ok: false, problems };
@@ -73,6 +74,8 @@ function expressionContext(): ProgramContext {
     log: [],
     columns: [],
     parmValues: [],
+    inputs: [],
+    edits: geometryEdits(undefined),
     numpt: 0,
     numprim: 0,
     numelem: 0,

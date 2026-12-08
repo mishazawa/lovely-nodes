@@ -31,6 +31,11 @@ describe("resolveOverload", () => {
     expect(resolveOverload([fFloat, fFloatVec], [FLOAT], VECTOR4)).toEqual({ type: "ambiguous", candidates: [fFloat, fFloatVec] });
   });
 
+  it("an int context takes the float overload when there is no int one", () => {
+    // houdini-check
+    expect(resolveOverload([fFloat, fFloatVec], [FLOAT], INT)).toEqual({ type: "found", overload: fFloat });
+  });
+
   it("no match", () => {
     expect(resolveOverload([fInt], [STRING])).toEqual({ type: "none", candidates: [fInt] });
     expect(resolveOverload([fInt], [])).toEqual({ type: "none", candidates: [fInt] });

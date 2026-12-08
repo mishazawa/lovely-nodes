@@ -1,6 +1,7 @@
 // The function table: every function a snippet can call, as plain entries. The
 // core ships constructors and casts, `set`, `len` and `printf`
-// (functions-core.ts); the library is added later entry by entry, and user
+// (functions-core.ts); the library is added entry by entry, a file per family
+// (functions-library.ts says how), and user
 // functions are overloads of the same shape (with `user`), kept in the checker's
 // scopes and merged with these by name (check-function.ts).
 import { typeName, type Type } from "./types.js";

@@ -49,7 +49,7 @@ describe("problems carry the range of what is wrong", () => {
   });
 
   it("unknown function", () => {
-    expect(onlyError("float x = noise(1);")).toMatchObject({ message: "unknown function 'noise'", text: "noise" });
+    expect(onlyError("float x = nosuchfunction(1);")).toMatchObject({ message: "unknown function 'nosuchfunction'", text: "nosuchfunction" });
   });
 
   it("write to a read-only binding", () => {
