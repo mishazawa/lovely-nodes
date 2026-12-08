@@ -9,7 +9,8 @@ This file provides guidance to Claude Code (claude.ai/code) when working with co
 ## Commands
 
 ```bash
-npm test                          # Vitest, all tests
+npm test                          # Vitest, all tests: Node, plus *.dom.test.ts in headless Chromium
+npx vitest run --project dom      # only the browser tests (ADR 0007); Chromium once per machine: npx playwright install chromium
 npx tsc --noEmit                  # type-check the whole app
 npm run typecheck                 # the above, plus the headless layers with no DOM/WebGL types (tsconfig.headless.json)
 npx vitest run src/geometry/foo.test.ts   # one test file
@@ -27,7 +28,7 @@ Done means green: `npm test` and `npm run typecheck` both pass. There is no CI; 
 - **lovely-nodes is a local-path dependency for now** (`file:../lovely-nodes/packages/*`, its `develop` branch), resolved to its TypeScript sources through the `"source"` export condition (`tsconfig.json` `customConditions`, `resolve.conditions` in both Vite configs, `server.fs.allow` in `vite.config.ts`). Its sources are type-checked by our `tsc`, so a lovely-nodes checkout that does not compile breaks ours. How to switch to npm: [ADR 0001](docs/adr/0001-foundations.md), "Depending on lovely-nodes".
 - **Never change lovely-nodes from this repo.** It knows nothing about geometry and must stay that way. If something is missing there, stop and tell the developer what and why.
 - We use lovely-nodes' public API only: `@lovely-nodes/core` and `@lovely-nodes/editor` (`mountEditor`, or `createEditorStore` + `mountNetworkView` + `mountParmPanel`, ADR 0019 there). Not `@lovely-nodes/editor/internals`: it has no stability promise.
-- Dependencies allowed: `typescript`, `vite`, `vitest`, `@lovely-nodes/*`, `twgl.js`, `gl-matrix`. **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer. No three.js or other scene-graph library: camera, orbit and picking are our own code.
+- Dependencies allowed: `typescript`, `vite`, `vitest`, `@vitest/browser-playwright`, `playwright`, `@lovely-nodes/*`, `twgl.js`, `gl-matrix`. **Any other package, runtime or dev, needs developer approval first**: propose it with what it does, why hand-written code falls short, and its size, then wait for an answer. No three.js or other scene-graph library: camera, orbit and picking are our own code.
 - Everything runs in the browser, in TypeScript. No backend, no C, no WebAssembly until a working prototype exists.
 
 ## Code style: moderate functional (as in lovely-nodes)
@@ -46,7 +47,7 @@ Goal: a human opens any file and edits it without learning a framework.
 - Every function in the geometry, snippet and cook layers ships with headless tests in the same change; operations too. These run in Node with no DOM.
 - Operations: check the result's counts, topology and attribute values on small inputs, and that the inputs are unchanged afterwards.
 - Cook: count operation calls to prove the cache works (an unchanged node is not recomputed; a parm change recomputes that node and what is downstream of it, nothing else).
-- Viewport and app code is checked by hand in `npm run dev`; keep its decisions in pure functions (buffers from geometry, camera math, picking rays) and test those.
+- Viewport and app code keeps its decisions in pure functions (buffers from geometry, camera math, picking rays) tested in Node; what only a browser shows (WebGL drawing, pointer input, focus) goes in `*.dom.test.ts`, run in headless Chromium (ADR 0007). How it looks is checked in `npm run dev`.
 
 ## How we work
 

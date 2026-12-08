@@ -1,6 +1,6 @@
 # Architecture
 
-Single source of truth for layers, the data model and dependency rules. A change that shifts any of this updates this file and adds an ADR in `docs/adr/` in the same change. Vocabulary: [CONTEXT.md](../CONTEXT.md). Founding decisions: [ADR 0001](adr/0001-foundations.md); the snippet language: [ADR 0002](adr/0002-snippet-language.md); attribute types: [ADR 0003](adr/0003-attribute-types.md); node type names: [ADR 0004](adr/0004-node-type-names.md); the function library: [ADR 0005](adr/0005-function-library.md).
+Single source of truth for layers, the data model and dependency rules. A change that shifts any of this updates this file and adds an ADR in `docs/adr/` in the same change. Vocabulary: [CONTEXT.md](../CONTEXT.md). Founding decisions: [ADR 0001](adr/0001-foundations.md); the snippet language: [ADR 0002](adr/0002-snippet-language.md); attribute types: [ADR 0003](adr/0003-attribute-types.md); node type names: [ADR 0004](adr/0004-node-type-names.md); the function library: [ADR 0005](adr/0005-function-library.md); the viewport and the first geometry nodes: [ADR 0006](adr/0006-viewport-and-first-geometry-nodes.md); browser tests: [ADR 0007](adr/0007-dom-tests-in-a-real-browser.md).
 
 ## What this is
 
@@ -54,6 +54,7 @@ As in Houdini, geometry is four tables:
 
 - **Topology is two integer columns.** `vertexPoint: Int32Array` (one entry per vertex: its point) and `primStart: Int32Array` (one entry per primitive plus one: the primitive's vertices are `primStart[i] .. primStart[i+1]-1`, contiguous, in winding order). A polygon may have any number of sides, so this is a CSR-style offset array, not a fixed stride. Several vertices may refer to one point; that is how polygons share corners.
 - **An attribute is a typed column on one table** ([ADR 0003](adr/0003-attribute-types.md)). Types: `float` (1 float), `vector2` (2), `vector` (3), `vector4` (4), `matrix2` (4), `matrix3` (9), `matrix` (16), `int`, `string`. Columns are flat typed arrays: `Float32Array` for the float types (a column holds `size × rows` values, interleaved, e.g. `xyz xyz …`), `Int32Array` for `int`. Array and dict attributes come later. A `string` column is an `Int32Array` of indices into a per-attribute table of unique strings, so it is flat too. Every attribute carries a default used for new rows.
+- **Every primitive is a closed polygon** for now; there is no open flag ([ADR 0006](adr/0006-viewport-and-first-geometry-nodes.md)). A polygon of two vertices is drawn as a segment.
 - **A group is a boolean column** on points, vertices or primitives: a `Uint8Array` of 0 and 1, one entry per row. Groups have their own namespace per table, separate from attributes.
 - `P` is a point attribute of type `vector` and always exists, even on empty geometry.
 - **Geometry is immutable by convention.** JavaScript cannot freeze a typed array, so the rule is in the code style: an operation allocates every column it changes and shares every column it does not. Tests check that inputs are unchanged.
@@ -62,7 +63,9 @@ As in Houdini, geometry is four tables:
 
 - An operation is a pure function: `(inputs, parms) → { geometry, problems, log }`. `inputs` holds one geometry per input index, `undefined` where an input is not connected (the cook never runs an operation whose required inputs are missing). `problems` are data (`severity`, `message`, and for snippet problems a source `range`); `log` is printed text (a wrangle's `printf`). It never mutates its inputs, never throws (it clamps or reports), and knows nothing of the graph. Types: `src/operations/declaration.ts`.
 - **Node types are declared once, next to the operation**, as plain data in the operation's file: name, label, description, aliases, inputs (a fixed list in order, each with a label and whether it is required; required inputs come first), parms (name, label, kind `int` / `float` / `string` / `toggle` / `menu`, default, help, and optionally a soft range, menu items, and `multiline` for a string that holds code). The adapter turns that declaration into a lovely-nodes `NodeType` and registers it; nothing else restates inputs, parms or defaults.
-- Parms arrive as plain values (number, string, boolean), every declared parm present. lovely-nodes stores every declared parm from a node's creation and fills missing ones from the type's defaults when it loads a graph; the cook (`nodeParms`, `src/cook/parms.ts`) fills any still missing from the declaration's default (a hand-built graph) and evaluates parm expressions first (see Cook), so an operation never sees one. Vector parms (`t`, `r`, `s`) are three float parms until lovely-nodes has parm tuples (see Open decisions).
+- **A multi-input** (`multiInput: { label, min }` in the declaration, as Houdini's Merge has) is an ordered list of wires after the fixed inputs; the adapter maps it to lovely-nodes' `NodeType.multiInput` and the cook appends one input geometry per wire, in wire order, after the fixed inputs. A wire that leads to nothing (through a bypassed node fed by nothing) gives `undefined`.
+- Parms arrive as plain values (number, string, boolean), every declared parm present. lovely-nodes stores every declared parm from a node's creation and fills missing ones from the type's defaults when it loads a graph; the cook (`nodeParms`, `src/cook/parms.ts`) fills any still missing from the declaration's default (a hand-built graph) and evaluates parm expressions first (see Cook), so an operation never sees one. A vector parm is three float parms named as Houdini names its components (`tx ty tz`, `sizex sizey sizez`; `vectorParms` in `declaration.ts`) until lovely-nodes has parm tuples (ADR 0006).
+- Transform matrices follow VEX: row-major, row vectors (`p * M`), degrees in parms (`transformMatrix.ts` in the geometry layer, since operations may not import gl-matrix).
 
 ## Cook
 
@@ -99,31 +102,27 @@ As in Houdini, geometry is four tables:
 
 ## Viewport
 
-- WebGL2 through twgl.js; matrices and vectors with gl-matrix. No scene graph: the viewport draws one geometry.
-- Pure parts, tested headless: geometry → GPU buffers (fan-triangulated faces of convex polygons first, an edge list for wireframe), camera math, the orbit control's state update from pointer deltas, picking rays.
-- Edge parts: the canvas, the WebGL context, pointer events, the draw loop.
-- Draws the mesh shaded with its edges on top. Picking (faces first) comes after the first slice.
+- WebGL2 through twgl.js; camera matrices with gl-matrix. No scene graph: the viewport draws one geometry. `mountViewport(container)` gives `show(geometry)`, `frame()`, `camera()`, `dispose()`.
+- Pure parts, tested headless: geometry → GPU buffers (`meshBuffers`: polygons fan-triangulated from their first corner, one flat normal per polygon by Newell's method, every edge once, points no vertex refers to as dots; ADR 0006), bounds, the orbit camera (`camera.ts`: target, distance, yaw, pitch; tumble, pan, dolly, frame), the ground grid, which gesture a press makes (`pointerGesture.ts`).
+- Edge parts: the canvas, the WebGL context and shaders (`renderer.ts`, one vertex array per drawable), pointer, wheel and key events, a redraw on the next animation frame when something changed (`mountViewport.ts`). Tested in a real browser (`*.dom.test.ts`, ADR 0007).
+- Draws the ground grid, the mesh shaded by a headlight (back faces in a darker red tint), its edges on top, loose points as dots. Left drag tumbles, middle or Shift + left pans, right or Ctrl/Cmd + left and the wheel dolly, F frames. The first geometry with points is framed. Picking (faces first) comes later.
 
 ## App
 
-- `index.html` lays out the viewport, the network view, the Parameter panel and the spreadsheet; `src/app/main.ts` mounts them.
+- `index.html` lays out the viewport, the network view, the Parameter panel, the spreadsheet and the problems panel; `src/app/main.ts` mounts them.
 - Holds the cook cache and the current geometry, subscribes to the editor store, cooks, hands the result to the viewport and the spreadsheet.
 - The spreadsheet shows one table (points first, a switcher for vertices, primitives and detail) of the cooked geometry: one row per element (capped at 1000 rows), one column per attribute component, one per group. For now it shows the display node of the current network (see Open decisions). Beside it a problems panel lists the cook's problems (node path, `line:column` for snippet problems) and the `printf` log.
 - After every cook the app hands the cook's problems to `editorStore.setProblems` as lovely-nodes adapter problems (its ADR 0024; `src/app/editorProblems.ts`), the whole list each time, empty when clean: the network view marks the node red or yellow, and a snippet problem (`line:column` in its message) marks the Snippet parm. Only nodes upstream of the display node are cooked, so only they can be marked.
-- Until the viewport exists, the page is the network view, the Parameter panel, the spreadsheet and the problems panel.
 
 ## What is built, and what is next
 
-Built: a Test Geometry node (fixtures: quad, cube, line of points, grid) wired into an Attribute Wrangle, the cook with its cache, the spreadsheet (points, vertices, primitives, detail) and the problems panel with the `printf` log. There is no viewport yet.
+Built: a Test Geometry node (fixtures: quad, cube, line of points, grid) wired into an Attribute Wrangle, the cook with its cache, the spreadsheet (points, vertices, primitives, detail) and the problems panel with the `printf` log; Box, Grid, Transform, Merge and Copy to Points (ADR 0006); the viewport, which orbits and shows the display node's mesh shaded with its edges.
 
-Next, a thin slice end to end: box, grid, transform, merge and copy to points, and a viewport that orbits and shows the mesh with its edges. After it: polyextrude, groups, and picking faces in the viewport, to test the data structure on real modeling.
+Next: polyextrude, groups, and picking faces in the viewport, to test the data structure on real modeling.
 
 ## Open decisions
 
 Settle with the developer before building on them; record each as an ADR when settled.
-- Vector parms: three float parms each, or ask lovely-nodes for parm tuples (`size: 3`), which its data model already anticipates.
-- Primitive kinds beyond closed polygons: open polylines (Houdini's open polygons) now or later.
-- How to compute normals for display: per face on the fly in the viewport, or an `N` attribute written by operations.
 - Which node the spreadsheet shows: the selected node (cooked on demand, cache shared with the display cook) or the display node. The first slice shows the display node.
 - Live or on-release cooking during parm drags. The first slice cooks live.
 - A wrangle's loop budget while the user waits: the wrangle passes a fixed 10 million iterations, lower than the snippet layer's 100 million, because cooks run on the main thread. Options: keep a fixed interactive budget, check elapsed time instead of counting iterations, or run cooks off the main thread (a worker) so a long snippet does not freeze the page.

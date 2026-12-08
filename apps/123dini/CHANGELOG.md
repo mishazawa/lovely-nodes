@@ -4,6 +4,9 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- A 3D viewport shows the display node's geometry, shaded with its edges on top, over a ground grid; points without polygons show as dots. Left drag orbits, middle drag (or Shift + left) pans, right drag (or Ctrl/Cmd + left) and the wheel zoom, F frames the geometry.
+- New nodes: Box, Grid (XY, YZ or ZX plane, rows and columns), Transform (translate, rotate, scale, pivot, transform and rotate order; normals turn with it), Merge (any number of wires into one input, merged in wire order, which the Parameter panel can reorder; attributes and groups are combined) and Copy to Points (a copy on every target point, placed by `P`, `pscale`, `scale`, `orient` or `N` and `up`).
+
 - Snippets and parm expressions have the everyday scalar math: `fit01`, `fit10`, `fit11`, `efit`, `clamp`, `min`/`max` (2 to 8 arguments), `abs`, `sign`, `lerp`, `smooth`, `select`, `floor`, `ceil`, `round`, `rint`, `trunc`, `frac`, `pow`, `sqrt`, `cbrt`, `exp`, `log`, `log10`, `sin` … `tanh`, `atan2`, `radians`, `degrees`, `isnan`, `isfinite`. Most also take vectors, component by component (`floor(@P)`); `abs`, `sign`, `min`, `max` and `clamp` of ints stay ints.
 - Snippets and parm expressions have vector math: `length`, `length2`, `distance`, `distance2`, `normalize` (a zero vector stays zero), `dot`, `cross`, `getcomp` (vectors and matrices), `min`/`max`/`avg`/`sum` of a vector's components, `reflect` and `refract`. Snippets also have `setcomp(v, value, index)` and `setcomp(m, value, row, col)`, which change the vector or matrix you pass.
 - A node whose cook has a problem is marked in the network view, red for an error and yellow for a warning; a snippet problem also marks the wrangle's Snippet parm. The problems panel still lists them with the `printf` output.
