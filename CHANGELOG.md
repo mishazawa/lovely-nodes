@@ -4,8 +4,9 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
-- **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.
+## 0.5.2 — 2026-12-08
 
+- **adapter-ffmpeg: a `subnet_output` holding display compiles.** Inside a subnet whose display node is its `subnet_output`, `compile` with that node as the target failed with `nothing-to-compile`; it now compiles what is wired into it, as the subnet itself would. Nothing to change in your code.
 - **editor: selection is light grey, and R and W act on one node.** Selected nodes are edged light grey (new palette entry `selected`, CSS `--ln-selected`); the current node stays orange (`--ln-accent`) and thicker. R puts display on the selected node only when exactly one is selected, and does nothing with several. A plain click on a template strip, or W with one node selected, now moves template there like display (off its siblings; off the node when only it has it); Shift+click and Shift+W add it as before. Agents send the new intent `selection/template`; the new keymap action `templateAdd` (Shift+W) toggles template on the selection. If you switch over `KeymapAction` or `Intent['type']` exhaustively, add the new cases.
 - **editor: rename by double-clicking a node's name; names and tooltips look different.** A double-click on the name beside a node opens the name editor, which types spaces as `_`. The name is larger and lighter, and the type (or a boundary node's caption) is drawn in grey above it instead of after it. The flag strips' tooltips say what a click does; turn them off with `flagTooltips: false` on `mountEditor` or `mountNetworkView`.
 
