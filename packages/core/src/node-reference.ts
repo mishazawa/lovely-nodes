@@ -1,5 +1,6 @@
 import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
+import { isTuple, tupleSuffixes } from "./declared-parms.js";
 import { holdsValue, type InputPort, type NodeType, type ParmTemplate } from "./node-type.js";
 
 export type NodeReferenceOptions = {
@@ -102,7 +103,7 @@ function acceptsText(port: InputPort): string {
 
 /** One parm's table row: label, stored name, kind (a tuple with its size), default, help. */
 function parmRow(parm: ParmTemplate): string {
-  const kind = holdsValue(parm) && parm.size !== undefined ? `${parm.type}×${String(parm.size)}` : parm.type;
+  const kind = holdsValue(parm) && isTuple(parm) ? `${parm.type}×${String(tupleSuffixes(parm).length)}` : parm.type;
   let fallback = "none";
   if (holdsValue(parm)) fallback = parm.defaults === undefined ? defaultText(parm.default) : parm.defaults.map((value) => defaultText(value)).join(", ");
   if (parm.type === "multi") fallback = String(parm.default ?? 0);
@@ -115,7 +116,11 @@ function parmHelp(parm: ParmTemplate): string {
   if (parm.help !== undefined) parts.push(parm.help);
   if (parm.type === "button") parts.push("A button: pressing it tells the host, which does the work.");
   if (parm.type === "multi") parts.push("A multiparm: its count, then the block below once per instance, `#` standing for the instance number from 1.");
-  if (holdsValue(parm) && parm.size !== undefined) parts.push(`A tuple, stored as \`${parm.name}x\`, \`${parm.name}y\`… .`);
+  if (holdsValue(parm) && parm.type === "color") {
+    parts.push(`A colour, stored as ${tupleSuffixes(parm).map((suffix) => `\`${parm.name}${suffix}\``).join(", ")}.`);
+  } else if (holdsValue(parm) && parm.size !== undefined) {
+    parts.push(`A tuple, stored as \`${parm.name}x\`, \`${parm.name}y\`… .`);
+  }
   if (parm.type === "menu" && parm.menuItems !== undefined) {
     const choices = parm.menuItems.map((token, index) => {
       const label = parm.menuLabels?.[index];

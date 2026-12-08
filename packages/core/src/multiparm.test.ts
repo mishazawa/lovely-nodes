@@ -82,7 +82,7 @@ describe("declaredParms: tuples and multiparms", () => {
     const usept2 = declared.find((parm) => parm.template.name === "usept2");
     expect(usept2?.template.label).toBe("Use Point 2");
     expect(usept2?.instance).toEqual({ multi: points, index: 2 });
-    expect(declared.find((parm) => parm.template.name === "pt2z")?.tuple).toEqual({ name: "pt2", component: 2 });
+    expect(declared.find((parm) => parm.template.name === "pt2z")?.tuple).toEqual({ name: "pt2", component: 2, color: false });
     expect(declared.find((parm) => parm.template.name === "points")?.countOf).toBe(points);
   });
 

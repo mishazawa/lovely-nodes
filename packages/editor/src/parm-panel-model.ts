@@ -87,8 +87,10 @@ export type PanelRow =
       readonly help: string | null;
       /** The worst problem of any component. */
       readonly severity: ProblemSeverity | null;
-      /** Its components in order (`tx`, `ty`, `tz`). */
+      /** Its components in order (`tx`, `ty`, `tz`; `cdr`, `cdg`, `cdb`). */
       readonly parms: readonly PanelParm[];
+      /** A colour (ADR 0036): the panel draws a swatch after the components. */
+      readonly color: boolean;
     }
   | { readonly kind: "count"; readonly parm: PanelParm }
   | {
@@ -204,7 +206,7 @@ export function parmPanelModel(
       if (declared.countOf !== null) {
         rows.push({ kind: "count", parm });
       } else if (declared.tuple !== null) {
-        addComponent(rows, declared.tuple.name, parm);
+        addComponent(rows, declared.tuple, parm);
       } else {
         rows.push({ kind: "parm", parm });
       }
@@ -247,14 +249,17 @@ function panelParmOf(
 }
 
 /** Adds a tuple component to the tuple row it continues, or starts that row (its label and help are the tuple's). */
-function addComponent(rows: PanelRow[], name: string, parm: PanelParm): void {
+function addComponent(rows: PanelRow[], tuple: { readonly name: string; readonly color: boolean }, parm: PanelParm): void {
+  const { name, color } = tuple;
   const last = rows[rows.length - 1];
   if (last?.kind === "tuple" && last.name === name) {
     const parms = [...last.parms, parm];
     rows[rows.length - 1] = { ...last, parms, severity: worstOf(parms) };
     return;
   }
-  rows.push({ kind: "tuple", name, label: parm.label === name + "x" ? name : parm.label, help: parm.help, severity: parm.severity, parms: [parm] });
+  // A template without a label labels its components with their own names (`tx`): the row takes the tuple's.
+  const label = parm.label === parm.name ? name : parm.label;
+  rows.push({ kind: "tuple", name, label, help: parm.help, severity: parm.severity, parms: [parm], color });
 }
 
 function worstOf(parms: readonly PanelParm[]): ProblemSeverity | null {

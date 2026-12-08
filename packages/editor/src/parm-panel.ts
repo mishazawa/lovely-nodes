@@ -6,6 +6,7 @@ import type { Intent } from "./intents.js";
 import { parmFieldText, type PanelEdit } from "./parm-edit.js";
 import { parmContextMenu, type ParmMenuAction } from "./parm-context-menu.js";
 import { openParmContextMenu, type ParmContextMenu } from "./parm-context-menu-dom.js";
+import { colourPickCommands, swatchHex } from "./colour-swatch.js";
 import { parmSetCommands, pastedParmValue, valueTemplateOf, valueWithoutExpression } from "./parm-paste.js";
 import {
   parmPanelModel,
@@ -424,10 +425,31 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const wrapper = document.createElement("span");
     wrapper.className = "ln-tuple";
     wrapper.append(...fields);
+    if (tuple.color) wrapper.append(colourSwatch(path, tuple));
     const tupleRow = row(tuple.label, wrapper);
     markSeverity(tupleRow, tuple.severity);
     showHelp(tupleRow, tuple.label, tuple.help);
     return tupleRow;
+  }
+
+  /**
+   * A colour's swatch (ADR 0036): the browser's colour input, showing the red,
+   * green and blue the components hold; a pick sets them in one `graph/edit`, so
+   * one undo entry, when the picker is closed (`change`), never while it is open.
+   */
+  function colourSwatch(path: Path, tuple: Extract<PanelRow, { kind: "tuple" }>): HTMLInputElement {
+    const swatch = document.createElement("input");
+    swatch.type = "color";
+    swatch.className = "ln-swatch";
+    swatch.value = swatchHex(tuple.parms.map((parm) => parm.value ?? 0));
+    swatch.title = "Pick a colour";
+    swatch.dataset["field"] = `swatch-${tuple.name}`;
+    swatch.disabled = tuple.parms.some((parm) => parm.readOnly);
+    swatch.addEventListener("change", () => {
+      const commands = colourPickCommands(editorStore.getGraph(), types, pathNow(path), tuple.name, swatch.value);
+      if (commands !== null) editorStore.dispatch({ type: "graph/edit", commands });
+    });
+    return swatch;
   }
 
   function tupleComponent(path: Path, parm: PanelParm): HTMLElement {
