@@ -12,6 +12,8 @@ import {
   type ParmPanelModel,
 } from "./parm-panel-model.js";
 import { moveLadder, openLadder, type Ladder } from "./parm-ladder.js";
+import { parmMenuRows, pickParmMenuItem, type ParmMenuItems } from "./parm-menu.js";
+import { openParmMenu, type ParmMenu } from "./parm-menu-dom.js";
 import { showLadder, type LadderOverlay } from "./parm-ladder-dom.js";
 import { installParmPanelStyles } from "./parm-panel-styles.js";
 
@@ -24,6 +26,12 @@ export type ParmPanelOptions = {
    * the node types come from it too.
    */
   readonly editorStore: EditorStore;
+  /**
+   * The host's choices for a `string` parm whose template has a `menu`
+   * (ADR 0027), asked for each time its menu button is pressed. Without it
+   * such a parm is drawn as a plain text field.
+   */
+  readonly parmMenuItems?: ParmMenuItems;
 };
 
 export type ParmPanel = {
@@ -120,6 +128,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * press or a key elsewhere, a pointer moving with no button down).
    */
   let openMenu: HTMLSelectElement | null = null;
+  /** A string parm's host menu that is open, on `document.body`, and the parm it is for. */
+  let parmMenu: { readonly menu: ParmMenu; readonly parm: string } | null = null;
 
   function render(): void {
     renderPending = false;
@@ -129,6 +139,8 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const selected = editorStore.getState().selection;
     const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems());
     const sameNode = model !== null && model.path === shownPath;
+    // A host menu belongs to the node it opened on.
+    if (!sameNode) parmMenu?.menu.close();
     const textareas = sameNode ? textareaLooks() : [];
     const caret = sameNode ? focusedCaret() : null;
     builtPath = model?.path ?? null;
@@ -464,6 +476,62 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   }
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
+    const field = valueField(path, parm);
+    if (parm.hostMenu === null || options.parmMenuItems === undefined || parm.readOnly) return field;
+    const wrapper = document.createElement("span");
+    wrapper.className = "ln-menu-field";
+    wrapper.append(field, menuButton(path, parm));
+    return wrapper;
+  }
+
+  /**
+   * The menu button beside a string parm with a host menu (ADR 0027): a click
+   * asks the host for its choices and opens them; another click closes them.
+   * A pick is one `parm/edit` of the text the pick makes from what the parm
+   * holds then (an expression counts as empty text), so one undo entry.
+   */
+  function menuButton(path: Path, parm: PanelParm): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-menu-button";
+    button.textContent = "▾";
+    button.title = parm.hostMenu === "toggle" ? "Add or remove a choice" : "Pick a choice";
+    button.setAttribute("aria-haspopup", "menu");
+    button.dataset["field"] = `menu-${parm.name}`;
+    button.addEventListener("click", () => {
+      const wasOpen = parmMenu?.parm === parm.name;
+      parmMenu?.menu.close();
+      if (wasOpen || parm.hostMenu === null || options.parmMenuItems === undefined) return;
+      const mode = parm.hostMenu;
+      const items = options.parmMenuItems(pathNow(path), parm.name);
+      const rows = parmMenuRows(mode, textHeld(pathNow(path), parm.name), items);
+      const menu = openParmMenu({
+        anchor: button,
+        rows,
+        onPick(token) {
+          const input = pickParmMenuItem(mode, textHeld(pathNow(path), parm.name) ?? "", token);
+          apply(path, { kind: "parm", parm: parm.name, input });
+        },
+        onClose() {
+          if (parmMenu?.menu === menu) parmMenu = null;
+          // The keyboard goes back to the menu button, the one a redraw may have made since.
+          const active = document.activeElement;
+          if (active !== null && active !== document.body) return;
+          element.querySelector<HTMLElement>(`[data-field="menu-${parm.name}"]`)?.focus({ preventScroll: true });
+        },
+      });
+      parmMenu = { menu, parm: parm.name };
+    });
+    return button;
+  }
+
+  /** The text a string parm holds now; null for an expression or a missing node. */
+  function textHeld(path: Path, parm: string): string | null {
+    const value = editorStore.getGraph().nodes[path]?.parms[parm];
+    return typeof value === "string" ? value : null;
+  }
+
+  function valueField(path: Path, parm: PanelParm): HTMLElement {
     if (parm.expression !== null) return expressionField(path, parm, parm.expression);
     if (parm.multiline) return multilineField(path, parm);
     const field = parmControl(parm);
@@ -759,6 +827,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   return {
     destroy() {
       endDrag();
+      parmMenu?.menu.close();
       document.removeEventListener("pointerup", endSlider);
       element.removeEventListener("pointerdown", onPanelPress, true);
       document.removeEventListener("pointerup", onPanelRelease, true);

@@ -56,6 +56,19 @@ export const parmPanelCss = `
   font: 600 10px ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
 .ln-parm-panel input.ln-expression, .ln-parm-panel select.ln-expression, .ln-parm-panel .ln-expression-text {
   flex: 1; min-width: 0; color: var(--ln-panel-expression); font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace; }
+.ln-parm-panel .ln-menu-field { display: flex; align-items: flex-start; gap: 4px; }
+.ln-parm-panel .ln-menu-field > :first-child { flex: 1; min-width: 0; }
+.ln-parm-panel button.ln-parm-menu-button { flex: none; padding: 2px 6px; line-height: 1.2; }
+.ln-parm-menu {
+  --ln-menu-bg: #2a2d32; --ln-menu-text: #d8dbe0; --ln-menu-dim: #8b929c; --ln-menu-line: #41464e; --ln-menu-accent: #f0a640;
+  position: fixed; z-index: 1000; box-sizing: border-box; min-width: 140px; max-height: 280px; overflow-y: auto;
+  padding: 3px 0; background: var(--ln-menu-bg); border: 1px solid var(--ln-menu-line); border-radius: 4px;
+  color: var(--ln-menu-text); font: 13px/1.4 system-ui, -apple-system, sans-serif; box-shadow: 0 4px 14px #0008; outline: none; }
+.ln-parm-menu .ln-parm-menu-item { display: flex; gap: 6px; padding: 2px 10px 2px 6px; cursor: default; white-space: nowrap; }
+.ln-parm-menu .ln-parm-menu-check { width: 12px; flex: none; color: var(--ln-menu-accent); }
+.ln-parm-menu .ln-parm-menu-item.ln-highlight { background: var(--ln-menu-accent); color: #222; }
+.ln-parm-menu .ln-parm-menu-item.ln-highlight .ln-parm-menu-check { color: #222; }
+.ln-parm-menu .ln-parm-menu-item.ln-disabled { color: var(--ln-menu-dim); font-style: italic; }
 .ln-parm-ladder {
   --ln-ladder-bg: #2a2d32ee; --ln-ladder-text: #d8dbe0; --ln-ladder-line: #41464e; --ln-ladder-accent: #f0a640;
   position: fixed; z-index: 1000; box-sizing: border-box; pointer-events: none; user-select: none;

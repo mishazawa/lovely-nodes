@@ -17,6 +17,7 @@ import {
   type ValueParmTemplate,
   type ParmValue,
   type Path,
+  type StringMenuMode,
 } from "@lovely-nodes/core";
 import { worstSeverity, type EditorProblem, type ProblemSeverity } from "./adapter-problem.js";
 
@@ -47,6 +48,12 @@ export type PanelParm = {
   readonly multiline: boolean;
   /** Empty unless `kind` is `menu`. */
   readonly menu: readonly PanelMenuOption[];
+  /**
+   * A `string` parm whose template has a `menu` (ADR 0027): a menu button
+   * beside the field lists the host's choices, and a pick replaces or toggles
+   * a token in the text. Null for every other parm.
+   */
+  readonly hostMenu: StringMenuMode | null;
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
   /**
@@ -218,6 +225,7 @@ function buttonParm(template: ButtonParmTemplate, severity: ProblemSeverity | nu
     expression: null,
     multiline: false,
     menu: [],
+    hostMenu: null,
     slider: null,
     severity,
     help: template.help ?? null,
@@ -235,6 +243,7 @@ function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: bool
     expression,
     multiline: template.type === "string" && template.multiline === true,
     menu: template.type === "menu" ? menuOptions(template, value) : [],
+    hostMenu: template.type === "string" ? (template.menu ?? null) : null,
     slider: readOnly || expression !== null ? null : sliderOf(template, value),
     severity,
     help: template.help ?? null,
