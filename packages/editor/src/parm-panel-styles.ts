@@ -61,6 +61,7 @@ export const parmPanelCss = `
 .ln-parm-panel button.ln-multi-button { flex: none; margin-left: 4px; padding: 2px 6px; line-height: 1.2; }
 .ln-parm-panel tr.ln-multi-count td:last-child { display: flex; align-items: center; }
 .ln-parm-panel tr.ln-multi-count .ln-slider-field { flex: 1; }
+.ln-parm-panel tr.ln-parm-disabled td.ln-parm-label, .ln-parm-panel tr.ln-tuple-disabled td.ln-parm-label { opacity: 0.5; }
 .ln-parm-panel tr.ln-tabs-row td { padding-top: 8px; }
 .ln-parm-panel .ln-tabs { display: flex; flex-wrap: wrap; gap: 2px; border-bottom: 1px solid var(--ln-panel-line); }
 .ln-parm-panel button.ln-tab { margin: 0; border-radius: 4px 4px 0 0; border-bottom: none; color: var(--ln-panel-dim); }

@@ -1,4 +1,4 @@
-import { createRegistry, type Graph, type NodeTypeRegistry } from "@lovely-nodes/core";
+import { createRegistry, type Graph, type NodeTypeRegistry, type ParmValue } from "@lovely-nodes/core";
 
 /**
  * A node type with folders (ADR 0040): a parm before them, a row of two tabs
@@ -64,4 +64,57 @@ export function mountainGraph(): Graph {
     },
     wires: [],
   };
+}
+
+/**
+ * A node type with Disable When / Hide When (ADR 0041): a menu `mode` and a toggle
+ * `rough`; `seed` disabled unless the mode is noise, `amp` hidden while rough is off,
+ * a tab hidden in linear mode, and a multiparm whose `pt#` is disabled while its
+ * own `use#` is off.
+ */
+export const conditionTypes: NodeTypeRegistry = createRegistry([
+  {
+    type: "test::cond::v1",
+    inputs: [],
+    outputs: [{ type: "geo" }],
+    parms: [
+      { name: "mode", label: "Mode", type: "menu", default: "linear", menuItems: ["linear", "noise"] },
+      { name: "rough", label: "Rough", type: "toggle", default: false },
+      { name: "seed", label: "Seed", type: "int", default: 1, disableWhen: "{ mode != noise }" },
+      { name: "amp", label: "Amplitude", type: "float", default: 1, hideWhen: "{ rough == 0 }" },
+      { name: "main", label: "Main", type: "folder", style: "tabs", parms: [{ name: "size", type: "float", default: 1 }] },
+      {
+        name: "extra",
+        label: "Extra",
+        type: "folder",
+        style: "tabs",
+        hideWhen: "{ mode == linear }",
+        parms: [{ name: "bias", type: "float", default: 0 }],
+      },
+      {
+        name: "box",
+        label: "Box",
+        type: "folder",
+        style: "simple",
+        disableWhen: "{ rough == 0 }",
+        parms: [{ name: "go", label: "Go", type: "button" }, { name: "t", type: "float", size: 2, default: 0 }],
+      },
+      {
+        name: "pts",
+        label: "Points",
+        type: "multi",
+        default: 2,
+        parms: [
+          { name: "use#", type: "toggle", default: true },
+          { name: "pt#", type: "float", default: 0, disableWhen: "{ use# == 0 }" },
+        ],
+      },
+    ],
+  },
+]);
+
+/** `/c` of `test::cond::v1` with `parms` over its defaults. */
+export function conditionGraph(parms: Readonly<Record<string, ParmValue>> = {}): Graph {
+  const defaults = { mode: "linear", rough: false, seed: 1, amp: 1, size: 1, bias: 0, tx: 0, ty: 0, pts: 2, use1: true, pt1: 0, use2: true, pt2: 0 };
+  return { nodes: { "/c": { type: "test::cond::v1", parms: { ...defaults, ...parms }, flags: { display: true } } }, wires: [] };
 }

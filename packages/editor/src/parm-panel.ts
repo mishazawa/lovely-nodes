@@ -203,7 +203,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const selected = editorStore.getState().selection;
     const shownType = selected.current === null ? undefined : graph.nodes[selected.current]?.type;
     const folders: FolderMemory | undefined = shownType === undefined ? undefined : folderMemoryOf(shownType);
-    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems(), folders);
+    const model = parmPanelModel(graph, types, selected.current, editorStore.getProblems(), { folders, evaluateParm: options.evaluateParm });
     const sameNode = model !== null && model.path === shownPath;
     // A host menu, a context menu and an expression being typed belong to the node they opened on.
     if (!sameNode) {
@@ -527,7 +527,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
         return countRow;
       }
       case "instance":
-        return instanceRow(path, panelRow.multi, panelRow.index);
+        return instanceRow(path, panelRow.multi, panelRow.index, panelRow.disabled);
       case "tuple":
         return tupleRow(path, panelRow);
     }
@@ -536,9 +536,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
   function parmRow(path: Path, parm: PanelParm): HTMLTableRowElement {
     // A button carries its label itself, as in Houdini; its label cell stays empty.
     const parmRow = parm.kind === "button" ? row("", buttonField(path, parm)) : row(parm.label, parmField(path, parm));
-    if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, path, parm.name));
+    if (parm.kind !== "button") parmRow.addEventListener("contextmenu", (event) => openParmActions(event, path, parm.name, parm.disabled));
     markSeverity(parmRow, parm.severity);
     if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
+    if (parm.disabled) parmRow.classList.add("ln-parm-disabled");
     if (parm.multiline) parmRow.classList.add("ln-multiline");
     return parmRow;
   }
@@ -559,6 +560,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     if (tuple.color) wrapper.append(colourSwatch(path, tuple));
     const tupleRow = row(tuple.label, wrapper);
     markSeverity(tupleRow, tuple.severity);
+    if (tuple.parms.every((parm) => parm.disabled)) tupleRow.classList.add("ln-tuple-disabled");
     showHelp(tupleRow, tuple.label, tuple.help);
     return tupleRow;
   }
@@ -592,7 +594,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const field = editableField(path, parm, input);
     input.addEventListener("contextmenu", (event) => {
       event.stopPropagation();
-      openParmActions(event, path, parm.name);
+      openParmActions(event, path, parm.name, parm.disabled);
     });
     if (parm.expression === null) {
       input.addEventListener("pointerdown", (event) => onLadderPress(event, path, parm, [input]));
@@ -631,7 +633,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * here, this one and the later ones moving up) and remove (`multiparm/insert`,
    * `multiparm/remove`; references to the renumbered parms follow).
    */
-  function instanceRow(path: Path, multi: string, index: number): HTMLTableRowElement {
+  function instanceRow(path: Path, multi: string, index: number, disabled: boolean): HTMLTableRowElement {
     const number = document.createElement("span");
     number.className = "ln-instance-number";
     number.textContent = String(index);
@@ -646,6 +648,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       button.textContent = text;
       button.title = title;
       button.dataset["field"] = `instance-${key}-${multi}-${index}`;
+      button.disabled = disabled;
       button.addEventListener("click", () => {
         editorStore.dispatch({ type: "graph/edit", commands: [{ type, path: pathNow(path), parm: multi, index }] });
       });
@@ -766,6 +769,7 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     button.textContent = parm.label;
     if (parm.help !== null) button.title = parm.help;
     button.dataset["field"] = `parm-${parm.name}`;
+    button.disabled = parm.disabled;
     button.addEventListener("click", () => {
       editorStore.dispatch({ type: "parm/press", path: pathNow(path), parm: parm.name });
     });
@@ -927,11 +931,13 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
    * (`parmContextMenu`): copy the parm, paste a reference to the copied one or
    * its value, type an expression, delete one, revert to the default.
    */
-  function openParmActions(event: MouseEvent, builtFor: Path, parm: string): void {
+  /** A parm's context menu; a disabled parm (ADR 0041) can only be copied. */
+  function openParmActions(event: MouseEvent, builtFor: Path, parm: string, disabled: boolean): void {
     event.preventDefault();
     contextMenu?.close();
     const path = pathNow(builtFor);
-    const rows = parmContextMenu(editorStore.getGraph(), types, path, parm, editorStore.getCopiedParm());
+    const all = parmContextMenu(editorStore.getGraph(), types, path, parm, editorStore.getCopiedParm());
+    const rows = disabled ? all.map((menuRow) => (menuRow.action === "copy" ? menuRow : { ...menuRow, enabled: false })) : all;
     if (rows.length === 0) return;
     const menu = openParmContextMenu({
       document,
@@ -1167,9 +1173,9 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       field.title = parm.problems.map(describeProblem).join("\n");
     }
     if (parm.readOnly) {
-      // Fixed at creation: `parm/set` refuses it, so it is shown but cannot change.
+      // Fixed at creation (`parm/set` refuses it), or its Disable When holds (ADR 0041): shown but cannot change.
       field.disabled = true;
-      field.title = "Set when the node was created";
+      if (!parm.disabled) field.title = "Set when the node was created";
       return field;
     }
     field.addEventListener("change", () => {

@@ -1,4 +1,5 @@
 import type { ParmValue } from "./graph.js";
+import { parseParmCondition } from "./parm-condition.js";
 
 /** `namespace::name::vN`, e.g. `ffmpeg::transpose::v1`. */
 export type NodeTypeRef = string;
@@ -80,6 +81,14 @@ export type FolderParmTemplate = {
   readonly parms: readonly ParmTemplate[];
   /** The tab's or heading's tooltip. */
   readonly help?: string;
+  /**
+   * Houdini's Disable When (ADR 0041): while it holds, the Parameter panel shows
+   * this greyed and takes no input, e.g. `"{ mode != noise } { type == 0 }"`.
+   * Only the panel reacts; values and commands ignore it.
+   */
+  readonly disableWhen?: string;
+  /** Houdini's Hide When (ADR 0041): while it holds, the Parameter panel leaves this out. */
+  readonly hideWhen?: string;
 };
 
 /**
@@ -117,6 +126,14 @@ export type MultiParmTemplate = {
   /** The block repeated per instance. */
   readonly parms: readonly BlockParmTemplate[];
   readonly help?: string;
+  /**
+   * Houdini's Disable When (ADR 0041): while it holds, the Parameter panel shows
+   * this greyed and takes no input, e.g. `"{ mode != noise } { type == 0 }"`.
+   * Only the panel reacts; values and commands ignore it.
+   */
+  readonly disableWhen?: string;
+  /** Houdini's Hide When (ADR 0041): while it holds, the Parameter panel leaves this out. */
+  readonly hideWhen?: string;
 };
 
 export type ValueParmTemplate = {
@@ -183,6 +200,14 @@ export type ValueParmTemplate = {
   readonly nodeTypes?: readonly string[];
   /** Per-component defaults of a tuple, e.g. `[1, 1, 1]`; `default` for a missing entry. */
   readonly defaults?: readonly number[];
+  /**
+   * Houdini's Disable When (ADR 0041): while it holds, the Parameter panel shows
+   * this greyed and takes no input, e.g. `"{ mode != noise } { type == 0 }"`.
+   * Only the panel reacts; values and commands ignore it.
+   */
+  readonly disableWhen?: string;
+  /** Houdini's Hide When (ADR 0041): while it holds, the Parameter panel leaves this out. */
+  readonly hideWhen?: string;
 };
 
 /**
@@ -197,6 +222,14 @@ export type ButtonParmTemplate = {
   readonly type: "button";
   /** One or two sentences for the editor's tooltip and the node reference: what pressing it does. */
   readonly help?: string;
+  /**
+   * Houdini's Disable When (ADR 0041): while it holds, the Parameter panel shows
+   * this greyed and takes no input, e.g. `"{ mode != noise } { type == 0 }"`.
+   * Only the panel reacts; values and commands ignore it.
+   */
+  readonly disableWhen?: string;
+  /** Houdini's Hide When (ADR 0041): while it holds, the Parameter panel leaves this out. */
+  readonly hideWhen?: string;
 };
 
 /** Whether the template holds one value (every kind but `button`, `multi` and `folder`). */
@@ -260,7 +293,9 @@ export type NodeTypeRegistry = Readonly<Record<NodeTypeRef, NodeType>>;
 /**
  * The registry of `nodeTypes`. Throws on a mistake in the types themselves: a type
  * registered twice, a parm locking an end of a range it does not have (ADR 0035),
- * a colour of size 2 (ADR 0036), or a folder named like another template (ADR 0040).
+ * a colour of size 2 (ADR 0036), a folder named like another template (ADR 0040),
+ * or a Disable When / Hide When that does not parse or uses `#` outside a
+ * multiparm's block (ADR 0041).
  */
 export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry {
   const registry: Record<NodeTypeRef, NodeType> = {};
@@ -271,6 +306,7 @@ export function createRegistry(nodeTypes: readonly NodeType[]): NodeTypeRegistry
     checkLocks(nodeType);
     checkColours(nodeType);
     checkFolderNames(nodeType);
+    checkConditions(nodeType);
     registry[nodeType.type] = nodeType;
   }
   return registry;
@@ -292,6 +328,28 @@ function parmTemplatesOf(nodeType: NodeType): UnfoldedParmTemplate[] {
     if (template.type === "multi") templates.push(...template.parms);
   }
   return templates;
+}
+
+/** Throws on a condition that does not parse, or names a parm with `#` outside a multiparm's block (ADR 0041). */
+function checkConditions(nodeType: NodeType): void {
+  const check = (template: ParmTemplate, inBlock: boolean): void => {
+    for (const key of ["disableWhen", "hideWhen"] as const) {
+      const text = template[key];
+      if (text === undefined) continue;
+      const parsed = parseParmCondition(text);
+      if (!parsed.ok) throw new Error(`${key} of ${template.name} in ${nodeType.type}: ${parsed.message} at ${String(parsed.at)}`);
+      const numbered = parsed.groups.some((group) => group.some((term) => term.parm.includes("#")));
+      if (numbered && !inBlock) throw new Error(`${key} of ${template.name} in ${nodeType.type} uses # outside a multiparm's block`);
+    }
+  };
+  const walk = (parms: readonly ParmTemplate[]): void => {
+    for (const template of parms) {
+      check(template, false);
+      if (template.type === "folder") walk(template.parms);
+      if (template.type === "multi") for (const child of template.parms) check(child, true);
+    }
+  };
+  walk(nodeType.parms);
 }
 
 /** Throws when a folder's name is another folder's or a template's (ADR 0040). */
