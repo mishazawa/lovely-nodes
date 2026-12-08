@@ -122,7 +122,10 @@ const WIRE = [0.78, 0.8, 0.84, 1];
 const TEMPLATE = [0.42, 0.44, 0.48, 1];
 const POINT = [0.95, 0.85, 0.3, 1];
 const GRID = [0.26, 0.27, 0.3, 1];
-const AXES = [0.38, 0.4, 0.44, 1];
+/** The grid's axes, in the gizmo's colours: X red, Y green (orthographic views only), Z blue. */
+const X_AXIS = [0.94, 0.48, 0.45, 1];
+const Y_AXIS = [0.56, 0.82, 0.5, 1];
+const Z_AXIS = [0.44, 0.66, 0.93, 1];
 const SELECTED_FACE = [1, 0.55, 0.1, 0.55];
 const SELECTED_POINT = [1, 0.55, 0.1, 1];
 
@@ -182,7 +185,9 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
   }
   const grid = groundGrid(10, 1);
   const gridLines = lineDrawable(gl, flat, grid.lines);
-  const gridAxes = lineDrawable(gl, flat, grid.axes);
+  const xAxis = lineDrawable(gl, flat, grid.xAxis);
+  const yAxis = lineDrawable(gl, flat, grid.yAxis);
+  const zAxis = lineDrawable(gl, flat, grid.zAxis);
   let faces: Drawable | undefined;
   let edges: Drawable | undefined;
   let curves: Drawable | undefined;
@@ -266,7 +271,9 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
 
       gl.useProgram(flat.program);
       drawFlat(gl, flat, gridLines, viewProjection, GRID, gl.LINES);
-      drawFlat(gl, flat, gridAxes, viewProjection, AXES, gl.LINES);
+      drawFlat(gl, flat, xAxis, viewProjection, X_AXIS, gl.LINES);
+      drawFlat(gl, flat, zAxis, viewProjection, Z_AXIS, gl.LINES);
+      if (camera.projection === "orthographic") drawFlat(gl, flat, yAxis, viewProjection, Y_AXIS, gl.LINES);
       drawFlat(gl, flat, template, viewProjection, TEMPLATE, gl.LINES);
 
       const wireframe = display.shading === "wireframe";
@@ -345,7 +352,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         gl.deleteRenderbuffer(depthTarget.renderbuffer);
       }
       gl.deleteProgram(depthProgram.program);
-      for (const drawable of [gridLines, gridAxes, highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
+      for (const drawable of [gridLines, xAxis, yAxis, zAxis, highlightFaces, highlightLines, highlightPoints]) if (drawable !== undefined) deleteDrawable(gl, drawable);
       gl.deleteProgram(shaded.program);
       gl.deleteProgram(flat.program);
       gl.deleteProgram(colored.program);
