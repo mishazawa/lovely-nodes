@@ -35,6 +35,13 @@ export { removeElements } from "./removeElements.js";
 export { globMatch } from "./glob.js";
 export { pointNormals, polygonNormal, primitiveNormals } from "./polygonNormal.js";
 export { triangulate, triangulatePolygon } from "./triangulate.js";
+export {
+  computeDetailNormal,
+  computePointNormals,
+  computePrimitiveNormals,
+  computeVertexNormals,
+} from "./computeNormals.js";
+export type { NormalOptions, NormalWeighting } from "./computeNormals.js";
 export type { Triangulation } from "./triangulate.js";
 export { isEveryElement, numbersPattern, patternMask } from "./groupPattern.js";
 export { selectionFromPoints, selectionFromPrimitives } from "./elementSelection.js";

@@ -18,6 +18,7 @@ describe("node types from declarations", () => {
       "sop::groupcreate::v1",
       "sop::line::v1",
       "sop::merge::v1",
+      "sop::normal::v1",
       "sop::sphere::v1",
       "sop::testgeometry::v1",
       "sop::torus::v1",
