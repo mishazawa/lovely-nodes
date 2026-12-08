@@ -26,6 +26,7 @@ import { prepareColumns } from "./run-columns.js";
 import { parmValues, type ParmValue } from "./run-parms.js";
 import { geometryEdits } from "./runtime-geometry.js";
 import { HELPERS } from "./runtime-helpers.js";
+import { pointSearch } from "./runtime-spatial.js";
 import { LOG_TRUNCATED, LOOP_LIMIT_REACHED, MAX_LOG_LINES, limitMessage } from "./runtime-limits.js";
 import { topologyCache } from "./runtime-topology.js";
 
@@ -72,6 +73,7 @@ export function runSnippet(program: SnippetProgram, options: RunOptions): RunRes
     inputs: options.inputs,
     edits: geometryEdits(input),
     topology: topologyCache(options.inputs),
+    pointSearch: pointSearch(),
     numpt: input.points.count,
     numprim: input.primitives.count,
     numelem: elementCount(input, runClass.elementClass),

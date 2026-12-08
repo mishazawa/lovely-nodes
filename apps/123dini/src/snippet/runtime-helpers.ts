@@ -114,6 +114,7 @@ import {
   strstrip,
   strupper,
 } from "./runtime-string.js";
+import { nearpoint, nearpoints, pcfind } from "./runtime-spatial.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
   add,
@@ -313,6 +314,9 @@ export const HELPERS = {
   isalpha,
   chr,
   ord,
+  nearpoint,
+  nearpoints,
+  pcfind,
 } as const;
 
 export type Helpers = typeof HELPERS;

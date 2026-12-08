@@ -30,6 +30,7 @@ import { geometryFunctions } from "./functions-geometry.js";
 import { hedgeFunctions } from "./functions-hedge.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
+import { spatialFunctions } from "./functions-spatial.js";
 import { stringFunctions } from "./functions-string.js";
 import { topologyFunctions } from "./functions-topology.js";
 import { vectorFunctions } from "./functions-vector.js";
@@ -50,6 +51,7 @@ export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([
   ...attribFunctions(),
   ...topologyFunctions(),
   ...hedgeFunctions(),
+  ...spatialFunctions(),
 ]);
 
 /** Every function of a parm expression: there is no geometry to read or change. */
