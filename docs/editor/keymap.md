@@ -11,7 +11,7 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | `selectAll` | Mod+A | select every node of the current network | `selection/all` |
 | `copy` / `cut` / `paste` | Mod+C / Mod+X / Mod+V | clipboard | copy: clipboard write; cut: clipboard write + `selection/delete`; paste: clipboard read, then `fragment/paste` |
 | `delete` | Delete, Backspace | delete the selection (heals a chain), or the selected wire, box or note | `selection/delete` |
-| `tabMenu` | Tab | node creation menu | the Tab menu (its pick is `node/add`) |
+| `tabMenu` | Tab | node creation menu; while dragging a wire out of an output, the menu at its end, its pick wired from that output | the Tab menu (its pick is `node/add`) |
 | `enter` / `up` | I / U | enter the current subnet / go up | `network/enter` (the current node) / `network/up` |
 | `frame` | H | frame the network | `view/frame` |
 | `collapse` | Shift+C | collapse the selection into a subnet | `selection/collapse` |
@@ -26,6 +26,7 @@ Part of the editor spec; the rules every part follows are in [ARCHITECTURE.md](.
 | Gesture | Does |
 |---|---|
 | left-drag a node | move it (with the selection); dropped on a wire, insert it |
+| left-drag from an output, let go of on empty space | the Tab menu there; its pick is wired from that output |
 | hold Shift while dragging | suppress drop-onto-wire |
 | shake while dragging | shake the node or set out of its chain |
 | Alt+drag a node | duplicate |

@@ -14,6 +14,7 @@ import {
   type InputRef,
   type NodeTypeRef,
   type NodeTypeRegistry,
+  type OutputRef,
   type Path,
 } from "@lovely-nodes/core";
 import { LAYOUT_LAYER_HEIGHT, nodesIn } from "./auto-layout.js";
@@ -34,6 +35,11 @@ export type TabCreateInput = {
   readonly at: Point;
   readonly selection: Selection;
   readonly layout: Layout;
+  /**
+   * The output a dragged wire left from, when the menu was opened from one:
+   * the new node is wired from it instead of from the selection. Absent or null otherwise.
+   */
+  readonly from?: OutputRef | null;
 };
 
 export type TabCreateResult = {
@@ -62,6 +68,9 @@ export type TabCreateResult = {
  * With a wire selected instead, the new node is inserted into it as a dropped
  * node is (`insertIntoWire`): the create, then the two connects.
  *
+ * With `from` (the menu opened from a dragged wire), the new node is wired
+ * from that output by the same input rule, and the selection is not used.
+ *
  * A new subnet comes with its boundary nodes in the same transaction: 4
  * `subnet_input`s (1–4) in a row at the top and one `subnet_output` at the
  * bottom. The `subnet_output` is created first, so it holds the inner display flag.
@@ -72,10 +81,16 @@ export function tabCreate(input: TabCreateInput): TabCreateResult {
   const path = childPath(network, freeName(baseNameOfType(nodeType), taken, true));
 
   const transaction: Command[] = [{ type: "node/create", nodeType, parent: network, name: nameOf(path) }];
-  const to = wireTarget(input, path);
-  const from = input.selection.current;
-  if (from !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: from, output: 0 }, to });
-  transaction.push(...wireInsert(input, path));
+  const dragged = input.from ?? null;
+  if (dragged !== null) {
+    const to = wireTargetFrom(input, dragged, path);
+    if (to !== null) transaction.push({ type: "wire/connect", from: dragged, to });
+  } else {
+    const current = input.selection.current;
+    const to = current === null ? null : wireTargetFrom(input, { node: current, output: 0 }, path);
+    if (current !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: current, output: 0 }, to });
+    transaction.push(...wireInsert(input, path));
+  }
 
   const position = { x: input.at.x - NODE_WIDTH / 2, y: input.at.y - NODE_HEIGHT / 2 };
   let layout = setPosition(input.layout, path, position);
@@ -113,12 +128,12 @@ function subnetChildren(subnet: Path): { commands: Command[]; paths: Path[]; pos
   return { commands, paths, positions: [...outputAt, ...inputRow] };
 }
 
-function wireTarget(input: TabCreateInput, path: Path): InputRef | null {
-  const selected = input.selection.current;
-  if (selected === null || parentOf(selected) !== input.network) return null;
-  const node = input.graph.nodes[selected];
+/** The input of the new node at `path` that `from` is wired into, or null when it is in another network, has no such output, or nothing fits. */
+function wireTargetFrom(input: TabCreateInput, from: OutputRef, path: Path): InputRef | null {
+  if (parentOf(from.node) !== input.network) return null;
+  const node = input.graph.nodes[from.node];
   if (node === undefined) return null;
-  const output = portsOf(node, input.types)?.outputs[0];
+  const output = portsOf(node, input.types)?.outputs[from.output];
   // The node does not exist yet: it gets the ports of a fresh node of its type.
   const created = portsOf({ type: input.nodeType, parms: {} }, input.types);
   if (output === undefined || created === undefined) return null;

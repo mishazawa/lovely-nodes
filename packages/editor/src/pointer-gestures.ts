@@ -107,7 +107,7 @@ function pressNode(state: GestureState, context: GestureContext, path: Path, poi
 /**
  * Pointer moved to `point` while the button is held: moves the grabbed nodes
  * together, the wire's loose end, or the selection box (whose nodes are
- * selected as it goes). A single unwired node dragged over a wire marks it as
+ * selected as it goes). A single node with no wire out dragged over a wire marks it as
  * the insert target, unless Shift is held. With the event's `time` (ms), a
  * node drag also watches for a shake (`trackShake`): once shaken, the nodes
  * come loose from their chain in the drag's graph (`loose`), which the view
@@ -158,7 +158,7 @@ export function pointerMove(
  * are editor data; the view records the move in the editor history as one
  * entry): moved nodes dropped inside a network box join it, dragged out of
  * theirs they leave it. A click with no move on a node of a larger selection
- * selects only that node. A single unwired node released over a wire (Shift
+ * selects only that node. A single node with no wire out released over a wire (Shift
  * not held) is inserted into it: the two connects are the transaction, which
  * the view records with the move as one entry. A drag that was shaken loose
  * puts its disconnects and heal first in that transaction. A box or note drag ends as

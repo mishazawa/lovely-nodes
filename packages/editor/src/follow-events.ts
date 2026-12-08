@@ -95,7 +95,15 @@ function followOverlay(
   boxes: BoxesAndNotes,
   network: Path,
 ): Overlay | null {
-  if (overlay === null || overlay.type === "tab-menu") return overlay;
+  if (overlay === null) return overlay;
+  if (overlay.type === "tab-menu") {
+    // A menu opened from a dragged wire follows its output's node, and closes when that node is gone.
+    const from = overlay.from;
+    if (from === undefined) return overlay;
+    const node = followNode(from.node, events, graph);
+    if (node === null) return null;
+    return node === from.node ? overlay : { ...overlay, from: { node, output: from.output } };
+  }
   if (overlay.type === "node-menu") {
     const path = followNode(overlay.path, events, graph);
     if (path === null) return null;

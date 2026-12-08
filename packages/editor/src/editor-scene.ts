@@ -4,7 +4,7 @@ import { boxRect } from "./box-select.js";
 import type { EditorState } from "./editor-state.js";
 import type { Drag } from "./gesture.js";
 import { currentView } from "./navigation-steps.js";
-import { scene, type PreviousScene, type Scene, type SceneInput } from "./scene.js";
+import { scene, type PreviousScene, type Scene, type SceneInput, type WireDraft } from "./scene.js";
 import { graphWhileDragging } from "./shake-loose.js";
 
 export type EditorSceneInput = {
@@ -29,6 +29,13 @@ export function editorScene(input: EditorSceneInput, previous: PreviousScene | n
   return scene(editorSceneInput(input), previous);
 }
 
+/** The wire left hanging from its output to the Tab menu opened from it, drawn until a pick or close. */
+function menuWire(state: EditorState): WireDraft | null {
+  const overlay = state.overlay;
+  if (overlay === null || overlay.type !== "tab-menu" || overlay.from === undefined) return null;
+  return { from: overlay.from, detach: null, pointer: overlay.at };
+}
+
 /** What `editorScene` hands to `scene`: kept with the scene to be the `previous` of the next one. */
 export function editorSceneInput(input: EditorSceneInput): SceneInput {
   const { state, drag, types, problems } = input;
@@ -40,7 +47,7 @@ export function editorSceneInput(input: EditorSceneInput): SceneInput {
     view: currentView(state),
     selection: state.selection,
     problems,
-    wireDraft: drag?.kind === "wire" ? drag.draft : null,
+    wireDraft: drag?.kind === "wire" ? drag.draft : menuWire(state),
     box: drag?.kind === "box" ? boxRect(drag.origin, drag.pointer) : null,
     boxes: state.boxes,
     selectedItem: state.selectedItem,

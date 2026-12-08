@@ -37,6 +37,13 @@ export type PasteInput = {
   readonly layout: Layout;
   /** Where the top-left corner of the pasted top-level nodes' bounding box lands. */
   readonly corner: Point;
+  /**
+   * Wires from nodes of `graph` that are not pasted into the fragment's nodes:
+   * `from` in the graph's paths, `to` in the fragment's. Each is connected to
+   * the pasted copy, in input order with the fragment's own wires, so an
+   * Alt+drag copy keeps its inputs. None when absent.
+   */
+  readonly inputsFrom?: readonly Wire[];
 };
 
 export type PasteResult = {
@@ -102,10 +109,13 @@ export function pasteFragment(input: PasteInput): PasteResult | null {
     transaction.push(createCommand(node, parentOf(target), nameOf(target), parms, pastedFlags(node.flags, top && !keepDisplay)));
   }
 
-  for (const wire of wiresInPasteOrder(fragment.graph.wires)) {
-    const from = renamed.get(wire.from.node);
+  const outside = new Set(input.inputsFrom ?? []);
+  for (const wire of wiresInPasteOrder([...fragment.graph.wires, ...outside])) {
+    const isOutside = outside.has(wire);
+    const from = isOutside ? wire.from.node : renamed.get(wire.from.node);
     const to = renamed.get(wire.to.node);
-    if (from === undefined || to === undefined || !portsExist(fragment.graph, types, wire)) continue;
+    if (from === undefined || to === undefined) continue;
+    if (!isOutside && !portsExist(fragment.graph, types, wire)) continue;
     transaction.push({ type: "wire/connect", from: { node: from, output: wire.from.output }, to: { node: to, input: wire.to.input } });
   }
 

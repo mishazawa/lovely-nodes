@@ -1,4 +1,4 @@
-import { nameOf, type Path } from "@lovely-nodes/core";
+import { nameOf, type OutputRef, type Path } from "@lovely-nodes/core";
 import { createClipboardIO } from "./clipboard-io.js";
 import { BOX_TITLE_HEIGHT, itemsIn, type NetworkItemRef } from "./boxes-notes.js";
 import { contextMenuItems, type ContextMenuItem } from "./context-menu.js";
@@ -369,6 +369,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       frameAll();
       return;
     }
+    if (action === "tabMenu" && tabMenuFromDraggedWire()) return;
     // During a gesture the editor store refuses all of these but the navigation.
     switch (action) {
       case "undo":
@@ -426,6 +427,19 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   }
 
   /** The pointer in network space, or the middle of the view when the pointer is elsewhere. */
+  /**
+   * Tab while dragging a wire out of an output: the drag ends without a wire
+   * and the Tab menu opens at its loose end, its pick wired from that output.
+   * False, doing nothing, when no such drag runs.
+   */
+  function tabMenuFromDraggedWire(): boolean {
+    const drag = pointerDragOf(editorStore.getGesture());
+    if (drag === null || drag.kind !== "wire" || drag.draft.detach !== null) return false;
+    cancelGesture();
+    act({ type: "overlay/tab-menu", at: drag.draft.pointer, from: drag.draft.from });
+    return true;
+  }
+
   function cursorPoint(): Point {
     const rect = canvas.getBoundingClientRect();
     const at = hovered && lastPointer !== null ? lastPointer : { x: rect.width / 2, y: rect.height / 2 };
@@ -503,7 +517,7 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
     const overlay = opened.overlay;
     switch (overlay.type) {
       case "tab-menu":
-        return openTabMenuAt(opened, overlay.at);
+        return openTabMenuAt(opened, overlay.at, overlay.from ?? null);
       case "node-menu":
         return openNodeMenu(opened, overlay.path, overlay.at);
       case "text-editor":
@@ -525,9 +539,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
 
   /**
    * The Tab menu at `at` (network space). Where it sits on screen is fixed when
-   * it opens; a pick creates under that spot in the view as it is then.
+   * it opens; a pick creates under that spot in the view as it is then. Opened
+   * from a dragged wire (`from`), it filters by that output and wires the pick from it.
    */
-  function openTabMenuAt(opened: ShownOverlay, at: Point): () => void {
+  function openTabMenuAt(opened: ShownOverlay, at: Point, from: OutputRef | null): () => void {
     const screen = toScreen(currentView(state()), at);
     const graph = editorStore.getGraph();
     const now = state();
@@ -536,9 +551,15 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       container: element,
       at: inElement(screen),
       types: typesOfferedIn(types, graph, inNetwork),
-      outputType: tabFilterOutputType({ graph, types, selection: now.selection, network: inNetwork }),
-      through: tabFilterThrough({ graph, types, selection: now.selection, network: inNetwork }),
-      onPick: (nodeType) => act({ type: "node/add", nodeType, at: toNetwork(currentView(state()), screen) }),
+      outputType: tabFilterOutputType({ graph, types, selection: now.selection, network: inNetwork, from }),
+      through: tabFilterThrough({ graph, types, selection: now.selection, network: inNetwork, from }),
+      onPick: (nodeType) => {
+        const at = toNetwork(currentView(state()), screen);
+        // The dragged wire's output as it is now: a rename while the menu is open moves it.
+        const overlay = state().overlay;
+        const wiredFrom = overlay?.type === "tab-menu" ? overlay.from : undefined;
+        act(wiredFrom === undefined ? { type: "node/add", nodeType, at } : { type: "node/add", nodeType, at, from: wiredFrom });
+      },
       onClose: () => widgetClosed(opened),
     });
     return menu.close;
