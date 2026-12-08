@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- H over the viewport goes back to the home view; F frames the selected points, edges or primitives, and everything when nothing is selected. Both are toolbar buttons too.
 - Wireframe in the viewport: W (or the toolbar's shading button) cycles wireframe, shaded, and shaded with edges. Wireframe shows every edge through the mesh, and every number.
 - Point and primitive numbers hide behind the mesh, as in Houdini; a primitive's number sits at its centre in 3D.
 - The viewport toolbar's Points button draws every point as a dot, not only the ones no primitive uses.

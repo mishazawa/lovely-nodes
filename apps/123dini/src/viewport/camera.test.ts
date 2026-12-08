@@ -1,8 +1,8 @@
 import { vec3 } from "gl-matrix";
 import { describe, expect, it } from "vitest";
-import { cubeFixture, emptyGeometry } from "../geometry/index.js";
-import { geometryBounds } from "./bounds.js";
-import { cameraAxes, cameraEye, DEFAULT_CAMERA, dolly, frameBounds, pan, projectionMatrix, tumble, viewMatrix, type Camera } from "./camera.js";
+import { cubeFixture, emptyGeometry, positions } from "../geometry/index.js";
+import { geometryBounds, selectionBounds, type Bounds } from "./bounds.js";
+import { cameraAxes, cameraEye, DEFAULT_CAMERA, dolly, frameBounds, homeCamera, pan, projectionMatrix, tumble, viewMatrix, type Camera } from "./camera.js";
 import { applyGesture, gestureFor } from "./pointerGesture.js";
 
 const front: Camera = { target: [0, 0, 0], distance: 10, yaw: 0, pitch: 0, fovY: Math.PI / 2 };
@@ -18,6 +18,47 @@ describe("geometryBounds", () => {
   });
   it("is undefined with no points", () => {
     expect(geometryBounds(emptyGeometry())).toBeUndefined();
+  });
+});
+
+/** How many axes a box is flat along. */
+function flatAxes(bounds: Bounds | undefined): number {
+  if (bounds === undefined) throw new Error("no bounds");
+  return [0, 1, 2].filter((axis) => bounds.min[axis] === bounds.max[axis]).length;
+}
+
+describe("selectionBounds", () => {
+  const cube = cubeFixture();
+
+  it("is the box of the picked points", () => {
+    const p = positions(cube).values;
+    const at = [p[3], p[4], p[5]];
+    expect(selectionBounds(cube, { type: "point", elements: [1] })).toEqual({ min: at, max: at });
+    expect(selectionBounds(cube, { type: "point", elements: [0, 1, 2, 3, 4, 5, 6, 7] })).toEqual(geometryBounds(cube));
+  });
+
+  it("covers a primitive's corners: one face of the cube is flat along one axis", () => {
+    expect(flatAxes(selectionBounds(cube, { type: "primitive", elements: [0] }))).toBe(1);
+  });
+
+  it("covers an edge's two ends: flat along two axes", () => {
+    expect(flatAxes(selectionBounds(cube, { type: "edge", elements: [0] }))).toBe(2);
+  });
+
+  it("is undefined for nothing, or only numbers out of range", () => {
+    expect(selectionBounds(cube, { type: "point", elements: [] })).toBeUndefined();
+    expect(selectionBounds(cube, { type: "primitive", elements: [99] })).toBeUndefined();
+    expect(selectionBounds(cube, { type: "edge", elements: [99] })).toBeUndefined();
+  });
+});
+
+describe("homeCamera", () => {
+  it("looks from the default angle, framing the bounds whatever the camera was", () => {
+    const home = homeCamera({ min: [9, 9, 9], max: [11, 11, 11] });
+    expect(home.yaw).toBe(DEFAULT_CAMERA.yaw);
+    expect(home.pitch).toBe(DEFAULT_CAMERA.pitch);
+    expect(home.target).toEqual([10, 10, 10]);
+    expect(home).toEqual(frameBounds(DEFAULT_CAMERA, { min: [9, 9, 9], max: [11, 11, 11] }));
   });
 });
 
