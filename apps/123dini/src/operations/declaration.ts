@@ -96,3 +96,42 @@ export function stringParm(parms: Parms, name: string, fallback: string): string
   const value = parms[name];
   return value === undefined ? fallback : String(value);
 }
+
+/** A float or int parm's value as a finite number: the fallback when it is missing or not a finite number. */
+export function numberParm(parms: Parms, name: string, fallback: number): number {
+  const value = parms[name];
+  if (typeof value === "number" && Number.isFinite(value)) return value;
+  if (typeof value === "boolean") return value ? 1 : 0;
+  return fallback;
+}
+
+/** A toggle parm's value; a number is on when non-zero. */
+export function toggleParm(parms: Parms, name: string, fallback: boolean): boolean {
+  const value = parms[name];
+  if (typeof value === "boolean") return value;
+  if (typeof value === "number") return value !== 0;
+  return fallback;
+}
+
+/** Three float parms `<prefix>x`, `<prefix>y`, `<prefix>z`, as Houdini names a vector parm's components (ADR 0006). */
+export function vectorParms(
+  prefix: string,
+  label: string,
+  fallback: number,
+  help: string,
+  range: readonly [number, number] = [-10, 10],
+): ParmDeclaration[] {
+  return (["x", "y", "z"] as const).map((axis) => ({
+    name: `${prefix}${axis}`,
+    label: `${label} ${axis.toUpperCase()}`,
+    kind: "float",
+    default: fallback,
+    range,
+    help,
+  }));
+}
+
+/** The values of three parms made by `vectorParms`. */
+export function vectorParm(parms: Parms, prefix: string, fallback: number): [number, number, number] {
+  return [numberParm(parms, `${prefix}x`, fallback), numberParm(parms, `${prefix}y`, fallback), numberParm(parms, `${prefix}z`, fallback)];
+}

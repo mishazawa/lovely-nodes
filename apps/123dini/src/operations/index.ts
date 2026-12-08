@@ -2,10 +2,15 @@
 // (input geometries + parms -> new geometry) declared next to its node type data.
 // May import: geometry, snippet. Standard JS only. See docs/ARCHITECTURE.md.
 import { attribWrangle } from "./attribwrangle.js";
+import { box } from "./box.js";
+import { copyToPoints } from "./copytopoints.js";
 import type { Operation } from "./declaration.js";
+import { grid } from "./grid.js";
+import { merge } from "./merge.js";
 import { testGeometry } from "./testgeometry.js";
+import { xform } from "./xform.js";
 
-export { cleanResult, menuToken, stringParm } from "./declaration.js";
+export { cleanResult, menuToken, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
 export type {
   InputDeclaration,
   MenuItem,
@@ -21,7 +26,12 @@ export type {
   PlainParmValue,
 } from "./declaration.js";
 export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from "./attribwrangle.js";
+export { box, boxDeclaration } from "./box.js";
+export { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
+export { grid, gridDeclaration } from "./grid.js";
+export { merge, mergeDeclaration, MERGE_INPUTS } from "./merge.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
+export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, testGeometry];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, box, copyToPoints, grid, merge, testGeometry, xform];

@@ -5,7 +5,12 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | Node | Name | Tab | What it does |
 |---|---|---|---|
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
+| [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
+| [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
+| [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
+| [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of input 1, then input 2, and so on. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
+| [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
 
 ## Attribute Wrangle
 
@@ -31,6 +36,95 @@ Runs a snippet of VEX-compatible code over every point, vertex or primitive of t
 | Run Over | `class` | menu | `points` | Which elements the snippet runs once for: every point, vertex or primitive of the first input, or the detail once. `@name` reads and writes that class. One of `detail` (Detail (only once)), `primitives` (Primitives), `points` (Points), `vertices` (Vertices). |
 | Snippet | `snippet` | string | `@P.y += 0.1;` | The snippet to run, in the VEX-compatible snippet language. `@P` is the current element's position, `@ptnum` its number; `ch("name")` reads a parm of this node. |
 
+## Box
+
+`sop::box::v1` · new nodes are named `box1`, `box2`, … · Tab finds it by `box`, `cube`
+
+Creates a box: 8 points shared by 6 four-sided polygons, each facing outward.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Size X | `sizex` | float | `1` | The box's extent along each axis before the uniform scale. |
+| Size Y | `sizey` | float | `1` | The box's extent along each axis before the uniform scale. |
+| Size Z | `sizez` | float | `1` | The box's extent along each axis before the uniform scale. |
+| Center X | `tx` | float | `0` | Where the middle of the box is. |
+| Center Y | `ty` | float | `0` | Where the middle of the box is. |
+| Center Z | `tz` | float | `0` | Where the middle of the box is. |
+| Uniform Scale | `scale` | float | `1` | Multiplies every size. |
+
+## Copy to Points
+
+`sop::copytopoints::v1` · new nodes are named `copytopoints1`, `copytopoints2`, … · Tab finds it by `ctp`, `copytopoints`, `copy`, `instance`, `scatter copies`
+
+Puts a copy of the first input on every point of the second. Copies are scaled by the target points' pscale and scale, turned by orient or by N and up, and moved to P.
+
+**Inputs:**
+
+- 0: Geometry to Copy, geometry, required
+- 1: Target Points, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Transform Using Target Point Orientations | `transform` | toggle | `true` | On: copies are scaled and turned by pscale, scale, orient, N and up. Off: copies are only moved to P. |
+
+## Grid
+
+`sop::grid::v1` · new nodes are named `grid1`, `grid2`, … · Tab finds it by `grid`, `plane`
+
+Creates a flat grid of points joined by four-sided polygons. With fewer than 2 rows or columns it makes points only.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Orientation | `orient` | menu | `zx` | The plane the grid lies in. Its polygons face +Z, +X or +Y. One of `xy` (XY Plane), `yz` (YZ Plane), `zx` (ZX Plane). |
+| Size X | `sizex` | float | `10` | The extent along the plane's first axis (X for XY and ZX, Y for YZ). |
+| Size Y | `sizey` | float | `10` | The extent along the plane's second axis (Y for XY, Z for YZ and ZX). |
+| Center X | `tx` | float | `0` | Where the middle of the grid is. |
+| Center Y | `ty` | float | `0` | Where the middle of the grid is. |
+| Center Z | `tz` | float | `0` | Where the middle of the grid is. |
+| Rows | `rows` | int | `10` | Points along the second axis, at least 1. |
+| Columns | `cols` | int | `10` | Points along the first axis, at least 1. |
+
+## Merge
+
+`sop::merge::v1` · new nodes are named `merge1`, `merge2`, … · Tab finds it by `merge`, `combine`
+
+Combines the geometry of its inputs into one: the elements of input 1, then input 2, and so on. Attributes and groups are the union of the inputs'; elements from an input without one get its default.
+
+**Inputs:**
+
+- 0: Input 1, geometry, optional
+- 1: Input 2, geometry, optional
+- 2: Input 3, geometry, optional
+- 3: Input 4, geometry, optional
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:** none.
+
 ## Test Geometry
 
 `sop::testgeometry::v1` · new nodes are named `testgeometry1`, `testgeometry2`, … · Tab finds it by `tg`, `testgeometry`, `fixture`, `sample`
@@ -48,3 +142,37 @@ Outputs one of a fixed set of small geometries: a quad, a cube, a line of points
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Shape | `shape` | menu | `grid` | Which geometry to output: a unit quad (4 points), a unit cube (8 points, 6 quads), a line of 5 points with no primitives, or a 3 × 3 grid of points with 4 quads. One of `quad` (Quad), `cube` (Cube), `line` (Line of Points), `grid` (Grid). |
+
+## Transform
+
+`sop::xform::v1` · new nodes are named `xform1`, `xform2`, … · Tab finds it by `xform`, `transform`, `move`, `rotate`, `scale`
+
+Moves, rotates and scales the input geometry about a pivot. Normals (N) turn with it.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Transform Order | `xOrd` | menu | `srt` | The order in which scale, rotate and translate apply. One of `srt` (Scale Rot Trans), `str` (Scale Trans Rot), `rst` (Rot Scale Trans), `rts` (Rot Trans Scale), `tsr` (Trans Scale Rot), `trs` (Trans Rot Scale). |
+| Rotate Order | `rOrd` | menu | `xyz` | The order in which the rotations about X, Y and Z apply. One of `xyz` (X Y Z), `xzy` (X Z Y), `yxz` (Y X Z), `yzx` (Y Z X), `zxy` (Z X Y), `zyx` (Z Y X). |
+| Translate X | `tx` | float | `0` | How far to move. |
+| Translate Y | `ty` | float | `0` | How far to move. |
+| Translate Z | `tz` | float | `0` | How far to move. |
+| Rotate X | `rx` | float | `0` | Degrees about each axis. |
+| Rotate Y | `ry` | float | `0` | Degrees about each axis. |
+| Rotate Z | `rz` | float | `0` | Degrees about each axis. |
+| Scale X | `sx` | float | `1` | Scale along each axis; negative mirrors. |
+| Scale Y | `sy` | float | `1` | Scale along each axis; negative mirrors. |
+| Scale Z | `sz` | float | `1` | Scale along each axis; negative mirrors. |
+| Pivot X | `px` | float | `0` | The point rotation and scale happen about. |
+| Pivot Y | `py` | float | `0` | The point rotation and scale happen about. |
+| Pivot Z | `pz` | float | `0` | The point rotation and scale happen about. |
+| Uniform Scale | `scale` | float | `1` | Multiplies the scale on every axis. |
