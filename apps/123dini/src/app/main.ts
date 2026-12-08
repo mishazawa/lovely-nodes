@@ -8,7 +8,7 @@
 // the worker loads and stores the stash.
 import type { Path } from "@lovely-nodes/core";
 import { EMPTY_EDITOR_DATA, mountEditor } from "@lovely-nodes/editor";
-import { nodeTypes, operationOf } from "../adapter/index.js";
+import { declarationOf, nodeTypes } from "../adapter/index.js";
 import type { CookLog, CookProblem } from "../cook/index.js";
 import type { Geometry } from "../geometry/index.js";
 import { mountViewport } from "../viewport/index.js";
@@ -222,7 +222,7 @@ mountSceneMenu({
   onHelp: () => {
     const current = editorStore.getState().selection.current;
     const node = current === null ? undefined : editorStore.getGraph().nodes[current];
-    help.show(node === undefined ? undefined : operationOf(node.type)?.declaration);
+    help.show(node === undefined ? undefined : declarationOf(node.type));
   },
   editorStore,
   name: autosaved.name,

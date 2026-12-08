@@ -1,8 +1,8 @@
 import { DOT_TYPE, SUBNET_TYPE, getNodeType, holdsValue, nodeReferenceMarkdown } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { OPERATIONS, attribWrangle, fileCache, merge, testGeometry } from "../operations/index.js";
+import { DECLARATIONS, OPERATIONS, attribWrangle, fileCache, merge, testGeometry } from "../operations/index.js";
 import { nodeTypeOf, nodeTypeRefOf } from "./nodeType.js";
-import { geometryNodeTypes, nodeTypes, operationOf } from "./registry.js";
+import { declarationOf, geometryNodeTypes, nodeTypes, operationOf } from "./registry.js";
 
 describe("node types from declarations", () => {
   it("names every type sop::<name>::v1", () => {
@@ -112,6 +112,13 @@ describe("node types from declarations", () => {
     for (const operation of OPERATIONS) expect(operationOf(nodeTypeRefOf(operation.declaration.name))).toBe(operation);
     expect(operationOf(SUBNET_TYPE)).toBeUndefined();
     expect(operationOf("sop::nothing::v1")).toBeUndefined();
+  });
+
+  it("lists every operation's declaration in the same order, and maps a reference to it", () => {
+    expect(DECLARATIONS).toEqual(OPERATIONS.map((operation) => operation.declaration));
+    for (const operation of OPERATIONS) expect(declarationOf(nodeTypeRefOf(operation.declaration.name))).toBe(operation.declaration);
+    expect(declarationOf(SUBNET_TYPE)).toBeUndefined();
+    expect(declarationOf("sop::nothing::v1")).toBeUndefined();
   });
 
   // Label initials may repeat (Box and Blast are both "b"), as in Houdini: Tab also
