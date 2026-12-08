@@ -280,9 +280,11 @@ Changes: G graph, L positions, B boxes and notes, S selection, N navigation, O o
 | `selection/delete` | none | the selected box or note (B), else the selected nodes (an unbroken chain is bridged) or wire: G, L, B, S by follow |
 | `selection/duplicate` | none | G, L, S: the copy beside the originals, selected |
 | `selection/collapse` | none | G, L, B, S: a new subnet at the selection's centre, selected; a planner refusal says why |
+| `selection/bypass` | none | G: bypass on every selected node, or off all of them when every one has it; dots left out; nothing when none can carry it |
+| `selection/display` | none | G: display on the current node (a dot current: the last selected node that is not a dot); nothing when it already has it or none can |
 | `selection/set` | `nodes` (paths in the current network) | S; refused when a path is missing or in another network |
 | `fragment/paste` | `fragment` (parsed), `at: point` | G, L, S, O closed: pasted centred on `at`, selected (also a node tool picked in the Tab menu) |
-| `node/add` | `nodeType`, `at: point`, `from?: output` | G, L, S, O closed: wired from `from` (an output of the current network) when given, else to the current node, or inserted into the selected wire |
+| `node/add` | `nodeType`, `at: point`, `from?: output` | G, L, S, O closed: wired from `from` (an output of the current network) when given, else to the current node, or inserted into the selected wire. Wired from the display node (from `from` or the current node), the new node (not a dot) is created with `flags.display`, so display moves to it |
 | `box/create` | `at?: point` | B: a box around the selected nodes; with none, an empty box at `at` (the network's origin without it) |
 | `note/create` | `at: point` | B, S: a note at `at`, selected |
 | `item/set-text` | `id`, `text` | B, O closed: the title of a box or the text of a note of the current network |

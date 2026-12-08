@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **editor: Q and R set bypass and display, and a node added from the display node's wire takes display.** In the network view, Q toggles bypass on the selected nodes (on all of them unless every one is bypassed, then off) and R puts the display flag on the current node, one undo step each; the new keymap actions are `bypass` and `display`, and agents can send the new intents `selection/bypass` and `selection/display`. A node picked in the Tab menu and wired from the display node (the selected node, or a wire dragged out of it) now gets the display flag, in the same undo step, as in Houdini; from any other node display stays put. If you switch over `KeymapAction` or `Intent['type']` exhaustively, add the new cases.
+
 ## 0.4.1 — 2026-12-08
 
 - **editor: the Tab menu inside a block offers the nodes that fit.** With a block's begin or end selected, or a wire leaving one, the Tab menu filtered by the begin's and end's own output type `*`, so it said "No match" for every type that takes only `video` or `audio`. It now filters by the type that reaches the begin, and shows every type when nothing does. Inserting into such a wire picks the input the same way. Nothing to change in your code.
