@@ -42,6 +42,11 @@ describe("panelEditCommands: parms", () => {
     expect(store.getGraph()).toEqual(knobsGraph());
   });
 
+  it("keeps a string's text as typed, line breaks and indentation included", () => {
+    const snippet = "if (a) {\n    b = 1;\n}\n";
+    expect(commandsFor({ kind: "parm", parm: "title", input: snippet })).toEqual(parmSet("title", snippet));
+  });
+
   it("rounds an int field to a whole number", () => {
     expect(commandsFor({ kind: "parm", parm: "count", input: "6.6" })).toEqual(parmSet("count", 7));
   });

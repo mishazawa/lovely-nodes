@@ -42,6 +42,12 @@ export type ParmTemplate = {
    * the editor picks a range around the default.
    */
   readonly range?: readonly [number, number];
+  /**
+   * A `string` parm holding several lines (a code snippet): the editor draws
+   * it as a multi-line text field. Only a hint for the editor: the value is
+   * still one plain string, and other parm kinds ignore it.
+   */
+  readonly multiline?: boolean;
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
 };

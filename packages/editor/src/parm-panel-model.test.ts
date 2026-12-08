@@ -1,4 +1,4 @@
-import { validate } from "@lovely-nodes/core";
+import { createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
 import { graphOf, node, subnet, subnetTypes, wire } from "./test/fixtures.js";
@@ -111,6 +111,29 @@ describe("parmPanelModel", () => {
     // The menu offers its items to replace the expression with, and nothing invalid.
     expect(model?.parms.find((parm) => parm.name === "dir")?.menu.map((option) => option.valid)).toEqual([true, true]);
     expect(model?.problems).toEqual([]);
+  });
+
+  it("marks a string parm whose template says multiline, and no other kind", () => {
+    const types = createRegistry([
+      {
+        type: "test::wrangle::v1",
+        inputs: [],
+        outputs: [],
+        parms: [
+          { name: "snippet", type: "string", default: "", multiline: true },
+          { name: "group", type: "string", default: "" },
+          { name: "count", type: "int", default: 1, multiline: true },
+        ],
+      },
+    ]);
+    const graph = graphOf({ "/w": { type: "test::wrangle::v1", parms: { snippet: "a = 1;\nb = 2;", group: "", count: 1 }, flags: {} } });
+    const model = parmPanelModel(graph, types, "/w", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.multiline])).toEqual([
+      ["snippet", true],
+      ["group", false],
+      ["count", false],
+    ]);
+    expect(model?.parms[0]?.value).toBe("a = 1;\nb = 2;");
   });
 
   it("gives a plain value no expression", () => {
