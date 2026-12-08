@@ -244,6 +244,7 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
       return typeof value === "boolean";
     case "button":
     case "multi":
+    case "folder":
       return false;
   }
 }

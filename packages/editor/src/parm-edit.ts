@@ -148,6 +148,7 @@ export function plainParmValue(template: ParmTemplate, text: string): ParmValue 
     }
     case "button":
     case "multi":
+    case "folder":
       return null;
   }
 }
