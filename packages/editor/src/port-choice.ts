@@ -96,11 +96,13 @@ export function chooseOutput(ports: NodePorts, consumer: InputPort | undefined):
 
 /**
  * The type a wire leaving `from` carries, as `validate` sees it: looked up
- * through dots, subnet boundaries and bypassed nodes (ADR 0016). Null when it
+ * through dots, subnet boundaries, bypassed nodes (ADR 0016) and a block's
+ * begin and end (ADR 0030). Null when it
  * leads to nothing (an empty dot or bypass input) or to a node of an unknown type.
  */
 export function wireSourceType(graph: Graph, types: NodeTypeRegistry, from: OutputRef): PortType | null {
-  const ref = forwardedSource(graph, from);
+  // With the types, a block begin's or end's `*` output is followed to what reaches it (ADR 0030).
+  const ref = forwardedSource(graph, from, types);
   if (ref === undefined) return null;
   const node = graph.nodes[ref.node];
   if (node === undefined) return null;
