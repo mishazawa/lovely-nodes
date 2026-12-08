@@ -6,7 +6,7 @@ import { geometryNodeTypes, nodeTypes, operationOf } from "./registry.js";
 
 describe("node types from declarations", () => {
   it("names every type sop::<name>::v1", () => {
-    expect(geometryNodeTypes.map((type) => type.type)).toEqual(["sop::attribwrangle::v1", "sop::testgeometry::v1"]);
+    expect(geometryNodeTypes.map((type) => type.type)).toEqual(["sop::attribwrangle::v1", "sop::filecache::v1", "sop::testgeometry::v1"]);
   });
 
   it("maps the wrangle's inputs, required count, output and parms", () => {

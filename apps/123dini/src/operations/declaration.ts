@@ -76,6 +76,14 @@ export type OperationRun = (inputs: OperationInputs, parms: Parms) => OperationR
 export type Operation = {
   readonly declaration: OperationDeclaration;
   readonly run: OperationRun;
+  /**
+   * Set only on an operation that can output stored geometry instead of computing
+   * (File Cache). Given the node's parm values, the name of the stashed geometry to
+   * output, or undefined to run normally. When it gives a name, the cook outputs the
+   * stash's geometry under that name and does not cook the node's inputs, so nothing
+   * above the node is computed. The operation itself never sees the stash.
+   */
+  readonly stashName?: (parms: Parms) => string | undefined;
 };
 
 /** A result with no problems and no log. */

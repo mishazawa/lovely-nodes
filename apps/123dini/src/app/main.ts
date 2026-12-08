@@ -7,7 +7,7 @@
 import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
 import { nodeTypes } from "../adapter/index.js";
-import { EMPTY_COOK_CACHE, type CookCache } from "../cook/index.js";
+import { EMPTY_COOK_CACHE, type CookCache, type GeometryStash } from "../cook/index.js";
 import type { ElementClass } from "../geometry/index.js";
 import { cookDisplay, type DisplayCook } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
@@ -39,6 +39,12 @@ const sheet = element("sheet");
 const problemsPanel = element("problems");
 
 let cache: CookCache = EMPTY_COOK_CACHE;
+/**
+ * Geometry File Cache nodes load by Cache Name, in memory only (ADR 0006). Nothing
+ * writes it yet: the Save to Cache button waits for a button parm in lovely-nodes
+ * (mishazawa/lovely-nodes#243, mishazawa/123dini#21).
+ */
+const stash: GeometryStash = new Map();
 let cooked: DisplayCook | undefined;
 let cookedGraph: Graph | undefined;
 let cookedNetwork: Path | undefined;
@@ -120,7 +126,7 @@ function update(graph: Graph, network: Path): void {
   if (graph === cookedGraph && network === cookedNetwork) return;
   cookedGraph = graph;
   cookedNetwork = network;
-  cooked = cookDisplay(graph, network, cache);
+  cooked = cookDisplay(graph, network, cache, stash);
   cache = cooked.cache;
   editorStore.setProblems(editorProblems(cooked.problems));
   drawSheet();

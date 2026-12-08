@@ -56,6 +56,9 @@ Text a snippet printed with `printf` during a cook, kept per node and shown unde
 **Test Geometry / fixture**
 A fixture is a small fixed geometry (a quad, a cube, a line of points, a grid) built in the geometry layer for tests. The Test Geometry node outputs one of them; it is a permanent node, not a stand-in.
 
+**Stash / File Cache**
+The stash is geometry stored by name, which the app keeps in memory. A File Cache node with Load from Cache on outputs the stash's geometry under its Cache Name, and the cook does not cook anything above it. With it off, the node passes its input through.
+
 **Parm expression**
 A parm value written as an expression (lovely-nodes' `{ expr }`), evaluated by the cook in the snippet language; `(ch path)` in it reads another parm.
 
