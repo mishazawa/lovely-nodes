@@ -1,6 +1,7 @@
 // Public API of the operations layer: one file per operation, a pure function
 // (input geometries + parms -> new geometry) declared next to its node type data.
 // May import: geometry, snippet. Standard JS only. See docs/ARCHITECTURE.md.
+import { add } from "./add.js";
 import { attribWrangle } from "./attribwrangle.js";
 import { blast } from "./blast.js";
 import { box } from "./box.js";
@@ -50,6 +51,7 @@ export type {
   StashUse,
 } from "./declaration.js";
 export { CLASS_TOKEN, selectorClass, selectorElements } from "./selector.js";
+export { add, addDeclaration, keepPoints } from "./add.js";
 export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from "./attribwrangle.js";
 export { blast, blastDeclaration } from "./blast.js";
 export { box, boxDeclaration } from "./box.js";
@@ -78,4 +80,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, testGeometry, torus, tube, xform];

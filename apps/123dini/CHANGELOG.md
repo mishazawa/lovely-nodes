@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Add. It adds points typed as positions (`0,0,0 1,0,0`), with or without an input; Delete Geometry But Keep Points leaves only the input's points, Remove Unused Points drops the ones no primitive uses.
 - Picking a group as in Houdini: select a node, press Enter over the viewport, pick (2, 3, 4 switch points, edges, primitives as the node allows), Enter writes the picks into its Group, Esc cancels. The viewport shows the node's input meanwhile. G and Delete make a Group or Blast and go straight into picking for it; Esc removes it again.
 - Transform moves edges: Group Type Edges (or a pattern such as `p0-1`) moves the points of those edges.
 - New node: PolyBevel. It bevels edges, every sharp one by default or an edge pattern or group, into a strip of Divisions quads with a round or flat profile; where beveled edges meet, a corner polygon closes the shape.
