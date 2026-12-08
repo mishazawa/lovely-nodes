@@ -16,7 +16,9 @@ declare module "node:child_process" {
 }
 
 // The slices of node:fs and node:os the drawtext integration test uses to write a text file.
+// `existsSync` is for `vitest.config.ts`, which looks for Playwright's Chromium.
 declare module "node:fs" {
+  export function existsSync(path: string): boolean;
   export function mkdtempSync(prefix: string): string;
   export function writeFileSync(path: string, data: string): void;
   export function rmSync(path: string, options: { readonly recursive: boolean; readonly force: boolean }): void;
