@@ -125,7 +125,7 @@ As in Houdini, geometry is four tables:
 
 ## What is built, and what is next
 
-What is built: [CHANGELOG.md](../CHANGELOG.md) and the roadmap issues on GitHub. Next: stage 5 (#28), procedural glue, and the viewport issues #54–#59.
+What is built: [CHANGELOG.md](../CHANGELOG.md); 1.0 completes the roadmap (stages 0–7, issues #23–#30). Next: the open issues on GitHub.
 
 ## Open decisions
 

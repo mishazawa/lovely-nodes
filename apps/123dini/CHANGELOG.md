@@ -4,6 +4,10 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+## 1.0 — 2026-12-08
+
+The first release: procedural polygon modeling in the browser, published at https://123dini.mishazawa.workers.dev.
+
 - The page loads less code: the main script is 400 kB instead of 626 kB (125 kB instead of 197 kB compressed); the operations and the snippet compiler load only in the cook worker.
 - The viewport's buffers for a million points take about 0.24 s instead of 0.33 s, so a big mesh shows sooner after a cook.
 - For-Each loops hold far less memory: a body node keeps two iterations' results, not one per iteration. An unchanged loop still costs nothing; an edit inside the body recooks every iteration.
