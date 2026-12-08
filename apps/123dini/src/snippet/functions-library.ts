@@ -15,12 +15,17 @@
 // 3. A function that reads geometry takes `ctx.inputs`; one that changes it
 //    queues an edit in `ctx.edits`, applied after every element has run
 //    (runtime-geometry.ts, run.ts). Neither goes into the expression table.
+//    A geometry argument is an int or a string ("opinput:1"): list the int
+//    overloads and wrap them in `withStringGeometry` (functions-geometry.ts); the
+//    helper takes `number | string` and resolves it with `inputGeometry`
+//    (runtime-geometry.ts). `functions-attrib.ts` is the worked example.
 // 4. Tests in the same change (functions-<family>.test.ts): values on small
 //    inputs through a snippet, the overloads, the edge cases, and that inputs are
 //    unchanged. A behaviour the docs leave open is a test marked `// houdini-check`.
 // 5. A line in CHANGELOG.md.
 import { CORE_FUNCTIONS } from "./functions-core.js";
 import { functionTable, type FunctionEntry, type FunctionTable } from "./functions.js";
+import { attribFunctions } from "./functions-attrib.js";
 import { geometryFunctions } from "./functions-geometry.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
@@ -30,7 +35,7 @@ import { vectorFunctions } from "./functions-vector.js";
 const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions(), ...vectorFunctions()];
 
 /** Every function of a snippet. */
-export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions()]);
+export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions(), ...attribFunctions()]);
 
 /** Every function of a parm expression: there is no geometry to read or change. */
 export const EXPRESSION_FUNCTIONS: FunctionTable = functionTable(PURE);

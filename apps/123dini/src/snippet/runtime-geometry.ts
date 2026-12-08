@@ -2,11 +2,11 @@
 // (functions-geometry.ts): reading attributes of the inputs by name, and the
 // queue of edits a run makes to its geometry.
 //
-// Reads (`point`, later `prim`, `vertex`, `detail`) see the inputs as they came
-// in, never what the run is writing. Changes (`addpoint`, later `removepoint`,
-// `addprim`, `setpointattrib`, …) are queued and applied to the result after
+// Reads (`point`, and `prim`, `vertex`, `detail`, … in runtime-attrib.ts) see the
+// inputs as they came in, never what the run is writing. Changes (`addpoint`,
+// later `removepoint`, `addprim`, `setpointattrib`, …) are queued and applied to the result after
 // every element has run (run.ts), so no element sees another's changes.
-import type { Attribute, ElementClass, Geometry } from "../geometry/index.js";
+import { tableOf, type Attribute, type ElementClass, type Geometry } from "../geometry/index.js";
 import { zeroOfTag, type Tag } from "./runtime-arrays.js";
 import { MAX_ARRAY_LENGTH, runLimit } from "./runtime-limits.js";
 
@@ -36,8 +36,38 @@ export function addpoint(edits: GeometryEdits, geohandle: number, position: read
 }
 
 /**
- * The value of attribute `name` of element `row` of input `input`, as the type
- * `tag` names (`"int"`, `"float"`, `"vector"`, …, `"string"`).
+ * The geometry a handle names: an input number (0 … 3) or Houdini's string form
+ * `"opinput:N"`. Every library function that takes a geometry argument resolves
+ * it here, so its int and string overloads (functions-geometry.ts,
+ * `withStringGeometry`) share one helper. A number or `"opinput:N"` with no
+ * input there, and any other string (Houdini reads it as a file), give
+ * undefined: the reading function gives its zero.
+ *
+ * `"op:/path"` names a node: an operation knows nothing of the graph, so the path
+ * cannot be resolved. It stops the run with a problem saying to wire that node
+ * into an input instead.
+ * // houdini-check: whether Houdini accepts spaces or a sign in "opinput:N".
+ */
+export function inputGeometry(
+  inputs: readonly (Geometry | undefined)[],
+  handle: number | string,
+): Geometry | undefined {
+  if (typeof handle === "number") return Number.isInteger(handle) && handle >= 0 ? inputs[handle] : undefined;
+  const opinput = /^opinput:([0-9]+)$/.exec(handle);
+  if (opinput !== null) return inputs[Number(opinput[1])];
+  if (handle.startsWith("op:")) {
+    runLimit(
+      `cannot read geometry ${JSON.stringify(handle)}: a snippet reads only its node's inputs; ` +
+        'wire that node into an input and read it as "opinput:N" or N',
+    );
+  }
+  return undefined;
+}
+
+/**
+ * The value of attribute `name` of element `row` of the geometry `handle` names
+ * (`inputGeometry`), as the type `tag` names (`"int"`, `"float"`, `"vector"`, …,
+ * `"string"`).
  *
  * A missing input or attribute, or an element number out of range, gives the
  * type's zero. A numeric attribute read as another numeric type converts: an int
@@ -48,22 +78,15 @@ export function addpoint(edits: GeometryEdits, geohandle: number, position: read
  */
 export function geoattrib(
   inputs: readonly (Geometry | undefined)[],
-  input: number,
+  handle: number | string,
   elementClass: ElementClass,
   name: string,
   row: number,
   tag: Tag,
 ): unknown {
-  const geometry = inputs[input];
+  const geometry = inputGeometry(inputs, handle);
   if (geometry === undefined) return zeroOfTag(tag);
-  const table =
-    elementClass === "point"
-      ? geometry.points
-      : elementClass === "vertex"
-        ? geometry.vertices
-        : elementClass === "primitive"
-          ? geometry.primitives
-          : geometry.detail;
+  const table = tableOf(geometry, elementClass);
   const attribute = table.attributes.get(name);
   if (attribute === undefined || !Number.isInteger(row) || row < 0 || row >= table.count) return zeroOfTag(tag);
   return attributeValue(attribute, row, tag);
@@ -74,8 +97,11 @@ function attributeValue(attribute: Attribute, row: number, tag: Tag): unknown {
     if (tag !== "string") return zeroOfTag(tag);
     return attribute.strings[attribute.indices[row] as number] ?? attribute.default;
   }
-  const size = attribute.size;
-  const values = attribute.values;
+  return numericValue(attribute.values, attribute.size, row, tag);
+}
+
+/** Row `row` of `size` numbers per row, as the type `tag` names (see `geoattrib`); a string gives "". */
+export function numericValue(values: ArrayLike<number>, size: number, row: number, tag: Tag): unknown {
   const zero = zeroOfTag(tag);
   if (tag === "int") return Math.trunc(values[row * size] as number) | 0;
   if (tag === "float") return values[row * size] as number;

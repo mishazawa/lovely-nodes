@@ -3,6 +3,7 @@
 // (runtime-vector.ts), arrays, dicts, UTF-8 strings, the run limits, and the library's families
 // (runtime-math.ts, runtime-noise.ts, runtime-geometry.ts).
 import { aget, aset, aslice, aslot, copy, fromfloats, fromrows, tofloats, torows } from "./runtime-arrays.js";
+import { attrib, attribsize, attribtype, geocount, hasattrib, primvertexattrib } from "./runtime-attrib.js";
 import { dget, dset } from "./runtime-dicts.js";
 import { addpoint, geoattrib } from "./runtime-geometry.js";
 import { loopLimit } from "./runtime-limits.js";
@@ -190,6 +191,13 @@ export const HELPERS = {
   compsum,
   reflect,
   refract,
+  // Geometry reads (functions-attrib.ts).
+  primvertexattrib,
+  attrib,
+  geocount,
+  hasattrib,
+  attribtype,
+  attribsize,
 } as const;
 
 export type Helpers = typeof HELPERS;
