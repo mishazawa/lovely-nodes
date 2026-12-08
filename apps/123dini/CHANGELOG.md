@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New nodes: Sphere (a UV sphere of quads, or a subdivided icosahedron with Primitive Type Polygon), Tube (with end caps; two radii make a cone), Circle (a whole circle, an open arc or a sliced wedge) and Torus.
+
 - New nodes: Line (points along a direction) and Curve (points typed as `x,y,z` separated by spaces, with Close). Both make polylines, open lines that are drawn as lines and never filled; a wrangle makes one with `addprim(0, "polyline", …)`. The spreadsheet's primitives table shows whether each is closed.
 - Concave polygons fill correctly in the viewport, and picking hits them only inside their outline.
 - The viewport colours geometry by `Cd` (vertex, point, primitive or detail) and shades it by `N` (vertex or point) when they exist.

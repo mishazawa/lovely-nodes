@@ -7,6 +7,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
+| [Circle](#circle) | `circle` |  | Creates a circle as one polygon in a plane, or an arc of one as a polyline or a wedge. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [Curve](#curve) | `curve` |  | Creates one polyline through the points listed in Coordinates, open unless Close is on. |
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
@@ -14,7 +15,10 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
+| [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
+| [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
+| [Tube](#tube) | `tube` |  | Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone. |
 | [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
 
 ## Attribute Wrangle
@@ -88,6 +92,33 @@ Creates a box: 8 points shared by 6 four-sided polygons, each facing outward.
 | Center Y | `ty` | float | `0` | Where the middle of the box is. |
 | Center Z | `tz` | float | `0` | Where the middle of the box is. |
 | Uniform Scale | `scale` | float | `1` | Multiplies every size. |
+
+## Circle
+
+`sop::circle::v1` · new nodes are named `circle1`, `circle2`, … · Tab finds it by `circle`
+
+Creates a circle as one polygon in a plane, or an arc of one as a polyline or a wedge.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Radius X | `radx` | float | `1` | The radius along the plane's first axis. |
+| Radius Y | `rady` | float | `1` | The radius along the plane's second axis. |
+| Center X | `tx` | float | `0` | Where the middle of the circle is. |
+| Center Y | `ty` | float | `0` | Where the middle of the circle is. |
+| Center Z | `tz` | float | `0` | Where the middle of the circle is. |
+| Orientation | `orient` | menu | `xy` | The plane the shape lies in. It faces +Z, +X or +Y. One of `xy` (XY Plane), `yz` (YZ Plane), `zx` (ZX Plane). |
+| Divisions | `divs` | int | `12` | Segments of the circle, or of the arc; at least 3 for a closed circle, 1 for an arc. |
+| Arc Type | `arc` | menu | `closed` | Closed: the whole circle, one polygon. Open Arc: an open polyline from Begin Angle to End Angle. Sliced Arc: that arc closed through the centre. One of `closed` (Closed), `openarc` (Open Arc), `slicedarc` (Sliced Arc). |
+| Begin Angle | `angle1` | float | `0` | Arcs only: where the arc starts, in degrees from the plane's first axis. |
+| End Angle | `angle2` | float | `360` | Arcs only: where the arc ends, in degrees. |
 
 ## Copy to Points
 
@@ -256,6 +287,34 @@ Combines the geometry of its inputs into one: the elements of the first wire, th
 
 **Parms:** none.
 
+## Sphere
+
+`sop::sphere::v1` · new nodes are named `sphere1`, `sphere2`, … · Tab finds it by `sphere`, `ball`
+
+Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Primitive Type | `type` | menu | `polymesh` | Polygon Mesh: rings of quads, triangles at the poles (Rows, Columns). Polygon: a subdivided icosahedron, all triangles (Frequency). One of `polymesh` (Polygon Mesh), `poly` (Polygon). |
+| Radius X | `radx` | float | `1` | The radius along each world axis: unequal radii make an ellipsoid. |
+| Radius Y | `rady` | float | `1` | The radius along each world axis: unequal radii make an ellipsoid. |
+| Radius Z | `radz` | float | `1` | The radius along each world axis: unequal radii make an ellipsoid. |
+| Center X | `tx` | float | `0` | Where the middle of the sphere is. |
+| Center Y | `ty` | float | `0` | Where the middle of the sphere is. |
+| Center Z | `tz` | float | `0` | Where the middle of the sphere is. |
+| Orientation | `orient` | menu | `y` | The axis the shape is built around. One of `x` (X Axis), `y` (Y Axis), `z` (Z Axis). |
+| Frequency | `freq` | int | `2` | Polygon only: each icosahedron edge is cut into this many parts; 20 × Frequency² triangles. |
+| Rows | `rows` | int | `13` | Polygon Mesh only: rings from pole to pole, the poles included; at least 3. |
+| Columns | `cols` | int | `24` | Polygon Mesh only: points around each ring; at least 3. |
+
 ## Test Geometry
 
 `sop::testgeometry::v1` · new nodes are named `testgeometry1`, `testgeometry2`, … · Tab finds it by `tg`, `testgeometry`, `fixture`, `sample`
@@ -273,6 +332,58 @@ Outputs one of a fixed set of small geometries: a quad, a cube, a line of points
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Shape | `shape` | menu | `grid` | Which geometry to output: a unit quad (4 points), a unit cube (8 points, 6 quads), a line of 5 points with no primitives, or a 3 × 3 grid of points with 4 quads. One of `quad` (Quad), `cube` (Cube), `line` (Line of Points), `grid` (Grid). |
+
+## Torus
+
+`sop::torus::v1` · new nodes are named `torus1`, `torus2`, … · Tab finds it by `torus`, `donut`, `ring`
+
+Creates a torus of four-sided polygons around an axis.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Major Radius | `rad1` | float | `1` | From the axis to the middle of the tube. |
+| Minor Radius | `rad2` | float | `0.5` | The radius of the tube itself. |
+| Center X | `tx` | float | `0` | Where the middle of the torus is. |
+| Center Y | `ty` | float | `0` | Where the middle of the torus is. |
+| Center Z | `tz` | float | `0` | Where the middle of the torus is. |
+| Orientation | `orient` | menu | `y` | The axis the shape is built around. One of `x` (X Axis), `y` (Y Axis), `z` (Z Axis). |
+| Rows | `rows` | int | `12` | Points around the tube, at least 3. |
+| Columns | `cols` | int | `24` | Points around the axis, at least 3. |
+
+## Tube
+
+`sop::tube::v1` · new nodes are named `tube1`, `tube2`, … · Tab finds it by `tube`, `cylinder`, `cone`
+
+Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone.
+
+**Inputs:** none.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Top Radius | `rad1` | float | `1` | The radius at the top end. |
+| Bottom Radius | `rad2` | float | `1` | The radius at the bottom end. |
+| Height | `height` | float | `1` | The length along the axis. |
+| Center X | `tx` | float | `0` | Where the middle of the tube is. |
+| Center Y | `ty` | float | `0` | Where the middle of the tube is. |
+| Center Z | `tz` | float | `0` | Where the middle of the tube is. |
+| Orientation | `orient` | menu | `y` | The axis the shape is built around. One of `x` (X Axis), `y` (Y Axis), `z` (Z Axis). |
+| Rows | `rows` | int | `2` | Rings of points from bottom to top, at least 2. |
+| Columns | `cols` | int | `12` | Points around each ring, at least 3. |
+| End Caps | `cap` | toggle | `false` | Close each end with one polygon. |
 
 ## Transform
 
