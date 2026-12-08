@@ -8,7 +8,7 @@
 // spreadsheetTable, problemLines, editorProblems, sceneFile); this file only wires
 // them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
-import { mountEditor } from "@lovely-nodes/editor";
+import { EMPTY_EDITOR_DATA, mountEditor } from "@lovely-nodes/editor";
 import { nodeTypes } from "../adapter/index.js";
 import type { CookLog, CookProblem } from "../cook/index.js";
 import type { ElementClass, Geometry } from "../geometry/index.js";
@@ -231,6 +231,15 @@ const { editorStore } = mountEditor({
     }, cookFailed);
   },
 });
+
+/** Fits the current network's nodes in the network view, as H does. */
+function frameNetwork(): void {
+  const { width, height } = element("network").getBoundingClientRect();
+  if (width > 0 && height > 0) editorStore.dispatch({ type: "view/frame", size: { width, height } });
+}
+
+// A scene started without saved editor data (the first visit) has no view yet: frame its nodes.
+if (starting.editor === EMPTY_EDITOR_DATA) frameNetwork();
 
 /**
  * A File node's Open File…: the picked file is read into the stash by the worker, and
