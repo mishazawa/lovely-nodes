@@ -5,7 +5,7 @@ import { geometryBounds, selectionBounds, type Bounds } from "./bounds.js";
 import { cameraAxes, cameraEye, DEFAULT_CAMERA, dolly, frameBounds, homeCamera, pan, projectionMatrix, tumble, viewMatrix, type Camera } from "./camera.js";
 import { applyGesture, gestureFor } from "./pointerGesture.js";
 
-const front: Camera = { target: [0, 0, 0], distance: 10, yaw: 0, pitch: 0, fovY: Math.PI / 2 };
+const front: Camera = { target: [0, 0, 0], distance: 10, yaw: 0, pitch: 0, fovY: Math.PI / 2, projection: "perspective", orthoHeight: 20 };
 
 function closeTo(actual: readonly number[], expected: readonly number[]): void {
   expect(actual.length).toBe(expected.length);

@@ -4,7 +4,7 @@
 // a box takes every element whose centre projects into it, hidden or not.
 import { mat4, vec4 } from "gl-matrix";
 import { geometryEdges, positions, triangulate, type Geometry } from "../geometry/index.js";
-import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
+import { cameraEye, depthRow, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 
 /** What is picked: points, primitives, or edges (numbered as in `geometryEdges`, ADR 0015). */
 export type ComponentType = "point" | "primitive" | "edge";
@@ -21,12 +21,30 @@ export function viewProjection(camera: Camera, width: number, height: number): m
   return mat4.multiply(mat4.create(), projectionMatrix(camera, width / Math.max(1, height)), viewMatrix(camera));
 }
 
+/**
+ * World → screen for one camera and viewport: the view-projection matrix, and the row
+ * that gives a point's depth in front of the eye (in both projections; clip w is 1 in
+ * orthographic).
+ */
+export type ScreenView = { readonly matrix: mat4; readonly depth: readonly [number, number, number, number] };
+
+export function screenView(camera: Camera, width: number, height: number): ScreenView {
+  return { matrix: viewProjection(camera, width, height), depth: depthRow(camera) };
+}
+
 /** The ray from the eye through pixel (x, y) of a `width` × `height` viewport (y down). */
 export function cameraRay(camera: Camera, width: number, height: number, x: number, y: number): Ray {
   const inverse = mat4.invert(mat4.create(), viewProjection(camera, width, height)) ?? mat4.create();
   const ndcX = (x / width) * 2 - 1;
   const ndcY = 1 - (y / height) * 2;
   const far = vec4.transformMat4(vec4.create(), [ndcX, ndcY, 1, 1], inverse);
+  if (camera.projection === "orthographic") {
+    // Parallel rays: from the pixel on the plane through the eye, along the view.
+    const near = vec4.transformMat4(vec4.create(), [ndcX, ndcY, -1, 1], inverse);
+    const [dx, dy, dz] = depthRow(camera);
+    const back = camera.distance * 0.01;
+    return { origin: [(near[0] as number) - dx * back, (near[1] as number) - dy * back, (near[2] as number) - dz * back], direction: [dx, dy, dz] };
+  }
   const eye = cameraEye(camera);
   const fx = (far[0] as number) / (far[3] as number);
   const fy = (far[1] as number) / (far[3] as number);
@@ -118,11 +136,12 @@ function rayTriangle(ray: Ray, p: Float32Array, a: number, b: number, c: number)
   return t > 1e-9 ? t : Infinity;
 }
 
-/** Where each point lands in pixels (x, y, and clip w; w ≤ 0 is behind the eye). */
-export function projectPoints(geometry: Geometry, matrix: mat4, width: number, height: number): Float32Array {
+/** Where each point lands in pixels (x, y, and its depth in front of the eye; ≤ 0 is behind it). */
+export function projectPoints(geometry: Geometry, view: ScreenView, width: number, height: number): Float32Array {
   const p = positions(geometry).values;
   const out = new Float32Array(geometry.points.count * 3);
-  const m = matrix;
+  const m = view.matrix;
+  const [dx, dy, dz, dw] = view.depth;
   for (let i = 0; i < geometry.points.count; i++) {
     const x = p[i * 3] as number, y = p[i * 3 + 1] as number, z = p[i * 3 + 2] as number;
     const cx = (m[0] as number) * x + (m[4] as number) * y + (m[8] as number) * z + (m[12] as number);
@@ -130,7 +149,7 @@ export function projectPoints(geometry: Geometry, matrix: mat4, width: number, h
     const cw = (m[3] as number) * x + (m[7] as number) * y + (m[11] as number) * z + (m[15] as number);
     out[i * 3] = ((cx / cw + 1) / 2) * width;
     out[i * 3 + 1] = ((1 - cy / cw) / 2) * height;
-    out[i * 3 + 2] = cw;
+    out[i * 3 + 2] = dx * x + dy * y + dz * z + dw;
   }
   return out;
 }
@@ -249,7 +268,7 @@ export type NumberLabel = { readonly text: string; readonly x: number; readonly 
  * primitive's centroid (ADR 0018), for the elements in front of the eye and inside
  * the viewport; at most `limit` of them.
  */
-export function numberLabels(geometry: Geometry, type: "point" | "primitive", projected: Float32Array, matrix: mat4, width: number, height: number, limit: number): NumberLabel[] {
+export function numberLabels(geometry: Geometry, type: "point" | "primitive", projected: Float32Array, view: ScreenView, width: number, height: number, limit: number): NumberLabel[] {
   const labels: NumberLabel[] = [];
   const inside = (x: number, y: number) => x >= 0 && x <= width && y >= 0 && y <= height;
   if (type === "point") {
@@ -262,7 +281,8 @@ export function numberLabels(geometry: Geometry, type: "point" | "primitive", pr
     return labels;
   }
   const p = positions(geometry).values;
-  const m = matrix;
+  const m = view.matrix;
+  const [dx, dy, dz, dw] = view.depth;
   const { primStart, vertexPoint } = geometry;
   for (let prim = 0; prim < geometry.primitives.count && labels.length < limit; prim++) {
     const start = primStart[prim] as number;
@@ -282,10 +302,11 @@ export function numberLabels(geometry: Geometry, type: "point" | "primitive", pr
     const clipX = (m[0] as number) * cx + (m[4] as number) * cy + (m[8] as number) * cz + (m[12] as number);
     const clipY = (m[1] as number) * cx + (m[5] as number) * cy + (m[9] as number) * cz + (m[13] as number);
     const clipW = (m[3] as number) * cx + (m[7] as number) * cy + (m[11] as number) * cz + (m[15] as number);
-    if (clipW <= 0) continue;
+    const depth = dx * cx + dy * cy + dz * cz + dw;
+    if (clipW <= 0 || depth <= 0) continue;
     const x = ((clipX / clipW + 1) / 2) * width;
     const y = ((1 - clipY / clipW) / 2) * height;
-    if (inside(x, y)) labels.push({ text: String(prim), x, y, depth: clipW });
+    if (inside(x, y)) labels.push({ text: String(prim), x, y, depth });
   }
   return labels;
 }
