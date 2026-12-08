@@ -1,6 +1,6 @@
 # 0011. A wrangle's loop budget: a fixed count now, a worker later
 
-Status: accepted, 2026-12-08. Issue #23; the worker is built in stage 6 (#29).
+Status: accepted, 2026-12-08. Issue #23. Carried out: cooks run in a worker since [ADR 0020](0020-cook-in-a-worker.md) (#29), and the wrangle uses the snippet layer's default limit, 100 million.
 
 ## Context
 

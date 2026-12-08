@@ -16,7 +16,7 @@ import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.j
 import { geometryBounds, selectionBounds } from "./bounds.js";
 import { axisView, DEFAULT_CAMERA, dolly, frameBounds, homeCamera, tumble, withProjection, type Camera, type ViewAxis } from "./camera.js";
 import { GIZMO_RADIUS, gizmoHit, gizmoLayout, type GizmoEnd } from "./gizmo.js";
-import { highlightBuffers, meshBuffers, NO_HIGHLIGHT } from "./meshBuffers.js";
+import { highlightBuffers, meshBuffers, NO_HIGHLIGHT, type MeshBuffers } from "./meshBuffers.js";
 import {
   applyPick,
   cameraRay,
@@ -92,8 +92,12 @@ const LABEL_COLORS = { point: "#ffd180", primitive: "#80d8ff" } as const;
 const EMPTY = emptyGeometry();
 
 export type Viewport = {
-  /** Draw this geometry from now on (undefined: nothing). The first geometry with points is framed. */
-  show(geometry: Geometry | undefined): void;
+  /**
+   * Draw this geometry from now on (undefined: nothing). The first geometry with points
+   * is framed. `buffers` are its draw buffers when they were built elsewhere (the cook
+   * worker, ADR 0020); without them the viewport builds them.
+   */
+  show(geometry: Geometry | undefined, buffers?: MeshBuffers): void;
   /** Move the camera so the current geometry fills the view, keeping its angle. */
   frame(): void;
   /** The camera now, for tests and for saving a view later. */
@@ -603,10 +607,10 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   redraw();
 
   return {
-    show(next) {
+    show(next, buffers) {
       const before = geometry;
       geometry = next;
-      renderer.setMesh(meshBuffers(next ?? EMPTY));
+      renderer.setMesh(buffers ?? meshBuffers(next ?? EMPTY));
       // The same element numbers mean the same elements only while the counts hold.
       const kept =
         before !== undefined &&

@@ -3,7 +3,7 @@
 // back as data with ranges into the snippet; on an error the output is the first
 // input unchanged, as the snippet layer already does for run errors.
 import { emptyGeometry, type ElementClass } from "../geometry/index.js";
-import { compileSnippet, runSnippet, type SnippetProblem } from "../snippet/index.js";
+import { compileSnippet, DEFAULT_LOOP_LIMIT, runSnippet, type SnippetProblem } from "../snippet/index.js";
 import {
   menuToken,
   stringParm,
@@ -38,11 +38,11 @@ const classParm: ParmDeclaration = {
 export const DEFAULT_WRANGLE_SNIPPET = "@P.y += 0.1;";
 
 /**
- * Loop iterations one cook of the wrangle may take, all elements together: lower
- * than the snippet layer's default so an endless loop stops while the user waits
- * (cooks run on the main thread). See docs/ARCHITECTURE.md, "Open decisions".
+ * Loop iterations one cook of the wrangle may take, all elements together: the snippet
+ * layer's default, now that cooks run in a worker and a long one no longer freezes the
+ * page (ADR 0011, ADR 0020).
  */
-export const WRANGLE_LOOP_LIMIT = 10_000_000;
+export const WRANGLE_LOOP_LIMIT = DEFAULT_LOOP_LIMIT;
 
 const snippetParm: ParmDeclaration = {
   name: "snippet",
