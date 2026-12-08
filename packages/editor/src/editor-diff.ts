@@ -3,6 +3,7 @@ import type { NetworkBoxesAndNotes, NetworkItemRef } from "./boxes-notes.js";
 import type { EditorState, Overlay, TextEditorTarget } from "./editor-state.js";
 import type { Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
+import { changedAppearances } from "./node-appearance.js";
 import type { ViewTransform } from "./navigation.js";
 import type { Selection } from "./scene.js";
 
@@ -17,6 +18,8 @@ export type EditorEvent =
   | { readonly type: "layout:changed"; readonly paths: readonly Path[] }
   /** Boxes, notes or memberships changed in these networks. */
   | { readonly type: "boxes:changed"; readonly networks: readonly Path[] }
+  /** Nodes got, changed or lost a colour of their own (ADR 0033). */
+  | { readonly type: "appearance:changed"; readonly paths: readonly Path[] }
   /** Another network became current. */
   | { readonly type: "network:changed"; readonly network: Path }
   /** The view of the current network was panned or zoomed. */
@@ -35,6 +38,8 @@ export type EditorDiff = {
   readonly positions: readonly Path[];
   /** Networks whose boxes, notes or memberships changed, sorted. */
   readonly networks: readonly Path[];
+  /** Paths whose appearance (colour) changed, sorted. */
+  readonly appearance: readonly Path[];
   readonly events: readonly EditorEvent[];
 };
 
@@ -45,9 +50,11 @@ export type EditorDiff = {
 export function diffEditorStates(before: EditorState, after: EditorState): EditorDiff {
   const positions = changedPositions(before.layout, after.layout);
   const networks = changedNetworks(before.boxes, after.boxes);
+  const appearance = changedAppearances(before.appearance, after.appearance);
   const events: EditorEvent[] = [];
   if (positions.length > 0) events.push({ type: "layout:changed", paths: positions });
   if (networks.length > 0) events.push({ type: "boxes:changed", networks });
+  if (appearance.length > 0) events.push({ type: "appearance:changed", paths: appearance });
   const network = after.navigation.network;
   if (network !== before.navigation.network) {
     events.push({ type: "network:changed", network });
@@ -58,7 +65,7 @@ export function diffEditorStates(before: EditorState, after: EditorState): Edito
     events.push({ type: "selection:changed" });
   }
   if (!sameOverlay(before.overlay, after.overlay)) events.push({ type: "overlay:changed" });
-  return { positions, networks, events };
+  return { positions, networks, appearance, events };
 }
 
 function changedPositions(before: Layout, after: Layout): Path[] {
@@ -138,6 +145,8 @@ function sameOverlay(a: Overlay | null, b: Overlay | null): boolean {
   if (a.type === "tab-menu" && b.type === "tab-menu") return samePoint(a.at, b.at) && sameOutputRef(a.from ?? null, b.from ?? null);
   if (a.type === "node-menu" && b.type === "node-menu") return a.path === b.path && samePoint(a.at, b.at);
   if (a.type === "text-editor" && b.type === "text-editor") return sameTextTarget(a.target, b.target);
+  if (a.type === "colour-palette" && b.type === "colour-palette") return samePoint(a.at, b.at);
+  if (a.type === "shape-palette" && b.type === "shape-palette") return samePoint(a.at, b.at);
   return false;
 }
 

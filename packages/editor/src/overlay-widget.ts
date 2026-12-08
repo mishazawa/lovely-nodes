@@ -15,6 +15,9 @@ export function keepsOverlayWidget(shown: Overlay, wanted: Overlay): boolean {
       return wanted.type === "tab-menu" && wanted.at.x === shown.at.x && wanted.at.y === shown.at.y && (wanted.from === undefined) === (shown.from === undefined);
     case "node-menu":
       return wanted.type === "node-menu" && wanted.path === shown.path && wanted.at.x === shown.at.x && wanted.at.y === shown.at.y;
+    case "colour-palette":
+    case "shape-palette":
+      return wanted.type === shown.type && wanted.at.x === shown.at.x && wanted.at.y === shown.at.y;
     case "text-editor": {
       if (wanted.type !== "text-editor") return false;
       const a = shown.target;

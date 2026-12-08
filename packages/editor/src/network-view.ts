@@ -1,4 +1,4 @@
-import { nameOf, type OutputRef, type Path } from "@lovely-nodes/core";
+import { nameOf, type NodeShape, type OutputRef, type Path } from "@lovely-nodes/core";
 import { createClipboardIO } from "./clipboard-io.js";
 import { BOX_TITLE_HEIGHT, itemsIn, type NetworkItemRef } from "./boxes-notes.js";
 import { contextMenuItems, type ContextMenuItem } from "./context-menu.js";
@@ -11,6 +11,9 @@ import { copyFragment, fragmentText, parseFragment } from "./fragment.js";
 import { NODE_HEIGHT, type Point } from "./geometry.js";
 import { openItemTextEditor } from "./item-text-editor.js";
 import { nodeNameInput } from "./node-name-input.js";
+import { NODE_COLOURS, sharedColour, sharedShape } from "./node-appearance.js";
+import { NODE_SHAPES, SHAPE_LABELS, isNodeShape, outlineSvgPath, shapeOutline } from "./node-shape.js";
+import { openSwatchPalette, type PaletteSwatch } from "./swatch-palette.js";
 import { readyIcon, type NodeIcon } from "./node-icon.js";
 import type { Drag } from "./gesture.js";
 import { pointerDragOf } from "./gesture-phases.js";
@@ -56,6 +59,11 @@ export type NetworkViewOptions = {
   readonly keymap?: Keymap;
   /** Tooltips over the flag strips, saying what a click does; on unless false. */
   readonly flagTooltips?: boolean;
+  /**
+   * The swatches of the node colour palette (C, and Colour… in the node menu;
+   * ADR 0033), CSS colours in order; `NODE_COLOURS` without it.
+   */
+  readonly nodeColours?: readonly string[];
   /**
    * The host's picture for a node type's `icon` id (ADR 0032), drawn inside the
    * nodes' boxes and beside the type's label in the Tab menu; null for none. An
@@ -474,6 +482,12 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       case "layout":
         act({ type: "layout/arrange" });
         return;
+      case "colour":
+        act({ type: "overlay/colour-palette", at: cursorPoint() });
+        return;
+      case "shape":
+        act({ type: "overlay/shape-palette", at: cursorPoint() });
+        return;
       case "stickyNote":
         act({ type: "note/create", at: cursorPoint() });
         return;
@@ -585,6 +599,10 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         return openNodeMenu(opened, overlay.path, overlay.at);
       case "text-editor":
         return overlay.target.type === "node-name" ? openNameEditor(opened, overlay.target.path) : openItemEditor(opened, overlay.target);
+      case "colour-palette":
+        return openColours(opened, overlay.at);
+      case "shape-palette":
+        return openShapes(opened, overlay.at);
     }
   }
 
@@ -690,6 +708,46 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
         act({ type: "subnet/extract", path: action.path });
         return;
     }
+  }
+
+  /** The node colour palette (ADR 0033) at `at` (network space); a pick colours the selection as it is then. */
+  function openColours(opened: ShownOverlay, at: Point): () => void {
+    const now = state();
+    const swatches = (options.nodeColours ?? NODE_COLOURS).map(
+      (colour): PaletteSwatch => ({ value: colour, title: colour, paint: (cell) => (cell.style.background = colour) }),
+    );
+    const palette = openSwatchPalette({
+      container: element,
+      at: inElement(toScreen(currentView(now), at)),
+      label: "Node colour",
+      defaultTitle: "The node type's colour",
+      swatches,
+      current: sharedColour(now.appearance, now.selection.nodes),
+      onPick: (colour) => act({ type: "selection/colour", colour }),
+      isCancel: (key) => matchKey(keyPress(key), keymap) === "cancel",
+      onClose: () => widgetClosed(opened),
+    });
+    return palette.close;
+  }
+
+  /** The node shape palette (ADR 0034) at `at` (network space); a pick shapes the selection as it is then. */
+  function openShapes(opened: ShownOverlay, at: Point): () => void {
+    const now = state();
+    const swatches = NODE_SHAPES.map((shape): PaletteSwatch => ({ value: shape, title: SHAPE_LABELS[shape], paint: (cell) => drawShapePreview(cell, shape) }));
+    const palette = openSwatchPalette({
+      container: element,
+      at: inElement(toScreen(currentView(now), at)),
+      label: "Node shape",
+      defaultTitle: "The node type's shape",
+      swatches,
+      columns: NODE_SHAPES.length,
+      className: "ln-shape-palette",
+      current: sharedShape(now.appearance, now.selection.nodes),
+      onPick: (shape) => act({ type: "selection/shape", shape: isNodeShape(shape) ? shape : null }),
+      isCancel: (key) => matchKey(keyPress(key), keymap) === "cancel",
+      onClose: () => widgetClosed(opened),
+    });
+    return palette.close;
   }
 
   /**
@@ -859,4 +917,17 @@ function modeOf(hold: HoldAction | null): PointerMode | undefined {
   if (hold === "knife") return "knife";
   if (hold === "wireStroke") return "wire-stroke";
   return undefined;
+}
+
+/** Draws `shape` in a palette cell: its outline at the size of a small node. */
+function drawShapePreview(cell: HTMLElement, shape: NodeShape): void {
+  const namespace = "http://www.w3.org/2000/svg";
+  const svg = cell.ownerDocument.createElementNS(namespace, "svg");
+  svg.setAttribute("width", "42");
+  svg.setAttribute("height", "18");
+  svg.setAttribute("viewBox", "0 0 42 18");
+  const path = cell.ownerDocument.createElementNS(namespace, "path");
+  path.setAttribute("d", outlineSvgPath(shapeOutline(shape, { x: 0.5, y: 0.5, width: 41, height: 17 })));
+  svg.append(path);
+  cell.append(svg);
 }

@@ -36,6 +36,7 @@ describe("createEditorStore", () => {
     expect(editorStore.getData()).toEqual({
       layout: editorStore.getState().layout,
       boxes: {},
+      appearance: {},
       navigation: { network: "/", views: {} },
     });
   });

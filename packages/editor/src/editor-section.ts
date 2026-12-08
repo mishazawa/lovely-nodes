@@ -2,28 +2,33 @@ import { ROOT, type Graph, type Path } from "@lovely-nodes/core";
 import type { BoxesAndNotes, NetworkBox, NetworkBoxesAndNotes, StickyNote } from "./boxes-notes.js";
 import type { Point, Rect } from "./geometry.js";
 import type { Layout } from "./layout.js";
+import { fitAppearances, type Appearances, type NodeAppearance } from "./node-appearance.js";
+import { isNodeShape } from "./node-shape.js";
 import { START_NAVIGATION, isNetwork, nearestNetwork, type Navigation, type ViewTransform } from "./navigation.js";
 import { MAX_SCALE, MIN_SCALE } from "./view.js";
 
 /**
  * The editor's data for one graph (ADR 0015): node positions, network boxes and
- * sticky notes, the current network and the view of every network seen. It is
+ * sticky notes, node colours and shapes (ADR 0033, ADR 0034), the current network and the view of every network seen. It is
  * the `editor` section of a scene file; core never reads it.
  */
 export type EditorData = {
   readonly layout: Layout;
   readonly boxes: BoxesAndNotes;
+  /** Node colours and shapes by path (ADR 0033, ADR 0034); none when left out. */
+  readonly appearance?: Appearances;
   readonly navigation: Navigation;
 };
 
-export const EMPTY_EDITOR_DATA: EditorData = { layout: {}, boxes: {}, navigation: START_NAVIGATION };
+export const EMPTY_EDITOR_DATA: EditorData = { layout: {}, boxes: {}, appearance: {}, navigation: START_NAVIGATION };
 
 /**
  * The editor section's own version, independent of core's format version.
  * 1 held one view; 2 added the current network and per-network views (both were
- * the playground's stored editor state); 3 added boxes and notes.
+ * the playground's stored editor state); 3 added boxes and notes; 4 added node
+ * appearances (colours, ADR 0033, and shapes, ADR 0034).
  */
-export const EDITOR_SECTION_VERSION = 3;
+export const EDITOR_SECTION_VERSION = 4;
 
 /** The stored boxes and notes of one network, as `NetworkBoxesAndNotes`. */
 export type NetworkItemsDocument = {
@@ -39,6 +44,8 @@ export type EditorSection = {
   readonly views: Readonly<Record<Path, ViewTransform>>;
   readonly positions: Readonly<Record<Path, Point>>;
   readonly boxes: Readonly<Record<Path, NetworkItemsDocument>>;
+  /** Per node path, how the user made it look; nodes left as their type says are absent. */
+  readonly appearance: Readonly<Record<Path, NodeAppearance>>;
 };
 
 /** Why an editor section could not be read; the graph beside it is unaffected. */
@@ -61,6 +68,7 @@ export type EditorSectionMigration = (section: Readonly<Record<string, unknown>>
 export const EDITOR_SECTION_MIGRATIONS: readonly EditorSectionMigration[] = [
   migrate1to2,
   migrate2to3,
+  migrate3to4,
 ];
 
 /** Version 1 held one view, of the network it names; it becomes that network's view. */
@@ -77,8 +85,13 @@ function migrate2to3(section: Readonly<Record<string, unknown>>): Record<string,
   return { ...section, version: 3, boxes: {} };
 }
 
+/** Version 4 added node appearances (ADR 0033); older sections have none. */
+function migrate3to4(section: Readonly<Record<string, unknown>>): Record<string, unknown> {
+  return { ...section, version: 4, appearance: {} };
+}
+
 /**
- * `data` cut down to `graph`: positions of nodes, views and boxes of networks,
+ * `data` cut down to `graph`: positions and appearances of nodes, views and boxes of networks,
  * and memberships of nodes that are not in the graph are dropped, and a current
  * network that is gone becomes its nearest existing ancestor. The editor keeps
  * stale entries for undo; a saved or loaded scene has no history to need them.
@@ -101,7 +114,8 @@ export function fitEditorData(data: EditorData, graph: Graph): EditorData {
     }
     boxes[network] = { ...items, members };
   }
-  return { layout, boxes, navigation: { network: nearestNetwork(graph, data.navigation.network), views } };
+  const appearance = fitAppearances(data.appearance ?? {}, graph);
+  return { layout, boxes, appearance, navigation: { network: nearestNetwork(graph, data.navigation.network), views } };
 }
 
 /** The `editor` section to save beside `graph` (format v1 JSON) in a scene file. */
@@ -122,7 +136,21 @@ export function saveEditorSection(data: EditorData, graph: Graph): EditorSection
     const items = fitted.boxes[network];
     if (items !== undefined) boxes[network] = saveNetworkItems(items);
   }
-  return { version: EDITOR_SECTION_VERSION, network: fitted.navigation.network, views, positions, boxes };
+  const appearance: Record<Path, NodeAppearance> = {};
+  const fittedAppearance = fitted.appearance ?? {};
+  for (const path of sortedKeys(fittedAppearance)) {
+    const stored = fittedAppearance[path];
+    if (stored !== undefined) appearance[path] = saveAppearance(stored);
+  }
+  return { version: EDITOR_SECTION_VERSION, network: fitted.navigation.network, views, positions, boxes, appearance };
+}
+
+/** One node's appearance as written: its fields in a fixed order. */
+function saveAppearance(appearance: NodeAppearance): NodeAppearance {
+  return {
+    ...(appearance.colour === undefined ? {} : { colour: appearance.colour }),
+    ...(appearance.shape === undefined ? {} : { shape: appearance.shape }),
+  };
 }
 
 function saveNetworkItems(items: NetworkBoxesAndNotes): NetworkItemsDocument {
@@ -174,6 +202,7 @@ export function parseEditorSection(value: unknown): EditorSectionResult {
     data: {
       layout: readPositions(section["positions"]),
       boxes: readBoxesAndNotes(section["boxes"]),
+      appearance: readAppearances(section["appearance"]),
       navigation: { network: isPath(network) ? network : ROOT, views: readViews(section["views"]) },
     },
   };
@@ -208,6 +237,23 @@ function readPositions(value: unknown): Layout {
     if (point !== null) layout[path] = point;
   }
   return layout;
+}
+
+/** Node appearances; a field of the wrong kind is dropped, and an entry left with none. */
+function readAppearances(value: unknown): Appearances {
+  const appearances: Record<Path, NodeAppearance> = {};
+  if (!isRecord(value)) return appearances;
+  for (const [path, stored] of Object.entries(value)) {
+    if (!isPath(path) || !isRecord(stored)) continue;
+    const colour = stored["colour"];
+    const shape = stored["shape"];
+    const appearance: NodeAppearance = {
+      ...(typeof colour === "string" && colour !== "" ? { colour } : {}),
+      ...(isNodeShape(shape) ? { shape } : {}),
+    };
+    if (Object.keys(appearance).length > 0) appearances[path] = appearance;
+  }
+  return appearances;
 }
 
 function readPoint(value: unknown): Point | null {

@@ -30,6 +30,7 @@ export type {
   InputPort,
   MultiInputPort,
   NodeType,
+  NodeShape,
   NodeTypeRef,
   NodeTypeRegistry,
   OutputPort,

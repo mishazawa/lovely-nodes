@@ -5,7 +5,7 @@ import type { Point, Rect } from "./geometry.js";
  * The area drawn behind a block (ADR 0030, Houdini's blob): a convex outline
  * around the boxes of its begin, metas, body and end, each grown by
  * `BLOCK_PADDING`. The drawer rounds its corners (`BLOCK_RADIUS`) and fills it
- * in the block's colour (`--ln-block`). Never a hit region.
+ * in the block's colour: its end's node colour (ADR 0033), else `--ln-block`. Never a hit region.
  */
 export type SceneBlock = {
   /** The block's end, which names it. */
@@ -14,6 +14,8 @@ export type SceneBlock = {
   readonly outline: readonly Point[];
   /** The outline's bounding box, for culling. */
   readonly bounds: Rect;
+  /** The end's node colour (its own or its type's, ADR 0033), or null for `--ln-block`. */
+  readonly colour: string | null;
 };
 
 /** How far the area reaches past each member's box, in network units. */
@@ -25,7 +27,8 @@ export const BLOCK_RADIUS = 12;
 /**
  * The areas of the blocks of `network` (core's `blocksOf`), one per block with
  * at least one member drawn; `boxOf` gives a drawn node's box (undefined for a
- * node not drawn: no position, hidden in a collapsed network box). Nested and
+ * node not drawn: no position, hidden in a collapsed network box) and `colourOf`
+ * a node's colour (null for none), read for each end. Nested and
  * parallel blocks give overlapping areas. Linear in the members, plus the sort
  * of each hull.
  */
@@ -34,6 +37,7 @@ export function blockAreas(
   types: NodeTypeRegistry,
   network: Path,
   boxOf: (path: Path) => Rect | undefined,
+  colourOf: (path: Path) => string | null = () => null,
 ): SceneBlock[] {
   const areas: SceneBlock[] = [];
   for (const block of blocksOf(graph, network, types)) {
@@ -44,7 +48,7 @@ export function blockAreas(
     }
     if (corners.length === 0) continue;
     const outline = convexHull(corners);
-    areas.push({ end: block.end, outline, bounds: boundsOfPoints(outline) });
+    areas.push({ end: block.end, outline, bounds: boundsOfPoints(outline), colour: colourOf(block.end) });
   }
   return areas;
 }

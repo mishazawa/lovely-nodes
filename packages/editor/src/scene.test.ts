@@ -35,6 +35,24 @@ describe("scene", () => {
     expect(f?.displayFlag).toEqual({ x: NODE_WIDTH - FLAG_WIDTH, y: 100, width: FLAG_WIDTH, height: NODE_HEIGHT });
   });
 
+  it("colours a node with its own colour, else its type's, else none; a changed colour rebuilds only that node (ADR 0033)", () => {
+    const coloured = createRegistry(Object.values(types).map((each) => (each.type === "test::source::v1" ? { ...each, colour: "#35587f" } : each)));
+    const first = input({ graph: chain, layout: chainLayout, types: coloured });
+    const before = scene(first);
+    expect(before.nodes.map((n) => [n.path, n.colour])).toEqual([
+      ["/f", null],
+      ["/src", "#35587f"],
+    ]);
+    const second = { ...first, appearance: { "/f": { colour: "#7a3b3b" } } };
+    const after = scene(second, { input: first, scene: before });
+    expect(after.nodes.map((n) => [n.path, n.colour])).toEqual([
+      ["/f", "#7a3b3b"],
+      ["/src", "#35587f"],
+    ]);
+    expect(after.nodes[1]).toBe(before.nodes[1]);
+    expect(after).toEqual(scene(second));
+  });
+
   it("gives each node its type's icon id, and none to a type without one or an unknown type (ADR 0032)", () => {
     const withIcon = createRegistry([...Object.values(types).map((each) => (each.type === "test::filter::v1" ? { ...each, icon: "funnel" } : each))]);
     const graph = graphOf({ "/src": node("source"), "/f": node("filter", { display: true }), "/x": node("gone") }, [wire("/src", "/f")]);
