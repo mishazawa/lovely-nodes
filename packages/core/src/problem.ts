@@ -57,4 +57,37 @@ export type Problem =
       readonly reason: "no-node" | "no-parm" | "above-root";
     }
   /** `parm` is in a parm-to-parm reference cycle, a self-reference included (`referenceCycles`). */
-  | { readonly type: "reference-cycle"; readonly path: Path; readonly parm: string; readonly cycle: readonly ParmAddress[] };
+  | { readonly type: "reference-cycle"; readonly path: Path; readonly parm: string; readonly cycle: readonly ParmAddress[] }
+  /**
+   * A `node` parm whose non-empty plain path names no node (ADR 0029): `value` is the path
+   * as written, `target` the absolute node path it resolves to, null above the root.
+   */
+  | {
+      readonly type: "broken-node-path";
+      readonly path: Path;
+      readonly parm: string;
+      readonly value: string;
+      readonly target: Path | null;
+      readonly reason: "above-root" | "no-node";
+    }
+  /**
+   * A block `begin` or `meta` whose link parm `parm` does not name an `end` of its own
+   * network (ADR 0029): an expression, empty, naming no node (or climbing above the
+   * root), naming a node that is not an end, or one in another network. `target` is the
+   * absolute path the link resolves to, null for an expression, an empty link or one
+   * above the root.
+   */
+  | {
+      readonly type: "block-link";
+      readonly path: Path;
+      readonly parm: string;
+      readonly target: Path | null;
+      readonly reason: BlockLinkProblem;
+    }
+  /** A block `end` that no `begin` of its network names, or several do (`count`). */
+  | { readonly type: "block-begin-count"; readonly path: Path; readonly count: number }
+  /** A block `begin` or `meta` that does not reach its `end` along wires. */
+  | { readonly type: "block-order"; readonly path: Path; readonly end: Path };
+
+/** Why a block link names no `end` of its own network (`block-link`). */
+export type BlockLinkProblem = "expression" | "empty" | "no-node" | "not-end" | "other-network";

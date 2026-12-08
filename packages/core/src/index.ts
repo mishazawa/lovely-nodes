@@ -28,6 +28,7 @@ export type {
   NodeTypeRef,
   NodeTypeRegistry,
   OutputPort,
+  BlockRole,
   ParmKind,
   ParmTemplate,
   ValueParmKind,
@@ -45,6 +46,11 @@ export type { ReferenceTarget } from "./resolve-reference-path.js";
 export { rewriteReferences } from "./rewrite-references.js";
 export type { ReferenceMoves } from "./rewrite-references.js";
 export { referencesHeldBy, referencesInto } from "./reference-index.js";
+export { nodePathBetween, resolveNodePath, rewriteNodePath } from "./node-path.js";
+export { nodePathsHeldBy, nodePathsInto } from "./node-path-index.js";
+export type { HeldNodePath, IncomingNodePath } from "./node-path-index.js";
+export { blockLinkOf, blockRoleOf, blocksOf } from "./blocks.js";
+export type { Block, BlockLink } from "./blocks.js";
 export { referenceCycles } from "./reference-cycles.js";
 export type { ParmAddress, ReferenceCycles } from "./reference-cycles.js";
 export type { HeldReference, IncomingReference } from "./reference-index.js";
@@ -67,7 +73,7 @@ export {
 } from "./subnet.js";
 export { DOT_TYPE, dotNodeType, isDot } from "./dot.js";
 export { displayHolder } from "./display.js";
-export type { Problem } from "./problem.js";
+export type { BlockLinkProblem, Problem } from "./problem.js";
 export { acceptsPortType, validate } from "./validate.js";
 export type { ValidateOptions } from "./validate.js";
 export { wireInto, wiresFrom, wiresInto } from "./wires.js";

@@ -1,6 +1,6 @@
 # 0029: Blocks (begin, end, meta) and `node` parms
 
-Status: accepted 2026-12-08; not built.
+Status: accepted 2026-12-08; core built (`node` parms, rewriting, validation, `blocksOf`, `splits-block`) with the Parameter panel's text field and the problem texts; the editor's node tools and block areas and the ffmpeg unrolling not yet.
 
 ## Context
 

@@ -1,6 +1,7 @@
 import { displayHolder } from "./display.js";
 import { isDot } from "./dot.js";
 import type { Graph, InputRef, OutputRef } from "./graph.js";
+import { getNodeType, type NodeTypeRegistry } from "./node-type.js";
 import { parentOf, type Path } from "./path.js";
 import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, isSubnet, subnetOutputNode } from "./subnet.js";
 import { wireInto } from "./wires.js";
@@ -32,13 +33,14 @@ export function sourceThroughSubnets(graph: Graph, ref: OutputRef): OutputRef | 
 /**
  * The output whose type a consumer of `ref` really receives: like `sourceThroughSubnets`,
  * but a bypassed node of any kind is passed through to what reaches its input 0 (ADR
- * 0016). Undefined when that leads to nothing.
+ * 0016). With `types`, so is an output typed `*` of a block `begin` or `end` (ADR 0029),
+ * so one begin and end pair serves every port type. Undefined when that leads to nothing.
  */
-export function forwardedSource(graph: Graph, ref: OutputRef): OutputRef | undefined {
-  return resolveOutput(graph, ref, true);
+export function forwardedSource(graph: Graph, ref: OutputRef, types?: NodeTypeRegistry): OutputRef | undefined {
+  return resolveOutput(graph, ref, true, types);
 }
 
-function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean): OutputRef | undefined {
+function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean, types?: NodeTypeRegistry): OutputRef | undefined {
   const visited = new Set<string>();
   let ref: OutputRef | undefined = start;
   while (ref !== undefined) {
@@ -56,6 +58,8 @@ function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean): O
       ref = subnetOutputSource(graph, ref);
     } else if (node.type === SUBNET_INPUT_TYPE) {
       ref = subnetInputSource(graph, ref.node, node.parms["input"]);
+    } else if (types !== undefined && forwardsStar(types, node.type, ref.output)) {
+      ref = sourceInto(graph, { node: ref.node, input: 0 });
     } else if (node.type === SUBNET_OUTPUT_TYPE) {
       // It has no outputs: reached only as a display node standing for its subnet's output 0.
       return undefined;
@@ -64,6 +68,14 @@ function resolveOutput(graph: Graph, start: OutputRef, followBypass: boolean): O
     }
   }
   return undefined;
+}
+
+/** Whether output `output` of a node of type `type` is a block begin's or end's `*` output. */
+function forwardsStar(types: NodeTypeRegistry, type: string, output: number): boolean {
+  const nodeType = getNodeType(types, type);
+  const role = nodeType?.block?.role;
+  if (role !== "begin" && role !== "end") return false;
+  return nodeType?.outputs[output]?.type === "*";
 }
 
 function sourceInto(graph: Graph, to: InputRef): OutputRef | undefined {

@@ -31,11 +31,15 @@ export type OutputPort = {
   readonly help?: string;
 };
 
-/** The kinds of parm: the five that hold a value, and `button`, which holds none. */
+/** The kinds of parm: the six that hold a value, and `button`, which holds none. */
 export type ParmKind = ValueParmKind | "button";
 
-/** The kinds of parm that hold a value in the graph. */
-export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu";
+/**
+ * The kinds of parm that hold a value in the graph. A `node` parm holds a path to a
+ * node (ADR 0029), relative to the holder (`../end1`) or absolute (`/net/end1`), as a
+ * plain string; `""` names no node.
+ */
+export type ValueParmKind = "int" | "float" | "string" | "toggle" | "menu" | "node";
 
 /** How a pick from a `string` parm's host-supplied menu changes its text (ADR 0027). */
 export type StringMenuMode = "replace" | "toggle";
@@ -94,6 +98,14 @@ export function holdsValue(template: ParmTemplate): template is ValueParmTemplat
   return template.type !== "button";
 }
 
+/**
+ * A node type's role in a block (ADR 0029): a `begin` or `meta` names its block's
+ * `end` through `link`, one of its own `node` parms.
+ */
+export type BlockRole =
+  | { readonly role: "begin" | "meta"; readonly link: string }
+  | { readonly role: "end" };
+
 /** The schema an adapter registers for a kind of node. */
 export type NodeType = {
   readonly type: NodeTypeRef;
@@ -115,6 +127,12 @@ export type NodeType = {
   /** How many leading fixed inputs are required; defaults to all of them. The multi-input has its own `min`. */
   readonly minInputs?: number;
   readonly parms: readonly ParmTemplate[];
+  /**
+   * The node's role in a block (ADR 0029), Houdini's Block Begin / Block End. Core
+   * checks the structure (`validate`) and gives the members (`blocksOf`); what a block
+   * means is the adapter's.
+   */
+  readonly block?: BlockRole;
 };
 
 /** Immutable lookup of node types by reference. */

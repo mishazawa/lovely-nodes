@@ -11,6 +11,9 @@ describe("isValueOfKind", () => {
     expect(isValueOfKind("x", "string")).toBe(true);
     expect(isValueOfKind("clock", "menu")).toBe(true);
     expect(isValueOfKind(1, "menu")).toBe(false);
+    expect(isValueOfKind("../end1", "node")).toBe(true);
+    expect(isValueOfKind("", "node")).toBe(true);
+    expect(isValueOfKind(1, "node")).toBe(false);
     expect(isValueOfKind(true, "toggle")).toBe(true);
     expect(isValueOfKind("true", "toggle")).toBe(false);
     expect(isValueOfKind(true, "button")).toBe(false);

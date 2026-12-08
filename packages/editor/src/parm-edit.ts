@@ -95,7 +95,7 @@ function hasWireInto(graph: Graph, path: Path, input: number): boolean {
  *   that value (`plainParmValue`); any other text is an expression `{ expr }`
  *   of the trimmed text, so `(ch ../box1/sizey) * 2` typed into a float field
  *   is stored as an expression. A toggle's box gives its checked state.
- * - `string`: the text itself, except text wholly wrapped in backticks,
+ * - `string` and `node` (a node path, ADR 0029): the text itself, except text wholly wrapped in backticks,
  *   `` `(ch ../box1/name)` ``, which is the expression between them. A leading
  *   backslash escapes that: `` \`text` `` is the literal `` `text` `` (one
  *   backslash is removed, so `parmFieldText` can show any literal).
@@ -105,7 +105,7 @@ function hasWireInto(graph: Graph, path: Path, input: number): boolean {
 export function parseParmInput(template: ParmTemplate, input: string | boolean): ParmValue | null {
   if (typeof input === "boolean") return template.type === "toggle" ? input : null;
   if (template.type === "button") return null;
-  if (template.type === "string") return parseStringInput(input);
+  if (template.type === "string" || template.type === "node") return parseStringInput(input);
   const plain = plainParmValue(template, input);
   if (plain !== null) return plain;
   const text = input.trim();
@@ -116,11 +116,12 @@ export function parseParmInput(template: ParmTemplate, input: string | boolean):
  * The plain value of the parm's kind that `text` means, or null when it is
  * none: an integer for `int` (rounded), a finite number for `float`, one of the
  * menu's tokens for `menu`, `1` / `true` / `on` or `0` / `false` / `off` for a
- * `toggle`, the text itself for `string`.
+ * `toggle`, the text itself for `string` and `node`.
  */
 export function plainParmValue(template: ParmTemplate, text: string): ParmValue | null {
   switch (template.type) {
     case "string":
+    case "node":
       return text;
     case "menu": {
       const token = text.trim();
@@ -150,9 +151,10 @@ export function plainParmValue(template: ParmTemplate, text: string): ParmValue 
  * with a backslash added before one that would read as a backticked expression.
  */
 export function parmFieldText(kind: ParmTemplate["type"], value: ParmValue): string {
-  if (isExpression(value)) return kind === "string" ? `\`${value.expr}\`` : value.expr;
+  const textual = kind === "string" || kind === "node";
+  if (isExpression(value)) return textual ? `\`${value.expr}\`` : value.expr;
   if (typeof value === "boolean") return value ? "1" : "0";
-  if (typeof value === "string" && kind === "string" && BACKTICKED.test(value)) return `\\${value}`;
+  if (typeof value === "string" && textual && BACKTICKED.test(value)) return `\\${value}`;
   return String(value);
 }
 

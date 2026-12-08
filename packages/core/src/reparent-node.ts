@@ -4,6 +4,7 @@ import { displaySuccessor, moveDisplayTo, takesDisplayOnArrival } from "./displa
 import type { GraphEvent } from "./event.js";
 import { withFlag } from "./flags.js";
 import type { Graph, GraphNode, Wire } from "./graph.js";
+import type { NodeTypeRegistry } from "./node-type.js";
 import { freeName } from "./naming.js";
 import { nodesIn } from "./network.js";
 import { ROOT, childPath, isValidName, nameOf, parentOf, type Path } from "./path.js";
@@ -13,7 +14,7 @@ import { isSubnet } from "./subnet.js";
 
 /**
  * Moves a node and its subtree into `parent`, re-keying paths and rewriting wires as
- * rename does, and rewriting the parm references the move affects (ADR 0023); a taken
+ * rename does, and rewriting the parm references and `node` parm paths the move affects (ADR 0023, 0029); a taken
  * name gets the lowest free numeric suffix. Refused while the node has wires to nodes
  * outside the moved subtree. The inverse moves back, then sets the old text of every
  * rewritten parm.
@@ -22,7 +23,7 @@ import { isSubnet } from "./subnet.js";
  * empty or held only dots) and the node is not a dot; otherwise it arrives without. When it held display in
  * the network it leaves, display moves there as on delete.
  */
-export function reparentNode(graph: Graph, command: NodeReparent): CommandResult {
+export function reparentNode(graph: Graph, command: NodeReparent, types: NodeTypeRegistry): CommandResult {
   const { path, parent } = command;
   const node = graph.nodes[path];
   if (node === undefined) return refuse({ type: "path-not-found", path });
@@ -51,7 +52,7 @@ export function reparentNode(graph: Graph, command: NodeReparent): CommandResult
   if (newPath === path) return { ok: true, graph, inverse, events: [] };
 
   const rekeyed = rekeySubtree(graph, path, newPath);
-  const references = rewriteMovedReferences(graph.nodes, rekeyed.graph.nodes, path, newPath, rekeyed.renames);
+  const references = rewriteMovedReferences(graph.nodes, rekeyed.graph.nodes, path, newPath, rekeyed.renames, types);
   const events: GraphEvent[] = [{ type: "node:renamed", renames: rekeyed.renames }, ...references.events];
   if (parent === oldParent) {
     inverse.push(...references.inverse);

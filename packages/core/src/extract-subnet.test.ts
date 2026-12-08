@@ -3,8 +3,11 @@ import { applyTransaction } from "./apply-transaction.js";
 import { collapseIntoSubnetCommands } from "./collapse-into-subnet.js";
 import { extractSubnetCommands } from "./extract-subnet.js";
 import type { Graph } from "./graph.js";
+import { createRegistry } from "./node-type.js";
 import type { Path } from "./path.js";
-import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE } from "./subnet.js";
+import { SUBNET_INPUT_TYPE, SUBNET_OUTPUT_TYPE, SUBNET_TYPE, coreNodeTypes } from "./subnet.js";
+import { BEGIN, END, VIDEO, blockGraph, blockNode, blockTypes, blockWire } from "./test/block-types.js";
+import { validate } from "./validate.js";
 import { FILTER, MERGE, SRC, build, connect, create, displayed, types, wireText } from "./test/subnet-graphs.js";
 
 function extract(graph: Graph, path: Path) {
@@ -179,5 +182,28 @@ describe("extractSubnetCommands", () => {
     const graph = wiredSubnet();
     expect(extractSubnetCommands(graph, types, "/nope")).toEqual({ ok: false, error: { type: "path-not-found", path: "/nope" } });
     expect(extractSubnetCommands(graph, types, "/out")).toEqual({ ok: false, error: { type: "not-a-subnet", path: "/out" } });
+  });
+});
+
+describe("extractSubnetCommands and blocks (ADR 0029)", () => {
+  it("extracts a subnet holding a whole block, its links still naming the end", () => {
+    const blockRegistry = createRegistry([...coreNodeTypes, ...blockTypes]);
+    const graph = blockGraph(
+      {
+        "/net": { type: SUBNET_TYPE, parms: { inputs: 1, outputs: 1 }, flags: { display: true } },
+        "/net/src": blockNode(VIDEO),
+        "/net/begin": blockNode(BEGIN, { block: "/net/end" }),
+        "/net/end": blockNode(END),
+        "/end": blockNode(VIDEO),
+      },
+      [blockWire("/net/src", "/net/begin"), blockWire("/net/begin", "/net/end")],
+    );
+    const plan = extractSubnetCommands(graph, blockRegistry, "/net");
+    if (!plan.ok) throw new Error(`unexpected ${plan.error.type}`);
+    const result = applyTransaction(graph, plan.commands, blockRegistry);
+    if (!result.ok) throw new Error(`transaction refused: ${result.error.type}`);
+    // `end` was taken outside, so the end arrives as `end1`; the absolute link follows it.
+    expect(result.graph.nodes["/begin"]?.parms["block"]).toBe("/end1");
+    expect(validate(result.graph, blockRegistry).filter((problem) => problem.type.startsWith("block-"))).toEqual([]);
   });
 });

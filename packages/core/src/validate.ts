@@ -1,7 +1,9 @@
+import { blockLinkOf, blockRoleOf } from "./blocks.js";
 import { effectiveSource, forwardedSource } from "./effective-source.js";
 import { isExpression, type Graph, type GraphNode, type OutputRef } from "./graph.js";
 import { getNodeType, type InputPort, type NodeType, type NodeTypeRegistry, type PortType } from "./node-type.js";
 import { inputPortAt, multiWireCount } from "./multi-input.js";
+import { resolveNodePath } from "./node-path.js";
 import { parentOf, ROOT, type Path } from "./path.js";
 import { portsOf, type NodePorts } from "./ports.js";
 import type { Problem } from "./problem.js";
@@ -10,7 +12,7 @@ import { referenceIndex } from "./reference-index.js";
 import { referenceTargetPath } from "./resolve-reference-path.js";
 import { isSubnet, isSubnetBoundary, subnetPortCounts, SUBNET_INPUT_TYPE, subnetOutputNode } from "./subnet.js";
 import { displayHolder } from "./display.js";
-import { wiresFrom, wiresInto } from "./wires.js";
+import { reaches, wiresFrom, wiresInto } from "./wires.js";
 
 /** Whether an input takes an output of `portType`; `*` accepts anything. */
 export function acceptsPortType(input: InputPort, portType: PortType): boolean {
@@ -19,9 +21,10 @@ export function acceptsPortType(input: InputPort, portType: PortType): boolean {
 
 export type ValidateOptions = {
   /**
-   * The node table parm references are resolved against; `graph.nodes` by default. An
-   * adapter validating part of a graph (a compile's upstream) passes the whole graph's,
-   * so a reference out of the part is not broken and a cycle through the rest is found.
+   * The node table parm references, `node` parm paths and block links are resolved
+   * against; `graph.nodes` by default. An adapter validating part of a graph (a
+   * compile's upstream) passes the whole graph's, so a reference or path out of the part
+   * is not broken and a cycle through the rest is found.
    */
   readonly references?: Readonly<Record<Path, GraphNode>>;
 };
@@ -33,6 +36,7 @@ export type ValidateOptions = {
 export function validate(graph: Graph, types: NodeTypeRegistry, options: ValidateOptions = {}): Problem[] {
   const references = options.references ?? graph.nodes;
   const problems: Problem[] = [];
+  const beginCounts = countBegins(graph, types, references);
   const paths = Object.keys(graph.nodes).sort();
   for (const path of paths) {
     const node = graph.nodes[path];
@@ -44,8 +48,9 @@ export function validate(graph: Graph, types: NodeTypeRegistry, options: Validat
       problems.push(...referenceProblems(references, path));
       continue;
     }
-    problems.push(...parmProblems(path, node, nodeType));
+    problems.push(...parmProblems(references, path, node, nodeType));
     problems.push(...referenceProblems(references, path));
+    problems.push(...blockProblems(graph, types, references, beginCounts, path, nodeType));
     problems.push(...networkProblems(graph, path, node));
     const ports = portsOf(node, types);
     if (ports === undefined) continue;
@@ -61,8 +66,10 @@ export function validate(graph: Graph, types: NodeTypeRegistry, options: Validat
   return problems;
 }
 
-function parmProblems(path: Path, node: GraphNode, nodeType: NodeType): Problem[] {
+function parmProblems(nodes: Readonly<Record<Path, GraphNode>>, path: Path, node: GraphNode, nodeType: NodeType): Problem[] {
   const problems: Problem[] = [];
+  // A block link is checked as one (`block-link`), not as a plain path.
+  const link = nodeType.block !== undefined && nodeType.block.role !== "end" ? nodeType.block.link : undefined;
   for (const [parm, value] of Object.entries(node.parms)) {
     const template = nodeType.parms.find((candidate) => candidate.name === parm);
     if (template === undefined) {
@@ -70,7 +77,14 @@ function parmProblems(path: Path, node: GraphNode, nodeType: NodeType): Problem[
       continue;
     }
     // An expression's value is the adapter's business (ADR 0023): nothing to check here.
-    if (isExpression(value) || template.type !== "menu") continue;
+    if (isExpression(value)) continue;
+    if (template.type === "node" && parm !== link && typeof value === "string" && value !== "") {
+      const target = resolveNodePath(path, value);
+      if (target === null) problems.push({ type: "broken-node-path", path, parm, value, target, reason: "above-root" });
+      else if (!Object.hasOwn(nodes, target)) problems.push({ type: "broken-node-path", path, parm, value, target, reason: "no-node" });
+      continue;
+    }
+    if (template.type !== "menu") continue;
     const menuItems = template.menuItems ?? [];
     if (typeof value !== "string" || !menuItems.includes(value)) {
       problems.push({ type: "invalid-menu-token", path, parm, value, menuItems });
@@ -104,6 +118,48 @@ function referenceProblems(nodes: Readonly<Record<Path, GraphNode>>, path: Path)
     if (cycle !== undefined) problems.push({ type: "reference-cycle", path, parm, cycle });
   }
   return problems;
+}
+
+/**
+ * How many `begin`s of the graph name each `end` of their own network (ADR 0029), links
+ * read in `nodes`.
+ */
+function countBegins(graph: Graph, types: NodeTypeRegistry, nodes: Readonly<Record<Path, GraphNode>>): Map<Path, number> {
+  const counts = new Map<Path, number>();
+  for (const path of Object.keys(graph.nodes)) {
+    if (blockRoleOf(graph.nodes[path], types)?.role !== "begin") continue;
+    const link = blockLinkOf(nodes, types, path);
+    if (link?.ok === true) counts.set(link.end, (counts.get(link.end) ?? 0) + 1);
+  }
+  return counts;
+}
+
+/**
+ * The block problems of the node at `path` (ADR 0029): on an `end`, the number of
+ * begins naming it when it is not one; on a `begin` or `meta`, a link that names no end
+ * of its network, else an end it does not reach along wires. The order is checked only
+ * against an end in `graph` itself: one only in `nodes` is outside the part validated.
+ */
+function blockProblems(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  nodes: Readonly<Record<Path, GraphNode>>,
+  beginCounts: ReadonlyMap<Path, number>,
+  path: Path,
+  nodeType: NodeType,
+): Problem[] {
+  if (nodeType.block === undefined) return [];
+  if (nodeType.block.role === "end") {
+    const count = beginCounts.get(path) ?? 0;
+    return count === 1 ? [] : [{ type: "block-begin-count", path, count }];
+  }
+  const link = blockLinkOf(nodes, types, path);
+  if (link === undefined) return [];
+  if (!link.ok) return [{ type: "block-link", path, parm: link.parm, target: link.target, reason: link.reason }];
+  if (Object.hasOwn(graph.nodes, link.end) && !reaches(graph.wires, path, link.end)) {
+    return [{ type: "block-order", path, end: link.end }];
+  }
+  return [];
 }
 
 /**
@@ -208,11 +264,11 @@ function emptyInputProblems(graph: Graph, path: Path, ports: NodePorts): Problem
 
 /**
  * The type a consumer of an output really receives: the declared type of the output it
- * stands for once subnet boundaries, dots and bypassed nodes are passed through (ADR
- * 0012, 0016); undefined when its node, type or port is unknown or the way leads to nothing.
+ * stands for once subnet boundaries, dots, bypassed nodes and the `*` outputs of block
+ * begins and ends are passed through (ADR 0012, 0016, 0029); undefined when its node, type or port is unknown or the way leads to nothing.
  */
 function outputTypeOf(graph: Graph, types: NodeTypeRegistry, start: OutputRef): PortType | undefined {
-  const ref = forwardedSource(graph, start);
+  const ref = forwardedSource(graph, start, types);
   if (ref === undefined) return undefined;
   const node = graph.nodes[ref.node];
   if (node === undefined) return undefined;
