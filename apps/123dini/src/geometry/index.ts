@@ -38,6 +38,18 @@ export {
   primVertexPoint,
   vertexPrimitiveIndex,
 } from "./topology.js";
+export { listItem, listItems, listLength, pointNeighbourLists, pointPrimitiveLists, pointVertexLists } from "./pointLists.js";
+export type { ElementLists } from "./pointLists.js";
+export {
+  halfEdgeIndex,
+  hedgeDstPoint,
+  hedgeDstVertex,
+  hedgeNext,
+  hedgePrev,
+  hedgeSrcPoint,
+  isHalfEdge,
+} from "./halfEdges.js";
+export type { HalfEdgeIndex } from "./halfEdges.js";
 export {
   cubeFixture,
   FIXTURE_NAMES,

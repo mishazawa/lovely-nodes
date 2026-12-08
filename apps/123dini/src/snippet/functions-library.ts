@@ -22,14 +22,16 @@
 import { CORE_FUNCTIONS } from "./functions-core.js";
 import { functionTable, type FunctionEntry, type FunctionTable } from "./functions.js";
 import { geometryFunctions } from "./functions-geometry.js";
+import { hedgeFunctions } from "./functions-hedge.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
+import { topologyFunctions } from "./functions-topology.js";
 
 /** Functions that need nothing but their arguments. */
 const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions()];
 
 /** Every function of a snippet. */
-export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions()]);
+export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions(), ...topologyFunctions(), ...hedgeFunctions()]);
 
 /** Every function of a parm expression: there is no geometry to read or change. */
 export const EXPRESSION_FUNCTIONS: FunctionTable = functionTable(PURE);
