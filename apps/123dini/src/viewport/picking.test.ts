@@ -14,7 +14,6 @@ import {
   primitivesInRect,
   projectPoints,
   screenView,
-  viewProjection,
 } from "./picking.js";
 
 /** Looking straight down -Z at the origin from distance 5. */

@@ -15,7 +15,7 @@ export type PointQuery = {
   /** At most this many points, the nearest; `Infinity` for no limit; below 1 finds nothing. */
   readonly maxPoints: number;
   /** When given, only points whose entry is non-zero are found. */
-  readonly accept?: Uint8Array;
+  readonly accept?: Uint8Array | undefined;
 };
 
 /**

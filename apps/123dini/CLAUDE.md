@@ -24,7 +24,7 @@ Done means green: `npm test` and `npm run typecheck` both pass, locally and in C
 
 ## Stack
 
-- TypeScript `strict: true` with `noUncheckedIndexedAccess`, ES modules, `NodeNext` resolution: relative imports use `.js` extensions. Vite for the app, Vitest for tests (`environment: "node"`).
+- TypeScript `strict: true` with `noUncheckedIndexedAccess`, `exactOptionalPropertyTypes`, `noUnusedLocals`, `noUnusedParameters` (prefix an unused one with `_`), `noImplicitOverride` and `noFallthroughCasesInSwitch` (in place of a linter), ES modules, `NodeNext` resolution: relative imports use `.js` extensions. Vite for the app, Vitest for tests (`environment: "node"`).
 - One package, layers as folders under `src/` (geometry, snippet, operations, cook, adapter, viewport, app). Each layer's public API is its `index.ts`; another layer imports it only through that file. `src/layers.test.ts` enforces which layer may import which; `tsconfig.headless.json` type-checks geometry, snippet, operations, cook and adapter with lib `ES2022` only, so DOM or WebGL there fails `npm run typecheck`.
 - **lovely-nodes comes from npm** (`@lovely-nodes/core` and `@lovely-nodes/editor`, `^0.5.2`), used from their published `dist/`. A newer release is taken with `npm install @lovely-nodes/core@^<version> @lovely-nodes/editor@^<version>`; [ADR 0001](docs/adr/0001-foundations.md), "Depending on lovely-nodes", has the history.
 - **Never change lovely-nodes from this repo.** It knows nothing about geometry and must stay that way. If something is missing there, stop and tell the developer what and why.
