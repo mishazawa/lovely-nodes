@@ -1,6 +1,6 @@
 import { describe, expect, it } from "vitest";
 import { cubeFixture, emptyGeometry, geometryFromArrays, gridFixture, linePointsFixture, quadFixture } from "../geometry/index.js";
-import { meshBuffers, polygonNormal } from "./meshBuffers.js";
+import { highlightBuffers, meshBuffers } from "./meshBuffers.js";
 
 /** The `xyz` triples of a flat array, as plain arrays. */
 function triples(values: Float32Array): number[][] {
@@ -8,22 +8,6 @@ function triples(values: Float32Array): number[][] {
   for (let i = 0; i < values.length; i += 3) out.push([values[i] as number, values[i + 1] as number, values[i + 2] as number]);
   return out;
 }
-
-describe("polygonNormal", () => {
-  it("follows the counter-clockwise winding (right-hand rule)", () => {
-    const quad = quadFixture();
-    const p = quad.points.attributes.get("P");
-    if (p === undefined || p.type === "string") throw new Error("no P");
-    expect(polygonNormal(p.values as Float32Array, quad.vertexPoint, 0, 4)).toEqual([0, 1, 0]);
-  });
-
-  it("is zero for a degenerate polygon", () => {
-    const flat = geometryFromArrays({ points: [[0, 0, 0], [1, 0, 0], [2, 0, 0]], polygons: [[0, 1, 2]] });
-    const p = flat.points.attributes.get("P");
-    if (p === undefined || p.type === "string") throw new Error("no P");
-    expect(polygonNormal(p.values as Float32Array, flat.vertexPoint, 0, 3)).toEqual([0, 0, 0]);
-  });
-});
 
 describe("meshBuffers", () => {
   it("fans a quad into two triangles with one flat normal", () => {
@@ -85,5 +69,19 @@ describe("meshBuffers", () => {
     const before = Array.from((cube.points.attributes.get("P") as { values: Float32Array }).values);
     meshBuffers(cube);
     expect(Array.from((cube.points.attributes.get("P") as { values: Float32Array }).values)).toEqual(before);
+  });
+});
+
+describe("highlightBuffers", () => {
+  it("triangulates the selected primitives and skips numbers past the end", () => {
+    const cube = cubeFixture();
+    const highlight = highlightBuffers(cube, "primitive", [0, 2, 99]);
+    expect(highlight.trianglePositions.length).toBe(2 * 2 * 3 * 3);
+    expect(highlight.pointPositions.length).toBe(0);
+  });
+
+  it("gives the positions of the selected points", () => {
+    const highlight = highlightBuffers(quadFixture(), "point", [1, 7]);
+    expect(Array.from(highlight.pointPositions)).toEqual([-0.5, 0, 0.5]);
   });
 });

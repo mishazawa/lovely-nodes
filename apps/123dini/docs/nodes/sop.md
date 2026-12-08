@@ -5,10 +5,12 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | Node | Name | Tab | What it does |
 |---|---|---|---|
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
+| [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
+| [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
@@ -34,8 +36,32 @@ Runs a snippet of VEX-compatible code over every point, vertex or primitive of t
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
+| Group | `group` | string | (empty) | Which elements of the Run Over class the snippet runs for: group names, globs, numbers and ranges, `^` to exclude. Empty: every element. The others keep their values. |
 | Run Over | `class` | menu | `points` | Which elements the snippet runs once for: every point, vertex or primitive of the first input, or the detail once. `@name` reads and writes that class. One of `detail` (Detail (only once)), `primitives` (Primitives), `points` (Points), `vertices` (Vertices). |
 | Snippet | `snippet` | string | `@P.y += 0.1;` | The snippet to run, in the VEX-compatible snippet language. `@P` is the current element's position, `@ptnum` its number; `ch("name")` reads a parm of this node. |
+
+## Blast
+
+`sop::blast::v1` · new nodes are named `blast1`, `blast2`, … · Tab finds it by `blast`, `delete`, `remove`
+
+Deletes the points or primitives Group names, or with Delete Non Selected everything else. A primitive left with no vertices goes too.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | What to delete: group names, globs, numbers and ranges, `^` to exclude. Empty deletes nothing (everything with Delete Non Selected). |
+| Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
+| Delete Non Selected | `negate` | toggle | `false` | Keep what Group names and delete the rest. |
+| Delete Unused Points | `removeunused` | toggle | `true` | When deleting primitives, also delete the points only they used. Points no primitive used before stay. |
 
 ## Box
 
@@ -80,6 +106,7 @@ Puts a copy of the first input on every point of the second. Copies are scaled b
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
+| Target Points | `targetgroup` | string | (empty) | Which points of the second input get a copy: point group names, globs, numbers and ranges, `^` to exclude. Empty: every point. |
 | Transform Using Target Point Orientations | `transform` | toggle | `true` | On: copies are scaled and turned by pscale, scale, orient, N and up. Off: copies are only moved to P. |
 
 ## File Cache
@@ -128,6 +155,44 @@ Creates a flat grid of points joined by four-sided polygons. With fewer than 2 r
 | Center Z | `tz` | float | `0` | Where the middle of the grid is. |
 | Rows | `rows` | int | `10` | Points along the second axis, at least 1. |
 | Columns | `cols` | int | `10` | Points along the first axis, at least 1. |
+
+## Group
+
+`sop::groupcreate::v1` · new nodes are named `groupcreate1`, `groupcreate2`, … · Tab finds it by `groupcreate`, `group`, `group create`, `select`
+
+Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group Name | `groupname` | string | `group1` | The group to make: letters, digits and underscores, not starting with a digit. |
+| Group Type | `grouptype` | menu | `prims` | Whether the new group holds points or primitives. One of `points` (Points), `prims` (Primitives). |
+| Initial Merge | `mergeop` | menu | `replace` | What to do with a group of the same name already on the input. One of `replace` (Replace Existing), `union` (Union with Existing), `intersect` (Intersect with Existing), `subtract` (Subtract from Existing). |
+| Base Group | `groupbase` | toggle | `true` | Test the elements against a pattern. |
+| Base Pattern | `basegroup` | string | (empty) | Group names, globs, numbers and ranges, `^` to exclude. Empty: every element. |
+| Keep in Bounding Box | `groupbounding` | toggle | `false` | Keep points inside the box, or primitives with every point inside. |
+| Box Size X | `sizex` | float | `1` | The box's size along each axis. |
+| Box Size Y | `sizey` | float | `1` | The box's size along each axis. |
+| Box Size Z | `sizez` | float | `1` | The box's size along each axis. |
+| Box Center X | `tx` | float | `0` | The box's center. |
+| Box Center Y | `ty` | float | `0` | The box's center. |
+| Box Center Z | `tz` | float | `0` | The box's center. |
+| Keep by Normal | `groupnormal` | toggle | `false` | Keep elements facing within the spread angle of a direction. |
+| Direction X | `dirx` | float | `0` | The direction elements should face. |
+| Direction Y | `diry` | float | `1` | The direction elements should face. |
+| Direction Z | `dirz` | float | `0` | The direction elements should face. |
+| Spread Angle | `angle` | float | `20` | Degrees an element's normal may turn away from Direction. |
+| Keep by Expression | `groupexpression` | toggle | `false` | Keep elements for which the expression is non-zero. |
+| Expression | `expression` | string | `@P.y > 0` | A snippet expression evaluated for each element, as in an Attribute Wrangle running over the group's class (`@P`, `@ptnum`, `@primnum`, …). |
 
 ## Merge
 
@@ -181,6 +246,8 @@ Moves, rotates and scales the input geometry about a pivot. Normals (N) turn wit
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
+| Group | `group` | string | (empty) | Which points or primitives to move (the points of the primitives). Empty: everything. Names, globs, numbers and ranges, `^` to exclude. |
+| Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
 | Transform Order | `xOrd` | menu | `srt` | The order in which scale, rotate and translate apply. One of `srt` (Scale Rot Trans), `str` (Scale Trans Rot), `rst` (Rot Scale Trans), `rts` (Rot Trans Scale), `tsr` (Trans Scale Rot), `trs` (Trans Rot Scale). |
 | Rotate Order | `rOrd` | menu | `xyz` | The order in which the rotations about X, Y and Z apply. One of `xyz` (X Y Z), `xzy` (X Z Y), `yxz` (Y X Z), `yzx` (Y Z X), `zxy` (Z X Y), `zyx` (Z Y X). |
 | Translate X | `tx` | float | `0` | How far to move. |

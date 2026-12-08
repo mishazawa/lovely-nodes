@@ -4,6 +4,11 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Pick in the viewport: S enters select mode (2 for points, 4 for primitives, Esc to go back), click to pick, drag a box, Shift adds, Ctrl/Cmd toggles, Alt + drag still orbits. Picked elements show in orange. Delete makes a Blast of them, G a Group, after the display node.
+- New nodes: Blast (delete points or primitives, or everything else) and Group (a point or primitive group by pattern, bounding box, facing direction or expression, combined with an existing group).
+- Transform, Attribute Wrangle and Copy to Points have a Group parm: group names, numbers and ranges (`0-3 7`), `^` to exclude; empty means everything.
+- The spreadsheet shows the selected node (the display node when nothing is selected), and every row: it scrolls through any number of elements.
+- Point and primitive numbers in the viewport, with the #pt and #prim buttons in its corner.
 - New, Open and Save in a menu bar above the viewport (Ctrl/Cmd+S saves, Ctrl/Cmd+O opens). A scene is a `.json` file with the network and its layout. New and Open ask before throwing away changes not saved to a file.
 - A reload loses nothing: the scene is autosaved in the browser and comes back when the page opens, and File Cache contents are kept in the browser too.
 - Dragging a parm slider cooks at most once per screen frame, with the latest value, so a drag over a heavy network no longer queues up cooks the screen never shows.

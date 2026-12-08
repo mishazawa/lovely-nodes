@@ -11,16 +11,29 @@ import {
   type Geometry,
 } from "../geometry/index.js";
 
-export const SPREADSHEET_ROW_LIMIT = 1000;
+/** Which rows to build: the first and how many. Only these are drawn (virtual rows). */
+export type RowWindow = { readonly start: number; readonly count: number };
 
 export type SpreadsheetTable = {
   /** Column headings; the first is the element number. */
   readonly columns: readonly string[];
-  /** Cell texts, at most `limit` rows. */
+  /** Cell texts of the rows in the window, from `start`. */
   readonly rows: readonly (readonly string[])[];
-  /** How many elements the class has; more than `rows.length` when the table is cut. */
+  /** The element number of the first row in `rows`. */
+  readonly start: number;
+  /** How many elements the class has. */
   readonly total: number;
 };
+
+/**
+ * The rows a scrolled list shows: those under `height` pixels from `scrollTop`, with
+ * `overscan` more above and below so a fast scroll does not flash empty rows.
+ */
+export function visibleRows(scrollTop: number, height: number, rowHeight: number, total: number, overscan = 10): RowWindow {
+  const first = Math.max(0, Math.floor(scrollTop / rowHeight) - overscan);
+  const last = Math.min(total, Math.ceil((scrollTop + height) / rowHeight) + overscan);
+  return { start: Math.min(first, total), count: Math.max(0, last - first) };
+}
 
 const VECTOR_COMPONENTS = ["x", "y", "z", "w"];
 
@@ -53,7 +66,7 @@ const NUMBER_HEADING: Readonly<Record<ElementClass, string>> = {
   detail: "detail",
 };
 
-export function spreadsheetTable(geometry: Geometry, elementClass: ElementClass, limit: number = SPREADSHEET_ROW_LIMIT): SpreadsheetTable {
+export function spreadsheetTable(geometry: Geometry, elementClass: ElementClass, window?: RowWindow): SpreadsheetTable {
   const table = tableOf(geometry, elementClass);
   const attributes = [...table.attributes];
   const groups = "groups" in table ? [...table.groups] : [];
@@ -66,14 +79,15 @@ export function spreadsheetTable(geometry: Geometry, elementClass: ElementClass,
   }
   for (const [name] of groups) columns.push(`group:${name}`);
 
-  const shown = Math.min(table.count, Math.max(0, limit));
+  const start = Math.min(table.count, Math.max(0, window?.start ?? 0));
+  const end = Math.min(table.count, start + Math.max(0, window?.count ?? table.count));
   const rows: string[][] = [];
-  for (let row = 0; row < shown; row++) {
+  for (let row = start; row < end; row++) {
     const cells: string[] = [String(row)];
     if (elementClass === "vertex") cells.push(String(geometry.vertexPoint[row] ?? ""));
     for (const [, attribute] of attributes) cells.push(...cellsOf(attribute, row));
     for (const [, members] of groups) cells.push(String(members[row] ?? 0));
     rows.push(cells);
   }
-  return { columns, rows, total: table.count };
+  return { columns, rows, start, total: table.count };
 }

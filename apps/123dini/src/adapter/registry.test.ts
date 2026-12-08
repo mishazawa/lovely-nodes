@@ -1,4 +1,4 @@
-import { DOT_TYPE, SUBNET_TYPE, getNodeType, holdsValue, labelInitials, nodeReferenceMarkdown } from "@lovely-nodes/core";
+import { DOT_TYPE, SUBNET_TYPE, getNodeType, holdsValue, nodeReferenceMarkdown } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { OPERATIONS, attribWrangle, fileCache, merge, testGeometry } from "../operations/index.js";
 import { nodeTypeOf, nodeTypeRefOf } from "./nodeType.js";
@@ -8,10 +8,12 @@ describe("node types from declarations", () => {
   it("names every type sop::<name>::v1", () => {
     expect(geometryNodeTypes.map((type) => type.type)).toEqual([
       "sop::attribwrangle::v1",
+      "sop::blast::v1",
       "sop::box::v1",
       "sop::copytopoints::v1",
       "sop::filecache::v1",
       "sop::grid::v1",
+      "sop::groupcreate::v1",
       "sop::merge::v1",
       "sop::testgeometry::v1",
       "sop::xform::v1",
@@ -82,15 +84,13 @@ describe("node types from declarations", () => {
     expect(operationOf("sop::nothing::v1")).toBeUndefined();
   });
 
-  it("every type has a label and description, every parm help, and label initials are unique", () => {
-    const initials = new Set<string>();
+  // Label initials may repeat (Box and Blast are both "b"), as in Houdini: Tab also
+  // finds a type by its name and aliases.
+  it("every type has a label and description, and every parm help", () => {
     for (const type of Object.values(nodeTypes)) {
       expect(type.label, type.type).toBeTruthy();
       expect(type.description, type.type).toBeTruthy();
       for (const parm of type.parms) expect(parm.help, `${type.type} ${parm.name}`).toBeTruthy();
-      const short = labelInitials(type.label ?? "");
-      expect(initials.has(short), `${type.type}: initials ${short}`).toBe(false);
-      initials.add(short);
     }
   });
 

@@ -10,6 +10,7 @@ import {
   type OperationDeclaration,
   type ParmDeclaration,
 } from "./declaration.js";
+import { groupParm, groupSelection, groupTypeParm } from "./groupParms.js";
 
 const transformOrderParm: ParmDeclaration = {
   name: "xOrd",
@@ -40,6 +41,8 @@ export const xformDeclaration: OperationDeclaration = {
   aliases: ["transform", "move", "rotate", "scale"],
   inputs: [{ label: "Geometry", required: true }],
   parms: [
+    groupParm("Which points or primitives to move (the points of the primitives). Empty: everything. Names, globs, numbers and ranges, `^` to exclude."),
+    groupTypeParm,
     transformOrderParm,
     rotateOrderParm,
     ...vectorParms("t", "Translate", 0, "How far to move."),
@@ -67,6 +70,6 @@ export const xform: Operation = {
       transformOrder: menuToken(parms, transformOrderParm) as TransformOrder,
       rotateOrder: menuToken(parms, rotateOrderParm) as RotateOrder,
     });
-    return cleanResult(transformGeometry(input, matrix));
+    return cleanResult(transformGeometry(input, matrix, groupSelection(input, parms)));
   },
 };

@@ -1,0 +1,200 @@
+// Picking: which primitive or point is under the pointer, or inside a dragged box, and
+// how a pick changes the selection. Pure: a camera, a viewport size and a geometry in,
+// element numbers out, so it is tested headless. Occlusion is ignored for box picks:
+// a box takes every element whose centre projects into it, hidden or not.
+import { mat4, vec4 } from "gl-matrix";
+import { positions, type Geometry } from "../geometry/index.js";
+import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
+
+export type ComponentType = "point" | "primitive";
+
+export type Ray = { readonly origin: readonly [number, number, number]; readonly direction: readonly [number, number, number] };
+
+/** A pixel rectangle in the viewport, any two opposite corners. */
+export type PixelRect = { readonly x0: number; readonly y0: number; readonly x1: number; readonly y1: number };
+
+/** How a pick combines with the selection: plain click, Shift, Ctrl/Cmd, Ctrl+Shift. */
+export type PickMode = "replace" | "add" | "toggle" | "remove";
+
+export function viewProjection(camera: Camera, width: number, height: number): mat4 {
+  return mat4.multiply(mat4.create(), projectionMatrix(camera, width / Math.max(1, height)), viewMatrix(camera));
+}
+
+/** The ray from the eye through pixel (x, y) of a `width` × `height` viewport (y down). */
+export function cameraRay(camera: Camera, width: number, height: number, x: number, y: number): Ray {
+  const inverse = mat4.invert(mat4.create(), viewProjection(camera, width, height)) ?? mat4.create();
+  const ndcX = (x / width) * 2 - 1;
+  const ndcY = 1 - (y / height) * 2;
+  const far = vec4.transformMat4(vec4.create(), [ndcX, ndcY, 1, 1], inverse);
+  const eye = cameraEye(camera);
+  const fx = (far[0] as number) / (far[3] as number);
+  const fy = (far[1] as number) / (far[3] as number);
+  const fz = (far[2] as number) / (far[3] as number);
+  const length = Math.hypot(fx - eye[0], fy - eye[1], fz - eye[2]);
+  return { origin: eye, direction: [(fx - eye[0]) / length, (fy - eye[1]) / length, (fz - eye[2]) / length] };
+}
+
+/** The nearest primitive the ray hits (polygons fan-triangulated from their first corner, as drawn), or -1. */
+export function pickPrimitive(geometry: Geometry, ray: Ray): number {
+  const p = positions(geometry).values;
+  const { primStart, vertexPoint } = geometry;
+  let best = -1;
+  let bestT = Infinity;
+  for (let prim = 0; prim < geometry.primitives.count; prim++) {
+    const start = primStart[prim] as number;
+    const end = primStart[prim + 1] as number;
+    const a = (vertexPoint[start] as number) * 3;
+    for (let v = start + 1; v + 1 < end; v++) {
+      const b = (vertexPoint[v] as number) * 3;
+      const c = (vertexPoint[v + 1] as number) * 3;
+      const t = rayTriangle(ray, p, a, b, c);
+      if (t < bestT) {
+        bestT = t;
+        best = prim;
+      }
+    }
+  }
+  return best;
+}
+
+/** Möller–Trumbore: the distance along the ray to triangle (a, b, c) (offsets into `p`), Infinity for a miss. */
+function rayTriangle(ray: Ray, p: Float32Array, a: number, b: number, c: number): number {
+  const ax = p[a] as number, ay = p[a + 1] as number, az = p[a + 2] as number;
+  const e1x = (p[b] as number) - ax, e1y = (p[b + 1] as number) - ay, e1z = (p[b + 2] as number) - az;
+  const e2x = (p[c] as number) - ax, e2y = (p[c + 1] as number) - ay, e2z = (p[c + 2] as number) - az;
+  const [dx, dy, dz] = ray.direction;
+  const px = dy * e2z - dz * e2y, py = dz * e2x - dx * e2z, pz = dx * e2y - dy * e2x;
+  const det = e1x * px + e1y * py + e1z * pz;
+  if (Math.abs(det) < 1e-12) return Infinity;
+  const inv = 1 / det;
+  const tx = ray.origin[0] - ax, ty = ray.origin[1] - ay, tz = ray.origin[2] - az;
+  const u = (tx * px + ty * py + tz * pz) * inv;
+  if (u < 0 || u > 1) return Infinity;
+  const qx = ty * e1z - tz * e1y, qy = tz * e1x - tx * e1z, qz = tx * e1y - ty * e1x;
+  const v = (dx * qx + dy * qy + dz * qz) * inv;
+  if (v < 0 || u + v > 1) return Infinity;
+  const t = (e2x * qx + e2y * qy + e2z * qz) * inv;
+  return t > 1e-9 ? t : Infinity;
+}
+
+/** Where each point lands in pixels (x, y, and clip w; w ≤ 0 is behind the eye). */
+export function projectPoints(geometry: Geometry, matrix: mat4, width: number, height: number): Float32Array {
+  const p = positions(geometry).values;
+  const out = new Float32Array(geometry.points.count * 3);
+  const m = matrix;
+  for (let i = 0; i < geometry.points.count; i++) {
+    const x = p[i * 3] as number, y = p[i * 3 + 1] as number, z = p[i * 3 + 2] as number;
+    const cx = (m[0] as number) * x + (m[4] as number) * y + (m[8] as number) * z + (m[12] as number);
+    const cy = (m[1] as number) * x + (m[5] as number) * y + (m[9] as number) * z + (m[13] as number);
+    const cw = (m[3] as number) * x + (m[7] as number) * y + (m[11] as number) * z + (m[15] as number);
+    out[i * 3] = ((cx / cw + 1) / 2) * width;
+    out[i * 3 + 1] = ((1 - cy / cw) / 2) * height;
+    out[i * 3 + 2] = cw;
+  }
+  return out;
+}
+
+/** The point nearest pixel (x, y) within `radius` pixels, in front of the eye, or -1. */
+export function pickPoint(projected: Float32Array, x: number, y: number, radius: number): number {
+  let best = -1;
+  let bestDistance = radius;
+  for (let i = 0; i < projected.length / 3; i++) {
+    if ((projected[i * 3 + 2] as number) <= 0) continue;
+    const distance = Math.hypot((projected[i * 3] as number) - x, (projected[i * 3 + 1] as number) - y);
+    if (distance <= bestDistance) {
+      bestDistance = distance;
+      best = i;
+    }
+  }
+  return best;
+}
+
+function inside(rect: PixelRect, x: number, y: number): boolean {
+  return x >= Math.min(rect.x0, rect.x1) && x <= Math.max(rect.x0, rect.x1) && y >= Math.min(rect.y0, rect.y1) && y <= Math.max(rect.y0, rect.y1);
+}
+
+/** The points in front of the eye that project into the rectangle, ascending. */
+export function pointsInRect(projected: Float32Array, rect: PixelRect): number[] {
+  const out: number[] = [];
+  for (let i = 0; i < projected.length / 3; i++) {
+    if ((projected[i * 3 + 2] as number) > 0 && inside(rect, projected[i * 3] as number, projected[i * 3 + 1] as number)) out.push(i);
+  }
+  return out;
+}
+
+/** The primitives whose centre (the mean of their points' pixels) is in the rectangle, all their points in front of the eye. */
+export function primitivesInRect(geometry: Geometry, projected: Float32Array, rect: PixelRect): number[] {
+  const { primStart, vertexPoint } = geometry;
+  const out: number[] = [];
+  for (let prim = 0; prim < geometry.primitives.count; prim++) {
+    const start = primStart[prim] as number;
+    const end = primStart[prim + 1] as number;
+    if (end === start) continue;
+    let sx = 0, sy = 0, front = true;
+    for (let v = start; v < end; v++) {
+      const point = vertexPoint[v] as number;
+      sx += projected[point * 3] as number;
+      sy += projected[point * 3 + 1] as number;
+      if ((projected[point * 3 + 2] as number) <= 0) front = false;
+    }
+    if (front && inside(rect, sx / (end - start), sy / (end - start))) out.push(prim);
+  }
+  return out;
+}
+
+/** The selection after a pick: element numbers, ascending, each once. */
+export function applyPick(selection: readonly number[], picked: readonly number[], mode: PickMode): number[] {
+  const result = new Set(mode === "replace" ? [] : selection);
+  for (const element of picked) {
+    if (mode === "remove") result.delete(element);
+    else if (mode === "toggle" && result.has(element)) result.delete(element);
+    else result.add(element);
+  }
+  return [...result].sort((a, b) => a - b);
+}
+
+/** The pick mode of a click's modifier keys, as in Houdini. */
+export function pickModeFor(keys: { readonly shiftKey: boolean; readonly ctrlKey: boolean; readonly metaKey: boolean }): PickMode {
+  const ctrl = keys.ctrlKey || keys.metaKey;
+  if (ctrl && keys.shiftKey) return "remove";
+  if (ctrl) return "toggle";
+  if (keys.shiftKey) return "add";
+  return "replace";
+}
+
+/** A number drawn over an element: its text and pixel position. */
+export type NumberLabel = { readonly text: string; readonly x: number; readonly y: number };
+
+/**
+ * Point or primitive numbers to draw, at the point or the primitive's centre, for the
+ * elements in front of the eye and inside the viewport; at most `limit` of them.
+ */
+export function numberLabels(geometry: Geometry, type: ComponentType, projected: Float32Array, width: number, height: number, limit: number): NumberLabel[] {
+  const labels: NumberLabel[] = [];
+  const visible = (x: number, y: number) => x >= 0 && x <= width && y >= 0 && y <= height;
+  if (type === "point") {
+    for (let i = 0; i < geometry.points.count && labels.length < limit; i++) {
+      const x = projected[i * 3] as number;
+      const y = projected[i * 3 + 1] as number;
+      if ((projected[i * 3 + 2] as number) > 0 && visible(x, y)) labels.push({ text: String(i), x, y });
+    }
+    return labels;
+  }
+  const { primStart, vertexPoint } = geometry;
+  for (let prim = 0; prim < geometry.primitives.count && labels.length < limit; prim++) {
+    const start = primStart[prim] as number;
+    const end = primStart[prim + 1] as number;
+    if (end === start) continue;
+    let sx = 0, sy = 0, front = true;
+    for (let v = start; v < end; v++) {
+      const point = vertexPoint[v] as number;
+      sx += projected[point * 3] as number;
+      sy += projected[point * 3 + 1] as number;
+      if ((projected[point * 3 + 2] as number) <= 0) front = false;
+    }
+    const x = sx / (end - start);
+    const y = sy / (end - start);
+    if (front && visible(x, y)) labels.push({ text: String(prim), x, y });
+  }
+  return labels;
+}

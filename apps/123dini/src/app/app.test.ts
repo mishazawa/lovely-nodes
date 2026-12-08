@@ -10,11 +10,11 @@ import {
   withGroup,
 } from "../geometry/index.js";
 import { DEFAULT_WRANGLE_SNIPPET } from "../operations/index.js";
-import { cookDisplay } from "./cookDisplay.js";
+import { cookDisplay, cookSheet, sheetTarget } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
 import { INITIAL_SOURCE, INITIAL_WRANGLE, initialGraph } from "./initialGraph.js";
 import { problemLines } from "./problemLines.js";
-import { componentNames, formatNumber, spreadsheetTable } from "./spreadsheet.js";
+import { componentNames, formatNumber, spreadsheetTable, visibleRows } from "./spreadsheet.js";
 
 describe("spreadsheetTable", () => {
   it("one column per component of P, one row per point, float32 noise trimmed", () => {
@@ -44,10 +44,18 @@ describe("spreadsheetTable", () => {
     expect(table.rows.map((row) => row.join(" "))).toEqual(["0 0 1", "1 1 0", "2 2 0", "3 3 1"]);
   });
 
-  it("cuts the rows at the limit but keeps the total", () => {
-    const table = spreadsheetTable(gridFixture(3, 3), "point", 5);
-    expect(table.rows).toHaveLength(5);
+  it("builds only the rows of the window, keeping the total", () => {
+    const table = spreadsheetTable(gridFixture(3, 3), "point", { start: 6, count: 5 });
+    expect(table.rows.map((row) => row[0])).toEqual(["6", "7", "8"]);
+    expect(table.start).toBe(6);
     expect(table.total).toBe(9);
+  });
+
+  it("finds the rows a scrolled view shows, with overscan, clamped to the table", () => {
+    expect(visibleRows(0, 100, 20, 1000, 2)).toEqual({ start: 0, count: 7 });
+    expect(visibleRows(400, 100, 20, 1000, 2)).toEqual({ start: 18, count: 9 });
+    expect(visibleRows(19_900, 200, 20, 1000, 2)).toEqual({ start: 993, count: 7 });
+    expect(visibleRows(0, 100, 20, 0, 2)).toEqual({ start: 0, count: 0 });
   });
 
   it("formats numbers to six significant digits", () => {
@@ -110,7 +118,7 @@ describe("the initial graph", () => {
   it("is a test geometry wired into a wrangle that holds the display flag, with default parms", () => {
     const graph = initialGraph(nodeTypes);
     expect(graph.nodes[INITIAL_SOURCE]?.parms).toEqual({ shape: "grid" });
-    expect(graph.nodes[INITIAL_WRANGLE]?.parms).toEqual({ class: "points", snippet: DEFAULT_WRANGLE_SNIPPET });
+    expect(graph.nodes[INITIAL_WRANGLE]?.parms).toEqual({ group: "", class: "points", snippet: DEFAULT_WRANGLE_SNIPPET });
     expect(graph.nodes[INITIAL_WRANGLE]?.flags.display).toBe(true);
     expect(graph.nodes[INITIAL_SOURCE]?.flags.display).toBeUndefined();
     expect(graph.wires).toHaveLength(1);
@@ -129,5 +137,31 @@ describe("the initial graph", () => {
     const result = cookDisplay({ nodes: {}, wires: [] }, "/", EMPTY_COOK_CACHE);
     expect(result.display).toBeUndefined();
     expect(result.geometry).toBeUndefined();
+  });
+});
+
+describe("the spreadsheet's node", () => {
+  it("is the selected geometry node of the current network, else the display node", () => {
+    const graph = initialGraph(nodeTypes);
+    expect(sheetTarget(graph, "/", INITIAL_SOURCE, INITIAL_WRANGLE)).toBe(INITIAL_SOURCE);
+    expect(sheetTarget(graph, "/", null, INITIAL_WRANGLE)).toBe(INITIAL_WRANGLE);
+    expect(sheetTarget(graph, "/", "/missing", INITIAL_WRANGLE)).toBe(INITIAL_WRANGLE);
+    expect(sheetTarget(graph, "/elsewhere", INITIAL_SOURCE, undefined)).toBeUndefined();
+  });
+
+  it("is cooked with the display cook's cache: an upstream node is a cache hit", () => {
+    const graph = initialGraph(nodeTypes);
+    const display = cookDisplay(graph, "/", EMPTY_COOK_CACHE);
+    const first = cookSheet(graph, display, INITIAL_SOURCE);
+    const again = cookSheet(graph, cookDisplay(graph, "/", first.cache), INITIAL_SOURCE);
+    expect(first.display).toBe(INITIAL_SOURCE);
+    expect(first.geometry?.points.count).toBe(9);
+    expect(again.geometry).toBe(first.geometry);
+  });
+
+  it("is the display cook itself when the display node is shown", () => {
+    const graph = initialGraph(nodeTypes);
+    const display = cookDisplay(graph, "/", EMPTY_COOK_CACHE);
+    expect(cookSheet(graph, display, INITIAL_WRANGLE)).toBe(display);
   });
 });

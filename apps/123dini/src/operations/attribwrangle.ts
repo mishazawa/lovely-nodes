@@ -65,7 +65,17 @@ export const attribWrangleDeclaration: OperationDeclaration = {
     { label: "Input 3", required: false, help: "Read with `@opinput2_name`, or `point(2, …)` and the other geometry functions." },
     { label: "Input 4", required: false, help: "Read with `@opinput3_name`, or `point(3, …)` and the other geometry functions." },
   ],
-  parms: [classParm, snippetParm],
+  parms: [
+    {
+      name: "group",
+      label: "Group",
+      kind: "string",
+      default: "",
+      help: "Which elements of the Run Over class the snippet runs for: group names, globs, numbers and ranges, `^` to exclude. Empty: every element. The others keep their values.",
+    },
+    classParm,
+    snippetParm,
+  ],
 };
 
 function fromSnippet(problem: SnippetProblem): OperationProblem {
@@ -84,7 +94,8 @@ export const attribWrangle: Operation = {
     if (!compiled.ok) return { geometry: first, problems: compiled.problems.map(fromSnippet), log: [] };
 
     const runOver = RUN_OVER[menuToken(parms, classParm)] ?? "point";
-    const ran = runSnippet(compiled.program, { inputs, runOver, parms, loopLimit: WRANGLE_LOOP_LIMIT });
+    const group = stringParm(parms, "group", "");
+    const ran = runSnippet(compiled.program, { inputs, runOver, parms, loopLimit: WRANGLE_LOOP_LIMIT, group });
     return {
       geometry: ran.geometry,
       problems: [...compiled.problems, ...ran.problems].map(fromSnippet),

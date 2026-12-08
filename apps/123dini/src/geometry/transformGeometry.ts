@@ -1,32 +1,39 @@
 // Moving a geometry by a matrix: a new geometry with new `P` and, where present, new
 // `N` columns (point, vertex, primitive; vectors only), every other column shared.
+// With a selection only the selected rows move; the others keep their values.
 import type { Attribute, FloatAttribute } from "./attribute.js";
+import type { ElementSelection } from "./elementSelection.js";
 import type { ElementTable, Geometry } from "./geometry.js";
 import { normalMatrix, type Matrix4 } from "./transformMatrix.js";
 
-/** `geometry` with every point moved by `m` and every `N` turned by its normal matrix, keeping its length. */
-export function transformGeometry(geometry: Geometry, m: Matrix4): Geometry {
+/**
+ * `geometry` with every point moved by `m` and every `N` turned by its normal matrix,
+ * keeping its length; with `selection`, only the selected points and the selected
+ * rows' `N` of each class.
+ */
+export function transformGeometry(geometry: Geometry, m: Matrix4, selection?: ElementSelection): Geometry {
   const n = normalMatrix(m);
   const pointAttributes = new Map(geometry.points.attributes);
   const p = geometry.points.attributes.get("P");
-  if (p !== undefined && p.type === "vector") pointAttributes.set("P", transformPositions(p, m));
-  transformNormals(pointAttributes, n);
+  if (p !== undefined && p.type === "vector") pointAttributes.set("P", transformPositions(p, m, selection?.points));
+  transformNormals(pointAttributes, n, selection?.points);
   return {
     ...geometry,
     points: { ...geometry.points, attributes: pointAttributes },
-    vertices: withNormalsTransformed(geometry.vertices, n),
-    primitives: withNormalsTransformed(geometry.primitives, n),
+    vertices: withNormalsTransformed(geometry.vertices, n, selection?.vertices),
+    primitives: withNormalsTransformed(geometry.primitives, n, selection?.primitives),
   };
 }
 
-/** A new `vector` column: each row `p * m`, row vectors. */
-export function transformPositions(p: FloatAttribute, m: Matrix4): FloatAttribute {
-  const values = new Float32Array(p.values.length);
+/** A new `vector` column: each row `p * m`, row vectors; with `only`, just the rows marked 1. */
+export function transformPositions(p: FloatAttribute, m: Matrix4, only?: Uint8Array): FloatAttribute {
+  const values = only === undefined ? new Float32Array(p.values.length) : p.values.slice();
   const m0 = m[0] as number, m1 = m[1] as number, m2 = m[2] as number;
   const m4 = m[4] as number, m5 = m[5] as number, m6 = m[6] as number;
   const m8 = m[8] as number, m9 = m[9] as number, m10 = m[10] as number;
   const m12 = m[12] as number, m13 = m[13] as number, m14 = m[14] as number;
   for (let i = 0; i < values.length; i += 3) {
+    if (only !== undefined && only[i / 3] !== 1) continue;
     const x = p.values[i] as number;
     const y = p.values[i + 1] as number;
     const z = p.values[i + 2] as number;
@@ -37,19 +44,20 @@ export function transformPositions(p: FloatAttribute, m: Matrix4): FloatAttribut
   return { ...p, values };
 }
 
-function withNormalsTransformed(table: ElementTable, n: readonly number[]): ElementTable {
+function withNormalsTransformed(table: ElementTable, n: readonly number[], only: Uint8Array | undefined): ElementTable {
   const normal = table.attributes.get("N");
   if (normal === undefined || normal.type !== "vector") return table;
   const attributes = new Map(table.attributes);
-  transformNormals(attributes, n);
+  transformNormals(attributes, n, only);
   return { ...table, attributes };
 }
 
-function transformNormals(attributes: Map<string, Attribute>, n: readonly number[]): void {
+function transformNormals(attributes: Map<string, Attribute>, n: readonly number[], only: Uint8Array | undefined): void {
   const normal = attributes.get("N");
   if (normal === undefined || normal.type !== "vector") return;
-  const values = new Float32Array(normal.values.length);
+  const values = only === undefined ? new Float32Array(normal.values.length) : normal.values.slice();
   for (let i = 0; i < values.length; i += 3) {
+    if (only !== undefined && only[i / 3] !== 1) continue;
     const x = normal.values[i] as number;
     const y = normal.values[i + 1] as number;
     const z = normal.values[i + 2] as number;

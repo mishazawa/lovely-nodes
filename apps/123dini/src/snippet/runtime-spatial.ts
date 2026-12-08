@@ -7,8 +7,7 @@
 // group pattern as `expandpointgroup` takes it, its mask cached by
 // runtime-groups.ts. Like every geometry read, queries see the inputs as they
 // came in.
-import { nearestPointsInGrid, pointGrid, type Geometry, type PointGrid } from "../geometry/index.js";
-import { patternMask } from "./runtime-groups.js";
+import { nearestPointsInGrid, patternMask, pointGrid, type Geometry, type PointGrid } from "../geometry/index.js";
 
 /** What the spatial queries of one run have built so far, by input and channel. */
 export type PointSearch = {
