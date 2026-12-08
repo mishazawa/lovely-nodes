@@ -1,5 +1,5 @@
 // An operation declaration as a lovely-nodes node type: reference
-// `sop::<name>::v1`, every input and the one output of port type `geometry`
+// `sop::<name>::v1`, every input (and the multi-input) and the one output of port type `geometry`
 // (ADR 0004, provisional). Nothing here restates inputs, parms or defaults.
 import type { InputPort, NodeType, NodeTypeRef, ParmTemplate } from "@lovely-nodes/core";
 import type { OperationDeclaration, ParmDeclaration } from "../operations/index.js";
@@ -43,6 +43,9 @@ export function nodeTypeOf(declaration: OperationDeclaration): NodeType {
     description: declaration.description,
     ...(declaration.aliases === undefined ? {} : { aliases: declaration.aliases }),
     inputs,
+    ...(declaration.multiInput === undefined
+      ? {}
+      : { multiInput: { accepts: [GEOMETRY_PORT], label: declaration.multiInput.label, min: declaration.multiInput.min } }),
     outputs: [{ type: GEOMETRY_PORT, label: "Geometry" }],
     minInputs: leadingRequired(declaration),
     parms: declaration.parms.map(parmTemplateOf),

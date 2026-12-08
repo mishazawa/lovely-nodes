@@ -37,6 +37,11 @@ export type InputDeclaration = {
   readonly required: boolean;
 };
 
+export type MultiInputDeclaration = {
+  readonly label: string;
+  readonly min: number;
+};
+
 export type OperationDeclaration = {
   /** Short and unique, lower case (`attribwrangle`); new nodes are named after it. */
   readonly name: string;
@@ -47,6 +52,12 @@ export type OperationDeclaration = {
   readonly aliases?: readonly string[];
   /** Fixed inputs in order; the required ones come first. */
   readonly inputs: readonly InputDeclaration[];
+  /**
+   * An ordered list of wires after the fixed inputs, as Houdini's Merge has (lovely-nodes'
+   * multi-input). Its wires are the inputs after the fixed ones, in wire order, no gaps;
+   * `min` is the fewest wires the node runs with.
+   */
+  readonly multiInput?: MultiInputDeclaration;
   readonly parms: readonly ParmDeclaration[];
 };
 
@@ -65,7 +76,9 @@ export type OperationResult = {
 };
 
 /**
- * Input geometries by input index; `undefined` where an input is not connected.
+ * Input geometries by input index; `undefined` where an input is not connected. The
+ * fixed inputs come first, then one entry per wire of the multi-input, in wire order
+ * (`undefined` where a wire leads to nothing, e.g. through a bypassed node).
  * The cook only runs an operation whose required inputs are all present.
  */
 export type OperationInputs = readonly (Geometry | undefined)[];

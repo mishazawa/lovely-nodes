@@ -1,6 +1,6 @@
 import { DOT_TYPE, SUBNET_TYPE, getNodeType, labelInitials, nodeReferenceMarkdown } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { OPERATIONS, attribWrangle, testGeometry } from "../operations/index.js";
+import { OPERATIONS, attribWrangle, merge, testGeometry } from "../operations/index.js";
 import { nodeTypeOf, nodeTypeRefOf } from "./nodeType.js";
 import { geometryNodeTypes, nodeTypes, operationOf } from "./registry.js";
 
@@ -15,6 +15,13 @@ describe("node types from declarations", () => {
       "sop::testgeometry::v1",
       "sop::xform::v1",
     ]);
+  });
+
+  it("maps Merge to a geometry multi-input with no fixed inputs", () => {
+    const type = nodeTypeOf(merge.declaration);
+    expect(type.inputs).toEqual([]);
+    expect(type.multiInput).toEqual({ accepts: ["geometry"], label: "Geometry", min: 0 });
+    expect(nodeTypeOf(attribWrangle.declaration).multiInput).toBeUndefined();
   });
 
   it("maps the wrangle's inputs, required count, output and parms", () => {

@@ -14,7 +14,7 @@ import {
 } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
-import { attribWrangle, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
+import { attribWrangle, merge, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
 import { EMPTY_COOK_CACHE, cook, type CookCache } from "./cook.js";
 
 /** Every operation run, as the `tag` parm of the node that ran. */
@@ -68,6 +68,7 @@ const OPERATIONS: Readonly<Record<NodeTypeRef, Operation>> = {
   "test::lift::v1": lift,
   "sop::attribwrangle::v1": attribWrangle,
   "sop::testgeometry::v1": testGeometry,
+  "sop::merge::v1": merge,
 };
 
 const operationOf = (ref: NodeTypeRef): Operation | undefined => OPERATIONS[ref];
@@ -77,6 +78,7 @@ function nodeTypeOf(ref: NodeTypeRef, declaration: OperationDeclaration): NodeTy
   return {
     type: ref,
     inputs: declaration.inputs.map(() => ({ accepts: ["geometry"] })),
+    ...(declaration.multiInput === undefined ? {} : { multiInput: { accepts: ["geometry"], min: declaration.multiInput.min } }),
     outputs: [{ type: "geometry" }],
     minInputs: declaration.inputs.filter((input) => input.required).length,
     parms: declaration.parms.map((parm) => ({ name: parm.name, type: parm.kind, default: parm.default })),
@@ -317,5 +319,59 @@ describe("cook: parm expressions", () => {
     expect(result.problems).toEqual([
       { path: "/a", severity: "error", message: "parm 'dy': (ch ../other/n): there is no node /other" },
     ]);
+  });
+});
+
+describe("cook: a multi-input", () => {
+  /** /s1 … /s5 (1 … 5 points each) all wired into /m, a Merge, in order. */
+  function fiveIntoMerge(): Graph {
+    const commands: Command[] = [create("m", "sop::merge::v1")];
+    for (let i = 1; i <= 5; i++) {
+      commands.push(create(`s${i}`, "test::source::v1", { tag: `s${i}`, n: i }));
+      commands.push(wire(`/s${i}`, "/m", i - 1));
+    }
+    return edit(emptyGraph(), commands);
+  }
+
+  /** How many points each merged input brought, read back from the merged x positions (each source restarts at 0). */
+  function runLengths(graph: Graph, cache: CookCache = EMPTY_COOK_CACHE) {
+    calls = [];
+    const result = cook(graph, "/m", cache, operationOf);
+    const p = result.geometry === undefined ? new Float32Array(0) : positions(result.geometry).values;
+    const lengths: number[] = [];
+    for (let i = 0; i < p.length; i += 3) {
+      if (p[i] === 0) lengths.push(0);
+      lengths[lengths.length - 1]! += 1;
+    }
+    return { lengths, result };
+  }
+
+  it("cooks every wire, in wire order", () => {
+    const { lengths, result } = runLengths(fiveIntoMerge());
+    expect(result.problems).toEqual([]);
+    expect(lengths).toEqual([1, 2, 3, 4, 5]);
+  });
+
+  it("follows a reorder of the wires", () => {
+    const graph = edit(fiveIntoMerge(), [{ type: "wire/reorder", node: "/m", from: 4, to: 0 }]);
+    expect(runLengths(graph).lengths).toEqual([5, 1, 2, 3, 4]);
+  });
+
+  it("recooks the merge, and nothing upstream, when a middle wire is disconnected", () => {
+    const graph = fiveIntoMerge();
+    const first = runLengths(graph);
+    calls = [];
+    const after = runLengths(edit(graph, [{ type: "wire/disconnect", to: { node: "/m", input: 2 } }]), first.result.cache);
+    expect(after.lengths).toEqual([1, 2, 4, 5]);
+    expect(calls).toEqual([]);
+  });
+
+  it("keeps its result while nothing changes, and outputs nothing with no wires", () => {
+    const graph = fiveIntoMerge();
+    const first = runLengths(graph);
+    const second = runLengths(graph, first.result.cache);
+    expect(second.result.geometry).toBe(first.result.geometry);
+    expect(calls).toEqual([]);
+    expect(runLengths(edit(emptyGraph(), [create("m", "sop::merge::v1")])).result.geometry?.points.count).toBe(0);
   });
 });

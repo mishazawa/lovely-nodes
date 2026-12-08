@@ -8,7 +8,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
-| [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of input 1, then input 2, and so on. |
+| [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Transform](#transform) | `xform` |  | Moves, rotates and scales the input geometry about a pivot. |
 
@@ -110,14 +110,11 @@ Creates a flat grid of points joined by four-sided polygons. With fewer than 2 r
 
 `sop::merge::v1` · new nodes are named `merge1`, `merge2`, … · Tab finds it by `merge`, `combine`
 
-Combines the geometry of its inputs into one: the elements of input 1, then input 2, and so on. Attributes and groups are the union of the inputs'; elements from an input without one get its default.
+Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. Attributes and groups are the union of the inputs'; elements from an input without one get its default.
 
 **Inputs:**
 
-- 0: Input 1, geometry, optional
-- 1: Input 2, geometry, optional
-- 2: Input 3, geometry, optional
-- 3: Input 4, geometry, optional
+- 0 on: multi-input, Geometry, any number of geometry, in wire order
 
 **Outputs:**
 

@@ -1,17 +1,15 @@
-// Merge: the geometries of every connected input, one after another.
+// Merge: the geometries of every wired input, one after another, in wire order.
 import { emptyGeometry, mergeGeometries, type Geometry } from "../geometry/index.js";
 import type { Operation, OperationDeclaration } from "./declaration.js";
-
-/** How many inputs Merge has; lovely-nodes has no growing input list yet. */
-export const MERGE_INPUTS = 4;
 
 export const mergeDeclaration: OperationDeclaration = {
   name: "merge",
   label: "Merge",
   description:
-    "Combines the geometry of its inputs into one: the elements of input 1, then input 2, and so on. Attributes and groups are the union of the inputs'; elements from an input without one get its default.",
+    "Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. Attributes and groups are the union of the inputs'; elements from an input without one get its default.",
   aliases: ["combine"],
-  inputs: Array.from({ length: MERGE_INPUTS }, (_, i) => ({ label: `Input ${i + 1}`, required: false })),
+  inputs: [],
+  multiInput: { label: "Geometry", min: 0 },
   parms: [],
 };
 

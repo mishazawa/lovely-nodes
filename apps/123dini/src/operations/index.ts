@@ -13,6 +13,7 @@ import { xform } from "./xform.js";
 export { cleanResult, menuToken, numberParm, stringParm, toggleParm, vectorParm, vectorParms } from "./declaration.js";
 export type {
   InputDeclaration,
+  MultiInputDeclaration,
   MenuItem,
   Operation,
   OperationDeclaration,
@@ -29,7 +30,7 @@ export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from
 export { box, boxDeclaration } from "./box.js";
 export { copyToPoints, copyToPointsDeclaration } from "./copytopoints.js";
 export { grid, gridDeclaration } from "./grid.js";
-export { merge, mergeDeclaration, MERGE_INPUTS } from "./merge.js";
+export { merge, mergeDeclaration } from "./merge.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
 export { xform, xformDeclaration } from "./xform.js";
 
