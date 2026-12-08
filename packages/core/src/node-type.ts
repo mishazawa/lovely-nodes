@@ -112,6 +112,13 @@ export type ValueParmTemplate = {
    * for the editor: the text stays free to edit, and other parm kinds ignore it.
    */
   readonly menu?: StringMenuMode;
+  /**
+   * A `string` parm holding a file path (ADR 0037, Houdini's File parm): the
+   * editor draws a browse button beside the field, which asks the host to choose
+   * a file (`chooseFile`). Only a hint for the editor: the value is still one
+   * plain string, and other parm kinds ignore it.
+   */
+  readonly file?: boolean;
   /** One or two sentences for the editor's tooltip and the node reference: what the parm does, its units, its special values. */
   readonly help?: string;
   /**

@@ -4,7 +4,7 @@ import { createRegistry, createStore, type Graph, type NodeTypeRegistry, type Pa
 import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
-import { mountParmPanel } from "./parm-panel.js";
+import { mountParmPanel, type ChooseFile, type FileChoiceRequest } from "./parm-panel.js";
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
@@ -44,14 +44,21 @@ afterEach(() => {
  * The panel over a fresh editor store, showing the node at `path`; `presses`
  * collects the button presses, `parmMenuItems` gives the host menus' choices.
  */
-function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = [], parmMenuItems?: ParmMenuItems): Mounted {
+function mount(
+  graph: Graph,
+  types: NodeTypeRegistry,
+  path: Path,
+  presses: ParmPress[] = [],
+  parmMenuItems?: ParmMenuItems,
+  chooseFile?: ChooseFile,
+): Mounted {
   const element = document.createElement("div");
   element.style.width = "420px";
   document.body.append(element);
   const store = createStore({ graph, types });
   const editorStore = createEditorStore({ store, types, onParmPress: (press) => presses.push(press) });
   editorStore.dispatch({ type: "selection/set", nodes: [path] });
-  const panel = mountParmPanel({ element, editorStore, parmMenuItems });
+  const panel = mountParmPanel({ element, editorStore, parmMenuItems, chooseFile });
   cleanups.push(() => {
     panel.destroy();
     editorStore.destroy();
@@ -881,5 +888,55 @@ describe("Parameter panel: a colour parm (ADR 0036)", () => {
     await typeInto(field("parm-cdg"), "(ch cdr) / 2");
     await userEvent.tab();
     await expect.poll(() => node("/c")?.parms["cdg"]).toEqual({ expr: "(ch cdr) / 2" });
+  });
+});
+
+describe("Parameter panel: a file parm (ADR 0037)", () => {
+  const fileTypes = createRegistry([
+    {
+      type: "test::file::v1",
+      inputs: [],
+      outputs: [],
+      parms: [{ name: "file", label: "File", type: "string", default: "", file: true }],
+    },
+  ]);
+  const fileGraph = (file: string | { expr: string }): Graph => ({
+    nodes: { "/f": { type: "test::file::v1", parms: { file }, flags: { display: true } } },
+    wires: [],
+  });
+
+  it("asks the host's chooser with what the parm holds, and stores the pick as one undo entry", async () => {
+    const asked: FileChoiceRequest[] = [];
+    const chooseFile: ChooseFile = (request) => {
+      asked.push(request);
+      return Promise.resolve("/media/b.mp4");
+    };
+    const { editorStore, field, node } = mount(fileGraph("a.mp4"), fileTypes, "/f", [], undefined, chooseFile);
+    await userEvent.click(field("file-file"));
+    expect(asked).toEqual([{ path: "/f", parm: "file", current: "a.mp4" }]);
+    await expect.poll(() => node("/f")?.parms["file"]).toBe("/media/b.mp4");
+    await expect.poll(() => field("parm-file").value).toBe("/media/b.mp4");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/f")?.parms["file"]).toBe("a.mp4");
+    expect(editorStore.canUndo()).toBe(false);
+  });
+
+  it("changes nothing on a cancel, and stores a backticked pick as a literal path", async () => {
+    let answer: string | null = null;
+    const chooseFile: ChooseFile = () => Promise.resolve(answer);
+    const { editorStore, field, node } = mount(fileGraph({ expr: "(ch ../a/file)" }), fileTypes, "/f", [], undefined, chooseFile);
+    await userEvent.click(field("file-file"));
+    await nextTasks();
+    expect(editorStore.canUndo()).toBe(false);
+
+    answer = "`odd`.mp4`";
+    await userEvent.click(field("file-file"));
+    await expect.poll(() => node("/f")?.parms["file"]).toBe("`odd`.mp4`");
+  });
+
+  it("is a plain text field without the host's chooser", () => {
+    const { element, field } = mount(fileGraph("a.mp4"), fileTypes, "/f");
+    expect(field("parm-file").value).toBe("a.mp4");
+    expect(element.querySelector('[data-field="file-file"]')).toBeNull();
   });
 });
