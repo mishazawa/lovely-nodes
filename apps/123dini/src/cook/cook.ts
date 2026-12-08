@@ -10,6 +10,10 @@
 // geometry, so it ripples downstream. The parm values are compared because an
 // expression may read another node's parm: changing that parm leaves this node's
 // object as it was, but changes its values.
+//
+// A node that loads from the stash (File Cache with Load from Cache on) outputs the
+// stashed geometry and its inputs are not cooked at all (ADR 0008). The stash is the
+// app's, passed in like the cache; the cook only reads it (saving is saveToStash.ts).
 import { effectiveSource, forwardedSource, wiresInto, type Graph, type GraphNode, type Path } from "@lovely-nodes/core";
 import { emptyGeometry, type Geometry } from "../geometry/index.js";
 import type { Operation, OperationInputs, OperationProblem, OperationResult } from "../operations/index.js";
@@ -30,6 +34,14 @@ type CacheEntry = {
 export type CookCache = ReadonlyMap<GraphNode, CacheEntry>;
 
 export const EMPTY_COOK_CACHE: CookCache = new Map();
+
+/** Geometry stored by name, for nodes that load instead of computing (File Cache). Held by the app; the cook only reads it. */
+export type GeometryStash = ReadonlyMap<string, Geometry>;
+
+export const EMPTY_STASH: GeometryStash = new Map();
+
+/** What a node loading a missing name outputs: one shared object, so the nodes below stay cache hits. */
+const NOTHING_STASHED: Geometry = emptyGeometry();
 
 export type CookResult = {
   /** The geometry of the target, or undefined when the target stands for nothing (a dot with no input, an empty subnet). */
@@ -75,7 +87,21 @@ function computeNode(operation: Operation, inputs: OperationInputs, parms: NodeP
   }
 }
 
-export function cook(graph: Graph, target: Path, cache: CookCache, operationOf: OperationLookup): CookResult {
+/** The stashed geometry under `name`, or why there is none. */
+function loadStashed(stash: GeometryStash, name: string): OperationResult {
+  if (name === "") return failed("Cache Name is empty", NOTHING_STASHED);
+  const geometry = stash.get(name);
+  if (geometry === undefined) return failed(`nothing is cached under '${name}' yet`, NOTHING_STASHED);
+  return { geometry, problems: [], log: [] };
+}
+
+export function cook(
+  graph: Graph,
+  target: Path,
+  cache: CookCache,
+  operationOf: OperationLookup,
+  stash: GeometryStash = EMPTY_STASH,
+): CookResult {
   const next = new Map<GraphNode, CacheEntry>();
   const live = new Set(Object.values(graph.nodes));
   for (const [node, entry] of cache) if (live.has(node)) next.set(node, entry);
@@ -102,6 +128,11 @@ export function cook(graph: Graph, target: Path, cache: CookCache, operationOf: 
     const operation = operationOf(node.type);
     if (operation === undefined) return finish(path, failed(`unknown node type ${node.type}`));
 
+    // Parms first: they decide whether the inputs are needed at all.
+    const parms = nodeParms(evaluator, path, operation.declaration);
+    const use = operation.stash;
+    if (use !== undefined && parms.type === "parms" && use.loads(parms.parms)) return finish(path, loadStashed(stash, use.name(parms.parms)));
+
     visiting.add(path);
     const inputs: (Geometry | undefined)[] = [];
     for (let i = 0; i < operation.declaration.inputs.length; i++) {
@@ -119,7 +150,6 @@ export function cook(graph: Graph, target: Path, cache: CookCache, operationOf: 
     }
     visiting.delete(path);
 
-    const parms = nodeParms(evaluator, path, operation.declaration);
     const entry = next.get(node);
     if (entry !== undefined && sameInputs(entry.inputs, inputs) && sameNodeParms(entry.parms, parms)) return finish(path, entry.result);
     const result = computeNode(operation, inputs, parms);

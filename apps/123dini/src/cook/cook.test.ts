@@ -13,9 +13,10 @@ import {
   type ParmValue,
 } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
-import { attribWrangle, merge, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
-import { EMPTY_COOK_CACHE, cook, type CookCache } from "./cook.js";
+import { cubeFixture, linePointsFixture, positions, withAttribute, createAttribute } from "../geometry/index.js";
+import { attribWrangle, fileCache, merge, testGeometry, type Operation, type OperationDeclaration } from "../operations/index.js";
+import { EMPTY_COOK_CACHE, cook, type CookCache, type GeometryStash } from "./cook.js";
+import { saveToStash } from "./saveToStash.js";
 
 /** Every operation run, as the `tag` parm of the node that ran. */
 let calls: string[] = [];
@@ -68,6 +69,7 @@ const OPERATIONS: Readonly<Record<NodeTypeRef, Operation>> = {
   "test::lift::v1": lift,
   "sop::attribwrangle::v1": attribWrangle,
   "sop::testgeometry::v1": testGeometry,
+  "sop::filecache::v1": fileCache,
   "sop::merge::v1": merge,
 };
 
@@ -319,6 +321,148 @@ describe("cook: parm expressions", () => {
     expect(result.problems).toEqual([
       { path: "/a", severity: "error", message: "parm 'dy': (ch ../other/n): there is no node /other" },
     ]);
+  });
+});
+
+describe("cook: a node loading from the stash (File Cache)", () => {
+  /** /src → /a → /fc → /b (display). */
+  function cached(load: boolean, cachename = "frozen"): Graph {
+    return edit(emptyGraph(), [
+      create("src", "test::source::v1", { tag: "src" }),
+      create("a", "test::lift::v1", { tag: "a", dy: 1 }),
+      create("fc", "sop::filecache::v1", { loadfromcache: load, cachename }),
+      create("b", "test::lift::v1", { tag: "b", dy: 2 }),
+      wire("/src", "/a"),
+      wire("/a", "/fc"),
+      wire("/fc", "/b"),
+      { type: "flag/set", path: "/b", flag: "display", value: true },
+    ]);
+  }
+
+  function cookWith(graph: Graph, cache: CookCache, stash: GeometryStash, target = "/b") {
+    calls = [];
+    return cook(graph, target, cache, operationOf, stash);
+  }
+
+  const frozen = cubeFixture();
+  const stash: GeometryStash = new Map([["frozen", frozen]]);
+  const EMPTY_STASH_FOR_TEST: GeometryStash = new Map();
+
+  it("off: passes its input through and cooks what is above it", () => {
+    const graph = cached(false);
+    const result = cookWith(graph, EMPTY_COOK_CACHE, stash, "/fc");
+    expect(calls).toEqual(["src", "a"]);
+    const a = cookWith(graph, result.cache, stash, "/a");
+    expect(result.geometry).toBe(a.geometry);
+  });
+
+  it("on: outputs the stashed geometry and cooks nothing above it", () => {
+    const result = cookWith(cached(true), EMPTY_COOK_CACHE, stash, "/fc");
+    expect(calls).toEqual([]);
+    expect(result.geometry).toBe(frozen);
+    expect(result.problems).toEqual([]);
+  });
+
+  it("on: the nodes below cook once, then stay cache hits", () => {
+    const graph = cached(true);
+    const first = cookWith(graph, EMPTY_COOK_CACHE, stash);
+    expect(calls).toEqual(["b"]);
+    expect(first.geometry?.points.count).toBe(frozen.points.count);
+    cookWith(graph, first.cache, stash);
+    expect(calls).toEqual([]);
+  });
+
+  it("on: a parm change above it recomputes nothing", () => {
+    const graph = cached(true);
+    const first = cookWith(graph, EMPTY_COOK_CACHE, stash);
+    cookWith(edit(graph, [setParm("/a", "dy", 5), setParm("/src", "n", 9)]), first.cache, stash);
+    expect(calls).toEqual([]);
+  });
+
+  it("on: problems above it are not reported, since nothing there cooks", () => {
+    const graph = edit(cached(true), [{ type: "wire/disconnect", to: { node: "/a", input: 0 } }]);
+    const result = cookWith(graph, EMPTY_COOK_CACHE, stash);
+    expect(result.problems).toEqual([]);
+  });
+
+  it("a new geometry in the stash recomputes the nodes below", () => {
+    const graph = cached(true);
+    const first = cookWith(graph, EMPTY_COOK_CACHE, stash);
+    cookWith(graph, first.cache, new Map([["frozen", linePointsFixture(2)]]));
+    expect(calls).toEqual(["b"]);
+  });
+
+  it("turning it off again reuses the cached results above it", () => {
+    const graphOff = cached(false);
+    const off = cookWith(graphOff, EMPTY_COOK_CACHE, stash);
+    const graphOn = edit(graphOff, [setParm("/fc", "loadfromcache", true)]);
+    const on = cookWith(graphOn, off.cache, stash);
+    expect(calls).toEqual(["b"]);
+    cookWith(edit(graphOn, [setParm("/fc", "loadfromcache", false)]), on.cache, stash);
+    expect(calls).toEqual(["b"]);
+  });
+
+  it("on with nothing under its name: an error on the node and an empty geometry", () => {
+    const result = cookWith(cached(true, "missing"), EMPTY_COOK_CACHE, stash, "/fc");
+    expect(calls).toEqual([]);
+    expect(result.geometry?.points.count).toBe(0);
+    expect(result.problems).toEqual([{ path: "/fc", severity: "error", message: "nothing is cached under 'missing' yet" }]);
+  });
+
+  it("on with an empty Cache Name: an error on the node", () => {
+    const result = cookWith(cached(true, ""), EMPTY_COOK_CACHE, stash, "/fc");
+    expect(result.problems).toEqual([{ path: "/fc", severity: "error", message: "Cache Name is empty" }]);
+  });
+
+  it("Save to Cache stores what reaches the input, reusing the cook cache, in a new stash", () => {
+    const graph = cached(false);
+    const first = cookWith(graph, EMPTY_COOK_CACHE, EMPTY_STASH_FOR_TEST);
+    calls = [];
+    const saved = saveToStash(graph, "/fc", first.cache, operationOf, EMPTY_STASH_FOR_TEST);
+    expect(calls).toEqual([]);
+    if (saved.type !== "saved") throw new Error(saved.problem.message);
+    expect(saved.name).toBe("frozen");
+    expect(EMPTY_STASH_FOR_TEST.size).toBe(0);
+    const a = cookWith(graph, saved.cache, saved.stash, "/a");
+    expect(saved.stash.get("frozen")).toBe(a.geometry);
+  });
+
+  it("after saving, loading gives the saved geometry and ignores later edits above", () => {
+    const graph = cached(false);
+    calls = [];
+    const saved = saveToStash(graph, "/fc", EMPTY_COOK_CACHE, operationOf, EMPTY_STASH_FOR_TEST);
+    if (saved.type !== "saved") throw new Error(saved.problem.message);
+    expect(calls).toEqual(["src", "a"]);
+    const loaded = edit(graph, [setParm("/fc", "loadfromcache", true), setParm("/src", "n", 9)]);
+    const result = cookWith(loaded, saved.cache, saved.stash, "/fc");
+    expect(calls).toEqual([]);
+    expect(result.geometry).toBe(saved.stash.get("frozen"));
+    expect(result.geometry?.points.count).toBe(3);
+  });
+
+  it("saving while loading cooks the input anyway and replaces the stored geometry", () => {
+    const graph = edit(cached(true), [setParm("/src", "n", 6)]);
+    calls = [];
+    const saved = saveToStash(graph, "/fc", EMPTY_COOK_CACHE, operationOf, stash);
+    if (saved.type !== "saved") throw new Error(saved.problem.message);
+    expect(calls).toEqual(["src", "a"]);
+    expect(saved.stash.get("frozen")?.points.count).toBe(6);
+    expect(stash.get("frozen")).toBe(frozen);
+  });
+
+  it("saving is a problem on the node with an empty name, no input, or a node that does not cache", () => {
+    const message = (result: ReturnType<typeof saveToStash>) => (result.type === "problem" ? result.problem.message : "saved");
+    expect(message(saveToStash(cached(false, ""), "/fc", EMPTY_COOK_CACHE, operationOf, stash))).toBe("Cache Name is empty");
+    const unwired = edit(cached(false), [{ type: "wire/disconnect", to: { node: "/fc", input: 0 } }]);
+    expect(message(saveToStash(unwired, "/fc", EMPTY_COOK_CACHE, operationOf, stash))).toBe("nothing to save: input 1 is not connected");
+    expect(message(saveToStash(cached(false), "/a", EMPTY_COOK_CACHE, operationOf, stash))).toBe("/a does not save to a cache");
+  });
+
+  it("without a stash, as the app passed none, loading is the missing-name error", () => {
+    calls = [];
+    const result = cook(cached(true), "/fc", EMPTY_COOK_CACHE, operationOf);
+    expect(calls).toEqual([]);
+    expect(result.problems[0]?.message).toBe("nothing is cached under 'frozen' yet");
   });
 });
 

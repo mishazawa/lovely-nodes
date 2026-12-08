@@ -33,8 +33,23 @@ export type ParmDeclaration = {
 };
 
 export type InputDeclaration = {
+  /** A short name for the Parameter panel's input row (`Input 1`, `Geometry`). */
   readonly label: string;
   readonly required: boolean;
+  /** One or two sentences for the input's tooltip and the node reference: what it takes and how the node uses it. */
+  readonly help?: string;
+};
+
+/**
+ * A button in the Parameter panel (Houdini's Save to Disk). It holds no value, so the
+ * operation never sees it: pressing it tells the app, which does the work.
+ */
+export type ButtonDeclaration = {
+  readonly name: string;
+  /** The button's text. */
+  readonly label: string;
+  /** One or two sentences: what pressing it does. */
+  readonly help: string;
 };
 
 export type MultiInputDeclaration = {
@@ -59,6 +74,8 @@ export type OperationDeclaration = {
    */
   readonly multiInput?: MultiInputDeclaration;
   readonly parms: readonly ParmDeclaration[];
+  /** Buttons, drawn after the parms. */
+  readonly buttons?: readonly ButtonDeclaration[];
 };
 
 /** Something an operation reports: plain data, never thrown. `range` points into a snippet parm's text. */
@@ -89,6 +106,21 @@ export type OperationRun = (inputs: OperationInputs, parms: Parms) => OperationR
 export type Operation = {
   readonly declaration: OperationDeclaration;
   readonly run: OperationRun;
+  /** Set only on an operation that stores and loads geometry in the stash (File Cache). */
+  readonly stash?: StashUse;
+};
+
+/**
+ * How a node uses the stash (ADR 0008). The operation itself never sees the stash:
+ * the cook loads from it, and the app saves into it when the save button is pressed.
+ */
+export type StashUse = {
+  /** The name the node stores and loads its geometry under. */
+  readonly name: (parms: Parms) => string;
+  /** Whether the node outputs the stashed geometry instead of running; its inputs are then not cooked. */
+  readonly loads: (parms: Parms) => boolean;
+  /** The button that stores the geometry arriving at input 1 under `name`. */
+  readonly saveButton: string;
 };
 
 /** A result with no problems and no log. */

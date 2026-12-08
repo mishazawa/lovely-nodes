@@ -1,6 +1,6 @@
-import { DOT_TYPE, SUBNET_TYPE, getNodeType, labelInitials, nodeReferenceMarkdown } from "@lovely-nodes/core";
+import { DOT_TYPE, SUBNET_TYPE, getNodeType, holdsValue, labelInitials, nodeReferenceMarkdown } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
-import { OPERATIONS, attribWrangle, merge, testGeometry } from "../operations/index.js";
+import { OPERATIONS, attribWrangle, fileCache, merge, testGeometry } from "../operations/index.js";
 import { nodeTypeOf, nodeTypeRefOf } from "./nodeType.js";
 import { geometryNodeTypes, nodeTypes, operationOf } from "./registry.js";
 
@@ -10,6 +10,7 @@ describe("node types from declarations", () => {
       "sop::attribwrangle::v1",
       "sop::box::v1",
       "sop::copytopoints::v1",
+      "sop::filecache::v1",
       "sop::grid::v1",
       "sop::merge::v1",
       "sop::testgeometry::v1",
@@ -30,18 +31,34 @@ describe("node types from declarations", () => {
     expect(type.inputs.every((input) => input.accepts.join() === "geometry")).toBe(true);
     expect(type.minInputs).toBe(1);
     expect(type.outputs).toEqual([{ type: "geometry", label: "Geometry" }]);
-    const runOver = type.parms.find((parm) => parm.name === "class");
+    const runOver = type.parms.filter(holdsValue).find((parm) => parm.name === "class");
     expect(runOver).toMatchObject({ type: "menu", default: "points" });
     expect(runOver?.menuItems).toEqual(["detail", "primitives", "points", "vertices"]);
     expect(runOver?.menuLabels).toHaveLength(4);
     expect(type.parms.find((parm) => parm.name === "snippet")).toMatchObject({ type: "string" });
   });
 
+  it("labels the wrangle's inputs Input 1 … Input 4, with what each is for as help", () => {
+    const type = nodeTypeOf(attribWrangle.declaration);
+    expect(type.inputs.map((input) => input.label)).toEqual(["Input 1", "Input 2", "Input 3", "Input 4"]);
+    expect(type.inputs.every((input) => (input.help ?? "").length > 0)).toBe(true);
+  });
+
+  it("adds a declaration's buttons after its parms, as button templates with no value", () => {
+    const type = nodeTypeOf(fileCache.declaration);
+    expect(type.parms.map((parm) => [parm.name, parm.type])).toEqual([
+      ["loadfromcache", "toggle"],
+      ["cachename", "string"],
+      ["savetocache", "button"],
+    ]);
+    expect(type.parms[2]).toEqual({ name: "savetocache", label: "Save to Cache", type: "button", help: expect.any(String) });
+  });
+
   it("marks the wrangle's snippet parm multiline and no other parm", () => {
     const type = nodeTypeOf(attribWrangle.declaration);
-    expect(type.parms.find((parm) => parm.name === "snippet")?.multiline).toBe(true);
+    expect(type.parms.filter(holdsValue).find((parm) => parm.name === "snippet")?.multiline).toBe(true);
     const others = geometryNodeTypes.flatMap((nodeType) =>
-      nodeType.parms.filter((parm) => !(nodeType.type === type.type && parm.name === "snippet")),
+      nodeType.parms.filter(holdsValue).filter((parm) => !(nodeType.type === type.type && parm.name === "snippet")),
     );
     expect(others.length).toBeGreaterThan(0);
     for (const parm of others) expect(parm.multiline, parm.name).toBeUndefined();

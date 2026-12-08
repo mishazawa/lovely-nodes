@@ -2,18 +2,19 @@
 // display node of the current network whenever the graph or the network changes,
 // shows the result in the viewport, the spreadsheet and the problems panel, and hands
 // the cook's problems to the editor.
-// Decisions live in the pure modules beside this one (cookDisplay, spreadsheetTable,
-// problemLines, editorProblems); this file only wires
+// Decisions live in the pure modules beside this one (cookDisplay, pressButton,
+// spreadsheetTable, problemLines, editorProblems); this file only wires
 // them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
 import { nodeTypes } from "../adapter/index.js";
-import { EMPTY_COOK_CACHE, type CookCache } from "../cook/index.js";
+import { EMPTY_COOK_CACHE, EMPTY_STASH, type CookCache, type CookProblem, type GeometryStash } from "../cook/index.js";
 import type { ElementClass } from "../geometry/index.js";
 import { mountViewport } from "../viewport/index.js";
 import { cookDisplay, type DisplayCook } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
 import { initialGraph } from "./initialGraph.js";
+import { pressButton } from "./pressButton.js";
 import { problemLines } from "./problemLines.js";
 import { spreadsheetTable } from "./spreadsheet.js";
 
@@ -42,6 +43,10 @@ const sheet = element("sheet");
 const problemsPanel = element("problems");
 
 let cache: CookCache = EMPTY_COOK_CACHE;
+/** Geometry File Cache nodes save and load by Cache Name, in memory only (ADR 0008). */
+let stash: GeometryStash = EMPTY_STASH;
+/** Why the last button press did nothing; shown with the cook's problems until the next edit. */
+let pressProblems: readonly CookProblem[] = [];
 let cooked: DisplayCook | undefined;
 let cookedGraph: Graph | undefined;
 let cookedNetwork: Path | undefined;
@@ -90,7 +95,7 @@ function drawSheet(): void {
 
 function drawProblems(): void {
   const children: HTMLElement[] = [make("div", "panel-title", "Problems")];
-  const lines = problemLines(cooked?.problems ?? []);
+  const lines = problemLines([...(cooked?.problems ?? []), ...pressProblems]);
   if (lines.length === 0) children.push(make("div", "dim", "none"));
   for (const line of lines) {
     const row = make("div", `problem ${line.severity}`);
@@ -112,6 +117,16 @@ const { editorStore } = mountEditor({
   parms: element("parms"),
   graph: initialGraph(nodeTypes),
   types: nodeTypes,
+  onParmPress: (press) => {
+    const outcome = pressButton(editorStore.getGraph(), press, cache, stash);
+    if (outcome === undefined) return;
+    stash = outcome.stash;
+    cache = outcome.cache;
+    // The stash changed, not the graph: cook again even though the graph is the same.
+    update(editorStore.getGraph(), editorStore.getState().navigation.network, { force: true });
+    pressProblems = outcome.problems;
+    showProblems();
+  },
 });
 
 /**
@@ -119,15 +134,20 @@ const { editorStore } = mountEditor({
  * view changes do not cook. After every cook the editor gets the whole list of problems
  * (empty when clean): host problems are not part of the graph, so they are set each time.
  */
-function update(graph: Graph, network: Path): void {
-  if (graph === cookedGraph && network === cookedNetwork) return;
+function update(graph: Graph, network: Path, { force = false } = {}): void {
+  if (!force && graph === cookedGraph && network === cookedNetwork) return;
   cookedGraph = graph;
   cookedNetwork = network;
-  cooked = cookDisplay(graph, network, cache);
+  cooked = cookDisplay(graph, network, cache, stash);
   cache = cooked.cache;
-  editorStore.setProblems(editorProblems(cooked.problems));
+  pressProblems = [];
   viewport.show(cooked.geometry);
   drawSheet();
+  showProblems();
+}
+
+function showProblems(): void {
+  editorStore.setProblems(editorProblems([...(cooked?.problems ?? []), ...pressProblems]));
   drawProblems();
 }
 

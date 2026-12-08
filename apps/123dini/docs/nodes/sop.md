@@ -7,6 +7,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
 | [Copy to Points](#copy-to-points) | `copytopoints` | `ctp` | Puts a copy of the first input on every point of the second. |
+| [File Cache](#file-cache) | `filecache` | `fc` | Freezes the geometry coming into it. |
 | [Grid](#grid) | `grid` |  | Creates a flat grid of points joined by four-sided polygons. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
@@ -20,10 +21,10 @@ Runs a snippet of VEX-compatible code over every point, vertex or primitive of t
 
 **Inputs:**
 
-- 0: Geometry to process with the wrangle, geometry, required
-- 1: Second input, read with @opinput1_name, geometry, optional
-- 2: Third input, read with @opinput2_name, geometry, optional
-- 3: Fourth input, read with @opinput3_name, geometry, optional
+- 0: Input 1, geometry, required — The geometry the snippet runs over; `@name` reads and writes it.
+- 1: Input 2, geometry, optional — Read with `@opinput1_name`, or `point(1, …)` and the other geometry functions.
+- 2: Input 3, geometry, optional — Read with `@opinput2_name`, or `point(2, …)` and the other geometry functions.
+- 3: Input 4, geometry, optional — Read with `@opinput3_name`, or `point(3, …)` and the other geometry functions.
 
 **Outputs:**
 
@@ -80,6 +81,28 @@ Puts a copy of the first input on every point of the second. Copies are scaled b
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
 | Transform Using Target Point Orientations | `transform` | toggle | `true` | On: copies are scaled and turned by pscale, scale, orient, N and up. Off: copies are only moved to P. |
+
+## File Cache
+
+`sop::filecache::v1` · new nodes are named `filecache1`, `filecache2`, … · Tab finds it by `fc`, `filecache`, `cache`, `stash`, `freeze`
+
+Freezes the geometry coming into it. Save to Cache stores the input; with Load from Cache on, the node outputs the stored geometry and nothing above it is cooked, so a change upstream does not reach the nodes below. Off, it passes its input through.
+
+**Inputs:**
+
+- 0: Geometry to cache, geometry, optional — The geometry Save to Cache stores, and that passes through while Load from Cache is off.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Load from Cache | `loadfromcache` | toggle | `false` | On: output the geometry stored under Cache Name, and do not cook the nodes above this one. Off: pass the input through unchanged. |
+| Cache Name | `cachename` | string | (empty) | The name the geometry is stored under. File Cache nodes with the same name share it. The cache is kept in memory and is lost when the page reloads. |
+| Save to Cache | `savetocache` | button | none | Cooks the input and stores its geometry under Cache Name, replacing what was stored there. A button: pressing it tells the host, which does the work. |
 
 ## Grid
 
