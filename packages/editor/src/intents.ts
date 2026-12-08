@@ -47,6 +47,12 @@ export type Intent =
   // Parameter panel
   /** Sets `parm` of the node at `path` from what its field holds (text, a menu token or a toggle's state). */
   | { readonly type: "parm/edit"; readonly path: Path; readonly parm: string; readonly input: string | boolean }
+  /**
+   * Presses the button parm `parm` of the node at `path` (ADR 0026): the editor
+   * store tells the host (`onParmPress`). No graph change, no history entry, no
+   * notification; refused while a gesture runs or when there is no such button.
+   */
+  | { readonly type: "parm/press"; readonly path: Path; readonly parm: string }
   | { readonly type: "node/rename"; readonly path: Path; readonly name: string }
   | { readonly type: "flag/set"; readonly path: Path; readonly flag: FlagName; readonly value: boolean }
   /** Moves the multi-input wire at flat input `input` one place up (earlier) or down (later). */
@@ -152,5 +158,8 @@ export function isNavigationIntent(intent: Intent): boolean {
   return intent.type === "view/pan" || intent.type === "view/zoom" || intent.type === "view/frame";
 }
 
-/** The one-shot intents `intentStep` runs: every intent but the pointer and parm drag intents and `gesture/cancel`. */
-export type OneShotIntent = Exclude<Intent, PointerIntent | ParmDragIntent | { readonly type: "gesture/cancel" }>;
+/** The one-shot intents `intentStep` runs: every intent but the pointer and parm drag intents, `gesture/cancel` and `parm/press`. */
+export type OneShotIntent = Exclude<
+  Intent,
+  PointerIntent | ParmDragIntent | { readonly type: "gesture/cancel" } | { readonly type: "parm/press" }
+>;

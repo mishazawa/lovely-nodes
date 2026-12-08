@@ -5,7 +5,8 @@ import { afterEach, describe, expect, it } from "vitest";
 import { userEvent } from "vitest/browser";
 import { createEditorStore, type EditorStore } from "./editor-store.js";
 import { mountParmPanel } from "./parm-panel.js";
-import { knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import type { ParmPress } from "./parm-press.js";
+import { cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 /** A node with a code snippet (a multi-line string parm) and a one-line one. */
 const wrangleTypes: NodeTypeRegistry = createRegistry([
@@ -38,13 +39,13 @@ afterEach(() => {
   for (const cleanup of cleanups.splice(0)) cleanup();
 });
 
-/** The panel over a fresh editor store, showing the node at `path`. */
-function mount(graph: Graph, types: NodeTypeRegistry, path: Path): Mounted {
+/** The panel over a fresh editor store, showing the node at `path`; `presses` collects the button presses. */
+function mount(graph: Graph, types: NodeTypeRegistry, path: Path, presses: ParmPress[] = []): Mounted {
   const element = document.createElement("div");
   element.style.width = "420px";
   document.body.append(element);
   const store = createStore({ graph, types });
-  const editorStore = createEditorStore({ store, types });
+  const editorStore = createEditorStore({ store, types, onParmPress: (press) => presses.push(press) });
   editorStore.dispatch({ type: "selection/set", nodes: [path] });
   const panel = mountParmPanel({ element, editorStore });
   cleanups.push(() => {
@@ -290,5 +291,94 @@ describe("Parameter panel: problems and changes from outside", () => {
     expect(editorStore.undo()).toBe(true);
     expect(node("/knobs")?.parms["count"]).toBe(3);
     expect(editorStore.canUndo()).toBe(false);
+  });
+});
+
+describe("Parameter panel: long labels and help", () => {
+  const longLabel = "Geometry to process with the wrangle, read with @opinput1_name";
+  const types: NodeTypeRegistry = createRegistry([
+    { type: "test::source::v1", inputs: [], outputs: [{ type: "geo" }], parms: [] },
+    {
+      type: "test::wrangle::v1",
+      inputs: [
+        { accepts: ["geo"], label: longLabel },
+        { accepts: ["geo"], label: "Geometry", help: "What the snippet runs over." },
+      ],
+      outputs: [],
+      minInputs: 0,
+      parms: [{ name: "snippet", label: "Snippet", type: "string", default: "" }],
+    },
+  ]);
+  const graph: Graph = { nodes: { "/w": { type: "test::wrangle::v1", parms: { snippet: "" }, flags: { display: true } } }, wires: [] };
+
+  function labelCell(element: HTMLElement, text: string): HTMLTableCellElement {
+    const cells = Array.from(element.querySelectorAll<HTMLTableCellElement>("td.ln-parm-label"));
+    const found = cells.find((cell) => cell.textContent === text);
+    if (found === undefined) throw new Error(`no label ${text}`);
+    return found;
+  }
+
+  it("cuts a label longer than the column with an ellipsis, its full text the tooltip", () => {
+    const { element } = mount(graph, types, "/w");
+    const cell = labelCell(element, longLabel);
+    const text = cell.querySelector<HTMLElement>(".ln-parm-label-text");
+    expect(text).not.toBeNull();
+    expect(text!.scrollWidth).toBeGreaterThan(text!.clientWidth);
+    expect(getComputedStyle(text!).textOverflow).toBe("ellipsis");
+    expect(cell.getBoundingClientRect().width).toBeLessThan(200);
+    expect(cell.title).toBe(longLabel);
+  });
+
+  it("shows an input's help as the tooltip under its label, the label marked", () => {
+    const { element } = mount(graph, types, "/w");
+    const cell = labelCell(element, "Geometry");
+    expect(cell.title).toBe("Geometry\nWhat the snippet runs over.");
+    expect(cell.classList.contains("ln-has-help")).toBe(true);
+    expect(labelCell(element, "Snippet").classList.contains("ln-has-help")).toBe(false);
+  });
+});
+
+describe("Parameter panel: a button parm", () => {
+  it("is a button with its label and help, on a row whose label cell is empty", () => {
+    const { field } = mount(cacheGraph(), parmTypes, "/cache1");
+    const button = field<HTMLButtonElement>("parm-save");
+    expect(button.tagName).toBe("BUTTON");
+    expect(button.textContent).toBe("Save to Cache");
+    expect(button.title).toBe("Stores what comes in, in the host's memory.");
+    expect(button.closest("tr")?.cells[0]?.textContent).toBe("");
+  });
+
+  it("tells the host on a click, changing no graph and leaving no undo entry", async () => {
+    const presses: ParmPress[] = [];
+    const { field, editorStore, node } = mount(cacheGraph(), parmTypes, "/cache1", presses);
+    const before = editorStore.getGraph();
+    await userEvent.click(field("parm-save"));
+    expect(presses).toEqual([{ path: "/cache1", parm: "save" }]);
+    expect(editorStore.getGraph()).toBe(before);
+    expect(editorStore.canUndo()).toBe(false);
+    expect(node("/cache1")?.parms).toEqual({ file: "cache.bin" });
+  });
+
+  it("is reached with Tab and pressed with Enter and Space", async () => {
+    const presses: ParmPress[] = [];
+    const { field } = mount(cacheGraph(), parmTypes, "/cache1", presses);
+    field("parm-file").focus();
+    await userEvent.keyboard("{Tab}");
+    expect(focusedField()).toBe("parm-save");
+    await userEvent.keyboard("{Enter}");
+    await userEvent.keyboard(" ");
+    expect(presses).toEqual([
+      { path: "/cache1", parm: "save" },
+      { path: "/cache1", parm: "save" },
+    ]);
+  });
+
+  it("after an edit, commits the edit and still delivers the press", async () => {
+    const presses: ParmPress[] = [];
+    const { field, node } = mount(cacheGraph(), parmTypes, "/cache1", presses);
+    await typeInto(field("parm-file"), "other.bin");
+    await userEvent.click(field("parm-save"));
+    expect(node("/cache1")?.parms["file"]).toBe("other.bin");
+    expect(presses).toEqual([{ path: "/cache1", parm: "save" }]);
   });
 });

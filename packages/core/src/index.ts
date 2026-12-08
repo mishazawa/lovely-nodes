@@ -17,7 +17,7 @@ export type { GraphDocument, SavedNode, SavedWire } from "./json-format.js";
 export { loadGraph } from "./load-graph.js";
 export type { LoadResult } from "./load-graph.js";
 export type { LoadError } from "./load-error.js";
-export { createRegistry, getNodeType } from "./node-type.js";
+export { createRegistry, getNodeType, holdsValue } from "./node-type.js";
 export { labelInitials, nodeReferenceMarkdown } from "./node-reference.js";
 export type { NodeReferenceOptions } from "./node-reference.js";
 export { baseNameOfType, freeName } from "./naming.js";
@@ -30,6 +30,9 @@ export type {
   OutputPort,
   ParmKind,
   ParmTemplate,
+  ValueParmKind,
+  ValueParmTemplate,
+  ButtonParmTemplate,
   PortType,
 } from "./node-type.js";
 export { ROOT, childPath, isValidName, nameOf, parentOf } from "./path.js";

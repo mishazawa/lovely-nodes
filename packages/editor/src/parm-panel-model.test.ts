@@ -2,7 +2,7 @@ import { createRegistry, validate } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { parmPanelModel, sliderOf } from "./parm-panel-model.js";
 import { graphOf, node, subnet, subnetTypes, wire } from "./test/fixtures.js";
-import { blendGraph, knobsGraph, knobsParms, parmTypes } from "./test/parm-fixtures.js";
+import { blendGraph, cacheGraph, knobsGraph, knobsParms, parmTypes } from "./test/parm-fixtures.js";
 
 describe("parmPanelModel", () => {
   it("lists what feeds each input of a subnet, numbered from 1", () => {
@@ -64,8 +64,8 @@ describe("parmPanelModel", () => {
       problems: [],
     });
     expect(model?.inputs).toEqual([
-      { index: 0, label: "Main", required: true, source: { node: "/src", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
-      { index: 1, label: "Input 1", required: false, source: null, multi: false, canMoveUp: false, canMoveDown: false },
+      { index: 0, label: "Main", help: "The picture the knobs act on.", required: true, source: { node: "/src", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
+      { index: 1, label: "Input 1", help: null, required: false, source: null, multi: false, canMoveUp: false, canMoveDown: false },
     ]);
     expect(model?.parms.map((parm) => [parm.name, parm.label, parm.kind, parm.value])).toEqual([
       ["count", "Count", "int", 3],
@@ -187,16 +187,25 @@ describe("parmPanelModel", () => {
   it("lists a multi-input's wires in order after the fixed inputs, movable within the list", () => {
     const model = parmPanelModel(blendGraph(), parmTypes, "/blend", []);
     expect(model?.inputs).toEqual([
-      { index: 0, label: "Base", required: true, source: { node: "/a", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
-      { index: 1, label: "Layer 1", required: true, source: { node: "/a", output: 0 }, multi: true, canMoveUp: false, canMoveDown: true },
-      { index: 2, label: "Layer 2", required: true, source: { node: "/b", output: 0 }, multi: true, canMoveUp: true, canMoveDown: true },
-      { index: 3, label: "Layer 3", required: false, source: { node: "/c", output: 0 }, multi: true, canMoveUp: true, canMoveDown: false },
+      { index: 0, label: "Base", help: null, required: true, source: { node: "/a", output: 0 }, multi: false, canMoveUp: false, canMoveDown: false },
+      { index: 1, label: "Layer 1", help: "Laid over the base in wire order.", required: true, source: { node: "/a", output: 0 }, multi: true, canMoveUp: false, canMoveDown: true },
+      { index: 2, label: "Layer 2", help: "Laid over the base in wire order.", required: true, source: { node: "/b", output: 0 }, multi: true, canMoveUp: true, canMoveDown: true },
+      { index: 3, label: "Layer 3", help: "Laid over the base in wire order.", required: false, source: { node: "/c", output: 0 }, multi: true, canMoveUp: true, canMoveDown: false },
     ]);
   });
 
   it("shows an empty multi-input as one unconnected row", () => {
     expect(parmPanelModel(blendGraph(), parmTypes, "/m", [])?.inputs).toEqual([
-      { index: 0, label: "Input 0", required: false, source: null, multi: true, canMoveUp: false, canMoveDown: false },
+      { index: 0, label: "Input 0", help: null, required: false, source: null, multi: true, canMoveUp: false, canMoveDown: false },
+    ]);
+  });
+
+  it("lists a button among the parms, holding nothing, with its help", () => {
+    const model = parmPanelModel(cacheGraph(), parmTypes, "/cache1", []);
+    expect(model?.parms.map((parm) => [parm.name, parm.label, parm.kind, parm.value, parm.slider, parm.help])).toEqual([
+      ["file", "File", "string", "cache.bin", null, null],
+      ["save", "Save to Cache", "button", null, null, "Stores what comes in, in the host's memory."],
+      ["reload", "reload", "button", null, null, null],
     ]);
   });
 

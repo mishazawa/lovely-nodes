@@ -1,6 +1,7 @@
 import {
   baseNameOfType,
   getNodeType,
+  holdsValue,
   isExpression,
   isFixedParm,
   isSubnet,
@@ -12,7 +13,8 @@ import {
   type NodeTypeRegistry,
   type OutputRef,
   type ParmKind,
-  type ParmTemplate,
+  type ButtonParmTemplate,
+  type ValueParmTemplate,
   type ParmValue,
   type Path,
 } from "@lovely-nodes/core";
@@ -30,7 +32,8 @@ export type PanelParm = {
   readonly name: string;
   readonly label: string;
   readonly kind: ParmKind;
-  readonly value: ParmValue;
+  /** The value the node holds (the default when it holds none); null for a button, which holds nothing. */
+  readonly value: ParmValue | null;
   /**
    * The text of the expression the parm holds, shown read-only and marked as an
    * expression (ADR 0023); null for a plain value. Editing the field replaces the
@@ -70,6 +73,8 @@ export const FLOAT_SLIDER_STEPS = 100;
 export type PanelInput = {
   readonly index: number;
   readonly label: string;
+  /** The port's `help`, the label's tooltip; null when it has none. */
+  readonly help: string | null;
   readonly required: boolean;
   /** The output wired into this input, or null when it is empty. */
   readonly source: OutputRef | null;
@@ -131,6 +136,7 @@ export function parmPanelModel(
       inputs.push({
         index,
         label: port.label ?? `Input ${index + firstNumber}`,
+        help: port.help ?? null,
         required: index < required,
         source: sourceOf(graph, path, index),
         multi: false,
@@ -144,7 +150,11 @@ export function parmPanelModel(
     for (const template of nodeType.parms) {
       const readOnly = isFixedParm(node.type, template.name);
       const severity = worstSeverity(ownProblems.filter((problem) => namesParm(problem, template.name)));
-      parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
+      if (holdsValue(template)) {
+        parms.push(panelParm(template, node.parms[template.name] ?? template.default, readOnly, severity));
+      } else {
+        parms.push(buttonParm(template, severity));
+      }
     }
   }
 
@@ -175,6 +185,7 @@ function namesParm(problem: EditorProblem, parm: string): boolean {
  */
 function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInputPort): PanelInput[] {
   const min = port.min ?? 0;
+  const help = port.help ?? null;
   const sources: OutputRef[] = [];
   let source = sourceOf(graph, path, first);
   while (source !== null) {
@@ -183,11 +194,12 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }
   if (sources.length === 0) {
     const label = port.label ?? `Input ${first}`;
-    return [{ index: first, label, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
+    return [{ index: first, label, help, required: min > 0, source: null, multi: true, canMoveUp: false, canMoveDown: false }];
   }
   return sources.map((source, position) => ({
     index: first + position,
     label: port.label === undefined ? `Input ${first + position}` : `${port.label} ${position + 1}`,
+    help,
     required: position < min,
     source,
     multi: true,
@@ -196,7 +208,24 @@ function multiInputRows(graph: Graph, path: Path, first: number, port: MultiInpu
   }));
 }
 
-function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
+/** A button: drawn as a button, holding nothing (ADR 0026). */
+function buttonParm(template: ButtonParmTemplate, severity: ProblemSeverity | null): PanelParm {
+  return {
+    name: template.name,
+    label: template.label ?? template.name,
+    kind: "button",
+    value: null,
+    expression: null,
+    multiline: false,
+    menu: [],
+    slider: null,
+    severity,
+    help: template.help ?? null,
+    readOnly: false,
+  };
+}
+
+function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: boolean, severity: ProblemSeverity | null): PanelParm {
   const expression = isExpression(value) ? value.expr : null;
   return {
     name: template.name,
@@ -222,7 +251,7 @@ function panelParm(template: ParmTemplate, value: ParmValue, readOnly: boolean, 
  * for a value typed outside it. An int steps by 1, a float by a hundredth of
  * the range.
  */
-export function sliderOf(template: ParmTemplate, value: ParmValue): PanelSlider | null {
+export function sliderOf(template: ValueParmTemplate, value: ParmValue): PanelSlider | null {
   if (template.type !== "int" && template.type !== "float") return null;
   let [min, max] = template.range ?? defaultRange(template.type, template.default);
   if (typeof value === "number" && Number.isFinite(value)) {
@@ -244,7 +273,7 @@ function defaultRange(kind: "int" | "float", fallback: ParmValue): readonly [num
   return [Math.min(0, value * 2), Math.max(0, value * 2)];
 }
 
-function menuOptions(template: ParmTemplate, value: ParmValue): PanelMenuOption[] {
+function menuOptions(template: ValueParmTemplate, value: ParmValue): PanelMenuOption[] {
   const items = template.menuItems ?? [];
   const options: PanelMenuOption[] = [];
   items.forEach((token, index) => {

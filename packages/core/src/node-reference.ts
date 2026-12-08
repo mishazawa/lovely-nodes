@@ -1,6 +1,6 @@
 import { isExpression, type ParmValue } from "./graph.js";
 import { baseNameOfType } from "./naming.js";
-import type { InputPort, NodeType, ParmTemplate } from "./node-type.js";
+import { holdsValue, type InputPort, type NodeType, type ParmTemplate } from "./node-type.js";
 
 export type NodeReferenceOptions = {
   /** The page's heading, e.g. `ffmpeg nodes`. */
@@ -12,8 +12,8 @@ export type NodeReferenceOptions = {
 /**
  * A Markdown reference page for `nodeTypes`, in the order given: an index
  * table, then one section per type with its description, inputs, outputs and
- * parms. Built from the types' `label`, `description`, `aliases` and parm
- * `help`, so an adapter's reference cannot drift from its code.
+ * parms. Built from the types' `label`, `description`, `aliases` and the
+ * `help` of parms and ports, so an adapter's reference cannot drift from its code.
  */
 export function nodeReferenceMarkdown(nodeTypes: readonly NodeType[], options: NodeReferenceOptions): string {
   const lines: string[] = [`# ${options.title}`, ""];
@@ -54,7 +54,7 @@ function typeSection(nodeType: NodeType): string[] {
   } else {
     lines.push("**Outputs:**", "");
     nodeType.outputs.forEach((port, index) => {
-      lines.push(`- ${index}: ${port.label === undefined ? "" : `${port.label}, `}${port.type}`);
+      lines.push(`- ${index}: ${port.label === undefined ? "" : `${port.label}, `}${port.type}${helpText(port.help)}`);
     });
     lines.push("");
   }
@@ -64,7 +64,7 @@ function typeSection(nodeType: NodeType): string[] {
   } else {
     lines.push("**Parms:**", "", "| Parm | Name | Kind | Default | What it does |", "|---|---|---|---|---|");
     for (const parm of nodeType.parms) {
-      lines.push(`| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${parm.type} | ${defaultText(parm.default)} | ${cell(parmHelp(parm))} |`);
+      lines.push(`| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${parm.type} | ${holdsValue(parm) ? defaultText(parm.default) : "none"} | ${cell(parmHelp(parm))} |`);
     }
     lines.push("");
   }
@@ -76,17 +76,22 @@ function inputLines(nodeType: NodeType): string[] {
   const lines: string[] = [];
   nodeType.inputs.forEach((port, index) => {
     const name = port.label === undefined ? "" : `${port.label}, `;
-    lines.push(`- ${index}: ${name}${acceptsText(port)}${index < required ? ", required" : ", optional"}`);
+    lines.push(`- ${index}: ${name}${acceptsText(port)}${index < required ? ", required" : ", optional"}${helpText(port.help)}`);
   });
   const multi = nodeType.multiInput;
   if (multi !== undefined) {
     const min = multi.min ?? 0;
     const name = multi.label === undefined ? "" : `${multi.label}, `;
     const count = min > 0 ? `at least ${String(min)}` : "any number";
-    lines.push(`- ${String(nodeType.inputs.length)} on: multi-input, ${name}${count} of ${acceptsText(multi)}, in wire order`);
+    lines.push(`- ${String(nodeType.inputs.length)} on: multi-input, ${name}${count} of ${acceptsText(multi)}, in wire order${helpText(multi.help)}`);
   }
   if (lines.length === 0) return ["**Inputs:** none.", ""];
   return ["**Inputs:**", "", ...lines, ""];
+}
+
+/** A port's help after its description, on the same list line. */
+function helpText(help: string | undefined): string {
+  return help === undefined ? "" : ` — ${cell(help)}`;
 }
 
 function acceptsText(port: InputPort): string {
@@ -97,6 +102,7 @@ function acceptsText(port: InputPort): string {
 function parmHelp(parm: ParmTemplate): string {
   const parts: string[] = [];
   if (parm.help !== undefined) parts.push(parm.help);
+  if (parm.type === "button") parts.push("A button: pressing it tells the host, which does the work.");
   if (parm.type === "menu" && parm.menuItems !== undefined) {
     const choices = parm.menuItems.map((token, index) => {
       const label = parm.menuLabels?.[index];

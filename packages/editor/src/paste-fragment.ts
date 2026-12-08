@@ -203,6 +203,8 @@ function fitsTemplate(value: ParmValue, template: ParmTemplate): boolean {
       return typeof value === "string";
     case "toggle":
       return typeof value === "boolean";
+    case "button":
+      return false;
   }
 }
 

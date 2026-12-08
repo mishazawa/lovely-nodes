@@ -5,7 +5,8 @@ import type { Point } from "./geometry.js";
 import type { Intent } from "./intents.js";
 import type { Refusal } from "./refusal.js";
 import { LADDER_RUNG_HEIGHT, moveLadder, openLadder, type Ladder } from "./parm-ladder.js";
-import { knobsGraph, parmTypes } from "./test/parm-fixtures.js";
+import type { ParmPress } from "./parm-press.js";
+import { cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
 
 function setup() {
   const store = createStore({ graph: knobsGraph(), types: parmTypes });
@@ -297,5 +298,53 @@ describe("refusals of a slider drag reach onRefused", () => {
     const t = refusingSetup();
     expect(t.run({ type: "parm/drag-start", path: "/knobs", parm: "nope" }).ok).toBe(false);
     expect(t.refusals).toEqual([]);
+  });
+});
+
+describe("button parms in the editor store", () => {
+  function pressSetup() {
+    const store = createStore({ graph: cacheGraph(), types: parmTypes });
+    const presses: ParmPress[] = [];
+    const editorStore = createEditorStore({ store, types: parmTypes, onParmPress: (press) => presses.push(press) });
+    const seen: EditorNotification[] = [];
+    editorStore.subscribe((notification) => seen.push(notification));
+    return { store, editorStore, presses, seen };
+  }
+
+  it("a press tells the host which button on which node, and changes no graph, state or history", () => {
+    const t = pressSetup();
+    const graph = t.store.getGraph();
+    const state = t.editorStore.getState();
+    expect(t.editorStore.dispatch({ type: "parm/press", path: "/cache1", parm: "save" })).toEqual({ ok: true, message: null });
+    expect(t.presses).toEqual([{ path: "/cache1", parm: "save" }]);
+    expect(t.store.getGraph()).toBe(graph);
+    expect(t.editorStore.getState()).toBe(state);
+    expect(t.editorStore.canUndo()).toBe(false);
+    expect(t.seen).toEqual([]);
+  });
+
+  it("refuses a press of a parm that is not a button, of a missing node, and while a gesture runs", () => {
+    const t = pressSetup();
+    expect(t.editorStore.dispatch({ type: "parm/press", path: "/cache1", parm: "file" })).toEqual({ ok: false, message: "/cache1 has no button file" });
+    expect(t.editorStore.dispatch({ type: "parm/press", path: "/gone", parm: "save" })).toEqual({ ok: false, message: "No node at /gone" });
+    const modifiers = { shift: false, alt: false, cmd: false };
+    // A drag from empty space is a selection box.
+    t.editorStore.dispatch({ type: "pointer/down", point: { x: 5000, y: 5000 }, modifiers });
+    t.editorStore.dispatch({ type: "pointer/move", point: { x: 5100, y: 5100 }, modifiers });
+    expect(t.editorStore.getGesture()).not.toBeNull();
+    expect(t.editorStore.dispatch({ type: "parm/press", path: "/cache1", parm: "save" }).ok).toBe(false);
+    expect(t.presses).toEqual([]);
+  });
+
+  it("a press without onParmPress does nothing", () => {
+    const store = createStore({ graph: cacheGraph(), types: parmTypes });
+    const editorStore = createEditorStore({ store, types: parmTypes });
+    expect(editorStore.dispatch({ type: "parm/press", path: "/cache1", parm: "reload" }).ok).toBe(true);
+  });
+
+  it("an edit of a button sets nothing", () => {
+    const t = pressSetup();
+    t.editorStore.dispatch({ type: "parm/edit", path: "/cache1", parm: "save", input: "x" });
+    expect(t.store.getGraph().nodes["/cache1"]?.parms).toEqual({ file: "cache.bin" });
   });
 });

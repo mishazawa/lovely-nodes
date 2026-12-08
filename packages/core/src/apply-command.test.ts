@@ -330,6 +330,19 @@ describe("node/delete", () => {
 });
 
 describe("parm/set", () => {
+  it("refuses a button, which holds no value, and node/create refuses one too", () => {
+    const withButton = createRegistry([{ type: "test::cache::v1", inputs: [], outputs: [], parms: [{ name: "save", type: "button" }] }]);
+    const created = applyCommand(emptyGraph(), { type: "node/create", parent: "/", nodeType: "test::cache::v1", name: "cache1" }, withButton);
+    expect(created.ok && created.graph.nodes["/cache1"]?.parms).toEqual({});
+    if (!created.ok) return;
+    expect(applyCommand(created.graph, { type: "parm/set", path: "/cache1", parm: "save", value: true }, withButton)).toEqual({
+      ok: false,
+      error: { type: "parm-is-button", parm: "save" },
+    });
+    const withValue = applyCommand(emptyGraph(), { type: "node/create", parent: "/", nodeType: "test::cache::v1", parms: { save: 1 } }, withButton);
+    expect(withValue).toEqual({ ok: false, error: { type: "parm-is-button", parm: "save" } });
+  });
+
   it("sets a parm and reports the previous value", () => {
     const result = mustApply(chain(), { type: "parm/set", path: "/source1", parm: "rate", value: 30 });
     expect(result.graph.nodes["/source1"]?.parms["rate"]).toBe(30);

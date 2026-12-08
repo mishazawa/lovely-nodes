@@ -6,7 +6,7 @@ export const parmPanelCss = `
 .ln-parm-panel {
   --ln-panel-text: #d8dbe0; --ln-panel-dim: #8b929c; --ln-panel-field: #33373d; --ln-panel-line: #41464e;
   --ln-panel-accent: #f0a640; --ln-panel-problem: #e5605a; --ln-panel-warning: #e8c33c; --ln-panel-display: #3f8be0; --ln-panel-bypass: #e3cf43;
-  --ln-panel-expression: #7fc6a4;
+  --ln-panel-expression: #7fc6a4; --ln-panel-label-max: 160px;
   color: var(--ln-panel-text); font: 13px/1.4 system-ui, -apple-system, sans-serif;
 }
 .ln-parm-panel .ln-panel-title { margin: 0 0 2px; font-size: 14px; font-weight: 600; }
@@ -19,6 +19,7 @@ export const parmPanelCss = `
 .ln-parm-panel table { width: 100%; border-collapse: collapse; }
 .ln-parm-panel td { padding: 3px 0; vertical-align: middle; }
 .ln-parm-panel td.ln-parm-label { width: 90px; padding-right: 10px; color: var(--ln-panel-dim); text-align: right; white-space: nowrap; }
+.ln-parm-panel .ln-parm-label-text { display: block; max-width: var(--ln-panel-label-max, 160px); margin-left: auto; overflow: hidden; text-overflow: ellipsis; }
 .ln-parm-panel tr.ln-section td { padding-top: 10px; }
 .ln-parm-panel input, .ln-parm-panel select, .ln-parm-panel button, .ln-parm-panel textarea {
   box-sizing: border-box; font: inherit; color: inherit; background: var(--ln-panel-field);

@@ -13,6 +13,8 @@ describe("isValueOfKind", () => {
     expect(isValueOfKind(1, "menu")).toBe(false);
     expect(isValueOfKind(true, "toggle")).toBe(true);
     expect(isValueOfKind("true", "toggle")).toBe(false);
+    expect(isValueOfKind(true, "button")).toBe(false);
+    expect(isValueOfKind("", "button")).toBe(false);
   });
 });
 
@@ -40,5 +42,12 @@ describe("fillParms", () => {
       ok: false,
       error: { type: "wrong-parm-kind", parm: "a", expected: "int" },
     });
+  });
+
+  it("gives a button no entry and refuses a value for it", () => {
+    const withButton: NodeType = { ...nodeType, parms: [...nodeType.parms, { name: "save", label: "Save", type: "button" }] };
+    expect(fillParms(withButton, {})).toEqual({ ok: true, parms: { a: 1, b: "x" } });
+    expect(fillParms(withButton, { save: true })).toEqual({ ok: false, error: { type: "parm-is-button", parm: "save" } });
+    expect(fillParms(withButton, { save: { expr: "1" } })).toEqual({ ok: false, error: { type: "parm-is-button", parm: "save" } });
   });
 });

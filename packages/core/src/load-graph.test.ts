@@ -186,6 +186,14 @@ describe("loadGraph fills and tolerates", () => {
     expect(graph.nodes["/src"]?.parms["count"]).toBe("many");
   });
 
+  it("drops a value the file has for a button, which holds nothing", () => {
+    const withButton = createRegistry([
+      { type: "test::cache::v1", inputs: [], outputs: [], parms: [{ name: "save", type: "button" }, { name: "file", type: "string", default: "" }] },
+    ]);
+    const result = loadGraph(doc({ "/cache1": { type: "test::cache::v1", parms: { save: true } } }), withButton);
+    expect(result.ok && result.graph.nodes["/cache1"]?.parms).toEqual({ file: "" });
+  });
+
   it("treats missing flags as off and drops flags set to false", () => {
     const graph = mustLoad(
       doc({

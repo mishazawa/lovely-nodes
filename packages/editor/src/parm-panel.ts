@@ -318,19 +318,15 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       const fields = [inputSource(input)];
       if (input.multi && input.source !== null) fields.push(...reorderButtons(model.path, input));
       const inputRow = row(input.required ? `${input.label} *` : input.label, ...fields);
+      showHelp(inputRow, input.label, input.help);
       if (index === 0) inputRow.classList.add("ln-section");
       table.append(inputRow);
     });
     model.parms.forEach((parm, index) => {
-      const parmRow = row(parm.label, parmField(model.path, parm));
+      // A button carries its label itself, as in Houdini; its label cell stays empty.
+      const parmRow = parm.kind === "button" ? row("", buttonField(model.path, parm)) : row(parm.label, parmField(model.path, parm));
       if (parm.severity !== null) parmRow.classList.add(parm.severity === "error" ? "ln-parm-error" : "ln-parm-warning");
-      if (parm.help !== null) {
-        const labelCell = parmRow.cells[0];
-        if (labelCell !== undefined) {
-          labelCell.title = parm.help;
-          labelCell.classList.add("ln-has-help");
-        }
-      }
+      if (parm.kind !== "button") showHelp(parmRow, parm.label, parm.help);
       if (index === 0) parmRow.classList.add("ln-section");
       if (parm.multiline) parmRow.classList.add("ln-multiline");
       table.append(parmRow);
@@ -367,15 +363,31 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     return button;
   }
 
+  /**
+   * A row: the label, cut with an ellipsis when it is longer than the label
+   * column (its full text is the tooltip), then the fields.
+   */
   function row(label: string, ...fields: HTMLElement[]): HTMLTableRowElement {
     const tr = document.createElement("tr");
     const labelCell = document.createElement("td");
     labelCell.className = "ln-parm-label";
-    labelCell.textContent = label;
+    labelCell.title = label;
+    const text = document.createElement("span");
+    text.className = "ln-parm-label-text";
+    text.textContent = label;
+    labelCell.append(text);
     const fieldCell = document.createElement("td");
     fieldCell.append(...fields);
     tr.append(labelCell, fieldCell);
     return tr;
+  }
+
+  /** A parm's or input's `help` as the label's tooltip, under its name, with the label marked as having help. */
+  function showHelp(tr: HTMLTableRowElement, label: string, help: string | null): void {
+    const labelCell = tr.cells[0];
+    if (help === null || labelCell === undefined) return;
+    labelCell.title = `${label}\n${help}`;
+    labelCell.classList.add("ln-has-help");
   }
 
   function nameField(model: ParmPanelModel): HTMLElement {
@@ -435,6 +447,20 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       button.addEventListener("click", () => apply(path, { kind: "reorder", input: input.index, direction }));
       return button;
     });
+  }
+
+  /** A button parm (ADR 0026): a press is `parm/press`, which tells the host and changes no graph. */
+  function buttonField(path: Path, parm: PanelParm): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-button";
+    button.textContent = parm.label;
+    if (parm.help !== null) button.title = parm.help;
+    button.dataset["field"] = `parm-${parm.name}`;
+    button.addEventListener("click", () => {
+      editorStore.dispatch({ type: "parm/press", path: pathNow(path), parm: parm.name });
+    });
+    return button;
   }
 
   function parmField(path: Path, parm: PanelParm): HTMLElement {
