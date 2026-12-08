@@ -1,6 +1,6 @@
 # 0008. The stash: nodes that load instead of computing (File Cache)
 
-Status: accepted, 2026-12-08. Issue #21.
+Status: accepted, 2026-12-08. Issue #21. Since ADR 0012 the stash is also kept in IndexedDB, so it survives a reload.
 
 ## Context
 

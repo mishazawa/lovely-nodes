@@ -1,0 +1,168 @@
+// New, Open and Save in the page, and the autosave to localStorage (ADR 0012).
+// Edge code: the decisions (what a scene file holds, how one is read) are in
+// sceneFile.ts. Ctrl/Cmd+S saves and Ctrl/Cmd+O opens.
+import { emptyGraph } from "@lovely-nodes/core";
+import { EMPTY_EDITOR_DATA, type EditorStore } from "@lovely-nodes/editor";
+import { openScene, sceneFileName, sceneText, type SceneNotice } from "./sceneFile.js";
+
+const AUTOSAVE_KEY = "123dini.scene";
+const NAME_KEY = "123dini.sceneName";
+/** Set while the autosaved scene has changes not saved to a file. */
+const EDITED_KEY = "123dini.sceneEdited";
+/** How long the scene must stay unchanged before it is autosaved. */
+const AUTOSAVE_DELAY_MS = 400;
+
+export type Autosave = {
+  /** The scene text, or null when there is none or storage is blocked. */
+  readonly text: string | null;
+  /** The file name it was saved or opened under. */
+  readonly name: string | null;
+  /** Whether it has changes not saved to a file. */
+  readonly edited: boolean;
+};
+
+export function readAutosave(): Autosave {
+  try {
+    return { text: localStorage.getItem(AUTOSAVE_KEY), name: localStorage.getItem(NAME_KEY), edited: localStorage.getItem(EDITED_KEY) !== null };
+  } catch {
+    return { text: null, name: null, edited: false };
+  }
+}
+
+export type SceneMenuOptions = {
+  readonly menu: HTMLElement;
+  readonly editorStore: EditorStore;
+  /** The name the scene was saved or opened under, if any. */
+  readonly name: string | null;
+  /** Whether the starting scene already has changes not saved to a file. */
+  readonly edited: boolean;
+  /** Called with what to tell the user after New, Open or a failed save. */
+  readonly onNotices: (notices: readonly SceneNotice[]) => void;
+};
+
+export function mountSceneMenu({ menu, editorStore, name: startName, edited: startEdited, onNotices }: SceneMenuOptions): void {
+  let name: string | undefined = startName ?? undefined;
+  /** The scene text when it was last saved to a file or opened; differs once edited. */
+  let fileText = startEdited ? "" : currentText();
+  let autosaveTimer: ReturnType<typeof setTimeout> | undefined;
+  let autosaveFailed = false;
+
+  const title = document.createElement("span");
+  title.className = "menu-title";
+  const fileInput = document.createElement("input");
+  fileInput.type = "file";
+  fileInput.accept = ".json,application/json";
+  fileInput.hidden = true;
+  menu.replaceChildren(
+    button("New", "A new, empty scene", newScene),
+    button("Open…", "Open a scene file (Ctrl/Cmd+O)", () => fileInput.click()),
+    button("Save", "Save the scene to a file (Ctrl/Cmd+S)", save),
+    title,
+    fileInput,
+  );
+
+  fileInput.addEventListener("change", () => {
+    const file = fileInput.files?.[0];
+    fileInput.value = "";
+    if (file !== undefined) void openFile(file);
+  });
+  window.addEventListener("keydown", (event) => {
+    if (!(event.ctrlKey || event.metaKey) || event.altKey || event.shiftKey) return;
+    const key = event.key.toLowerCase();
+    if (key === "s") {
+      event.preventDefault();
+      save();
+    } else if (key === "o") {
+      event.preventDefault();
+      fileInput.click();
+    }
+  });
+  editorStore.subscribe(() => {
+    clearTimeout(autosaveTimer);
+    autosaveTimer = setTimeout(autosave, AUTOSAVE_DELAY_MS);
+    showTitle();
+  });
+  // A reload or a closed tab must not lose the last edit still waiting for its timer.
+  window.addEventListener("pagehide", autosave);
+  window.addEventListener("beforeunload", autosave);
+  showTitle();
+
+  function currentText(): string {
+    return sceneText(editorStore.getGraph(), editorStore.getData());
+  }
+
+  function edited(): boolean {
+    return currentText() !== fileText;
+  }
+
+  function showTitle(): void {
+    const label = sceneFileName(name);
+    const mark = edited() ? " •" : "";
+    title.textContent = `${label}${mark}`;
+    document.title = `${label}${mark} — 123dini`;
+  }
+
+  function mayDiscard(): boolean {
+    return !edited() || window.confirm("The scene has changes not saved to a file. Discard them?");
+  }
+
+  function newScene(): void {
+    if (!mayDiscard()) return;
+    editorStore.replace(emptyGraph(), EMPTY_EDITOR_DATA);
+    name = undefined;
+    fileText = currentText();
+    autosave();
+    showTitle();
+    onNotices([]);
+  }
+
+  async function openFile(file: File): Promise<void> {
+    if (!mayDiscard()) return;
+    const opened = openScene(await file.text(), editorStore.types);
+    onNotices(opened.notices);
+    if (!opened.ok) return;
+    editorStore.replace(opened.graph, opened.editor);
+    name = file.name;
+    fileText = currentText();
+    autosave();
+    showTitle();
+  }
+
+  function save(): void {
+    const text = currentText();
+    const link = document.createElement("a");
+    link.href = URL.createObjectURL(new Blob([text], { type: "application/json" }));
+    link.download = sceneFileName(name);
+    link.click();
+    URL.revokeObjectURL(link.href);
+    name = link.download;
+    fileText = text;
+    autosave();
+    showTitle();
+  }
+
+  function autosave(): void {
+    clearTimeout(autosaveTimer);
+    try {
+      localStorage.setItem(AUTOSAVE_KEY, currentText());
+      if (name === undefined) localStorage.removeItem(NAME_KEY);
+      else localStorage.setItem(NAME_KEY, name);
+      if (edited()) localStorage.setItem(EDITED_KEY, "1");
+      else localStorage.removeItem(EDITED_KEY);
+      autosaveFailed = false;
+    } catch {
+      // Storage full or blocked: say so once, keep working in memory.
+      if (!autosaveFailed) onNotices([{ severity: "warning", text: "The scene could not be autosaved: browser storage is full or blocked. Save it to a file." }]);
+      autosaveFailed = true;
+    }
+  }
+}
+
+function button(label: string, help: string, onClick: () => void): HTMLButtonElement {
+  const element = document.createElement("button");
+  element.type = "button";
+  element.textContent = label;
+  element.title = help;
+  element.addEventListener("click", onClick);
+  return element;
+}

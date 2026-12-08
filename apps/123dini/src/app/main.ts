@@ -2,9 +2,11 @@
 // display node of the current network whenever the graph or the network changes,
 // shows the result in the viewport, the spreadsheet and the problems panel, and hands
 // the cook's problems to the editor.
+// It also restores the autosaved scene and the stored stash before the first cook,
+// and mounts the New / Open / Save menu (ADR 0012).
 // Decisions live in the pure modules beside this one (cookDisplay, pressButton,
-// spreadsheetTable, problemLines, editorProblems); this file only wires
-// them to the DOM.
+// spreadsheetTable, problemLines, editorProblems, sceneFile, stashChanges); this file
+// only wires them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
 import { nodeTypes } from "../adapter/index.js";
@@ -17,7 +19,11 @@ import { initialGraph } from "./initialGraph.js";
 import { oncePerFrame } from "./oncePerFrame.js";
 import { pressButton } from "./pressButton.js";
 import { problemLines } from "./problemLines.js";
+import { startingScene, type SceneNotice } from "./sceneFile.js";
+import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
 import { spreadsheetTable } from "./spreadsheet.js";
+import { hasChanges, stashChanges } from "./stashChanges.js";
+import { openStashStorage, type StashStorage } from "./stashStorage.js";
 
 function element(id: string): HTMLElement {
   const found = document.getElementById(id);
@@ -43,9 +49,18 @@ const viewport = mountViewport(element("viewport"));
 const sheet = element("sheet");
 const problemsPanel = element("problems");
 
+/** What the app tells the user about the scene: autosave, Open, stash storage (ADR 0012). */
+let sceneNotices: readonly SceneNotice[] = [];
+
+// Geometry File Cache nodes save and load by Cache Name (ADR 0008), kept in IndexedDB
+// (ADR 0012). Loaded before the first cook, so a loading File Cache finds its geometry.
+const stashStorage: StashStorage | undefined = await openStashStorage("123dini").catch(() => undefined);
+let stash: GeometryStash = (await stashStorage?.load().catch(() => undefined)) ?? EMPTY_STASH;
+if (stashStorage === undefined) {
+  sceneNotices = [{ severity: "warning", text: "Browser storage is unavailable: File Cache contents will be lost on reload." }];
+}
+
 let cache: CookCache = EMPTY_COOK_CACHE;
-/** Geometry File Cache nodes save and load by Cache Name, in memory only (ADR 0008). */
-let stash: GeometryStash = EMPTY_STASH;
 /** Why the last button press did nothing; shown with the cook's problems until the next edit. */
 let pressProblems: readonly CookProblem[] = [];
 let cooked: DisplayCook | undefined;
@@ -97,7 +112,12 @@ function drawSheet(): void {
 function drawProblems(): void {
   const children: HTMLElement[] = [make("div", "panel-title", "Problems")];
   const lines = problemLines([...(cooked?.problems ?? []), ...pressProblems]);
-  if (lines.length === 0) children.push(make("div", "dim", "none"));
+  if (lines.length === 0 && sceneNotices.length === 0) children.push(make("div", "dim", "none"));
+  for (const notice of sceneNotices) {
+    const row = make("div", `problem ${notice.severity}`);
+    row.append(make("span", "path", "scene"), make("span", undefined, notice.text));
+    children.push(row);
+  }
   for (const line of lines) {
     const row = make("div", `problem ${line.severity}`);
     row.append(make("span", "path", line.path), make("span", undefined, line.text));
@@ -113,14 +133,20 @@ function drawProblems(): void {
   problemsPanel.replaceChildren(...children);
 }
 
+const autosaved = readAutosave();
+const starting = startingScene(autosaved.text, nodeTypes, () => initialGraph(nodeTypes));
+sceneNotices = [...sceneNotices, ...starting.notices];
+
 const { editorStore } = mountEditor({
   network: element("network"),
   parms: element("parms"),
-  graph: initialGraph(nodeTypes),
+  graph: starting.graph,
+  data: starting.editor,
   types: nodeTypes,
   onParmPress: (press) => {
     const outcome = pressButton(editorStore.getGraph(), press, cache, stash);
     if (outcome === undefined) return;
+    storeStash(stash, outcome.stash);
     stash = outcome.stash;
     cache = outcome.cache;
     // The stash changed, not the graph: cook again even though the graph is the same.
@@ -147,6 +173,16 @@ function update(graph: Graph, network: Path, { force = false } = {}): void {
   showProblems();
 }
 
+/** Writes what changed in the stash to IndexedDB; a failed write is a scene notice. */
+function storeStash(before: GeometryStash, after: GeometryStash): void {
+  const changes = stashChanges(before, after);
+  if (stashStorage === undefined || !hasChanges(changes)) return;
+  stashStorage.apply(changes).catch(() => {
+    sceneNotices = [...sceneNotices, { severity: "warning", text: "The File Cache could not be stored in the browser: it will be lost on reload." }];
+    drawProblems();
+  });
+}
+
 function showProblems(): void {
   editorStore.setProblems(editorProblems([...(cooked?.problems ?? []), ...pressProblems]));
   drawProblems();
@@ -156,4 +192,14 @@ function showProblems(): void {
 // pointer step, and only the latest graph is cooked.
 const requestCook = oncePerFrame((callback) => requestAnimationFrame(callback));
 editorStore.subscribe(() => requestCook(() => update(editorStore.getGraph(), editorStore.getState().navigation.network)));
+mountSceneMenu({
+  menu: element("menu"),
+  editorStore,
+  name: autosaved.name,
+  edited: autosaved.edited,
+  onNotices: (notices) => {
+    sceneNotices = notices;
+    drawProblems();
+  },
+});
 update(editorStore.getGraph(), editorStore.getState().navigation.network);
