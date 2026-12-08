@@ -130,6 +130,13 @@ export type ValueParmTemplate = {
    * `default`, or to its entry of `defaults` when given.
    */
   readonly size?: TupleSize;
+  /**
+   * The node types a `node` parm's picker offers (ADR 0038), e.g. a Block Begin's
+   * link `["ffmpeg::block_end"]`: an entry without its version fits every version,
+   * one with it only that version. Only data for the editor: a typed path naming
+   * another type is still valid, and other kinds ignore it.
+   */
+  readonly nodeTypes?: readonly string[];
   /** Per-component defaults of a tuple, e.g. `[1, 1, 1]`; `default` for a missing entry. */
   readonly defaults?: readonly number[];
 };

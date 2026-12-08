@@ -28,6 +28,8 @@ import {
 } from "./keymap.js";
 import { typesOfferedIn } from "./navigation.js";
 import { currentView, hasCurrentView } from "./navigation-steps.js";
+import { NODE_DROP_EVENT, NODE_DROP_SELECTOR } from "./node-drop.js";
+import { droppedNodePath } from "./node-picker.js";
 import { createPathBar } from "./path-bar.js";
 import type { Scene } from "./scene.js";
 import { installNetworkViewStyles } from "./styles.js";
@@ -320,10 +322,28 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
   function onPointerUp(event: PointerEvent): void {
     if (gesturePointer === event.pointerId) {
       gesturePointer = null;
+      if (dropOntoNodeField(event)) return;
       act({ type: "pointer/up", point: networkPoint(event), modifiers: pointerModifiers(event) });
       return;
     }
     endPan(event);
+  }
+
+  /**
+   * A node drag released outside the view over a `node` parm's field (ADR 0038,
+   * `node-drop.ts`): the drag is cancelled, so the nodes go back with no history
+   * entry, and the field gets `ln-node-drop` with the dropped node's path. False
+   * for any other release.
+   */
+  function dropOntoNodeField(event: PointerEvent): boolean {
+    const dropped = droppedNodePath(pointerDragOf(editorStore.getGesture()), editorStore.getState().selection.current);
+    if (dropped === null) return false;
+    const under = element.ownerDocument.elementFromPoint(event.clientX, event.clientY);
+    const target = under === null || element.contains(under) ? null : under.closest(NODE_DROP_SELECTOR);
+    if (target === null) return false;
+    act({ type: "gesture/cancel" });
+    target.dispatchEvent(new CustomEvent(NODE_DROP_EVENT, { bubbles: true, detail: { path: dropped } }));
+    return true;
   }
 
   /** The browser took the pointer away: the gesture is cancelled. */

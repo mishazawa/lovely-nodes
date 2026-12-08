@@ -172,6 +172,31 @@ describe("network view: dragging nodes", () => {
   });
 });
 
+describe("network view: dropping a node onto a node parm's field (ADR 0038)", () => {
+  it("cancels the drag and sends the field the node's path, leaving no undo entry", async () => {
+    const view = mount();
+    const target = document.createElement("div");
+    target.dataset["nodeDrop"] = "block";
+    target.style.cssText = "position: fixed; left: 820px; top: 80px; width: 120px; height: 24px;";
+    document.body.append(target);
+    const dropped: unknown[] = [];
+    target.addEventListener("ln-node-drop", (event) => dropped.push((event as CustomEvent).detail));
+    try {
+      const from = view.body("/src");
+      await view.press(from);
+      await view.moveTo({ x: from.x + 60, y: from.y });
+      await userEvent.pointer({ target });
+      await view.release();
+      expect(dropped).toEqual([{ path: "/src" }]);
+      expect(view.editorStore.getGesture()).toBeNull();
+      expect(view.position("/src")).toEqual({ x: 100, y: 100 });
+      expect(view.editorStore.canUndo()).toBe(false);
+    } finally {
+      target.remove();
+    }
+  });
+});
+
 describe("network view: wires, flags and keys", () => {
   it("wires an output to an input by dragging from one dot to the other", async () => {
     const view = mount();

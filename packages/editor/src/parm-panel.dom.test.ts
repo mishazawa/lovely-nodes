@@ -693,6 +693,37 @@ describe("Parameter panel: the parm context menu (#251)", () => {
   });
 });
 
+/** The node picker's rows as `[name, pickable]`. */
+function pickerRows(): [string, boolean][] {
+  return [...document.querySelectorAll<HTMLElement>(".ln-node-picker [data-path]")].map((row) => [
+    row.textContent ?? "",
+    !row.classList.contains("ln-disabled"),
+  ]);
+}
+
+const pickTypes: NodeTypeRegistry = createRegistry([
+  { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
+  { type: "test::end::v2", inputs: [], outputs: [], parms: [] },
+  { type: "core::subnet::v1", inputs: [], outputs: [], parms: [] },
+  { type: "test::other::v1", inputs: [], outputs: [], parms: [] },
+  {
+    type: "test::begin::v1",
+    inputs: [],
+    outputs: [],
+    parms: [{ name: "block", label: "Block End", type: "node", default: "", nodeTypes: ["test::end"] }],
+  },
+]);
+const pickGraph: Graph = {
+  nodes: {
+    "/begin1": { type: "test::begin::v1", parms: { block: "" }, flags: { display: true } },
+    "/end1": { type: "test::end::v1", parms: {}, flags: {} },
+    "/net": { type: "core::subnet::v1", parms: {}, flags: {} },
+    "/net/end2": { type: "test::end::v2", parms: {}, flags: { display: true } },
+    "/net/other1": { type: "test::other::v1", parms: {}, flags: {} },
+  },
+  wires: [],
+};
+
 describe("Parameter panel: a node parm (ADR 0030)", () => {
   const linkTypes: NodeTypeRegistry = createRegistry([
     { type: "test::end::v1", inputs: [], outputs: [], parms: [] },
@@ -728,6 +759,53 @@ describe("Parameter panel: a node parm (ADR 0030)", () => {
 
     editorStore.undo();
     expect(node("/begin1")?.parms["block"]).toBe("../end1");
+  });
+
+  it("picks a node from the searchable tree, writing its path from the holder as one undo entry (ADR 0038)", async () => {
+    const { field, node, editorStore } = mount(pickGraph, pickTypes, "/begin1");
+    await userEvent.click(field("pick-block"));
+    // Only Block Ends are offered; the subnet leading to one is greyed.
+    expect(pickerRows()).toEqual([
+      ["end1", true],
+      ["net", false],
+      ["end2", true],
+    ]);
+    await userEvent.keyboard("end2");
+    expect(pickerRows()).toEqual([
+      ["net", false],
+      ["end2", true],
+    ]);
+    await userEvent.keyboard("{Enter}");
+    expect(document.querySelector(".ln-node-picker")).toBeNull();
+    expect(node("/begin1")?.parms["block"]).toBe("../net/end2");
+    await expect.poll(() => field("parm-block").value).toBe("../net/end2");
+    expect(editorStore.undo()).toBe(true);
+    expect(node("/begin1")?.parms["block"]).toBe("");
+  });
+
+  it("highlights the node the parm names, picks with a click and closes on Escape", async () => {
+    const { field, node } = mount(pickGraph, pickTypes, "/begin1");
+    await userEvent.click(field("pick-block"));
+    await userEvent.keyboard("{Escape}");
+    expect(document.querySelector(".ln-node-picker")).toBeNull();
+    expect(node("/begin1")?.parms["block"]).toBe("");
+
+    await userEvent.click(field("pick-block"));
+    const row = document.querySelector<HTMLElement>('.ln-node-picker [data-path="/end1"]');
+    if (row === null) throw new Error("no row for /end1");
+    await userEvent.click(row);
+    expect(node("/begin1")?.parms["block"]).toBe("../end1");
+    await nextTasks();
+    await userEvent.click(field("pick-block"));
+    expect(document.querySelector('.ln-node-picker .ln-highlight')?.getAttribute("data-path")).toBe("/end1");
+    await userEvent.keyboard("{Escape}");
+  });
+
+  it("writes the path of a node dropped on the field from the network view", async () => {
+    const { field, node } = mount(pickGraph, pickTypes, "/begin1");
+    const target = field("parm-block").closest("[data-node-drop]");
+    target?.dispatchEvent(new CustomEvent("ln-node-drop", { bubbles: true, detail: { path: "/net/end2" } }));
+    expect(node("/begin1")?.parms["block"]).toBe("../net/end2");
   });
 
   it("shows the path a rename of its target rewrote", async () => {

@@ -329,6 +329,7 @@ export const blockBegin: NodeType = {
       type: "node",
       default: "",
       help: "Path to the Block End that closes this block, e.g. `../block_end1`. Must name a Block End in the same network.",
+      nodeTypes: ["ffmpeg::block_end"],
     },
   ],
   block: { role: "begin", link: "block" },

@@ -1,4 +1,4 @@
-import { nameOf, referenceTargetPath, type FlagName, type ParmValue, type Path } from "@lovely-nodes/core";
+import { nameOf, referenceTargetPath, resolveNodePath, type FlagName, type ParmValue, type Path } from "@lovely-nodes/core";
 import { severityOf } from "./adapter-problem.js";
 import { describeProblem } from "./describe-problem.js";
 import type { EditorStore } from "./editor-store.js";
@@ -7,6 +7,9 @@ import { parmFieldText, type PanelEdit } from "./parm-edit.js";
 import { parmContextMenu, type ParmMenuAction } from "./parm-context-menu.js";
 import { openParmContextMenu, type ParmContextMenu } from "./parm-context-menu-dom.js";
 import { colourPickCommands, swatchHex } from "./colour-swatch.js";
+import { NODE_DROP_DATA, NODE_DROP_EVENT } from "./node-drop.js";
+import { pickedNodePath } from "./node-picker.js";
+import { openNodePicker } from "./node-picker-dom.js";
 import { parmSetCommands, pastedParmValue, valueTemplateOf, valueWithoutExpression } from "./parm-paste.js";
 import {
   parmPanelModel,
@@ -668,6 +671,10 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
     const buttons: HTMLElement[] = [];
     if (parm.hostMenu !== null && options.parmMenuItems !== undefined) buttons.push(menuButton(path, parm));
     if (parm.file && options.chooseFile !== undefined) buttons.push(fileButton(path, parm, options.chooseFile));
+    if (parm.kind === "node") {
+      takeNodeDrops(path, parm, field);
+      buttons.push(nodePickerButton(path, parm));
+    }
     if (buttons.length === 0) return field;
     const wrapper = document.createElement("span");
     wrapper.className = "ln-menu-field";
@@ -741,6 +748,65 @@ export function mountParmPanel(options: ParmPanelOptions): ParmPanel {
       parmMenu = { menu, parm: parm.name };
     });
     return button;
+  }
+
+  /**
+   * The picker button beside a `node` parm (ADR 0038): a click opens the graph's
+   * nodes as a searchable tree (`openNodePicker`), narrowed to the template's
+   * `nodeTypes`; another click closes it. A pick writes the path from the holder
+   * to the node (`pickedNodePath`) as one `parm/edit`, so one undo entry.
+   */
+  function nodePickerButton(path: Path, parm: PanelParm): HTMLElement {
+    const button = document.createElement("button");
+    button.type = "button";
+    button.className = "ln-parm-menu-button";
+    button.textContent = "⌖";
+    button.title = "Pick a node";
+    button.setAttribute("aria-haspopup", "listbox");
+    button.dataset["field"] = `pick-${parm.name}`;
+    button.addEventListener("click", () => {
+      const wasOpen = parmMenu?.parm === parm.name;
+      parmMenu?.menu.close();
+      if (wasOpen) return;
+      const holder = pathNow(path);
+      const held = textHeld(holder, parm.name);
+      const picker = openNodePicker({
+        anchor: button,
+        graph: editorStore.getGraph(),
+        ...(parm.nodeTypes === null ? {} : { nodeTypes: parm.nodeTypes }),
+        current: held === null || held === "" ? null : resolveNodePath(holder, held),
+        onPick(target) {
+          writeNodePath(path, parm.name, target);
+        },
+        onClose() {
+          if (parmMenu?.menu === picker) parmMenu = null;
+          const active = document.activeElement;
+          if (active !== null && active !== document.body) return;
+          element.querySelector<HTMLElement>(`[data-field="pick-${parm.name}"]`)?.focus({ preventScroll: true });
+        },
+      });
+      parmMenu = { menu: picker, parm: parm.name };
+    });
+    return button;
+  }
+
+  /**
+   * Makes a `node` parm's field a drop target for nodes dragged from the network
+   * view (ADR 0038): the view sends `ln-node-drop` with the node's path, and the
+   * field writes the path to it, as a pick does.
+   */
+  function takeNodeDrops(path: Path, parm: PanelParm, field: HTMLElement): void {
+    field.dataset[NODE_DROP_DATA] = parm.name;
+    field.addEventListener(NODE_DROP_EVENT, (event) => {
+      if (event instanceof CustomEvent && typeof event.detail?.path === "string") writeNodePath(path, parm.name, event.detail.path);
+    });
+  }
+
+  /** Sets the `node` parm `parm` of the node shown as `builtFor` to the path from it to `target`, one `parm/edit`. */
+  function writeNodePath(builtFor: Path, parm: string, target: Path): void {
+    const holder = pathNow(builtFor);
+    if (editorStore.getGraph().nodes[holder] === undefined) return;
+    apply(builtFor, { kind: "parm", parm, input: parmFieldText("node", pickedNodePath(holder, target)) });
   }
 
   /** The text a string parm holds now; null for an expression or a missing node. */
