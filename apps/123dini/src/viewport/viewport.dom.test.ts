@@ -165,7 +165,8 @@ describe("mountViewport", () => {
     const canvas = host?.querySelector("canvas");
     if (canvas == null) throw new Error("no canvas");
     canvas.focus();
-    const all = view.camera().distance;
+    const framed = view.camera();
+    const all = framed.distance;
     view.select({ type: "point", elements: [0] });
     await userEvent.keyboard("f");
     expect(view.camera().distance).toBeLessThan(all);
@@ -173,7 +174,9 @@ describe("mountViewport", () => {
 
     await userEvent.dragAndDrop(canvas, canvas, { sourcePosition: { x: 100, y: 100 }, targetPosition: { x: 180, y: 140 } });
     await userEvent.keyboard("h");
-    expect(view.camera()).toEqual({ ...DEFAULT_CAMERA, target: [0, 0, 0], distance: all });
+    // Home is the first framing: the default angle, everything in view.
+    expect(view.camera()).toEqual(framed);
+    expect(framed.yaw).toBe(DEFAULT_CAMERA.yaw);
 
     view.select({ type: "point", elements: [] });
     host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="frame"]')?.click();
@@ -202,6 +205,29 @@ describe("mountViewport", () => {
     // Without Space, 3 still picks edges.
     await userEvent.keyboard("s3");
     expect(view.camera()).toEqual(free);
+  });
+
+  it("switches projection with the toolbar button and O; an axis view is orthographic and tumbling keeps it", async () => {
+    const view = mount({ storage: memoryStorage() });
+    view.show(cubeFixture());
+    const canvas = host?.querySelector<HTMLCanvasElement>("canvas");
+    const button = host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="projection"]');
+    if (canvas == null || button == null) throw new Error("no canvas or button");
+    expect(view.camera().projection).toBe("perspective");
+    button.click();
+    expect(view.camera().projection).toBe("orthographic");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    expect(button.dataset.state).toBe("orthographic");
+    canvas.focus();
+    await userEvent.keyboard("o");
+    expect(view.camera().projection).toBe("perspective");
+
+    await userEvent.keyboard("{ >}4{/ }");
+    expect(view.camera().projection).toBe("orthographic");
+    await userEvent.dragAndDrop(canvas, canvas, { sourcePosition: { x: 100, y: 100 }, targetPosition: { x: 160, y: 120 } });
+    expect(view.camera().projection).toBe("orthographic");
+    await userEvent.keyboard("{ >}1{/ }");
+    expect(view.camera().projection).toBe("perspective");
   });
 
   it("keeps a toolbar option across a remount", () => {

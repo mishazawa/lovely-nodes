@@ -4,7 +4,7 @@
 // groundGrid and camera; this file only talks to WebGL through twgl.
 import * as twgl from "twgl.js";
 import { mat4 } from "gl-matrix";
-import { cameraEye, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
+import { cameraEye, depthRow, projectionMatrix, viewMatrix, type Camera } from "./camera.js";
 import { groundGrid } from "./groundGrid.js";
 import type { HighlightBuffers, MeshBuffers } from "./meshBuffers.js";
 import type { Shading } from "./displayOptions.js";
@@ -81,15 +81,17 @@ void main() {
   color = flatColor;
 }`;
 
-// The depth pass for hidden numbers (ADR 0018): each fragment's distance from the eye
-// (clip w) over \`far\`, packed into the four bytes of an RGBA8 target.
+// The depth pass for hidden numbers (ADR 0018): each fragment's depth in front of the
+// eye (\`depthRow\`, right in both projections) over \`far\`, packed into the four bytes
+// of an RGBA8 target.
 const DEPTH_VS = `#version 300 es
 in vec3 position;
 uniform mat4 viewProjection;
+uniform vec4 depthRow;
 out float vDistance;
 void main() {
   gl_Position = viewProjection * vec4(position, 1.0);
-  vDistance = gl_Position.w;
+  vDistance = dot(depthRow.xyz, position) + depthRow.w;
 }`;
 
 const DEPTH_FS = `#version 300 es
@@ -311,7 +313,7 @@ export function createRenderer(gl: WebGL2RenderingContext): Renderer {
         const viewProjection = mat4.multiply(mat4.create(), projectionMatrix(camera, width / Math.max(1, height)), viewMatrix(camera));
         gl.useProgram(depthProgram.program);
         twgl.setBuffersAndAttributes(gl, depthProgram, depthFaces.info);
-        twgl.setUniforms(depthProgram, { viewProjection, far });
+        twgl.setUniforms(depthProgram, { viewProjection, far, depthRow: depthRow(camera) });
         twgl.drawBufferInfo(gl, depthFaces.info, gl.TRIANGLES, depthFaces.count);
         gl.bindVertexArray(null);
       }

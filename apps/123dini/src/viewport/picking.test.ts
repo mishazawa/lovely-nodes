@@ -13,6 +13,7 @@ import {
   pointsInRect,
   primitivesInRect,
   projectPoints,
+  screenView,
   viewProjection,
 } from "./picking.js";
 
@@ -40,7 +41,7 @@ describe("cameraRay", () => {
 describe("pickPrimitive", () => {
   it("hits the primitive under the pixel, and nothing between them", () => {
     const geometry = twoSquares();
-    const left = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    const left = projectPoints(geometry, screenView(FRONT, W, H), W, H);
     // The pixel of the left square's centre (-1.5, 0, 0).
     const leftCentre = [((left[0] as number) + (left[3] as number)) / 2, H / 2];
     expect(pickPrimitive(geometry, cameraRay(FRONT, W, H, leftCentre[0] as number, leftCentre[1] as number))).toBe(0);
@@ -50,7 +51,7 @@ describe("pickPrimitive", () => {
 
   it("picks an open polyline near the click, but only with the click's pixels", () => {
     const line = geometryFromArrays({ points: [[-1, 0, 0], [1, 0, 0]], polygons: [[0, 1]], open: [0] });
-    const projected = projectPoints(line, viewProjection(FRONT, W, H), W, H);
+    const projected = projectPoints(line, screenView(FRONT, W, H), W, H);
     const ray = cameraRay(FRONT, W, H, W / 2, H / 2 + 3);
     expect(pickPrimitive(line, ray)).toBe(-1);
     expect(pickPrimitive(line, ray, { projected, x: W / 2, y: H / 2 + 3, radius: 6 })).toBe(0);
@@ -66,7 +67,7 @@ describe("pickPrimitive", () => {
       });
     for (const [z, expected] of [[0.5, 1], [-0.5, 0], [0, 1]] as const) {
       const geometry = scene(z);
-      const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+      const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
       const hit = pickPrimitive(geometry, cameraRay(FRONT, W, H, W / 2, H / 2), { projected, x: W / 2, y: H / 2, radius: 6 });
       expect(hit).toBe(expected);
     }
@@ -78,7 +79,7 @@ describe("pickPrimitive", () => {
       points: [[1, -1, 0], [1, 0, 0], [0, 0, 0], [0, 1, 0], [-1, 1, 0], [-1, -1, 0]],
       polygons: [[0, 1, 2, 3, 4, 5]],
     });
-    const projected = projectPoints(ell, viewProjection(FRONT, W, H), W, H);
+    const projected = projectPoints(ell, screenView(FRONT, W, H), W, H);
     const pixel = (point: number) => [projected[point * 3] as number, projected[point * 3 + 1] as number] as const;
     const [nx, ny] = [(pixel(1)[0] + pixel(2)[0]) / 2, (pixel(2)[1] + pixel(3)[1]) / 2];
     expect(pickPrimitive(ell, cameraRay(FRONT, W, H, nx, ny))).toBe(-1);
@@ -100,7 +101,7 @@ describe("pickPrimitive", () => {
 describe("points and boxes", () => {
   it("picks the projected point within the radius", () => {
     const geometry = twoSquares();
-    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
     const x = projected[0] as number;
     const y = projected[1] as number;
     expect(pickPoint(projected, x + 2, y - 2, 6)).toBe(0);
@@ -109,7 +110,7 @@ describe("points and boxes", () => {
 
   it("takes the points and the primitives whose centre falls in a box", () => {
     const geometry = twoSquares();
-    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
     const leftHalf = { x0: 0, y0: 0, x1: W / 2, y1: H };
     expect(pointsInRect(projected, leftHalf)).toEqual([0, 1, 2, 3]);
     expect(primitivesInRect(geometry, projected, leftHalf)).toEqual([0]);
@@ -136,25 +137,25 @@ describe("applyPick", () => {
 describe("numberLabels", () => {
   it("labels points and primitive centres in view, up to the limit", () => {
     const geometry = twoSquares();
-    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
-    expect(numberLabels(geometry, "point", projected, viewProjection(FRONT, W, H), W, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"]);
-    expect(numberLabels(geometry, "point", projected, viewProjection(FRONT, W, H), W, H, 3)).toHaveLength(3);
-    const prims = numberLabels(geometry, "primitive", projected, viewProjection(FRONT, W, H), W, H, 100);
+    const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
+    expect(numberLabels(geometry, "point", projected, screenView(FRONT, W, H), W, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3", "4", "5", "6", "7"]);
+    expect(numberLabels(geometry, "point", projected, screenView(FRONT, W, H), W, H, 3)).toHaveLength(3);
+    const prims = numberLabels(geometry, "primitive", projected, screenView(FRONT, W, H), W, H, 100);
     expect(prims.map((label) => label.text)).toEqual(["0", "1"]);
     expect(prims[0]?.y).toBeCloseTo(H / 2);
   });
 
   it("leaves out what is outside the viewport", () => {
     const geometry = twoSquares();
-    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
-    expect(numberLabels(geometry, "point", projected, viewProjection(FRONT, W, H), W / 2, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3"]);
+    const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
+    expect(numberLabels(geometry, "point", projected, screenView(FRONT, W, H), W / 2, H, 100).map((label) => label.text)).toEqual(["0", "1", "2", "3"]);
   });
 });
 
 describe("pickEdge and edgesInRect", () => {
   it("picks the edge passing nearest the pixel, by its number in geometryEdges", () => {
     const geometry = twoSquares();
-    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
     // The left square's right side (points 1 and 2) runs at x = -1; edges sort as 0-1, 0-3, 1-2, ….
     const [x, y] = [projected[1 * 3] as number, H / 2];
     expect(pickEdge(geometry, projected, x + 2, y, 8)).toBe(2);
@@ -163,7 +164,7 @@ describe("pickEdge and edgesInRect", () => {
 
   it("takes the edges whose midpoints are in the box", () => {
     const geometry = twoSquares();
-    const projected = projectPoints(geometry, viewProjection(FRONT, W, H), W, H);
+    const projected = projectPoints(geometry, screenView(FRONT, W, H), W, H);
     // The right half of the view: the right square's four edges (4 to 7).
     expect(edgesInRect(geometry, projected, { x0: W / 2, y0: 0, x1: W, y1: H })).toEqual([4, 5, 6, 7]);
   });

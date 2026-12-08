@@ -4,7 +4,8 @@
 // graph: what a selection is used for (Delete makes a Blast) is the app's, through
 // `onSelectionCommand`.
 // Keys over the viewport: F frames the selection, else everything; H goes home; W cycles
-// shading; Space+2/3/4 look from the top, front, right, Space+1 goes back (the gizmo in
+// shading; O switches perspective and orthographic; Space+2/3/4 look from the top, front,
+// right in orthographic, Space+1 goes back (the gizmo in
 // the top right corner does the same with a click); S enters select mode, 2 picks points, 3 edges, 4
 // primitives, Esc goes back to view mode; Delete/Backspace and G send the selection
 // (edges: only G, ADR 0015). Enter asks the app for a selector (ADR 0016): while one
@@ -13,7 +14,7 @@
 // localStorage.
 import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.js";
 import { geometryBounds, selectionBounds } from "./bounds.js";
-import { axisView, DEFAULT_CAMERA, dolly, frameBounds, homeCamera, tumble, type Camera, type ViewAxis } from "./camera.js";
+import { axisView, DEFAULT_CAMERA, dolly, frameBounds, homeCamera, tumble, withProjection, type Camera, type ViewAxis } from "./camera.js";
 import { GIZMO_RADIUS, gizmoHit, gizmoLayout, type GizmoEnd } from "./gizmo.js";
 import { highlightBuffers, meshBuffers, NO_HIGHLIGHT } from "./meshBuffers.js";
 import {
@@ -28,7 +29,7 @@ import {
   pointsInRect,
   primitivesInRect,
   projectPoints,
-  viewProjection,
+  screenView,
   type ComponentType,
   type PixelRect,
 } from "./picking.js";
@@ -178,6 +179,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     { id: "pointNumbers", title: "Point numbers", icon: ICONS.pointNumbers, active: (o) => o.pointNumbers, press: () => setDisplayOptions({ ...display, pointNumbers: !display.pointNumbers }) },
     { id: "primitiveNumbers", title: "Primitive numbers", icon: ICONS.primitiveNumbers, active: (o) => o.primitiveNumbers, press: () => setDisplayOptions({ ...display, primitiveNumbers: !display.primitiveNumbers }) },
     { id: "shading", title: "Shading (W)", icon: ICONS.shading, state: (o) => SHADING_NAMES[o.shading], press: cycleShading },
+    { id: "projection", title: "Projection (O)", icon: ICONS.projection, press: () => toggleProjection() },
     { id: "home", title: "Home (H)", icon: ICONS.home, press: () => home() },
     { id: "frame", title: "Frame selection, else everything (F)", icon: ICONS.frame, press: () => frameSelection() },
   ]);
@@ -209,8 +211,8 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     if (context !== null && geometry !== undefined && (shownNumbers.point || shownNumbers.primitive)) {
       const cssWidth = canvas.clientWidth;
       const cssHeight = canvas.clientHeight;
-      const matrix = viewProjection(camera, cssWidth, cssHeight);
-      const projected = projectPoints(geometry, matrix, cssWidth, cssHeight);
+      const view = screenView(camera, cssWidth, cssHeight);
+      const projected = projectPoints(geometry, view, cssWidth, cssHeight);
       const depth = display.shading === "wireframe" ? undefined : renderer.readDepth(camera, width, height);
       context.setTransform(ratio, 0, 0, ratio, 0, 0);
       context.font = "10px ui-monospace, Menlo, monospace";
@@ -219,7 +221,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       context.shadowBlur = 2;
       for (const type of ["point", "primitive"] as const) {
         if (!shownNumbers[type]) continue;
-        const all = numberLabels(geometry, type, projected, matrix, cssWidth, cssHeight, MAX_LABELS);
+        const all = numberLabels(geometry, type, projected, view, cssWidth, cssHeight, MAX_LABELS);
         const shown = depth === undefined ? all : visibleLabels(all, depth, ratio);
         context.fillStyle = LABEL_COLORS[type];
         for (const label of shown) context.fillText(label.text, label.x, label.y);
@@ -268,6 +270,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
       renderer.draw(camera, width, height);
       drawLabels(width, height, ratio);
       drawGizmo(ratio);
+      showProjection();
     });
   }
 
@@ -287,6 +290,22 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     if (!inAxisView) beforeAxis = camera;
     camera = axisView(camera, axis, geometry === undefined ? undefined : geometryBounds(geometry), aspect());
     axisAngles = { yaw: camera.yaw, pitch: camera.pitch };
+    redraw();
+  }
+
+  /** The projection button shows the camera's projection: on in orthographic, the name in its tooltip. */
+  function showProjection(): void {
+    const button = container.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="projection"]');
+    if (button === null) return;
+    button.dataset["state"] = camera.projection;
+    button.title = `Projection (O): ${camera.projection}`;
+    button.classList.toggle("active", camera.projection === "orthographic");
+    button.setAttribute("aria-pressed", String(camera.projection === "orthographic"));
+  }
+
+  /** O: perspective ↔ orthographic, the target looking the same size. */
+  function toggleProjection(): void {
+    camera = withProjection(camera, camera.projection === "perspective" ? "orthographic" : "perspective");
     redraw();
   }
 
@@ -440,7 +459,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     const [x0, y0] = local(down);
     const [x1, y1] = local(up);
     const mode = pickModeFor(down);
-    const projected = projectPoints(geometry, viewProjection(camera, width, height), width, height);
+    const projected = projectPoints(geometry, screenView(camera, width, height), width, height);
     let picked: number[];
     if (Math.hypot(x1 - x0, y1 - y0) < CLICK_SLOP) {
       const hit =
@@ -499,6 +518,9 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     } else if (key === "h") {
       event.preventDefault();
       home();
+    } else if (key === "o") {
+      event.preventDefault();
+      toggleProjection();
     } else if (key === "w") {
       event.preventDefault();
       cycleShading();
