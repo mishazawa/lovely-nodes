@@ -3,15 +3,16 @@
 // something changed. It draws the geometry it is given and knows nothing about the
 // graph: what a selection is used for (Delete makes a Blast) is the app's, through
 // `onSelectionCommand`.
-// Keys over the viewport: F frames; S enters select mode, 2 picks points, 3 edges, 4
+// Keys over the viewport: F frames the selection, else everything; H goes home; W cycles
+// shading; S enters select mode, 2 picks points, 3 edges, 4
 // primitives, Esc goes back to view mode; Delete/Backspace and G send the selection
 // (edges: only G, ADR 0015). Enter asks the app for a selector (ADR 0016): while one
 // is on, the picks are for a node's group, Enter accepts them and Esc cancels.
 // A toolbar along the right edge holds the display options (ADR 0018), kept in
 // localStorage.
 import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.js";
-import { geometryBounds } from "./bounds.js";
-import { DEFAULT_CAMERA, dolly, frameBounds, type Camera } from "./camera.js";
+import { geometryBounds, selectionBounds } from "./bounds.js";
+import { DEFAULT_CAMERA, dolly, frameBounds, homeCamera, type Camera } from "./camera.js";
 import { highlightBuffers, meshBuffers, NO_HIGHLIGHT } from "./meshBuffers.js";
 import {
   applyPick,
@@ -85,7 +86,7 @@ const EMPTY = emptyGeometry();
 export type Viewport = {
   /** Draw this geometry from now on (undefined: nothing). The first geometry with points is framed. */
   show(geometry: Geometry | undefined): void;
-  /** Move the camera so the current geometry fills the view (the F key over the viewport). */
+  /** Move the camera so the current geometry fills the view, keeping its angle. */
   frame(): void;
   /** The camera now, for tests and for saving a view later. */
   camera(): Camera;
@@ -163,6 +164,8 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     { id: "pointNumbers", title: "Point numbers", icon: ICONS.pointNumbers, active: (o) => o.pointNumbers, press: () => setDisplayOptions({ ...display, pointNumbers: !display.pointNumbers }) },
     { id: "primitiveNumbers", title: "Primitive numbers", icon: ICONS.primitiveNumbers, active: (o) => o.primitiveNumbers, press: () => setDisplayOptions({ ...display, primitiveNumbers: !display.primitiveNumbers }) },
     { id: "shading", title: "Shading (W)", icon: ICONS.shading, state: (o) => SHADING_NAMES[o.shading], press: cycleShading },
+    { id: "home", title: "Home (H)", icon: ICONS.home, press: () => home() },
+    { id: "frame", title: "Frame selection, else everything (F)", icon: ICONS.frame, press: () => frameSelection() },
   ]);
   toolbar.refresh(display);
   renderer.setDisplay({ points: display.points, shading: display.shading });
@@ -257,8 +260,23 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     return canvas.clientHeight > 0 ? canvas.clientWidth / canvas.clientHeight : 1;
   }
 
+  /** Frame everything, keeping the angle. */
   function frame(): void {
     camera = frameBounds(camera, geometry === undefined ? undefined : geometryBounds(geometry), aspect());
+    redraw();
+  }
+
+  /** F: frame the selection when there is one, else everything. */
+  function frameSelection(): void {
+    const picked = geometry === undefined || selection.elements.length === 0 ? undefined : selectionBounds(geometry, selection);
+    if (picked === undefined) return frame();
+    camera = frameBounds(camera, picked, aspect());
+    redraw();
+  }
+
+  /** H: the default camera, everything framed. */
+  function home(): void {
+    camera = homeCamera(geometry === undefined ? undefined : geometryBounds(geometry), aspect());
     redraw();
   }
 
@@ -347,7 +365,10 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     const key = event.key.toLowerCase();
     if (key === "f") {
       event.preventDefault();
-      frame();
+      frameSelection();
+    } else if (key === "h") {
+      event.preventDefault();
+      home();
     } else if (key === "w") {
       event.preventDefault();
       cycleShading();

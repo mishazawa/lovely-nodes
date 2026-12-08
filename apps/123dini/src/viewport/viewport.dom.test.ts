@@ -156,6 +156,27 @@ describe("mountViewport", () => {
     expect(button?.title).toBe("Shading (W): shaded + wire");
   });
 
+  it("frames the selection with F, everything without one, and goes home with H", async () => {
+    const view = mount({ storage: memoryStorage() });
+    view.show(cubeFixture());
+    const canvas = host?.querySelector("canvas");
+    if (canvas == null) throw new Error("no canvas");
+    canvas.focus();
+    const all = view.camera().distance;
+    view.select({ type: "point", elements: [0] });
+    await userEvent.keyboard("f");
+    expect(view.camera().distance).toBeLessThan(all);
+    expect(view.camera().target).not.toEqual([0, 0, 0]);
+
+    await userEvent.dragAndDrop(canvas, canvas, { sourcePosition: { x: 100, y: 100 }, targetPosition: { x: 180, y: 140 } });
+    await userEvent.keyboard("h");
+    expect(view.camera()).toEqual({ ...DEFAULT_CAMERA, target: [0, 0, 0], distance: all });
+
+    view.select({ type: "point", elements: [] });
+    host?.querySelector<HTMLButtonElement>('.viewport-toolbar button[data-item="frame"]')?.click();
+    expect(view.camera().target).toEqual([0, 0, 0]);
+  });
+
   it("keeps a toolbar option across a remount", () => {
     const storage = memoryStorage();
     mount({ storage });

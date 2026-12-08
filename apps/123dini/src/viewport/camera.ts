@@ -81,6 +81,11 @@ export function frameBounds(camera: Camera, bounds: Bounds | undefined, aspect =
   return { ...camera, target, distance: (framed / Math.sin(Math.min(halfX, halfY))) * 1.1 };
 }
 
+/** Home (H): the default camera's angle, framing `bounds`. */
+export function homeCamera(bounds: Bounds | undefined, aspect = 1): Camera {
+  return frameBounds(DEFAULT_CAMERA, bounds, aspect);
+}
+
 /** Orbit around the target by a pointer drag of (dx, dy) pixels: right turns the view right, down looks from higher up. */
 export function tumble(camera: Camera, dx: number, dy: number): Camera {
   const pitch = Math.min(MAX_PITCH, Math.max(-MAX_PITCH, camera.pitch + dy * TUMBLE_SPEED));
