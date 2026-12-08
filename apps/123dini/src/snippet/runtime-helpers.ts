@@ -81,6 +81,7 @@ import {
   vmax,
   vmin,
 } from "./runtime-math.js";
+import * as matrixHelpers from "./runtime-matrix.js";
 import { noise, vnoise } from "./runtime-noise.js";
 import { curlnoise, curlxnoise } from "./runtime-curl.js";
 import { pnoise, vpnoise } from "./runtime-noise.js";
@@ -405,6 +406,7 @@ export const HELPERS = {
   ingroup,
   expandgroup,
   ngroup,
+  ...matrixHelpers,
 } as const;
 
 export type Helpers = typeof HELPERS;

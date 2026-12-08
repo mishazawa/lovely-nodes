@@ -35,6 +35,7 @@ import { hedgeFunctions } from "./functions-hedge.js";
 import { editFunctions } from "./functions-edit.js";
 import { groupFunctions } from "./functions-groups.js";
 import { mathFunctions } from "./functions-math.js";
+import { matrixFunctions } from "./functions-matrix.js";
 import { noiseFunctions } from "./functions-noise.js";
 import { randomFunctions } from "./functions-random.js";
 import { spatialFunctions } from "./functions-spatial.js";
@@ -52,6 +53,7 @@ const PURE: readonly FunctionEntry[] = [
   ...stringFunctions(),
   ...arrayFunctions(),
   ...dictFunctions(),
+  ...matrixFunctions(),
 ];
 
 /** Every function of a snippet. */
