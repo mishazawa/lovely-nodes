@@ -1,6 +1,6 @@
 # 0041: Disable When and Hide When
 
-Status: accepted 2026-12-08; to be built through [#281](https://github.com/mishazawa/lovely-nodes/issues/281).
+Status: accepted 2026-12-08; built through [#281](https://github.com/mishazawa/lovely-nodes/issues/281).
 
 ## Context
 

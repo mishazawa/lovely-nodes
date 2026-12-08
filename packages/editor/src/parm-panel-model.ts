@@ -1,6 +1,11 @@
 import {
   baseNameOfType,
   templateParms,
+  conditionHolds,
+  declaredParm,
+  isValueOfKind,
+  parseParmCondition,
+  type NodeType,
   type DeclaredParm,
   type FolderParmTemplate,
   type FolderStyle,
@@ -81,8 +86,17 @@ export type PanelParm = {
   readonly problems: readonly EditorProblem[];
   /** The template's `help`, shown on hover; null when it has none. */
   readonly help: string | null;
-  /** Shown but not editable: a parm fixed at creation (a subnet's `inputs` / `outputs`), which `parm/set` refuses. */
+  /**
+   * Shown but not editable: a parm fixed at creation (a subnet's `inputs` /
+   * `outputs`), which `parm/set` refuses, or one its Disable When holds for.
+   */
   readonly readOnly: boolean;
+  /**
+   * Its own Disable When, or one of a folder or multiparm holding it, holds
+   * (ADR 0041): greyed and not editable (`readOnly` too); its context menu
+   * offers only Copy Parameter.
+   */
+  readonly disabled: boolean;
 };
 
 /**
@@ -113,6 +127,8 @@ export type PanelRow =
       readonly multi: string;
       /** From 1. */
       readonly index: number;
+      /** The multiparm is disabled (ADR 0041): no insert or remove. */
+      readonly disabled: boolean;
     }
   | {
       readonly kind: "tabs";
@@ -148,6 +164,18 @@ export type FolderMemory = {
 };
 
 const NO_MEMORY: FolderMemory = { tabs: {}, open: {} };
+
+/** How the model reads what is not in the graph. */
+export type ParmPanelModelOptions = {
+  /** What the panel remembers of the type's open tabs and folders (ADR 0040). */
+  readonly folders?: FolderMemory;
+  /**
+   * The host's value of a parm holding an expression (ADR 0028's `evaluateParm`):
+   * a Disable When or Hide When compares it when it is a value of the parm's kind;
+   * without one the term is false (ADR 0041).
+   */
+  readonly evaluateParm?: (path: Path, parm: string) => ParmValue | undefined;
+};
 
 /** Bounds and step of a parm's slider. */
 export type PanelSlider = {
@@ -204,15 +232,15 @@ export type ParmPanelModel = {
  * or null when there is no such node. Its inputs list what feeds each one; a
  * subnet's are numbered from 1. `problems` is what the editor store shows
  * (`editorStore.getProblems()`: `validate`'s output and the host's problems);
- * only the node's own problems are kept. `folders` is what the panel remembers
- * of the type's open tabs and folders (ADR 0040).
+ * only the node's own problems are kept. Parms and folders whose Hide When
+ * holds are left out, and those whose Disable When holds are disabled (ADR 0041).
  */
 export function parmPanelModel(
   graph: Graph,
   types: NodeTypeRegistry,
   path: Path | null,
   problems: readonly EditorProblem[],
-  folders: FolderMemory = NO_MEMORY,
+  options: ParmPanelModelOptions = {},
 ): ParmPanelModel | null {
   if (path === null) return null;
   const node = graph.nodes[path];
@@ -243,8 +271,16 @@ export function parmPanelModel(
   }
   let rows: PanelRow[] = [];
   if (nodeType !== undefined) {
-    const context: RowsContext = { nodeType: node.type, held: node.parms, problems: ownProblems, folders, parms };
-    rows = rowsOf(nodeType.parms, context);
+    const context: RowsContext = {
+      path,
+      nodeType,
+      held: node.parms,
+      problems: ownProblems,
+      folders: options.folders ?? NO_MEMORY,
+      evaluateParm: options.evaluateParm,
+      parms,
+    };
+    rows = rowsOf(nodeType.parms, context, false);
   }
 
   return {
@@ -268,33 +304,69 @@ export function parmPanelModel(
 
 /** What laying out the rows needs, and the flat list of parms they add to. */
 type RowsContext = {
-  readonly nodeType: NodeTypeRef;
+  readonly path: Path;
+  readonly nodeType: NodeType;
   readonly held: Readonly<Record<string, ParmValue>>;
   readonly problems: readonly EditorProblem[];
   readonly folders: FolderMemory;
+  readonly evaluateParm: ParmPanelModelOptions["evaluateParm"];
   readonly parms: PanelParm[];
 };
+
+/**
+ * Whether the template's `disableWhen` or `hideWhen` holds on the node (ADR 0041),
+ * `#` in its names read as `instance` inside a multiparm's block. One that does
+ * not parse never holds (`createRegistry` refuses it anyway).
+ */
+function conditionMet(
+  template: { readonly disableWhen?: string; readonly hideWhen?: string },
+  key: "disableWhen" | "hideWhen",
+  context: RowsContext,
+  instance: number | null,
+): boolean {
+  const text = template[key];
+  if (text === undefined) return false;
+  const parsed = parseParmCondition(text);
+  if (!parsed.ok) return false;
+  return conditionHolds(parsed.groups, (name) => conditionValue(context, instance === null ? name : name.split("#").join(String(instance))));
+}
+
+/** What a condition compares for the parm `name`: its plain value, or the host's value of its expression when that fits its kind. */
+function conditionValue(context: RowsContext, name: string): ParmValue | undefined {
+  const value = context.held[name];
+  if (value === undefined || !isExpression(value)) return value;
+  const evaluated = context.evaluateParm?.(context.path, name);
+  const template = declaredParm(context.nodeType, context.held, name)?.template;
+  if (evaluated === undefined || template === undefined || !holdsValue(template)) return undefined;
+  return isValueOfKind(evaluated, template.type) ? evaluated : undefined;
+}
 
 /**
  * The rows of `templates`, in order: each template's parms as rows, folders as
  * `folder` rows and runs of `tabs` folders as one `tabs` row (ADR 0040), their
  * own rows laid out the same way. Adds every parm to `context.parms`.
  */
-function rowsOf(templates: readonly ParmTemplate[], context: RowsContext): PanelRow[] {
+function rowsOf(templates: readonly ParmTemplate[], context: RowsContext, disabledAbove: boolean): PanelRow[] {
   const rows: PanelRow[] = [];
+  // A hidden tab leaves its row, so the row's key is the first folder of the run, shown or not.
+  let tabsKey: string | null = null;
   for (const template of templates) {
+    if (template.type !== "folder" || template.style !== "tabs") tabsKey = null;
+    if (conditionMet(template, "hideWhen", context, null)) continue;
+    const disabled = disabledAbove || conditionMet(template, "disableWhen", context, null);
     if (template.type !== "folder") {
-      rows.push(...templateRows(template, context));
+      rows.push(...templateRows(template, context, disabled));
       continue;
     }
     const last = rows[rows.length - 1];
-    if (template.style === "tabs" && last?.kind === "tabs") {
-      rows[rows.length - 1] = { ...last, tabs: [...last.tabs, folderOf(template, false, context)] };
+    if (template.style === "tabs" && last?.kind === "tabs" && tabsKey === last.key) {
+      rows[rows.length - 1] = { ...last, tabs: [...last.tabs, folderOf(template, false, context, disabled)] };
     } else if (template.style === "tabs") {
-      rows.push({ kind: "tabs", key: template.name, tabs: [folderOf(template, false, context)] });
+      tabsKey = template.name;
+      rows.push({ kind: "tabs", key: template.name, tabs: [folderOf(template, false, context, disabled)] });
     } else {
       const open = template.style === "simple" || (context.folders.open[template.name] ?? template.collapsed !== true);
-      rows.push({ kind: "folder", folder: folderOf(template, open, context) });
+      rows.push({ kind: "folder", folder: folderOf(template, open, context, disabled) });
     }
   }
   // Each row of tabs opens the remembered tab, else its first.
@@ -306,9 +378,9 @@ function withOpenTab(row: Extract<PanelRow, { kind: "tabs" }>, remembered: strin
   return { ...row, tabs: row.tabs.map((tab) => ({ ...tab, open: tab.name === open })) };
 }
 
-function folderOf(template: FolderParmTemplate, open: boolean, context: RowsContext): PanelFolder {
+function folderOf(template: FolderParmTemplate, open: boolean, context: RowsContext, disabled: boolean): PanelFolder {
   const first = context.parms.length;
-  const rows = rowsOf(template.parms, context);
+  const rows = rowsOf(template.parms, context, disabled);
   return {
     name: template.name,
     label: template.label,
@@ -321,17 +393,21 @@ function folderOf(template: FolderParmTemplate, open: boolean, context: RowsCont
 }
 
 /** The rows of one template that is no folder: its parms, tuples grouped, a multiparm's count and instance heads added. */
-function templateRows(template: ParmTemplate, context: RowsContext): PanelRow[] {
+function templateRows(template: ParmTemplate, context: RowsContext, disabledAbove: boolean): PanelRow[] {
   const rows: PanelRow[] = [];
   let lastInstance = 0;
   for (const declared of templateParms(template, context.held)) {
-    const parm = panelParmOf(declared, context.nodeType, context.held, context.problems);
-    context.parms.push(parm);
     const instance = declared.instance;
     if (instance !== null && instance.index !== lastInstance) {
       lastInstance = instance.index;
-      rows.push({ kind: "instance", multi: instance.multi.name, index: instance.index });
+      rows.push({ kind: "instance", multi: instance.multi.name, index: instance.index, disabled: disabledAbove });
     }
+    // A block's parm has conditions of its own, `#` its instance (ADR 0041).
+    const index = instance?.index ?? null;
+    if (index !== null && conditionMet(declared.template, "hideWhen", context, index)) continue;
+    const disabled = disabledAbove || (index !== null && conditionMet(declared.template, "disableWhen", context, index));
+    const parm = panelParmOf(declared, context.nodeType.type, context.held, context.problems, disabled);
+    context.parms.push(parm);
     if (declared.countOf !== null) {
       rows.push({ kind: "count", parm });
     } else if (declared.tuple !== null) {
@@ -349,12 +425,13 @@ function panelParmOf(
   nodeType: NodeTypeRef,
   held: Readonly<Record<string, ParmValue>>,
   problems: readonly EditorProblem[],
+  disabled: boolean,
 ): PanelParm {
   const { template } = declared;
   const parmProblems = problems.filter((problem) => namesParm(problem, template.name));
-  if (!holdsValue(template)) return buttonParm(template, parmProblems);
-  const readOnly = isFixedParm(nodeType, template.name);
-  const parm = panelParm(template, held[template.name] ?? template.default, readOnly, parmProblems);
+  if (!holdsValue(template)) return { ...buttonParm(template, parmProblems), readOnly: disabled, disabled };
+  const readOnly = disabled || isFixedParm(nodeType, template.name);
+  const parm = { ...panelParm(template, held[template.name] ?? template.default, readOnly, parmProblems), disabled };
   // A tuple's components share one row: no slider beside each.
   return declared.tuple === null ? parm : { ...parm, slider: null };
 }
@@ -430,6 +507,7 @@ function buttonParm(template: ButtonParmTemplate, problems: readonly EditorProbl
     problems,
     help: template.help ?? null,
     readOnly: false,
+    disabled: false,
   };
 }
 
@@ -451,6 +529,7 @@ function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: bool
     problems,
     help: template.help ?? null,
     readOnly,
+    disabled: false,
   };
 }
 

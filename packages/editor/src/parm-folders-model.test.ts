@@ -41,7 +41,7 @@ describe("parmPanelModel: folders (ADR 0040)", () => {
   });
 
   it("opens the tab and the folders the panel remembers", () => {
-    const model = parmPanelModel(mountainGraph(), folderTypes, "/m1", [], { tabs: { noise: "movement" }, open: { detail: true } });
+    const model = parmPanelModel(mountainGraph(), folderTypes, "/m1", [], { folders: { tabs: { noise: "movement" }, open: { detail: true } } });
     const tabs = model?.rows[1];
     if (tabs?.kind !== "tabs") throw new Error("no tabs row");
     expect(tabs.key).toBe("noise");
@@ -54,7 +54,7 @@ describe("parmPanelModel: folders (ADR 0040)", () => {
   });
 
   it("opens the first tab when the remembered one is not in the row", () => {
-    const model = parmPanelModel(mountainGraph(), folderTypes, "/m1", [], { tabs: { noise: "gone" }, open: {} });
+    const model = parmPanelModel(mountainGraph(), folderTypes, "/m1", [], { folders: { tabs: { noise: "gone" }, open: {} } });
     const tabs = model?.rows[1];
     expect(tabs?.kind === "tabs" && tabs.tabs.map((tab) => tab.open)).toEqual([true, false]);
   });

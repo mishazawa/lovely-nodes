@@ -8,7 +8,7 @@ import { mountParmPanel, type ChooseFile, type FileChoiceRequest } from "./parm-
 import type { ParmMenuItems } from "./parm-menu.js";
 import type { ParmPress } from "./parm-press.js";
 import { addGraph, addTypes, cacheGraph, knobsGraph, parmTypes } from "./test/parm-fixtures.js";
-import { folderTypes, mountainGraph } from "./test/folder-fixtures.js";
+import { conditionGraph, conditionTypes, folderTypes, mountainGraph } from "./test/folder-fixtures.js";
 
 /** A node with a code snippet (a multi-line string parm) and a one-line one. */
 const wrangleTypes: NodeTypeRegistry = createRegistry([
@@ -1080,5 +1080,44 @@ describe("Parameter panel: folders (ADR 0040)", () => {
     editorStore.setProblems([{ type: "adapter", path: "/m1", severity: "error", message: "bad", parm: "octaves" }]);
     await expect.poll(() => field("folder-movement").classList.contains("ln-folder-error")).toBe(true);
     expect(field("folder-noise").classList.contains("ln-folder-error")).toBe(false);
+  });
+});
+
+describe("Parameter panel: Disable When / Hide When (ADR 0041)", () => {
+  function has(element: HTMLElement, name: string): boolean {
+    return element.querySelector(`[data-field="${name}"]`) !== null;
+  }
+
+  it("enables and shows parms as the parms their conditions read change, values kept", async () => {
+    const { element, field, node } = mount(conditionGraph(), conditionTypes, "/c");
+    expect(field("parm-seed").disabled).toBe(true);
+    expect(has(element, "parm-amp")).toBe(false);
+    expect(has(element, "folder-extra")).toBe(false);
+    expect(field<HTMLButtonElement>("parm-go").disabled).toBe(true);
+    await userEvent.selectOptions(field<HTMLSelectElement>("parm-mode"), "noise");
+    await expect.poll(() => field("parm-seed").disabled).toBe(false);
+    expect(has(element, "folder-extra")).toBe(true);
+    await userEvent.click(field("parm-rough"));
+    await expect.poll(() => has(element, "parm-amp")).toBe(true);
+    expect(field<HTMLButtonElement>("parm-go").disabled).toBe(false);
+    expect(field("parm-tx").disabled).toBe(false);
+    // Hiding keeps the value: amp still holds its own.
+    expect(node("/c")?.parms["amp"]).toBe(1);
+  });
+
+  it("disables an instance's parm by its own toggle", async () => {
+    const { field } = mount(conditionGraph(), conditionTypes, "/c");
+    await userEvent.click(field("parm-use2"));
+    await expect.poll(() => field("parm-pt2").disabled).toBe(true);
+    expect(field("parm-pt1").disabled).toBe(false);
+  });
+
+  it("offers only Copy Parameter on a disabled parm", async () => {
+    const { field } = mount(conditionGraph(), conditionTypes, "/c");
+    await userEvent.click(field("parm-seed").closest("tr") ?? field("parm-seed"), { button: "right" });
+    const rows = [...document.querySelectorAll<HTMLElement>(".ln-parm-context-menu [data-action]")];
+    expect(rows.length).toBeGreaterThan(1);
+    expect(rows.filter((row) => row.getAttribute("aria-disabled") !== "true").map((row) => row.dataset["action"])).toEqual(["copy"]);
+    await userEvent.keyboard("{Escape}");
   });
 });

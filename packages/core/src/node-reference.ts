@@ -142,6 +142,9 @@ function parmHelp(parm: ParmTemplate): string {
     });
     parts.push(`One of ${choices.join(", ")}.`);
   }
+  // Disable When / Hide When as written (ADR 0041).
+  if (parm.disableWhen !== undefined) parts.push(`Disabled when \`${parm.disableWhen}\`.`);
+  if (parm.hideWhen !== undefined) parts.push(`Hidden when \`${parm.hideWhen}\`.`);
   return parts.join(" ");
 }
 
