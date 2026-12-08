@@ -17,3 +17,7 @@ The Tab menu was one flat list ranked by the search (ADR 0017). With an empty qu
 - A host whose types have no `category` sees the menu as before.
 - One type sits in one submenu; a second place for the same type would be a `NodeTool` that pastes it.
 - Rewording a category changes no graph and no reference page (`nodeReferenceMarkdown` does not show it).
+
+## Decisions taken
+- With the developer: `category` on both `NodeType` and `NodeTool`, so types and tools share submenus; submenus cascade as in Houdini (not drill-down in place).
+- Without asking, as details the issue left open: entries without a category sit at the top level after the submenus; levels differing only in case are one submenu; a submenu opens after a 150 ms hover rest; a panel flips left where the view has no room on the right; the port filter applies before grouping, hiding emptied submenus; the reference page does not show categories.
