@@ -1,7 +1,8 @@
 import { describe, expect, it } from "vitest";
 import { geometryFromArrays } from "./geometryFromArrays.js";
 import { positions, type Geometry } from "./geometry.js";
-import { triangulate, triangulatePolygon } from "./triangulate.js";
+import { polygonNormal } from "./polygonNormal.js";
+import { triangulate, triangulateFacing, triangulatePolygon } from "./triangulate.js";
 
 /** The triangle's area vector, half the cross product of its edges. */
 function areaVector(geometry: Geometry, a: number, b: number, c: number): [number, number, number] {
@@ -92,5 +93,27 @@ describe("triangulate", () => {
     triangulatePolygon(new Float32Array(15), new Int32Array([0, 1, 2, 3, 4]), 0, 5, flat);
     expect(flat).toHaveLength(9);
     expect(new Set(flat)).toEqual(new Set([0, 1, 2, 3, 4]));
+  });
+});
+
+describe("triangulateFacing", () => {
+  it("gives what triangulatePolygon does, written into a typed array from an index", () => {
+    const shapes = [ell, chevron, geometryFromArrays({ points: [[0, 0, 0], [1, 0, 0], [0, 1, 0]], polygons: [[0, 1, 2]] })];
+    for (const shape of shapes) {
+      const p = positions(shape).values;
+      const end = shape.primStart[1] as number;
+      const expected: number[] = [];
+      triangulatePolygon(p, shape.vertexPoint, 0, end, expected);
+      const [nx, ny, nz] = polygonNormal(p, shape.vertexPoint, 0, end);
+      const out = new Int32Array(expected.length + 2).fill(-7);
+      expect(triangulateFacing(p, shape.vertexPoint, 0, end, nx, ny, nz, out, 2)).toBe(expected.length + 2);
+      expect(Array.from(out)).toEqual([-7, -7, ...expected]);
+    }
+  });
+
+  it("writes nothing for fewer than three corners", () => {
+    const out = new Int32Array(3);
+    expect(triangulateFacing(new Float32Array(6), new Int32Array([0, 1]), 0, 2, 0, 0, 1, out, 1)).toBe(1);
+    expect(Array.from(out)).toEqual([0, 0, 0]);
   });
 });

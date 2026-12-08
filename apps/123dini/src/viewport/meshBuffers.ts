@@ -6,7 +6,7 @@
 // to are drawn as dots. A corner's normal is the vertex `N`, else the point `N`, else
 // the polygon's flat normal; its colour is `Cd` of the vertex, point, primitive or
 // detail, the first that has it, else the default.
-import { geometryEdges, normalizePairs, polygonNormal, positions, triangulate, triangulatePolygon, type Geometry } from "../geometry/index.js";
+import { geometryEdges, pairRuns, polygonNormal, positions, triangulateFacing, triangulatePolygon, type Geometry } from "../geometry/index.js";
 import { cornerRow, cornerSource, type CornerSource } from "./cornerAttributes.js";
 
 /** The colour of a face with no `Cd`. */
@@ -36,42 +36,65 @@ export type MeshBuffers = {
 /** The draw buffers of a geometry. The geometry is only read. */
 export function meshBuffers(geometry: Geometry): MeshBuffers {
   const p = positions(geometry).values;
-  const { primStart, vertexPoint } = geometry;
-  const triangles = triangulate(geometry);
-  const corners = triangles.vertices.length;
+  const { primStart, vertexPoint, primClosed } = geometry;
+  const prims = geometry.primitives.count;
   const normal = cornerSource(geometry, "N", ["vertex", "point"]);
   const color = cornerSource(geometry, "Cd", ["vertex", "point", "primitive", "detail"]);
 
+  // Every closed polygon of n >= 3 corners gives n - 2 triangles (`triangulatePolygon`).
+  let corners = 0;
+  for (let prim = 0; prim < prims; prim++) {
+    const n = (primStart[prim + 1] as number) - (primStart[prim] as number);
+    if (primClosed[prim] === 1 && n >= 3) corners += (n - 2) * 3;
+  }
   const trianglePositions = new Float32Array(corners * 3);
   const triangleNormals = new Float32Array(corners * 3);
   const triangleColors = new Float32Array(corners * 3);
-  let flatPrim = -1;
-  let fx = 0, fy = 0, fz = 0;
-  const [dr, dg, db] = DEFAULT_FACE_COLOR;
-  for (let corner = 0; corner < corners; corner++) {
-    const vertex = triangles.vertices[corner] as number;
-    const prim = triangles.primitives[(corner / 3) | 0] as number;
-    const at = corner * 3;
-    copyRow(p, vertexPoint[vertex] as number, trianglePositions, at);
-    if (normal !== undefined) {
-      copyRow(normal.values, cornerRow(normal, geometry, vertex, prim), triangleNormals, at);
-    } else {
-      if (prim !== flatPrim) {
-        [fx, fy, fz] = polygonNormal(p, vertexPoint, primStart[prim] as number, primStart[prim + 1] as number);
-        flatPrim = prim;
+  const normalValues = normal?.values;
+  const normalBy = normal === undefined ? -1 : rowKind(normal);
+  const colorValues = color?.values;
+  const colorBy = color === undefined ? -1 : rowKind(color);
+  // Primitive by primitive, as `triangulate` does, so a polygon's flat normal is computed
+  // once and serves both its triangulation and, with no `N`, its corners' normals.
+  // One polygon's triangle corners (`triangulateFacing`), grown for a polygon with more.
+  let triangle = new Int32Array(48);
+  let at = 0;
+  for (let prim = 0; prim < prims; prim++) {
+    const start = primStart[prim] as number;
+    const end = primStart[prim + 1] as number;
+    if (primClosed[prim] === 0 || end - start < 3) continue;
+    let fx = 0, fy = 0, fz = 0;
+    if (normalValues === undefined || end - start > 3) [fx, fy, fz] = polygonNormal(p, vertexPoint, start, end);
+    if (triangle.length < (end - start - 2) * 3) triangle = new Int32Array((end - start - 2) * 3);
+    const count = triangulateFacing(p, vertexPoint, start, end, fx, fy, fz, triangle, 0);
+    for (let i = 0; i < count; i++) {
+      const vertex = triangle[i] as number;
+      const point = vertexPoint[vertex] as number;
+      let from = point * 3;
+      trianglePositions[at] = p[from] as number;
+      trianglePositions[at + 1] = p[from + 1] as number;
+      trianglePositions[at + 2] = p[from + 2] as number;
+      if (normalValues === undefined) {
+        triangleNormals[at] = fx;
+        triangleNormals[at + 1] = fy;
+        triangleNormals[at + 2] = fz;
+      } else {
+        from = cornerRowOf(normalBy, vertex, point, prim) * 3;
+        triangleNormals[at] = normalValues[from] as number;
+        triangleNormals[at + 1] = normalValues[from + 1] as number;
+        triangleNormals[at + 2] = normalValues[from + 2] as number;
       }
-      triangleNormals[at] = fx;
-      triangleNormals[at + 1] = fy;
-      triangleNormals[at + 2] = fz;
-    }
-    if (color === undefined) {
-      triangleColors[at] = dr;
-      triangleColors[at + 1] = dg;
-      triangleColors[at + 2] = db;
-    } else {
-      copyRow(color.values, cornerRow(color, geometry, vertex, prim), triangleColors, at);
+      if (colorValues !== undefined) {
+        from = cornerRowOf(colorBy, vertex, point, prim) * 3;
+        triangleColors[at] = colorValues[from] as number;
+        triangleColors[at + 1] = colorValues[from + 1] as number;
+        triangleColors[at + 2] = colorValues[from + 2] as number;
+      }
+      at += 3;
     }
   }
+
+  if (colorValues === undefined) fillRepeated(triangleColors, DEFAULT_FACE_COLOR);
 
   const curves = curveSegments(geometry);
   return {
@@ -84,6 +107,40 @@ export function meshBuffers(geometry: Geometry): MeshBuffers {
     loosePointPositions: loosePoints(geometry, p),
     allPointPositions: p,
   };
+}
+
+const BY_VERTEX = 0;
+const BY_POINT = 1;
+const BY_PRIMITIVE = 2;
+const BY_DETAIL = 3;
+
+/** `cornerRow`'s table as a small number, so the per-corner loop compares integers. */
+function rowKind(source: CornerSource): number {
+  switch (source.by) {
+    case "vertex":
+      return BY_VERTEX;
+    case "point":
+      return BY_POINT;
+    case "primitive":
+      return BY_PRIMITIVE;
+    case "detail":
+      return BY_DETAIL;
+  }
+}
+
+/** The row `cornerRow` gives, from the corner's vertex, point and primitive already at hand. */
+function cornerRowOf(kind: number, vertex: number, point: number, prim: number): number {
+  if (kind === BY_VERTEX) return vertex;
+  if (kind === BY_POINT) return point;
+  if (kind === BY_PRIMITIVE) return prim;
+  return 0;
+}
+
+/** Fills `out` with `pattern` over and over, by doubling copies: a few memory moves, not one write per value. */
+function fillRepeated(out: Float32Array, pattern: readonly number[]): void {
+  if (out.length < pattern.length) return;
+  out.set(pattern, 0);
+  for (let filled = pattern.length; filled < out.length; filled *= 2) out.copyWithin(filled, 0, Math.min(filled, out.length - filled));
 }
 
 function copyRow(from: Float32Array, row: number, to: Float32Array, at: number): void {
@@ -108,7 +165,7 @@ function writeColor(
 /** Every closed polygon edge once, as point pairs; an edge shared by two polygons is drawn once. */
 function edgeSegments(geometry: Geometry, p: Float32Array): Float32Array {
   const { primStart, vertexPoint, primClosed } = geometry;
-  // At most one pair per vertex; `normalizePairs` drops the repeats, linear in the pairs.
+  // At most one pair per vertex; `pairRuns` drops the repeats, linear in the pairs.
   const pairs = new Int32Array(vertexPoint.length * 2);
   let n = 0;
   for (let prim = 0; prim < geometry.primitives.count; prim++) {
@@ -124,9 +181,16 @@ function edgeSegments(geometry: Geometry, p: Float32Array): Float32Array {
       pairs[n++] = vertexPoint[v + 1 < end ? v + 1 : start] as number;
     }
   }
-  const ends = normalizePairs(pairs.subarray(0, n));
-  const out = new Float32Array(ends.length * 3);
-  for (let i = 0; i < ends.length; i++) copyRow(p, ends[i] as number, out, i * 3);
+  const { start, partners } = pairRuns(pairs.subarray(0, n));
+  const out = new Float32Array(partners.length * 6);
+  let at = 0;
+  for (let low = 0; low + 1 < start.length; low++) {
+    for (let i = start[low] as number; i < (start[low + 1] as number); i++) {
+      copyRow(p, low, out, at);
+      copyRow(p, partners[i] as number, out, at + 3);
+      at += 6;
+    }
+  }
   return out;
 }
 

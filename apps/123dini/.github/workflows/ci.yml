@@ -1,4 +1,5 @@
 # The gate CLAUDE.md names: the type-check and every test, Node and the browser (DOM) project.
+# The speed benchmark runs beside it as its own job, so it does not slow the tests (#107).
 name: CI
 
 on:
@@ -20,3 +21,16 @@ jobs:
       - run: npx playwright install --with-deps chromium
       - run: npm run typecheck
       - run: npm test
+
+  # A million points through the cook and the viewport buffers (docs/benchmark.md).
+  # Fails when a step takes more than three times its 250 ms target.
+  bench:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - run: npm run bench

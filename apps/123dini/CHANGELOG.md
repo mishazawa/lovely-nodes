@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- The viewport's buffers for a million points take about 0.24 s instead of 0.33 s, so a big mesh shows sooner after a cook.
 - For-Each loops hold far less memory: a body node keeps two iterations' results, not one per iteration. An unchanged loop still costs nothing; an edit inside the body recooks every iteration.
 - File Cache contents stored by another version of the app are dropped on load with a notice naming them, instead of being loaded in a shape the app may not read.
 - New layout: the network view takes the full height on the right, the viewport and the spreadsheet share the left (three quarters and a quarter). Splitters between the panes move, and the layout is remembered.

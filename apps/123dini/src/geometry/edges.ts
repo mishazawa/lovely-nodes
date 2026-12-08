@@ -35,13 +35,38 @@ const EDGES = new WeakMap<Geometry, Int32Array>();
  * pairs, typed arrays only.
  */
 export function normalizePairs(pairs: ArrayLike<number>): Int32Array {
+  const { start, partners } = pairRuns(pairs);
+  const out = new Int32Array(partners.length * 2);
+  for (let low = 0; low + 1 < start.length; low++) {
+    for (let i = start[low] as number; i < (start[low + 1] as number); i++) {
+      out[i * 2] = low;
+      out[i * 2 + 1] = partners[i] as number;
+    }
+  }
+  return out;
+}
+
+/**
+ * The stored form of `normalizePairs`, grouped by the lower point: point `a`'s
+ * partners `b > a`, sorted, each once, are `partners[start[a] .. start[a + 1] - 1]`.
+ * For a caller that walks the pairs once and needs no flat list.
+ */
+export type PairRuns = { readonly start: Int32Array; readonly partners: Int32Array };
+
+/** `pairs` (flattened `a0 b0 a1 b1 …`, any order) grouped by their lower point, as `PairRuns`. */
+export function pairRuns(pairs: ArrayLike<number>): PairRuns {
+  // One array type in the loops below, so they stay fast on a million edges.
+  return typedPairRuns(pairs instanceof Int32Array ? pairs : Int32Array.from(pairs));
+}
+
+function typedPairRuns(pairs: Int32Array): PairRuns {
   const count = Math.floor(pairs.length / 2);
   let maxPoint = -1;
   for (let i = 0; i < count * 2; i++) {
     const p = pairs[i] as number;
     if (p > maxPoint) maxPoint = p;
   }
-  if (maxPoint < 0) return new Int32Array(0);
+  if (maxPoint < 0) return { start: new Int32Array(1), partners: new Int32Array(0) };
   // Per low point, how many pairs start there; then where its run begins.
   const start = new Int32Array(maxPoint + 2);
   for (let i = 0; i < count; i++) {
@@ -62,9 +87,10 @@ export function normalizePairs(pairs: ArrayLike<number>): Int32Array {
     highs[fill[low] as number] = a < b ? b : a;
     fill[low] = (fill[low] as number) + 1;
   }
-  // Sort each run (insertion sort: runs are a handful long) and drop repeats.
-  const out = new Int32Array(highs.length * 2);
-  let n = 0;
+  // Sort each run (insertion sort: runs are a handful long), drop repeats and move the
+  // kept values left, so `highs[start[low] .. start[low + 1] - 1]` are low's distinct
+  // partners. `start[low]` is rewritten only after the run that begins there is read.
+  let kept = 0;
   for (let low = 0; low <= maxPoint; low++) {
     const from = start[low] as number;
     const to = start[low + 1] as number;
@@ -77,13 +103,15 @@ export function normalizePairs(pairs: ArrayLike<number>): Int32Array {
       }
       highs[j + 1] = value;
     }
+    start[low] = kept;
     for (let i = from; i < to; i++) {
-      if (i > from && highs[i] === highs[i - 1]) continue;
-      out[n++] = low;
-      out[n++] = highs[i] as number;
+      // Sorted, so a repeat equals the value kept last.
+      if (i > from && highs[i] === highs[kept - 1]) continue;
+      highs[kept++] = highs[i] as number;
     }
   }
-  return out.slice(0, n);
+  start[maxPoint + 1] = kept;
+  return { start, partners: highs.subarray(0, kept) };
 }
 
 /** A lookup from a pair (either order) to its index in `edges`, -1 when it is not there. */

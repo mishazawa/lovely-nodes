@@ -28,17 +28,15 @@ export function triangulate(geometry: Geometry): Triangulation {
   const vertices = new Int32Array(count * 3);
   const primitives = new Int32Array(count);
   let at = 0;
-  const corners: number[] = [];
   for (let prim = 0; prim < geometry.primitives.count; prim++) {
     const start = primStart[prim] as number;
     const end = primStart[prim + 1] as number;
     if (primClosed[prim] === 0 || end - start < 3) continue;
-    corners.length = 0;
-    triangulatePolygon(p, vertexPoint, start, end, corners);
-    for (let i = 0; i < corners.length; i++) vertices[at * 3 + i] = corners[i] as number;
-    const made = corners.length / 3;
-    for (let t = 0; t < made; t++) primitives[at + t] = prim;
-    at += made;
+    let nx = 0, ny = 0, nz = 0;
+    if (end - start > 3) [nx, ny, nz] = polygonNormal(p, vertexPoint, start, end);
+    const next = triangulateFacing(p, vertexPoint, start, end, nx, ny, nz, vertices, at * 3) / 3;
+    for (let t = at; t < next; t++) primitives[t] = prim;
+    at = next;
   }
   return { vertices, primitives };
 }
@@ -51,11 +49,38 @@ export function triangulate(geometry: Geometry): Triangulation {
 export function triangulatePolygon(p: Float32Array, vertexPoint: Int32Array, start: number, end: number, out: number[]): void {
   const n = end - start;
   if (n < 3) return;
+  let nx = 0, ny = 0, nz = 0;
+  if (n > 3) [nx, ny, nz] = polygonNormal(p, vertexPoint, start, end);
+  const corners = cornersFor(n);
+  const written = triangulateFacing(p, vertexPoint, start, end, nx, ny, nz, corners, 0);
+  for (let i = 0; i < written; i++) out.push(corners[i] as number);
+}
+
+/**
+ * `triangulatePolygon` with the polygon's normal (`polygonNormal`; unused for a
+ * triangle) already known, for a caller that needs the normal too and should not
+ * compute it twice. Writes the `(end - start - 2) * 3` vertex numbers into `out`
+ * from index `at` (`out` must have room) and returns the index after the last.
+ */
+export function triangulateFacing(
+  p: Float32Array,
+  vertexPoint: Int32Array,
+  start: number,
+  end: number,
+  nx: number,
+  ny: number,
+  nz: number,
+  out: Int32Array,
+  at: number,
+): number {
+  const n = end - start;
+  if (n < 3) return at;
   if (n === 3) {
-    out.push(start, start + 1, start + 2);
-    return;
+    out[at] = start;
+    out[at + 1] = start + 1;
+    out[at + 2] = start + 2;
+    return at + 3;
   }
-  const [nx, ny, nz] = polygonNormal(p, vertexPoint, start, end);
   // Plane coordinates (u, v) in which the polygon winds counter-clockwise.
   const ax = Math.abs(nx);
   const ay = Math.abs(ny);
@@ -84,8 +109,13 @@ export function triangulatePolygon(p: Float32Array, vertexPoint: Int32Array, sta
   }
   if (n === 4 && convexQuad(u, v)) {
     // The ear clipping's own result for a convex quad, without the bookkeeping.
-    out.push(start + 3, start, start + 1, start + 3, start + 1, start + 2);
-    return;
+    out[at] = start + 3;
+    out[at + 1] = start;
+    out[at + 2] = start + 1;
+    out[at + 3] = start + 3;
+    out[at + 4] = start + 1;
+    out[at + 5] = start + 2;
+    return at + 6;
   }
 
   for (let i = 0; i < n; i++) {
@@ -99,7 +129,9 @@ export function triangulatePolygon(p: Float32Array, vertexPoint: Int32Array, sta
     const a = prev[current] as number;
     const c = next[current] as number;
     if (isEar(u, v, prev, next, a, current, c) || sinceLastEar >= remaining) {
-      out.push(start + a, start + current, start + c);
+      out[at++] = start + a;
+      out[at++] = start + current;
+      out[at++] = start + c;
       next[a] = c;
       prev[c] = a;
       remaining--;
@@ -110,7 +142,10 @@ export function triangulatePolygon(p: Float32Array, vertexPoint: Int32Array, sta
       current = c;
     }
   }
-  out.push(start + (prev[current] as number), start + current, start + (next[current] as number));
+  out[at++] = start + (prev[current] as number);
+  out[at++] = start + current;
+  out[at++] = start + (next[current] as number);
+  return at;
 }
 
 /**
@@ -128,12 +163,28 @@ function scratchFor(n: number): typeof scratch {
   return scratch;
 }
 
+/** `triangulatePolygon`'s corners before they are appended, reused between polygons and grown as needed. */
+let cornerScratch = new Int32Array(48);
+
+function cornersFor(n: number): Int32Array {
+  const needed = (n - 2) * 3;
+  if (cornerScratch.length < needed) cornerScratch = new Int32Array(Math.max(needed, cornerScratch.length * 2));
+  return cornerScratch;
+}
+
 /** Whether the quad 0-1-2-3 in (u, v) turns counter-clockwise at every corner, with no two corners in one place. */
 function convexQuad(u: Float64Array, v: Float64Array): boolean {
-  for (let i = 0; i < 4; i++) {
-    if (turn(u, v, (i + 3) % 4, i, (i + 1) % 4) <= 0) return false;
-  }
-  return true;
+  // Unrolled: this runs once per quad, a million times on a large grid.
+  const u0 = u[0] as number, v0 = v[0] as number;
+  const u1 = u[1] as number, v1 = v[1] as number;
+  const u2 = u[2] as number, v2 = v[2] as number;
+  const u3 = u[3] as number, v3 = v[3] as number;
+  return turnOf(u3, v3, u0, v0, u1, v1) > 0 && turnOf(u0, v0, u1, v1, u2, v2) > 0 && turnOf(u1, v1, u2, v2, u3, v3) > 0 && turnOf(u2, v2, u3, v3, u0, v0) > 0;
+}
+
+/** `turn` on coordinates already read. */
+function turnOf(ua: number, va: number, ub: number, vb: number, uc: number, vc: number): number {
+  return (ub - ua) * (vc - va) - (vb - va) * (uc - ua);
 }
 
 /** Twice the signed area of triangle (a, b, c): positive when it turns counter-clockwise. */

@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { checkGeometry } from "./checkGeometry.js";
 import { copyGeometry } from "./copyGeometry.js";
 import { edgePatternMask } from "./edgePattern.js";
-import { edgesPattern, geometryEdges, maskedPairs, normalizePairs, remapEdgeGroups, withEdgeGroup } from "./edges.js";
+import { edgesPattern, geometryEdges, maskedPairs, normalizePairs, pairRuns, remapEdgeGroups, withEdgeGroup } from "./edges.js";
 import { cubeFixture, quadFixture } from "./fixtures.js";
 import { fusePoints } from "./fusePoints.js";
 import type { Geometry } from "./geometry.js";
@@ -24,6 +24,17 @@ describe("geometryEdges", () => {
 
   it("normalizes pairs: ordered, sorted, no repeats and no pairs of one point", () => {
     expect(Array.from(normalizePairs([3, 1, 1, 3, 0, 2, 4, 4]))).toEqual([0, 2, 1, 3]);
+    expect(Array.from(normalizePairs([5, 2, 2, 9, 2, 5, 9, 2, 2, 7, 0, 2]))).toEqual([0, 2, 2, 5, 2, 7, 2, 9]);
+    expect(Array.from(normalizePairs(new Int32Array([1, 0, -1, 2])))).toEqual([0, 1]);
+    expect(Array.from(normalizePairs([]))).toEqual([]);
+  });
+
+  it("groups pairs by their lower point, each partner once and sorted", () => {
+    const { start, partners } = pairRuns([3, 1, 1, 3, 0, 2, 4, 4, 1, 0, 3, 0]);
+    // Point 0: 1, 2, 3; point 1: 3; points 2, 3 and 4: none.
+    expect(Array.from(start)).toEqual([0, 3, 4, 4, 4, 4]);
+    expect(Array.from(partners)).toEqual([1, 2, 3, 3]);
+    expect(Array.from(pairRuns([]).start)).toEqual([0]);
   });
 });
 
