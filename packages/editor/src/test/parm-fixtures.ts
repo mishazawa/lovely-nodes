@@ -81,3 +81,43 @@ export function blendGraph(): Graph {
 export function cacheGraph(): Graph {
   return { nodes: { "/cache1": { type: "test::cache::v1", parms: { file: "cache.bin" }, flags: { display: true } } }, wires: [] };
 }
+
+/** A node type with a tuple and a multiparm (ADR 0029): `t` (x, y, z) and `points` of `usept#` and `pt#` (x, y, z). */
+export const addTypes: NodeTypeRegistry = createRegistry([
+  {
+    type: "test::add::v1",
+    inputs: [],
+    outputs: [{ type: "geo" }],
+    parms: [
+      { name: "t", label: "Translate", type: "float", size: 3, default: 0, help: "Where it moves." },
+      {
+        name: "points",
+        label: "Number of Points",
+        type: "multi",
+        default: 0,
+        parms: [
+          { name: "usept#", label: "Use Point #", type: "toggle", default: true },
+          { name: "pt#", label: "Point #", type: "float", size: 3, default: 0 },
+        ],
+      },
+      { name: "note", label: "Note", type: "string", default: "" },
+    ],
+  },
+]);
+
+/** `/add1` with two points, and `/ref1` whose note reads the second point's y. */
+export function addGraph(): Graph {
+  const add = { type: "test::add::v1", flags: {} };
+  const base = { tx: 0, ty: 0, tz: 0, note: "" };
+  return {
+    nodes: {
+      "/add1": {
+        ...add,
+        parms: { ...base, points: 2, usept1: true, pt1x: 1, pt1y: 0, pt1z: 0, usept2: false, pt2x: 0, pt2y: 2, pt2z: 0 },
+        flags: { display: true },
+      },
+      "/ref1": { ...add, parms: { ...base, points: 0, note: { expr: "(ch ../add1/pt2y)" } } },
+    },
+    wires: [],
+  };
+}

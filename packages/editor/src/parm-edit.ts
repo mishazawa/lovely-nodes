@@ -1,4 +1,5 @@
 import {
+  declaredParm,
   getNodeType,
   isExpression,
   isValidName,
@@ -54,7 +55,8 @@ export function panelEditCommands(
       return [{ type: "flag/set", path, flag: edit.flag, value: node.flags[edit.flag] !== true }];
     }
     case "parm": {
-      const template = getNodeType(types, node.type)?.parms.find((parm) => parm.name === edit.parm);
+      const nodeType = getNodeType(types, node.type);
+      const template = nodeType === undefined ? undefined : declaredParm(nodeType, node.parms, edit.parm)?.template;
       if (template === undefined) return null;
       const value = parseParmInput(template, edit.input);
       if (value === null || sameParmValue(value, node.parms[edit.parm])) return null;
@@ -139,6 +141,7 @@ export function plainParmValue(template: ParmTemplate, text: string): ParmValue 
       return null;
     }
     case "button":
+    case "multi":
       return null;
   }
 }

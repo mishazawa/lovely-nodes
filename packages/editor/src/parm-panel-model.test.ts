@@ -277,3 +277,35 @@ describe("sliderOf", () => {
     expect(sliderOf({ name: "s", type: "string", default: "" }, "")).toBeNull();
   });
 });
+
+describe("parmPanelModel: tuples and multiparms (ADR 0029)", () => {
+  it("lays out a tuple as one row, a count, and each instance's head and block", async () => {
+    const { addGraph, addTypes } = await import("./test/parm-fixtures.js");
+    const model = parmPanelModel(addGraph(), addTypes, "/add1", []);
+    const rows = model?.rows.map((row) => {
+      switch (row.kind) {
+        case "parm":
+        case "count":
+          return `${row.kind} ${row.parm.name}`;
+        case "tuple":
+          return `tuple ${row.label}: ${row.parms.map((parm) => parm.name).join(" ")}`;
+        case "instance":
+          return `instance ${row.multi} ${row.index}`;
+      }
+    });
+    expect(rows).toEqual([
+      "tuple Translate: tx ty tz",
+      "count points",
+      "instance points 1",
+      "parm usept1",
+      "tuple Point 1: pt1x pt1y pt1z",
+      "instance points 2",
+      "parm usept2",
+      "tuple Point 2: pt2x pt2y pt2z",
+      "parm note",
+    ]);
+    expect(model?.parms.find((parm) => parm.name === "pt2y")?.value).toBe(2);
+    expect(model?.parms.find((parm) => parm.name === "pt2y")?.slider).toBeNull();
+    expect(model?.parms.find((parm) => parm.name === "points")?.slider).not.toBeNull();
+  });
+});

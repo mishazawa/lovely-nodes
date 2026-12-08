@@ -64,7 +64,9 @@ function typeSection(nodeType: NodeType): string[] {
   } else {
     lines.push("**Parms:**", "", "| Parm | Name | Kind | Default | What it does |", "|---|---|---|---|---|");
     for (const parm of nodeType.parms) {
-      lines.push(`| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${parm.type} | ${holdsValue(parm) ? defaultText(parm.default) : "none"} | ${cell(parmHelp(parm))} |`);
+      lines.push(parmRow(parm));
+      // A multiparm's block follows it, one row per child (ADR 0029).
+      if (parm.type === "multi") for (const child of parm.parms) lines.push(parmRow(child));
     }
     lines.push("");
   }
@@ -98,11 +100,22 @@ function acceptsText(port: InputPort): string {
   return port.accepts.includes("*") ? "anything" : port.accepts.join(" or ");
 }
 
+/** One parm's table row: label, stored name, kind (a tuple with its size), default, help. */
+function parmRow(parm: ParmTemplate): string {
+  const kind = holdsValue(parm) && parm.size !== undefined ? `${parm.type}×${String(parm.size)}` : parm.type;
+  let fallback = "none";
+  if (holdsValue(parm)) fallback = parm.defaults === undefined ? defaultText(parm.default) : parm.defaults.map((value) => defaultText(value)).join(", ");
+  if (parm.type === "multi") fallback = String(parm.default ?? 0);
+  return `| ${cell(parm.label ?? parm.name)} | \`${parm.name}\` | ${kind} | ${fallback} | ${cell(parmHelp(parm))} |`;
+}
+
 /** The parm's help, followed by its menu choices when it is a menu. */
 function parmHelp(parm: ParmTemplate): string {
   const parts: string[] = [];
   if (parm.help !== undefined) parts.push(parm.help);
   if (parm.type === "button") parts.push("A button: pressing it tells the host, which does the work.");
+  if (parm.type === "multi") parts.push("A multiparm: its count, then the block below once per instance, `#` standing for the instance number from 1.");
+  if (holdsValue(parm) && parm.size !== undefined) parts.push(`A tuple, stored as \`${parm.name}x\`, \`${parm.name}y\`… .`);
   if (parm.type === "menu" && parm.menuItems !== undefined) {
     const choices = parm.menuItems.map((token, index) => {
       const label = parm.menuLabels?.[index];
