@@ -21,3 +21,11 @@
 - The edit queue is the one place where further edits (removing elements, adding primitives and vertices, `setpointattrib` on new points) are defined; their order of application has to be fixed there as each arrives.
 - Scenes that depend on exact noise values will not match Houdini.
 - In a vector context a function with a vector overload gives a vector: `@P += @N * noise(@P);` multiplies `@N` by vector noise, component by component. For a float along the normal write `float(noise(@P))`. This is the rule to confirm in Houdini first (`// houdini-check`).
+
+## Addendum: scalar and vector math (issues #5, #6)
+
+- **Vector overloads run the scalar function per component** through `h.each1/each2/each3` (`h.each1(v, Math.floor)`), so a scalar function and its vector overloads share one implementation. Signatures beyond SideFX's uniform ones: `clamp(vector, float, float)`, `lerp(vector, vector, float)`, `pow(vector, float)`; `atan(y, x)` is `atan2`.
+- **`min` and `max` take 2 to 8 arguments as fixed overloads**, not a variadic one: a variadic overload would skip the int → float conversion of its extra arguments. With one vector argument they give the smallest or largest component (as `avg` and `sum`). Int overloads keep int results where Houdini's do (`abs`, `sign`, `min`, `max`, `clamp`, `select`).
+- **Bad input follows IEEE floats**: `sqrt(-1)` is NaN and `log(0)` is -Inf, tested with `isnan`/`isfinite`. This is an exception to "helpers clamp or give a zero": these are plain `Math` calls, and Houdini gives the same values.
+- **Open behaviour, chosen and marked `// houdini-check`**: `round` takes halves away from zero, `rint` to the even one; `frac(x)` is `x - floor(x)` (so 0.75 for -0.25); `smooth` raises the Hermite curve to `rolloff`, and a zero-width range is a step; `efit` of a zero-width old range gives the middle of the new one, as `fit`; `clamp` with lo > hi gives lo; `getcomp` clamps an index out of range as `v[i]` does; `refract` takes its inputs as given and gives the zero vector on total internal reflection; `normalize` of a zero vector is zero.
+- **`setcomp` waits** for by-reference arguments of library functions (it changes its first argument in place, as Houdini's does).

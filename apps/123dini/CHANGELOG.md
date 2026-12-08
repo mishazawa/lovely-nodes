@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Snippets and parm expressions have the everyday scalar math: `fit01`, `fit10`, `fit11`, `efit`, `clamp`, `min`/`max` (2 to 8 arguments), `abs`, `sign`, `lerp`, `smooth`, `select`, `floor`, `ceil`, `round`, `rint`, `trunc`, `frac`, `pow`, `sqrt`, `cbrt`, `exp`, `log`, `log10`, `sin` … `tanh`, `atan2`, `radians`, `degrees`, `isnan`, `isfinite`. Most also take vectors, component by component (`floor(@P)`); `abs`, `sign`, `min`, `max` and `clamp` of ints stay ints.
+- Snippets and parm expressions have vector math: `length`, `length2`, `distance`, `distance2`, `normalize` (a zero vector stays zero), `dot`, `cross`, `getcomp` (vectors and matrices), `min`/`max`/`avg`/`sum` of a vector's components, `reflect` and `refract`.
 - A node whose cook has a problem is marked in the network view, red for an error and yellow for a warning; a snippet problem also marks the wrangle's Snippet parm. The problems panel still lists them with the `printf` output.
 - The wrangle's Snippet is a multi-line field: Enter starts a new line, Tab indents, and the edit is committed on leaving the field or with Ctrl/Cmd+Enter.
 - Snippets have the first library functions: `fit()` (floats and vectors), `noise()` (Perlin-style, 0 to 1, as a float or a vector; not Houdini's exact numbers), `point(input, "name", ptnum)` to read any point's attribute from any input, and `addpoint(0, pos)` to add points (with `geoself()`). `fit()` and `noise()` also work in parm expressions. A function with float and vector versions takes the one its result is used as, also through arithmetic: `@P.y += noise(@P) * 2;` is float noise, `@Cd = noise(@P);` vector noise.
