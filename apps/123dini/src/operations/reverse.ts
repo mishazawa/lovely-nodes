@@ -14,6 +14,7 @@ import { groupParm, groupPattern } from "./groupParms.js";
 
 export const reverseDeclaration: OperationDeclaration = {
   name: "reverse",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "Reverse",
   description: "Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end.",
   aliases: ["flip"],

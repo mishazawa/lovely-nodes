@@ -233,6 +233,7 @@ body {
 .viewport-hud {
   position: absolute;
   left: 8px;
+  right: 92px;
   top: 6px;
   color: var(--dim);
   font-size: 12px;

@@ -48,6 +48,7 @@ const methodParm: ParmDeclaration = {
 
 export const normalDeclaration: OperationDeclaration = {
   name: "normal",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "Normal",
   description: "Computes the normal attribute N from the faces, on points, vertices, primitives or the detail.",
   aliases: ["normals", "facet"],

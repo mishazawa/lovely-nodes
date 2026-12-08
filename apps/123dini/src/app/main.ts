@@ -9,9 +9,9 @@
 // only wires them to the DOM.
 import type { Graph, Path } from "@lovely-nodes/core";
 import { mountEditor } from "@lovely-nodes/editor";
-import { nodeTypes } from "../adapter/index.js";
-import { EMPTY_COOK_CACHE, EMPTY_STASH, type CookCache, type CookProblem, type GeometryStash } from "../cook/index.js";
-import type { ElementClass } from "../geometry/index.js";
+import { nodeTypes, operationOf } from "../adapter/index.js";
+import { cook, EMPTY_COOK_CACHE, EMPTY_STASH, type CookCache, type CookProblem, type GeometryStash } from "../cook/index.js";
+import type { ElementClass, Geometry } from "../geometry/index.js";
 import { mountViewport, type ComponentSelection, type SelectionCommand } from "../viewport/index.js";
 import { cookDisplay, cookSheet, sheetTarget, shownReports, type DisplayCook } from "./cookDisplay.js";
 import { editorProblems } from "./editorProblems.js";
@@ -22,6 +22,7 @@ import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
 import { selectionNode } from "./selectionNode.js";
+import { acceptSelector, cancelMadeNode, selectorStart, selectorTarget, type SelectorTarget } from "./selector.js";
 import { spreadsheetTable, visibleRows } from "./spreadsheet.js";
 import { hasChanges, stashChanges } from "./stashChanges.js";
 import { openStashStorage, type StashStorage } from "./stashStorage.js";
@@ -46,7 +47,21 @@ const CLASSES: readonly { readonly elementClass: ElementClass; readonly label: s
   { elementClass: "detail", label: "Detail" },
 ];
 
-const viewport = mountViewport(element("viewport"), { onSelectionCommand: makeSelectionNode });
+const viewport = mountViewport(element("viewport"), {
+  onSelectionCommand: makeSelectionNode,
+  onEnter: () => {
+    const state = editorStore.getState();
+    const target = selectorTarget(editorStore.getGraph(), state.navigation.network, state.selection.current, cooked?.display);
+    if (target !== undefined) startSelector(target);
+  },
+  onSelectorEnd: endSelector,
+});
+
+/**
+ * The selector that is on (ADR 0016): its node, the input geometry the viewport shows
+ * meanwhile, and, when G or Delete made the node, the node that had the display flag.
+ */
+let selecting: { readonly target: SelectorTarget; readonly geometry: Geometry; readonly madeAfter?: Path } | undefined;
 const sheet = element("sheet");
 const problemsPanel = element("problems");
 
@@ -206,7 +221,12 @@ function update(graph: Graph, network: Path, selected: Path | null, { force = fa
     cooked = cookDisplay(graph, network, cache, stash);
     cache = cooked.cache;
     pressProblems = [];
-    viewport.show(cooked.geometry);
+    // While a selector is on, the viewport keeps showing its node's input, until the node goes.
+    if (selecting !== undefined && graph.nodes[selecting.target.path] === undefined) {
+      selecting = undefined;
+      viewport.endSelector();
+    }
+    if (selecting === undefined) viewport.show(cooked.geometry);
   }
   sheetSelected = selected;
   sheetCooked = cookSheet(graph, { ...cooked, cache }, sheetTarget(graph, network, selected, cooked.display), stash);
@@ -222,8 +242,9 @@ function shownReportsNow(): ReturnType<typeof shownReports> {
 }
 
 /**
- * Delete or G over a viewport selection: a Blast or a Group after the display node,
- * placed under it and selected (ADR 0013). Two history entries: the node, its place.
+ * Delete or G over the viewport: a Blast or a Group after the display node, placed
+ * under it and selected (ADR 0013), its pattern the picks so far; then its selector
+ * starts (ADR 0016). Two history entries: the node, its place.
  */
 function makeSelectionNode(command: SelectionCommand, selection: ComponentSelection): void {
   const display = cooked?.display;
@@ -235,6 +256,36 @@ function makeSelectionNode(command: SelectionCommand, selection: ComponentSelect
   const at = editorStore.getData().layout[display];
   if (at !== undefined) editorStore.dispatch({ type: "layout/move", positions: { [made.path]: { x: at.x, y: at.y + NODE_SPACING } } });
   editorStore.dispatch({ type: "selection/set", nodes: [made.path] });
+  const target = selectorTarget(editorStore.getGraph(), network, made.path, undefined);
+  if (target !== undefined) startSelector(target, display);
+}
+
+/** Shows the target's input in the viewport and starts picking from what its pattern names now. */
+function startSelector(target: SelectorTarget, madeAfter?: Path): void {
+  const graph = editorStore.getGraph();
+  const input = cook(graph, target.input, cache, operationOf, stash);
+  cache = input.cache;
+  if (input.geometry === undefined) return;
+  selecting = madeAfter === undefined ? { target, geometry: input.geometry } : { target, geometry: input.geometry, madeAfter };
+  viewport.show(input.geometry);
+  viewport.startSelector(selectorStart(graph, target, input.geometry));
+}
+
+/** Enter writes the picks into the node; Esc leaves it as it was, or removes the node G or Delete made. */
+function endSelector(accepted: boolean, picked: ComponentSelection): void {
+  const ended = selecting;
+  selecting = undefined;
+  viewport.show(cooked?.geometry);
+  viewport.select({ type: picked.type, elements: [] });
+  if (ended === undefined) return;
+  const graph = editorStore.getGraph();
+  if (accepted) {
+    const commands = acceptSelector(graph, ended.target, picked);
+    if (commands.length > 0) editorStore.dispatch({ type: "graph/edit", commands });
+  } else if (ended.madeAfter !== undefined && graph.nodes[ended.madeAfter] !== undefined) {
+    editorStore.dispatch({ type: "graph/edit", commands: cancelMadeNode(ended.target.path, ended.madeAfter) });
+    editorStore.dispatch({ type: "selection/set", nodes: [ended.madeAfter] });
+  }
 }
 
 /** How far below the display node a node made from a selection goes, in network units. */

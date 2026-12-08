@@ -24,6 +24,7 @@ const directionParms: ParmDeclaration[] = vectorParms("dir", "Direction", 0, "Th
 
 export const clipDeclaration: OperationDeclaration = {
   name: "clip",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "Clip",
   description: "Cuts polygons and polylines by a plane and keeps the part above it, below it, or both.",
   aliases: ["cut", "slice"],

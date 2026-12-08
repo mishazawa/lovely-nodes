@@ -45,8 +45,11 @@ export type {
   ParmKind,
   Parms,
   PlainParmValue,
+  SelectorClass,
+  SelectorDeclaration,
   StashUse,
 } from "./declaration.js";
+export { CLASS_TOKEN, selectorClass, selectorElements } from "./selector.js";
 export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from "./attribwrangle.js";
 export { blast, blastDeclaration } from "./blast.js";
 export { box, boxDeclaration } from "./box.js";

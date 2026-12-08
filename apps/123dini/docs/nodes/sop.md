@@ -672,8 +672,8 @@ Moves, rotates and scales the input geometry about a pivot. Normals (N) turn wit
 
 | Parm | Name | Kind | Default | What it does |
 |---|---|---|---|---|
-| Group | `group` | string | (empty) | Which points or primitives to move (the points of the primitives). Empty: everything. Names, globs, numbers and ranges, `^` to exclude. |
-| Group Type | `grouptype` | menu | `guess` | Whether Group names points or primitives. Guess: points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives). |
+| Group | `group` | string | (empty) | Which points, primitives or edges to move (the points of the primitives or edges). Empty: everything. Names, globs, numbers and ranges, edges as `p0-1`, `^` to exclude. |
+| Group Type | `grouptype` | menu | `guess` | Whether Group names points, primitives or edges (the points at their ends). Guess: edges when it names an edge group or edges such as `p0-1` and nothing else, points when it names a point group and no primitive group, else primitives. One of `guess` (Guess from Group), `points` (Points), `prims` (Primitives), `edges` (Edges). |
 | Transform Order | `xOrd` | menu | `srt` | The order in which scale, rotate and translate apply. One of `srt` (Scale Rot Trans), `str` (Scale Trans Rot), `rst` (Rot Scale Trans), `rts` (Rot Trans Scale), `tsr` (Trans Scale Rot), `trs` (Trans Rot Scale). |
 | Rotate Order | `rOrd` | menu | `xyz` | The order in which the rotations about X, Y and Z apply. One of `xyz` (X Y Z), `xzy` (X Z Y), `yxz` (Y X Z), `yzx` (Y Z X), `zxy` (Z X Y), `zyx` (Z Y X). |
 | Translate X | `tx` | float | `0` | How far to move. |

@@ -10,7 +10,7 @@ import {
   type OperationDeclaration,
   type ParmDeclaration,
 } from "./declaration.js";
-import { groupParm, groupSelection, groupTypeParm } from "./groupParms.js";
+import { groupParm, groupSelectionWithEdges, groupTypeWithEdgesParm } from "./groupParms.js";
 
 const transformOrderParm: ParmDeclaration = {
   name: "xOrd",
@@ -36,13 +36,14 @@ function orderWord(letter: string): string {
 
 export const xformDeclaration: OperationDeclaration = {
   name: "xform",
+  selector: { parm: "group", classes: ["primitive", "point", "edge"], typeParm: "grouptype" },
   label: "Transform",
   description: "Moves, rotates and scales the input geometry about a pivot. Normals (N) turn with it.",
   aliases: ["transform", "move", "rotate", "scale"],
   inputs: [{ label: "Geometry", required: true }],
   parms: [
-    groupParm("Which points or primitives to move (the points of the primitives). Empty: everything. Names, globs, numbers and ranges, `^` to exclude."),
-    groupTypeParm,
+    groupParm("Which points, primitives or edges to move (the points of the primitives or edges). Empty: everything. Names, globs, numbers and ranges, edges as `p0-1`, `^` to exclude."),
+    groupTypeWithEdgesParm,
     transformOrderParm,
     rotateOrderParm,
     ...vectorParms("t", "Translate", 0, "How far to move."),
@@ -70,6 +71,6 @@ export const xform: Operation = {
       transformOrder: menuToken(parms, transformOrderParm) as TransformOrder,
       rotateOrder: menuToken(parms, rotateOrderParm) as RotateOrder,
     });
-    return cleanResult(transformGeometry(input, matrix, groupSelection(input, parms)));
+    return cleanResult(transformGeometry(input, matrix, groupSelectionWithEdges(input, parms)));
   },
 };

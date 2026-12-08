@@ -38,6 +38,9 @@ Text naming elements of one table: group names and globs (`left*`), numbers and 
 **Selection**
 The points or primitives picked in the viewport (select mode, S). Not part of the graph and not undone; a command on it (Delete, G) makes a node that holds its numbers as a group pattern.
 
+**Selector**
+Picking for one node's group (Enter over the viewport, ADR 0016): the viewport shows the node's input, Enter writes the picks into the node's group parm, Esc leaves it as it was.
+
 **Topology**
 Which vertices make up each primitive, and which point each vertex refers to. Changes only when an operation adds or removes elements.
 

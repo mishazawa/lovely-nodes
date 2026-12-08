@@ -8,5 +8,5 @@ export type { Camera } from "./camera.js";
 export { meshBuffers } from "./meshBuffers.js";
 export type { MeshBuffers } from "./meshBuffers.js";
 export { mountViewport } from "./mountViewport.js";
-export type { ComponentSelection, SelectionCommand, Viewport, ViewportOptions } from "./mountViewport.js";
+export type { ComponentSelection, SelectionCommand, SelectorStart, Viewport, ViewportOptions } from "./mountViewport.js";
 export type { ComponentType } from "./picking.js";

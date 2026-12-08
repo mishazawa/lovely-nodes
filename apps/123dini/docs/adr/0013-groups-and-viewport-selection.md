@@ -17,6 +17,8 @@ Stage 2 makes faces pickable, groupable and deletable. That needs one group patt
 - **Element numbers in the viewport**: two buttons in its corner draw point and primitive numbers as text over the canvas, at most 2000.
 - **Label initials may repeat** (Box and Blast are both "b"): with the roadmap's nodes unique initials cannot hold, and Tab also finds a type by its name and aliases. The registry test no longer requires them unique.
 
+Superseded in part by [ADR 0016](0016-selectors.md): G and Delete now start the made node's selector, and Enter picks for an existing node.
+
 ## Consequences
 
 - One pattern syntax everywhere: parms, snippets and the viewport's generated patterns.

@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Picking a group as in Houdini: select a node, press Enter over the viewport, pick (2, 3, 4 switch points, edges, primitives as the node allows), Enter writes the picks into its Group, Esc cancels. The viewport shows the node's input meanwhile. G and Delete make a Group or Blast and go straight into picking for it; Esc removes it again.
+- Transform moves edges: Group Type Edges (or a pattern such as `p0-1`) moves the points of those edges.
 - New node: PolyBevel. It bevels edges, every sharp one by default or an edge pattern or group, into a strip of Divisions quads with a round or flat profile; where beveled edges meet, a corner polygon closes the shape.
 - Edge groups. The Group node makes them (type Edges, by pattern such as `p0-1 p3-7`, bounding box or the angle between faces), the viewport picks edges with 3 and G groups them, and every node keeps them on the right points.
 - New node: Sweep. It carries a ribbon, a square or round tube, or the shapes of its second input along curves, with Scale, Twist, Roll and End Caps; the section does not twist on its own, and follows up (or N) on the curve where given.

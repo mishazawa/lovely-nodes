@@ -21,6 +21,7 @@ const boundaryParm: ParmDeclaration = {
 
 export const subdivideDeclaration: OperationDeclaration = {
   name: "subdivide",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "Subdivide",
   description: "Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape.",
   aliases: ["catmull", "smooth"],

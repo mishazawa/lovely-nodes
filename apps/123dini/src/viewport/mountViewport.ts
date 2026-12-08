@@ -5,7 +5,8 @@
 // `onSelectionCommand`.
 // Keys over the viewport: F frames; S enters select mode, 2 picks points, 3 edges, 4
 // primitives, Esc goes back to view mode; Delete/Backspace and G send the selection
-// (edges: only G, ADR 0015).
+// (edges: only G, ADR 0015). Enter asks the app for a selector (ADR 0016): while one
+// is on, the picks are for a node's group, Enter accepts them and Esc cancels.
 // Two buttons in the corner show point and primitive numbers.
 import { emptyGeometry, geometryEdges, type Geometry } from "../geometry/index.js";
 import { geometryBounds } from "./bounds.js";
@@ -40,8 +41,19 @@ export type ComponentSelection = { readonly type: ComponentType; readonly elemen
 export type SelectionCommand = "delete" | "group";
 
 export type ViewportOptions = {
-  /** Called for Delete/Backspace and G over the viewport with a non-empty selection. */
+  /** Called for G over the viewport, and Delete/Backspace with a non-empty selection, when no selector is on. */
   readonly onSelectionCommand?: (command: SelectionCommand, selection: ComponentSelection) => void;
+  /** Called for Enter over the viewport when no selector is on: the app may start one. */
+  readonly onEnter?: () => void;
+  /** Called when a selector ends by Enter (accepted, with the picks) or Esc (not accepted). */
+  readonly onSelectorEnd?: (accepted: boolean, selection: ComponentSelection) => void;
+};
+
+/** A selector (ADR 0016): what the HUD says, the classes that may be picked, and the picks to start from. */
+export type SelectorStart = {
+  readonly prompt: string;
+  readonly types: readonly ComponentType[];
+  readonly selection: ComponentSelection;
 };
 
 /** Pixels a press may move and still count as a click, not a box. */
@@ -66,6 +78,12 @@ export type Viewport = {
   select(selection: ComponentSelection): void;
   /** Whether a left press picks (select mode) or tumbles (view mode). */
   setSelectMode(on: boolean): void;
+  /** Start a selector: select mode, the picks given, Enter/Esc end it (`onSelectorEnd`). */
+  startSelector(start: SelectorStart): void;
+  /** End the selector without telling the app (it ended it), back to view mode. */
+  endSelector(): void;
+  /** Whether a selector is on. */
+  selecting(): boolean;
   dispose(): void;
 };
 
@@ -83,7 +101,18 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     message.textContent = "WebGL2 is not available in this browser.";
     container.append(message);
     const none: ComponentSelection = { type: "primitive", elements: [] };
-    return { show() {}, frame() {}, camera: () => DEFAULT_CAMERA, selection: () => none, select() {}, setSelectMode() {}, dispose: () => message.remove() };
+    return {
+      show() {},
+      frame() {},
+      camera: () => DEFAULT_CAMERA,
+      selection: () => none,
+      select() {},
+      setSelectMode() {},
+      startSelector() {},
+      endSelector() {},
+      selecting: () => false,
+      dispose: () => message.remove(),
+    };
   }
 
   const renderer = createRenderer(gl);
@@ -93,6 +122,7 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
   let pending = 0;
   let selectMode = false;
   let selection: ComponentSelection = { type: "primitive", elements: [] };
+  let selector: { readonly prompt: string; readonly types: readonly ComponentType[] } | undefined;
 
   const hud = document.createElement("div");
   hud.className = "viewport-hud";
@@ -145,6 +175,12 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     const what = selection.type === "point" ? "points" : selection.type === "edge" ? "edges" : "primitives";
     const count = selection.elements.length;
     const commands = selection.type === "edge" ? "G group" : "Del blast · G group";
+    if (selector !== undefined) {
+      const keys = selector.types.map((type) => (type === "point" ? "2 points" : type === "edge" ? "3 edges" : "4 primitives"));
+      const switching = keys.length > 1 ? ` · ${keys.join(" · ")}` : "";
+      hud.textContent = `${selector.prompt}: select ${what} · ${count} selected${switching} · Enter accept · Esc cancel`;
+      return;
+    }
     hud.textContent = selectMode
       ? `Select ${what} · ${count} selected · 2 points · 3 edges · 4 primitives · Alt+drag tumbles · ${commands} · Esc view`
       : count > 0
@@ -273,20 +309,44 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     } else if (key === "s") {
       event.preventDefault();
       setSelectMode(true);
+    } else if (key === "enter") {
+      event.preventDefault();
+      if (selector === undefined) options.onEnter?.();
+      else finishSelector(true);
     } else if (key === "escape") {
       event.preventDefault();
-      setSelectMode(false);
+      if (selector === undefined) setSelectMode(false);
+      else finishSelector(false);
     } else if (key === "2" || key === "3" || key === "4") {
       event.preventDefault();
       const type: ComponentType = key === "2" ? "point" : key === "3" ? "edge" : "primitive";
+      if (selector !== undefined && !selector.types.includes(type)) return;
       setSelectMode(true);
       if (type !== selection.type) setSelection({ type, elements: [] });
-    } else if ((key === "delete" || key === "backspace" || key === "g") && selection.elements.length > 0) {
+    } else if (selector === undefined && (key === "g" || ((key === "delete" || key === "backspace") && selection.elements.length > 0))) {
       // Edges can be grouped, not deleted (Blast works on points and primitives).
       if (selection.type === "edge" && key !== "g") return;
       event.preventDefault();
       options.onSelectionCommand?.(key === "g" ? "group" : "delete", withPairs(selection));
     }
+  }
+
+  function startSelector(start: SelectorStart): void {
+    selector = { prompt: start.prompt, types: start.types };
+    setSelectMode(true);
+    setSelection(start.selection);
+    canvas.focus();
+  }
+
+  function endSelector(): void {
+    selector = undefined;
+    setSelectMode(false);
+  }
+
+  function finishSelector(accepted: boolean): void {
+    const picked = withPairs(selection);
+    endSelector();
+    options.onSelectorEnd?.(accepted, picked);
   }
 
   /** An edge selection with its point pairs, for the app to name; others as they are. */
@@ -342,6 +402,9 @@ export function mountViewport(container: HTMLElement, options: ViewportOptions =
     selection: () => selection,
     select: setSelection,
     setSelectMode,
+    startSelector,
+    endSelector,
+    selecting: () => selector !== undefined,
     dispose() {
       resize.disconnect();
       hud.remove();

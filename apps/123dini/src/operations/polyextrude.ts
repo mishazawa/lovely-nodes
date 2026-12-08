@@ -19,6 +19,7 @@ const splitParm: ParmDeclaration = {
 
 export const polyExtrudeDeclaration: OperationDeclaration = {
   name: "polyextrude",
+  selector: { parm: "group", classes: ["primitive"] },
   label: "PolyExtrude",
   description: "Extrudes faces along their normals into a front with side walls, and open polylines into ribbons.",
   aliases: ["extrude"],

@@ -18,6 +18,7 @@ const profileParm: ParmDeclaration = {
 
 export const polyBevelDeclaration: OperationDeclaration = {
   name: "polybevel",
+  selector: { parm: "group", classes: ["edge"] },
   label: "PolyBevel",
   description: "Bevels edges: the faces move back from each edge and a strip of quads, round or flat, takes its place.",
   aliases: ["bevel", "chamfer", "fillet"],
