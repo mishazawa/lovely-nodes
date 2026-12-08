@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Group parms have a ▾ menu listing the groups of the node's input (of the class Group Type names); a pick adds the group to the pattern, or takes it out.
 - Vector parms (Size, Center, Translate, …) are one row of three fields in the Parameter panel. Scenes load as before.
 - lovely-nodes 0.3: type an expression straight into a number field (`(ch ../box1/sizey) * 2`), and right-click a parm to copy it or paste a reference.
 - Orthographic camera: O (or the toolbar's projection button) switches between perspective and orthographic. Axis views (the gizmo, Space+2/3/4) are orthographic and stay so when you tumble; Space+1 or O brings perspective back.

@@ -83,6 +83,7 @@ export const groupCreateDeclaration: OperationDeclaration = {
       kind: "string",
       default: "",
       help: "Group names, globs, numbers and ranges, `^` to exclude; for edges `p3-7` and paths `p0-1-2`. Empty: every element.",
+      groupMenu: true,
     },
     { name: "groupbounding", label: "Keep in Bounding Box", kind: "toggle", default: false, help: "Keep points inside the box, or primitives with every point inside." },
     ...vectorParms("size", "Box Size", 1, "The box's size along each axis.", [0, 10]),

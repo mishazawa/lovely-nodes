@@ -22,6 +22,7 @@ import { problemLines } from "./problemLines.js";
 import { startingScene, type SceneNotice } from "./sceneFile.js";
 import { mountSceneMenu, readAutosave } from "./sceneMenu.js";
 import { selectionNode } from "./selectionNode.js";
+import { groupMenuItems, groupMenuSource } from "./groupMenu.js";
 import { acceptSelector, cancelMadeNode, selectorStart, selectorTarget, type SelectorTarget } from "./selector.js";
 import { spreadsheetTable, visibleRows } from "./spreadsheet.js";
 import { hasChanges, stashChanges } from "./stashChanges.js";
@@ -193,6 +194,14 @@ const { editorStore } = mountEditor({
   graph: starting.graph,
   data: starting.editor,
   types: nodeTypes,
+  parmMenuItems: (path, parm) => {
+    const graph = editorStore.getGraph();
+    const source = groupMenuSource(graph, path, parm);
+    if (source === undefined) return [];
+    const input = cook(graph, source.input, cache, operationOf, stash);
+    cache = input.cache;
+    return input.geometry === undefined ? [] : groupMenuItems(input.geometry, source.classes);
+  },
   onParmPress: (press) => {
     const outcome = pressButton(editorStore.getGraph(), press, cache, stash);
     if (outcome === undefined) return;

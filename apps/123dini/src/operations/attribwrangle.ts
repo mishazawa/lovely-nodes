@@ -72,6 +72,7 @@ export const attribWrangleDeclaration: OperationDeclaration = {
       kind: "string",
       default: "",
       help: "Which elements of the Run Over class the snippet runs for: group names, globs, numbers and ranges, `^` to exclude. Empty: every element. The others keep their values.",
+      groupMenu: true,
     },
     classParm,
     snippetParm,

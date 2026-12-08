@@ -30,6 +30,7 @@ export const polyBevelDeclaration: OperationDeclaration = {
       kind: "string",
       default: "",
       help: "Edges to bevel: an edge pattern (`p3-7`, paths `p0-1-2`, edge group names, `^`), empty for every edge. Only edges between two faces are beveled.",
+      groupMenu: true,
     },
     { name: "ignoreflat", label: "Ignore Flat Edges", kind: "toggle", default: true, help: "Leave edges whose two faces meet at less than the Flat Angle." },
     { name: "flatangle", label: "Flat Angle", kind: "float", default: 2, range: [0, 90], help: "Degrees between the faces' normals below which an edge counts as flat." },

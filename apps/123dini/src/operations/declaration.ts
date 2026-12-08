@@ -35,6 +35,11 @@ export type ParmDeclaration = {
    * sit next to each other, x first. The editor draws them as one row (`t` → `tx ty tz`).
    */
   readonly tuple?: { readonly name: string; readonly label: string };
+  /**
+   * For `string`: a ▾ menu of the group names of the node's first input, a pick added to
+   * or taken out of the pattern. The app supplies the names (lovely-nodes' string menus).
+   */
+  readonly groupMenu?: boolean;
 };
 
 export type InputDeclaration = {
