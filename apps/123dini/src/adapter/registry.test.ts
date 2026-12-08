@@ -33,6 +33,7 @@ describe("node types from declarations", () => {
       "sop::polybevel::v1",
       "sop::polyextrude::v1",
       "sop::reverse::v1",
+      "sop::scatter::v1",
       "sop::sort::v1",
       "sop::sphere::v1",
       "sop::subdivide::v1",
