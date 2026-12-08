@@ -6,6 +6,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 |---|---|---|---|
 | [Add](#add) | `add` |  | Adds points at the positions listed in Points, after the input's points. |
 | [Attribute Create](#attribute-create) | `attribcreate` | `ac` | Adds an attribute, or sets an existing one, to a value on the elements of a group. |
+| [Attribute Promote](#attribute-promote) | `attribpromote` | `ap` | Moves an attribute from one class to another, combining the values each new element gathers by Average, Minimum, Maximum, Sum, First or Last. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
@@ -88,6 +89,31 @@ Adds an attribute, or sets an existing one, to a value on the elements of a grou
 | Default 3 | `default3` | float | `0` | Component 3 of the value elements outside the group get when the attribute is new. |
 | Default 4 | `default4` | float | `0` | Component 4 of the value elements outside the group get when the attribute is new. |
 | String | `string` | string | (empty) | The value of a String attribute. |
+
+## Attribute Promote
+
+`sop::attribpromote::v1` · new nodes are named `attribpromote1`, `attribpromote2`, … · Tab finds it by `ap`, `attribpromote`, `promote`
+
+Moves an attribute from one class to another, combining the values each new element gathers by Average, Minimum, Maximum, Sum, First or Last.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Original Name | `inname` | string | (empty) | The attribute to promote. |
+| Original Class | `inclass` | menu | `point` | The class the attribute is on now. One of `detail` (Detail), `primitive` (Primitive), `point` (Point), `vertex` (Vertex). |
+| New Class | `outclass` | menu | `primitive` | The class to move it to. One of `detail` (Detail), `primitive` (Primitive), `point` (Point), `vertex` (Vertex). |
+| Promotion Method | `method` | menu | `average` | How the values a new element gathers become one: a primitive gathers its points' (or vertices'), a point the primitives' using it, the detail every element's. Strings take the first or last. One of `average` (Average), `min` (Minimum), `max` (Maximum), `sum` (Sum), `first` (First Match), `last` (Last Match). |
+| New Name | `outname` | string | (empty) | The promoted attribute's name; empty keeps the original's. |
+| Delete Original | `deleteoriginal` | toggle | `true` | Remove the attribute from the original class (never P on points). |
 
 ## Attribute Wrangle
 
