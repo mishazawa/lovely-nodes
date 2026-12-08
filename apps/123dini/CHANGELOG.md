@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: PolyExtrude. It pushes faces out along their normals, as connected pieces or one by one, with Inset, Twist and Divisions; open polylines become ribbons. The front, side walls and back go into the groups extrudeFront, extrudeSide and extrudeBack.
 - New node: Divide. It splits polygons into convex pieces of at most Maximum Edges sides; with 3, the default, it triangulates, concave polygons included.
 
 - New nodes: Reverse (polygons face the other way, polylines run from their other end; their `N` is negated to match) and Fuse (points closer than Snap Distance become one, at their average; repeated vertices and the primitives left degenerate are removed).
