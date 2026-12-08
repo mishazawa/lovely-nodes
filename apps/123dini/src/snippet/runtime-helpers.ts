@@ -6,6 +6,26 @@ import { aget, aset, aslice, aslot, copy, fromfloats, fromrows, tofloats, torows
 import { attrib, attribsize, attribtype, geocount, hasattrib, primvertexattrib } from "./runtime-attrib.js";
 import { dget, dset } from "./runtime-dicts.js";
 import { addpoint, geoattrib } from "./runtime-geometry.js";
+import {
+  hedge_dstpoint,
+  hedge_dstvertex,
+  hedge_equivcount,
+  hedge_isequiv,
+  hedge_isprimary,
+  hedge_isvalid,
+  hedge_next,
+  hedge_nextequiv,
+  hedge_postdstpoint,
+  hedge_presrcpoint,
+  hedge_prev,
+  hedge_prim,
+  hedge_primary,
+  hedge_srcpoint,
+  hedge_srcvertex,
+  pointhedge,
+  primhedge,
+  vertexhedge,
+} from "./runtime-hedge.js";
 import { loopLimit } from "./runtime-limits.js";
 import {
   clamp,
@@ -54,6 +74,21 @@ import {
   vlength,
   vlength2,
 } from "./runtime-vector-math.js";
+import {
+  neighbour,
+  neighbourcount,
+  neighbours,
+  pointprims,
+  pointvertices,
+  primpoint,
+  primpoints,
+  primvertexcount,
+  primvertices,
+  vertexindex,
+  vertexpoint,
+  vertexprim,
+  vertexprimindex,
+} from "./runtime-topology.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
   add,
@@ -198,6 +233,38 @@ export const HELPERS = {
   hasattrib,
   attribtype,
   attribsize,
+  // Topology queries and half-edges (runtime-topology.ts, runtime-hedge.ts).
+  primpoints,
+  primvertices,
+  primvertexcount,
+  pointprims,
+  pointvertices,
+  vertexpoint,
+  vertexprim,
+  vertexprimindex,
+  vertexindex,
+  primpoint,
+  neighbours,
+  neighbourcount,
+  neighbour,
+  pointhedge,
+  primhedge,
+  vertexhedge,
+  hedge_next,
+  hedge_prev,
+  hedge_nextequiv,
+  hedge_isequiv,
+  hedge_equivcount,
+  hedge_srcpoint,
+  hedge_dstpoint,
+  hedge_srcvertex,
+  hedge_dstvertex,
+  hedge_presrcpoint,
+  hedge_postdstpoint,
+  hedge_prim,
+  hedge_primary,
+  hedge_isprimary,
+  hedge_isvalid,
 } as const;
 
 export type Helpers = typeof HELPERS;

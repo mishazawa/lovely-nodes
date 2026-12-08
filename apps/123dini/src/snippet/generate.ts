@@ -30,6 +30,7 @@ import { generateExpression, outName, structFactory, structLiteral, type Generat
 import type { Geometry } from "../geometry/index.js";
 import type { GeometryEdits } from "./runtime-geometry.js";
 import type { Helpers } from "./runtime-helpers.js";
+import type { TopologyCache } from "./runtime-topology.js";
 import type { BindingInfo, BuiltinName, TExpr, TFunction, TStruct, TypedProgram } from "./typed.js";
 import { componentCount, type Type } from "./types.js";
 
@@ -72,6 +73,8 @@ export type ProgramContext = {
   readonly inputs: readonly (Geometry | undefined)[];
   /** Changes to the geometry the run has queued (`addpoint`); the runtime applies them after the last element. */
   readonly edits: GeometryEdits;
+  /** Topology indexes of the inputs (point lists, half-edges), built on first use and kept for the run. */
+  readonly topology: TopologyCache;
   readonly numpt: number;
   readonly numprim: number;
   readonly numelem: number;
