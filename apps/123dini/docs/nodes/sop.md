@@ -7,6 +7,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Add](#add) | `add` |  | Adds points at the positions listed in Points, after the input's points. |
 | [Attribute Create](#attribute-create) | `attribcreate` | `ac` | Adds an attribute, or sets an existing one, to a value on the elements of a group. |
 | [Attribute Promote](#attribute-promote) | `attribpromote` | `ap` | Moves an attribute from one class to another, combining the values each new element gathers by Average, Minimum, Maximum, Sum, First or Last. |
+| [Attribute Transfer](#attribute-transfer) | `attribtransfer` | `at` | Copies point attributes from the second input onto the nearest points of the first, blending neighbours within Blend Width. |
 | [Attribute Wrangle](#attribute-wrangle) | `attribwrangle` | `aw` | Runs a snippet of VEX-compatible code over every point, vertex or primitive of the first input, or once over its detail. |
 | [Blast](#blast) | `blast` |  | Deletes the points or primitives Group names, or with Delete Non Selected everything else. |
 | [Box](#box) | `box` |  | Creates a box: 8 points shared by 6 four-sided polygons, each facing outward. |
@@ -114,6 +115,30 @@ Moves an attribute from one class to another, combining the values each new elem
 | Promotion Method | `method` | menu | `average` | How the values a new element gathers become one: a primitive gathers its points' (or vertices'), a point the primitives' using it, the detail every element's. Strings take the first or last. One of `average` (Average), `min` (Minimum), `max` (Maximum), `sum` (Sum), `first` (First Match), `last` (Last Match). |
 | New Name | `outname` | string | (empty) | The promoted attribute's name; empty keeps the original's. |
 | Delete Original | `deleteoriginal` | toggle | `true` | Remove the attribute from the original class (never P on points). |
+
+## Attribute Transfer
+
+`sop::attribtransfer::v1` · new nodes are named `attribtransfer1`, `attribtransfer2`, … · Tab finds it by `at`, `attribtransfer`, `transfer`
+
+Copies point attributes from the second input onto the nearest points of the first, blending neighbours within Blend Width.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry that gets the attributes.
+- 1: Source, geometry, required — The geometry whose point attributes are copied.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Points | `pointattriblist` | string | `*` | Which point attributes to transfer: names and globs separated by spaces, `^` to exclude. P is never transferred. |
+| Distance Threshold | `thresholddist` | toggle | `true` | Only use source points within Distance. |
+| Distance | `threshold` | float | `10` | How far a source point may be. Points with none this near keep their value. |
+| Blend Width | `blendwidth` | float | `0` | Source points up to this much farther than the nearest also count, weighted down with the extra distance. 0 takes the nearest only. Integers and strings always take the nearest. |
 
 ## Attribute Wrangle
 

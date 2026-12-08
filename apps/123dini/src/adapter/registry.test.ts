@@ -10,6 +10,7 @@ describe("node types from declarations", () => {
       "sop::add::v1",
       "sop::attribcreate::v1",
       "sop::attribpromote::v1",
+      "sop::attribtransfer::v1",
       "sop::attribwrangle::v1",
       "sop::blast::v1",
       "sop::box::v1",

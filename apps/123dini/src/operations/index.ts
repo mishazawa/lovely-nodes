@@ -4,6 +4,7 @@
 import { add } from "./add.js";
 import { attribCreate } from "./attribcreate.js";
 import { attribPromote } from "./attribpromote.js";
+import { attribTransfer } from "./attribtransfer.js";
 import { attribWrangle } from "./attribwrangle.js";
 import { blast } from "./blast.js";
 import { box } from "./box.js";
@@ -60,6 +61,7 @@ export { nullDeclaration, nullOperation } from "./null.js";
 export { switchDeclaration, switchIndex, switchOperation } from "./switch.js";
 export { attribCreate, attribCreateDeclaration } from "./attribcreate.js";
 export { attribPromote, attribPromoteDeclaration } from "./attribpromote.js";
+export { attribTransfer, attribTransferDeclaration } from "./attribtransfer.js";
 export { attribWrangle, attribWrangleDeclaration, DEFAULT_WRANGLE_SNIPPET } from "./attribwrangle.js";
 export { blast, blastDeclaration } from "./blast.js";
 export { box, boxDeclaration } from "./box.js";
@@ -88,4 +90,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [add, attribCreate, attribPromote, attribTransfer, attribWrangle, blast, box, circle, clip, copyToPoints, curve, divide, fileCache, fuse, grid, groupCreate, line, merge, mirror, normal, nullOperation, polyBevelOperation, polyExtrudeOperation, reverse, sphere, subdivide, sweep, switchOperation, testGeometry, torus, tube, xform];
