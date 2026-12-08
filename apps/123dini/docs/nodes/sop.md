@@ -23,6 +23,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
+| [Subdivide](#subdivide) | `subdivide` |  | Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
 | [Tube](#tube) | `tube` |  | Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone. |
@@ -503,6 +504,28 @@ Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of t
 | Frequency | `freq` | int | `2` | Polygon only: each icosahedron edge is cut into this many parts; 20 × Frequency² triangles. |
 | Rows | `rows` | int | `13` | Polygon Mesh only: rings from pole to pole, the poles included; at least 3. |
 | Columns | `cols` | int | `24` | Polygon Mesh only: points around each ring; at least 3. |
+
+## Subdivide
+
+`sop::subdivide::v1` · new nodes are named `subdivide1`, `subdivide2`, … · Tab finds it by `subdivide`, `catmull`, `smooth`
+
+Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The polygons to subdivide.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Faces to subdivide: a pattern, empty for all. Points of other primitives stay where they are. |
+| Depth | `iterations` | int | `1` | How many levels of subdivision, at most 6; each has four times the faces. |
+| Boundary | `vtxboundary` | menu | `edgecorner` | On an open surface the border stays a smooth curve through its points' neighbours. Edges and Corners also keeps a point of a single face where it is; Edges Only rounds it off. One of `edgecorner` (Edges and Corners), `edge` (Edges Only). |
 
 ## Test Geometry
 
