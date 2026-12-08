@@ -21,12 +21,14 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
 | [Mirror](#mirror) | `mirror` |  | Adds a mirrored copy of the geometry across a plane, facing out like the original, with the seam fused. |
 | [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
+| [Null](#null) | `null` |  | Passes its input through unchanged. |
 | [PolyBevel](#polybevel) | `polybevel` |  | Bevels edges: the faces move back from each edge and a strip of quads, round or flat, takes its place. |
 | [PolyExtrude](#polyextrude) | `polyextrude` |  | Extrudes faces along their normals into a front with side walls, and open polylines into ribbons. |
 | [Reverse](#reverse) | `reverse` |  | Reverses the vertex order of primitives: polygons face the other way, polylines run from their other end. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Subdivide](#subdivide) | `subdivide` |  | Smooths polygons by Catmull-Clark subdivision: each level splits every face into quads and rounds the shape. |
 | [Sweep](#sweep) | `sweep` |  | Carries a cross section along curves: ribbons, tubes, or the shapes of the second input. |
+| [Switch](#switch) | `switch` |  | Passes on the geometry of one of its inputs, chosen by Select Input; the others are not cooked. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
 | [Tube](#tube) | `tube` |  | Creates a tube of four-sided polygons around an axis, open or with end caps; different radii make a cone. |
@@ -453,6 +455,22 @@ Computes the normal attribute N from the faces, on points, vertices, primitives 
 | Cusp Angle | `cuspangle` | float | `60` | Vertices only: faces meeting at a sharper angle than this, in degrees, keep a hard edge. 180 smooths everything, 0 gives flat faces. |
 | Weighting Method | `method` | menu | `angle` | How much each face around a point counts: the same, by its corner's angle there, or by its area. One of `equal` (Each Vertex Equally), `angle` (By Vertex Angle), `area` (By Face Area). |
 
+## Null
+
+`sop::null::v1` · new nodes are named `null1`, `null2`, … · Tab finds it by `null`, `output`, `out`
+
+Passes its input through unchanged. Useful as a named output or a marker in the network.
+
+**Inputs:**
+
+- 0: Geometry, geometry, optional
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:** none.
+
 ## PolyBevel
 
 `sop::polybevel::v1` · new nodes are named `polybevel1`, `polybevel2`, … · Tab finds it by `polybevel`, `bevel`, `chamfer`, `fillet`
@@ -606,6 +624,26 @@ Carries a cross section along curves: ribbons, tubes, or the shapes of the secon
 | Twist | `twist` | float | `0` | Degrees the section turns from the start of each curve to its end. |
 | Roll | `roll` | float | `0` | Degrees the section is turned about the curve everywhere. |
 | End Caps | `endcaps` | toggle | `false` | Close a closed section with a polygon at both ends of an open curve. |
+
+## Switch
+
+`sop::switch::v1` · new nodes are named `switch1`, `switch2`, … · Tab finds it by `switch`, `choose`, `select`
+
+Passes on the geometry of one of its inputs, chosen by Select Input; the others are not cooked.
+
+**Inputs:**
+
+- 0 on: multi-input, Input, any number of geometry, in wire order
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Select Input | `input` | int | `0` | Which wire to pass on, 0 for the first. Past the last wire, the last; below 0, the first. |
 
 ## Test Geometry
 
