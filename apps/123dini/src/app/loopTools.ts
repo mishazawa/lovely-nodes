@@ -1,13 +1,12 @@
 // The For-Each loops the Tab menu offers ready-made (ADR 0021; lovely-nodes node tools,
-// its ADR 0030), as Houdini's tools are: a Block Begin wired to a Block End, linked and
-// set for the kind of loop. A pick pastes them where the menu opened; the body goes
-// between begin and end. Unlike Houdini's, no Block Metadata comes with them:
-// lovely-nodes marks a metadata node that does not reach its end along wires, so one
-// is added when the body wires it in (a wrangle's second input).
+// its ADR 0030), as Houdini's tools are: a Block Begin wired to a Block End, a Block
+// Metadata beside them (unwired: the body reads it by path with `detail()`, or wires it
+// into a wrangle), linked and set for the kind of loop. A pick pastes them where the
+// menu opened; the body goes between begin and end.
 import type { Graph, GraphNode, ParmValue } from "@lovely-nodes/core";
 import type { NodeTool } from "@lovely-nodes/editor";
 import { nodeTypeRefOf } from "../adapter/index.js";
-import { blockBeginDeclaration, blockEndDeclaration, type OperationDeclaration } from "../operations/index.js";
+import { blockBeginDeclaration, blockEndDeclaration, blockMetaDeclaration, type OperationDeclaration } from "../operations/index.js";
 
 type ParmOverrides = Readonly<Record<string, ParmValue>>;
 
@@ -22,11 +21,12 @@ function loopTool(name: string, label: string, description: string, begin: ParmO
   const graph: Graph = {
     nodes: {
       "/foreach_begin1": nodeOf(blockBeginDeclaration, { blockpath: "../foreach_end1", ...begin }),
+      "/foreach_count1": nodeOf(blockMetaDeclaration, { blockpath: "../foreach_end1" }),
       "/foreach_end1": nodeOf(blockEndDeclaration, end),
     },
     wires: [{ from: { node: "/foreach_begin1", output: 0 }, to: { node: "/foreach_end1", input: 0 } }],
   };
-  const positions = { "/foreach_begin1": { x: 0, y: 0 }, "/foreach_end1": { x: 0, y: 200 } };
+  const positions = { "/foreach_begin1": { x: 0, y: 0 }, "/foreach_count1": { x: 180, y: 0 }, "/foreach_end1": { x: 0, y: 200 } };
   return { name, label, description, aliases: ["foreach", "for each", "loop", "block"], fragment: { graph, positions } };
 }
 

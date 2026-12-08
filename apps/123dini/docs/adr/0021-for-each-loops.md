@@ -1,6 +1,6 @@
 # 0021. For-Each loops on lovely-nodes blocks
 
-Status: accepted, 2026-12-08. Issue #28 (For-Each); lovely-nodes 0.4.1 (blocks, its ADR 0030).
+Status: accepted, 2026-12-08. Issue #28 (For-Each); lovely-nodes 0.4.1 (blocks, its ADR 0030), 0.5 (an unwired meta is valid).
 
 ## Context
 
@@ -14,11 +14,11 @@ Houdini repeats part of a network with For-Each loops: a Block Begin and a Block
 - **Outside its loop**, a begin or metadata node (the display flag on a body node) shows the first iteration that runs, or Single Pass's, as in Houdini.
 - **`detail("path", "name", index)` in parm expressions**, as Houdini's hscript: literal arguments, the path read from the holding node; the cook cooks that node in the current iteration and the value replaces the call before evaluation. A value read this way is not remembered between parms, since it changes per iteration.
 - Problems of the body are reported once, not once per iteration; `printf` lines of all iterations are joined per node.
-- **Ready-made loops in the Tab menu** (lovely-nodes node tools): For-Each Named Primitive, For-Each Primitive, For-Each Point, For Loop, For Loop with Feedback; a begin wired to an end, linked and set.
+- **Ready-made loops in the Tab menu** (lovely-nodes node tools): For-Each Named Primitive, For-Each Primitive, For-Each Point, For Loop, For Loop with Feedback; a begin wired to an end and a metadata node beside them, linked and set.
 
 ## Consequences
 
-- lovely-nodes requires a `meta` node to reach its end along wires (its `block-order` problem). Houdini's metadata node usually stays unwired and is read with `detail()`; here an unwired Block Metadata is marked by the editor, so the Tab tools leave it out and it is wired into the body (a wrangle's second input) to be valid. A request to lovely-nodes may relax this.
+- A Block Metadata need not reach its end along wires (lovely-nodes 0.5, its issue #264): as in Houdini it may stay unwired and be read with `detail()`, and the Tab tools paste one beside the begin.
 - `detail()` paths in expressions are not rewritten on rename (lovely-nodes rewrites `(ch path)` references and `node` parms only).
 - Splitting into pieces is one pass over the geometry per piece: fine for hundreds of pieces, slow for many thousands.
 - No While loop and no Connectivity node yet (Houdini's For-Each Connected Piece needs one).

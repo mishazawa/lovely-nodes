@@ -5,11 +5,11 @@ import { EMPTY_COOK_CACHE, cook } from "../cook/index.js";
 import { LOOP_TOOLS } from "./loopTools.js";
 
 describe("loop tools", () => {
-  it("are whole blocks lovely-nodes accepts: a begin linked and wired to the end", () => {
+  it("are whole blocks lovely-nodes accepts: a begin wired to the end, an unwired metadata beside", () => {
     for (const tool of LOOP_TOOLS) {
       const { graph } = tool.fragment;
       expect(validate(graph, nodeTypes), tool.label).toEqual([]);
-      expect(blocksOf(graph, "/", nodeTypes)).toEqual([{ end: "/foreach_end1", begin: "/foreach_begin1", metas: [], body: [] }]);
+      expect(blocksOf(graph, "/", nodeTypes)).toEqual([{ end: "/foreach_end1", begin: "/foreach_begin1", metas: ["/foreach_count1"], body: [] }]);
     }
   });
 
