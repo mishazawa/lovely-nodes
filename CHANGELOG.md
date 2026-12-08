@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+## 0.4.1 — 2026-12-08
+
 - **editor: the Tab menu inside a block offers the nodes that fit.** With a block's begin or end selected, or a wire leaving one, the Tab menu filtered by the begin's and end's own output type `*`, so it said "No match" for every type that takes only `video` or `audio`. It now filters by the type that reaches the begin, and shows every type when nothing does. Inserting into such a wire picks the input the same way. Nothing to change in your code.
 
 ## 0.4.0 — 2026-12-08
