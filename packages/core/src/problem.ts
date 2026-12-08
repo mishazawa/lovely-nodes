@@ -86,7 +86,7 @@ export type Problem =
     }
   /** A block `end` that no `begin` of its network names, or several do (`count`). */
   | { readonly type: "block-begin-count"; readonly path: Path; readonly count: number }
-  /** A block `begin` or `meta` that does not reach its `end` along wires. */
+  /** A block `begin` that does not reach its `end` along wires (a `meta` may: ADR 0030). */
   | { readonly type: "block-order"; readonly path: Path; readonly end: Path };
 
 /** Why a block link names no `end` of its own network (`block-link`). */

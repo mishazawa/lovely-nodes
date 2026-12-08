@@ -1,10 +1,10 @@
-import type { Graph } from "@lovely-nodes/core";
+import { validate, type Graph } from "@lovely-nodes/core";
 import { describe, expect, it } from "vitest";
 import { BLOCK_PADDING, convexHull } from "./block-areas.js";
 import { NODE_HEIGHT, NODE_WIDTH, type Point } from "./geometry.js";
 import type { Layout } from "./layout.js";
 import { scene, type SceneInput } from "./scene.js";
-import { BEGIN, blockGraph, blockNode, blockTypes as types, END } from "./test/block-fixtures.js";
+import { BEGIN, blockGraph, blockNode, blockTypes as types, END, META } from "./test/block-fixtures.js";
 
 /** Each node of `blockGraph()` one row lower than the last, `other` off to the right. */
 const layout: Layout = {
@@ -86,6 +86,16 @@ describe("block areas in the scene (ADR 0030)", () => {
     expect(inside({ x: 10, y: 10 }, area.outline)).toBe(false);
     // Never a hit region.
     expect(built.hits.some((hit) => (hit.kind as string) === "block")).toBe(false);
+  });
+
+  it("takes in a meta with no wires, beside the begin, and marks no problem on it", () => {
+    const graph = blockGraph();
+    const unwired: Graph = { ...graph, nodes: { ...graph.nodes, "/meta1": blockNode(META, { block: "../end1" }) } };
+    const built = scene(input(unwired, { ...layout, "/meta1": { x: 200, y: 60 } }));
+    const area = built.blocks[0];
+    if (area === undefined) throw new Error("no block area");
+    expect(area.bounds.width).toBe(200 + NODE_WIDTH + 2 * BLOCK_PADDING);
+    expect(validate(unwired, types)).toEqual([]);
   });
 
   it("is empty without blocks, and for an end no begin names", () => {

@@ -31,6 +31,8 @@ const layout: Layout = {
 const at = {
   body: (path: string): Point => offset(path, 60, 15),
   bypass: (path: string): Point => offset(path, 5, 15),
+  lock: (path: string): Point => offset(path, 19, 15),
+  template: (path: string): Point => offset(path, NODE_WIDTH - 19, 15),
   display: (path: string): Point => offset(path, NODE_WIDTH - 5, 15),
   output: (path: string): Point => offset(path, NODE_WIDTH / 2, NODE_HEIGHT),
   input: (path: string, index: number, count: number): Point => offset(path, portOffsetX(index, count), 0),
@@ -252,6 +254,13 @@ describe("flag boxes", () => {
     const bypassed = graphOf({ ...graph.nodes, "/f": node("filter", { bypass: true }) }, [...graph.wires]);
     const result = play([down(at.bypass("/f"))], IDLE, bypassed);
     expect(result.transactions).toEqual([[{ type: "flag/set", path: "/f", flag: "bypass", value: false }]]);
+  });
+
+  it("toggles template and lock on their own strips, beside bypass and display", () => {
+    const templated = play([down(at.template("/f")), up(at.template("/f"))]);
+    expect(templated.transactions).toEqual([[{ type: "flag/set", path: "/f", flag: "template", value: true }]]);
+    const locked = graphOf({ ...graph.nodes, "/f": node("filter", { lock: true }) }, [...graph.wires]);
+    expect(play([down(at.lock("/f"))], IDLE, locked).transactions).toEqual([[{ type: "flag/set", path: "/f", flag: "lock", value: false }]]);
   });
 
   it("moves display in one transaction, and does nothing on the current holder", () => {

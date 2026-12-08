@@ -408,6 +408,14 @@ export function mountNetworkView(options: NetworkViewOptions): NetworkView {
       case "collapse":
         act({ type: "selection/collapse" });
         return;
+      case "bypass":
+      case "template":
+      case "lock":
+        act({ type: "selection/toggle-flag", flag: action });
+        return;
+      case "display":
+        act({ type: "selection/display" });
+        return;
       case "networkBox":
         act({ type: "box/create", at: cursorPoint() });
         return;

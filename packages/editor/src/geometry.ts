@@ -6,8 +6,13 @@ export type Rect = { readonly x: number; readonly y: number; readonly width: num
 /** Node box size in network units; nodes stay small because parms live in the Parameter panel. */
 export const NODE_WIDTH = 150;
 export const NODE_HEIGHT = 30;
-/** Width of the bypass (left) and display (right) flag strips. */
+/**
+ * Width of one flag strip. A box has two strips on each side, as in Houdini:
+ * bypass then lock on the left edge, template then display on the right edge.
+ */
 export const FLAG_WIDTH = 14;
+/** The flag strips on one side of a box. */
+export const FLAG_SIDE_WIDTH = 2 * FLAG_WIDTH;
 /** Drawn port radius, and the larger radius that picks a port up. */
 export const PORT_RADIUS = 5;
 export const PORT_HIT_RADIUS = 8;
@@ -32,13 +37,13 @@ export function portOffsetX(index: number, count: number): number {
  * whole edge between the flags.
  */
 export function multiInputLayout(fixed: number): { fixedX: (index: number) => number; barX: number; barWidth: number } {
-  const inner = NODE_WIDTH - 2 * FLAG_WIDTH;
+  const inner = NODE_WIDTH - 2 * FLAG_SIDE_WIDTH;
   const column = inner / (fixed + 2);
-  const barX = fixed === 0 ? FLAG_WIDTH : FLAG_WIDTH + column * fixed;
+  const barX = fixed === 0 ? FLAG_SIDE_WIDTH : FLAG_SIDE_WIDTH + column * fixed;
   return {
-    fixedX: (index) => FLAG_WIDTH + column * (index + 0.5),
+    fixedX: (index) => FLAG_SIDE_WIDTH + column * (index + 0.5),
     barX,
-    barWidth: NODE_WIDTH - FLAG_WIDTH - barX,
+    barWidth: NODE_WIDTH - FLAG_SIDE_WIDTH - barX,
   };
 }
 

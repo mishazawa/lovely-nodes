@@ -13,6 +13,8 @@ export type NetworkPalette = {
   readonly flagHover: string;
   readonly display: string;
   readonly bypass: string;
+  readonly template: string;
+  readonly lock: string;
   readonly accent: string;
   readonly problem: string;
   /** A node whose problems are all warnings (ADR 0024). */
@@ -48,6 +50,8 @@ export const PALETTE_VARIABLES: { readonly [key in keyof NetworkPalette]: string
   flagHover: "--ln-flag-hover",
   display: "--ln-display",
   bypass: "--ln-bypass",
+  template: "--ln-template",
+  lock: "--ln-lock",
   accent: "--ln-accent",
   problem: "--ln-problem",
   warning: "--ln-warning",
@@ -76,6 +80,8 @@ export const DEFAULT_PALETTE: NetworkPalette = {
   flagHover: "#6a707a",
   display: "#3f8be0",
   bypass: "#e3cf43",
+  template: "#c77dbf",
+  lock: "#b5654a",
   accent: "#f0a640",
   problem: "#e5605a",
   warning: "#e8c33c",

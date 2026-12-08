@@ -246,7 +246,7 @@ function bodies(
   }
 }
 
-/** The bypass and display strips: lit when on, lighter under the pointer when off. */
+/** The flag strips (bypass, lock, template, display): lit when on, lighter under the pointer when off. */
 function flags(context: CanvasRenderingContext2D, palette: NetworkPalette, nodes: readonly SceneNode[], hover: Hover): void {
   const byColour = new Map<PaletteColour, Rect[]>();
   const add = (name: PaletteColour, rect: Rect): void => {
@@ -257,6 +257,8 @@ function flags(context: CanvasRenderingContext2D, palette: NetworkPalette, nodes
   for (const node of nodes) {
     const over = hover?.kind === "flag" && hover.path === node.path ? hover.flag : null;
     add(node.bypass ? "bypass" : over === "bypass" ? "flagHover" : "flag", node.bypassFlag);
+    add(node.lock ? "lock" : over === "lock" ? "flagHover" : "flag", node.lockFlag);
+    add(node.template ? "template" : over === "template" ? "flagHover" : "flag", node.templateFlag);
     add(node.display ? "display" : over === "display" ? "flagHover" : "flag", node.displayFlag);
   }
   for (const [name, rects] of byColour) {

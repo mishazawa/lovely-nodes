@@ -207,6 +207,22 @@ describe("node/create", () => {
     ]);
   });
 
+  it("starts the node templated and locked when those flags are given", () => {
+    const result = mustApply(chain(), {
+      type: "node/create",
+      nodeType: "test::filter::v1",
+      parent: "/",
+      flags: { lock: true, template: true },
+    });
+    expect(result.graph.nodes["/filter2"]?.flags).toEqual({ template: true, lock: true });
+    expect(result.events).toEqual([
+      { type: "node:created", path: "/filter2", nodeType: "test::filter::v1" },
+      { type: "flag:changed", path: "/filter2", flag: "template", value: true },
+      { type: "flag:changed", path: "/filter2", flag: "lock", value: true },
+    ]);
+    expectInverseRestores(chain(), { type: "node/create", nodeType: "test::filter::v1", parent: "/", flags: { template: true, lock: true } });
+  });
+
   it("is undone by its inverse when it took display or set flags", () => {
     expectInverseRestores(chain(), { type: "node/create", nodeType: "test::filter::v1", parent: "/", flags: { display: true } });
     expectInverseRestores(chain(), { type: "node/create", nodeType: "test::filter::v1", parent: "/", flags: { bypass: true } });
@@ -480,6 +496,21 @@ describe("flag/set", () => {
     const off = mustApply(on.graph, { type: "flag/set", path: "/filter1", flag: "bypass", value: false });
     expect(off.graph.nodes["/filter1"]?.flags).toEqual({});
     expect(off.events).toEqual([{ type: "flag:changed", path: "/filter1", flag: "bypass", value: false }]);
+  });
+
+  it("sets and clears template and lock on any number of nodes, as marks with no other effect", () => {
+    for (const flag of ["template", "lock"] as const) {
+      const graph = applyAll(chain(), [
+        { type: "flag/set", path: "/source1", flag, value: true },
+        { type: "flag/set", path: "/filter1", flag, value: true },
+      ]);
+      expect(graph.nodes["/source1"]?.flags).toEqual({ display: true, [flag]: true });
+      expect(graph.nodes["/filter1"]?.flags).toEqual({ [flag]: true });
+      expect(graph.wires).toEqual(chain().wires);
+      const off = mustApply(graph, { type: "flag/set", path: "/filter1", flag, value: false });
+      expect(off.events).toEqual([{ type: "flag:changed", path: "/filter1", flag, value: false }]);
+      expectInverseRestores(graph, { type: "flag/set", path: "/filter1", flag, value: false });
+    }
   });
 
   it("keeps the other flag when one changes", () => {

@@ -1,4 +1,5 @@
 import {
+  DOT_TYPE,
   MIN_SUBNET_INPUTS,
   SUBNET_INPUT_TYPE,
   SUBNET_OUTPUT_TYPE,
@@ -65,11 +66,17 @@ export type TabCreateResult = {
  * (`chooseInput`); there is none when the current node has no output, the new
  * type has no input, or the current node is in another network.
  *
+ * When the node it is wired from holds the display flag, the new node takes
+ * it (`flags.display` on its create), as in Houdini: adding at the end of the
+ * displayed chain keeps showing its end. Only with a wire made; a dot never
+ * takes it.
+ *
  * With a wire selected instead, the new node is inserted into it as a dropped
  * node is (`insertIntoWire`): the create, then the two connects.
  *
  * With `from` (the menu opened from a dragged wire), the new node is wired
- * from that output by the same input rule, and the selection is not used.
+ * from that output by the same input rule (display likewise), and the
+ * selection is not used.
  *
  * A new subnet comes with its boundary nodes in the same transaction: 4
  * `subnet_input`s (1–4) in a row at the top and one `subnet_output` at the
@@ -80,17 +87,18 @@ export function tabCreate(input: TabCreateInput): TabCreateResult {
   const taken = new Set(nodesIn(graph, network).map(nameOf));
   const path = childPath(network, freeName(baseNameOfType(nodeType), taken, true));
 
-  const transaction: Command[] = [{ type: "node/create", nodeType, parent: network, name: nameOf(path) }];
+  const create: Command = { type: "node/create", nodeType, parent: network, name: nameOf(path) };
+  const transaction: Command[] = [create];
   const dragged = input.from ?? null;
-  if (dragged !== null) {
-    const to = wireTargetFrom(input, dragged, path);
-    if (to !== null) transaction.push({ type: "wire/connect", from: dragged, to });
-  } else {
-    const current = input.selection.current;
-    const to = current === null ? null : wireTargetFrom(input, { node: current, output: 0 }, path);
-    if (current !== null && to !== null) transaction.push({ type: "wire/connect", from: { node: current, output: 0 }, to });
-    transaction.push(...wireInsert(input, path));
+  const current = input.selection.current;
+  // A dragged wire's output, else the current node's output 0.
+  const source: OutputRef | null = dragged ?? (current === null ? null : { node: current, output: 0 });
+  const to = source === null ? null : wireTargetFrom(input, source, path);
+  if (source !== null && to !== null) {
+    transaction.push({ type: "wire/connect", from: source, to });
+    if (takesDisplayFrom(graph, source.node, nodeType)) transaction[0] = { ...create, flags: { display: true } };
   }
+  if (dragged === null) transaction.push(...wireInsert(input, path));
 
   const position = { x: input.at.x - NODE_WIDTH / 2, y: input.at.y - NODE_HEIGHT / 2 };
   let layout = setPosition(input.layout, path, position);
@@ -126,6 +134,11 @@ function subnetChildren(subnet: Path): { commands: Command[]; paths: Path[]; pos
   const inputRow = nodeRow(MIN_SUBNET_INPUTS, 0, 0);
   const outputAt = nodeRow(1, 0, 3 * LAYOUT_LAYER_HEIGHT);
   return { commands, paths, positions: [...outputAt, ...inputRow] };
+}
+
+/** True when a node of `nodeType` wired from `from` takes the display flag: `from` holds it and the new node is not a dot. */
+function takesDisplayFrom(graph: Graph, from: Path, nodeType: NodeTypeRef): boolean {
+  return graph.nodes[from]?.flags.display === true && nodeType !== DOT_TYPE;
 }
 
 /** The input of the new node at `path` that `from` is wired into, or null when it is in another network, has no such output, or nothing fits. */

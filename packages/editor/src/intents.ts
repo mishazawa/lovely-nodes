@@ -1,4 +1,5 @@
 import type { Command, FlagName, NodeTypeRef, OutputRef, Path } from "@lovely-nodes/core";
+import type { ToggledFlag } from "./flag-selection.js";
 import type { Fragment } from "./fragment.js";
 import type { TextEditorTarget } from "./editor-state.js";
 import type { Point } from "./geometry.js";
@@ -29,6 +30,10 @@ export type Intent =
   | { readonly type: "selection/duplicate" }
   /** Collapses the selected nodes into a new subnet, which becomes the selection. */
   | { readonly type: "selection/collapse" }
+  /** Toggles `flag` (bypass, template or lock) on the selected nodes: on all of them unless every one has it, then off. Dots are left out. */
+  | { readonly type: "selection/toggle-flag"; readonly flag: ToggledFlag }
+  /** Puts the display flag on the current node (else the last selected node that is not a dot). */
+  | { readonly type: "selection/display" }
   /** Selects exactly `nodes` (paths in the current network; the last is current). Refused when one is missing or elsewhere. */
   | { readonly type: "selection/set"; readonly nodes: readonly Path[] }
   /** Pastes `fragment` into the current network, centred on `at`, and selects it. */

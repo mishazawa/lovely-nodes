@@ -56,7 +56,8 @@ describe("driving the editor headless: intents in as JSON, notifications out as 
         message: null,
       },
       {
-        events: ["node:created", "wire:connected", "layout:changed", "selection:changed"],
+        // Added after the display node, the filter takes display from it.
+        events: ["node:created", "flag:changed", "flag:changed", "wire:connected", "layout:changed", "selection:changed"],
         gestureRuns: false,
         message: null,
       },
@@ -73,6 +74,7 @@ describe("driving the editor headless: intents in as JSON, notifications out as 
     const last = out.at(-1) as EditorNotification;
     expect(last.graph.wires).toEqual([{ from: { node: "/source1", output: 0 }, to: { node: "/grade", input: 0 } }]);
     expect(last.graph.nodes["/source1"]?.flags.bypass).toBe(true);
+    expect(last.graph.nodes["/grade"]?.flags.display).toBe(true);
     expect(last.state.layout["/source1"]).toEqual({ x: 40, y: 20 });
     expect(last.state.layout["/grade"]).toEqual({ x: 200, y: 100 });
     expect(last.state.selection.nodes).toEqual(["/source1"]);

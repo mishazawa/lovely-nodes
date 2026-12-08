@@ -12,7 +12,9 @@ type Nodes = Readonly<Record<Path, GraphNode>>;
  * A block (ADR 0030): one `end`, the one `begin` naming it and the `meta`s naming it,
  * all in one network. The body is every node the begin or a meta reaches along wires
  * that reaches the end, the begin, metas and end themselves excluded (a nested block's
- * members are in it). `metas` and `body` are sorted by path.
+ * members are in it). A meta need not reach the end (the body may read it by path): it
+ * is listed all the same, and what it alone reaches is outside the body. `metas` and
+ * `body` are sorted by path.
  */
 export type Block = {
   readonly end: Path;
