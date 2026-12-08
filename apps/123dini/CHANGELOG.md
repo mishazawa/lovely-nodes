@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- On a first visit the network view shows the starting nodes, framed, instead of an empty area.
 - lovely-nodes 0.5.2: selected nodes are edged light grey (the current one stays orange); R sets display only when one node is selected; a click on the template strip or W moves template to that node, as display moves (Shift adds); double-click a node's name to rename it.
 - The app is published at https://123dini.mishazawa.workers.dev, updated with each release.
 - File node: Open File… reads a Wavefront `.obj` (polygons, polylines, `uv`, normals, point colours, and `g`/`o` names as primitive groups). The geometry is kept in this browser across reloads; a scene opened elsewhere asks for the file again.
