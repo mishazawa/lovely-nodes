@@ -24,9 +24,10 @@ import { functionTable, type FunctionEntry, type FunctionTable } from "./functio
 import { geometryFunctions } from "./functions-geometry.js";
 import { mathFunctions } from "./functions-math.js";
 import { noiseFunctions } from "./functions-noise.js";
+import { randomFunctions } from "./functions-random.js";
 
 /** Functions that need nothing but their arguments. */
-const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions()];
+const PURE: readonly FunctionEntry[] = [...CORE_FUNCTIONS.values(), ...mathFunctions(), ...noiseFunctions(), ...randomFunctions()];
 
 /** Every function of a snippet. */
 export const SNIPPET_FUNCTIONS: FunctionTable = functionTable([...PURE, ...geometryFunctions()]);

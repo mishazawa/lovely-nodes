@@ -8,6 +8,11 @@ import { addpoint, geoattrib } from "./runtime-geometry.js";
 import { loopLimit } from "./runtime-limits.js";
 import { fit, fitv } from "./runtime-math.js";
 import { noise, vnoise } from "./runtime-noise.js";
+import { curlnoise, curlxnoise } from "./runtime-curl.js";
+import { pnoise, vpnoise } from "./runtime-noise.js";
+import { rand, random, vrand, vrandom } from "./runtime-random.js";
+import { onoise, snoise, vonoise, vsnoise } from "./runtime-snoise.js";
+import { vxnoise, xnoise } from "./runtime-xnoise.js";
 import { atof, atoi, cat, fmod, ftoa, ftoi, idiv, imod, match, printf, strlen } from "./runtime-scalar.js";
 import { charAtByte, sindex, sslice, utf8 } from "./runtime-utf8.js";
 import {
@@ -104,6 +109,20 @@ export const HELPERS = {
   fitv,
   noise,
   vnoise,
+  rand,
+  vrand,
+  random,
+  vrandom,
+  xnoise,
+  vxnoise,
+  onoise,
+  vonoise,
+  snoise,
+  vsnoise,
+  pnoise,
+  vpnoise,
+  curlnoise,
+  curlxnoise,
   geoattrib,
   addpoint,
 } as const;
