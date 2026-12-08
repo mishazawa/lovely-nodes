@@ -62,6 +62,11 @@ export type PanelParm = {
    * the field asks the host to choose a file. False for every other parm.
    */
   readonly file: boolean;
+  /**
+   * The node types a `node` parm's picker offers (ADR 0038, the template's
+   * `nodeTypes`); null for every type, and for other kinds.
+   */
+  readonly nodeTypes: readonly string[] | null;
   /** The slider beside an int or float field; null for other kinds and read-only parms. */
   readonly slider: PanelSlider | null;
   /**
@@ -318,6 +323,7 @@ function buttonParm(template: ButtonParmTemplate, problems: readonly EditorProbl
     menu: [],
     hostMenu: null,
     file: false,
+    nodeTypes: null,
     slider: null,
     severity: worstSeverity(problems),
     problems,
@@ -338,6 +344,7 @@ function panelParm(template: ValueParmTemplate, value: ParmValue, readOnly: bool
     menu: template.type === "menu" ? menuOptions(template, value) : [],
     hostMenu: template.type === "string" ? (template.menu ?? null) : null,
     file: template.type === "string" && template.file === true,
+    nodeTypes: template.type === "node" ? (template.nodeTypes ?? null) : null,
     slider: readOnly || expression !== null ? null : sliderOf(template, value),
     severity: worstSeverity(problems),
     problems,
