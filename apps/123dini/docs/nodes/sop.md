@@ -15,6 +15,7 @@ Every node 123dini registers besides lovely-nodes' subnets and dots. Generated f
 | [Group](#group) | `groupcreate` |  | Makes a point or primitive group from the elements that pass every enabled test: a pattern, a bounding box, a facing direction, an expression. |
 | [Line](#line) | `line` |  | Creates a straight open polyline: points evenly spaced from an origin along a direction. |
 | [Merge](#merge) | `merge` |  | Combines the geometry of its inputs into one: the elements of the first wire, then the second, and so on. |
+| [Normal](#normal) | `normal` |  | Computes the normal attribute N from the faces, on points, vertices, primitives or the detail. |
 | [Sphere](#sphere) | `sphere` |  | Creates a polygon sphere: a UV sphere of quads, or a subdivided icosahedron of triangles. |
 | [Test Geometry](#test-geometry) | `testgeometry` | `tg` | Outputs one of a fixed set of small geometries: a quad, a cube, a line of points or a grid. |
 | [Torus](#torus) | `torus` |  | Creates a torus of four-sided polygons around an axis. |
@@ -286,6 +287,29 @@ Combines the geometry of its inputs into one: the elements of the first wire, th
 - 0: Geometry, geometry
 
 **Parms:** none.
+
+## Normal
+
+`sop::normal::v1` · new nodes are named `normal1`, `normal2`, … · Tab finds it by `normal`, `normals`, `facet`
+
+Computes the normal attribute N from the faces, on points, vertices, primitives or the detail.
+
+**Inputs:**
+
+- 0: Geometry, geometry, required — The geometry to add N to; only closed polygons count as faces.
+
+**Outputs:**
+
+- 0: Geometry, geometry
+
+**Parms:**
+
+| Parm | Name | Kind | Default | What it does |
+|---|---|---|---|---|
+| Group | `group` | string | (empty) | Primitives whose normals are computed: a pattern, empty for all. Other faces do not count, and elements away from these keep their N. |
+| Add Normals To | `type` | menu | `vertices` | Where N goes. Vertices keep edges sharper than the Cusp Angle hard; points are smooth everywhere. One of `points` (Points), `vertices` (Vertices), `primitives` (Primitives), `detail` (Detail). |
+| Cusp Angle | `cuspangle` | float | `60` | Vertices only: faces meeting at a sharper angle than this, in degrees, keep a hard edge. 180 smooths everything, 0 gives flat faces. |
+| Weighting Method | `method` | menu | `angle` | How much each face around a point counts: the same, by its corner's angle there, or by its area. One of `equal` (Each Vertex Equally), `angle` (By Vertex Angle), `area` (By Face Area). |
 
 ## Sphere
 

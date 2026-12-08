@@ -12,6 +12,7 @@ import { grid } from "./grid.js";
 import { groupCreate } from "./groupcreate.js";
 import { line } from "./line.js";
 import { merge } from "./merge.js";
+import { normal } from "./normal.js";
 import { testGeometry } from "./testgeometry.js";
 import { circle } from "./circle.js";
 import { sphere } from "./sphere.js";
@@ -47,6 +48,7 @@ export { grid, gridDeclaration } from "./grid.js";
 export { groupCreate, groupCreateDeclaration } from "./groupcreate.js";
 export { line, lineDeclaration } from "./line.js";
 export { merge, mergeDeclaration } from "./merge.js";
+export { normal, normalDeclaration } from "./normal.js";
 export { testGeometry, testGeometryDeclaration } from "./testgeometry.js";
 export { circle, circleDeclaration } from "./circle.js";
 export { sphere, sphereDeclaration } from "./sphere.js";
@@ -55,4 +57,4 @@ export { tube, tubeDeclaration } from "./tube.js";
 export { xform, xformDeclaration } from "./xform.js";
 
 /** Every operation, in Tab menu order. */
-export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, fileCache, grid, groupCreate, line, merge, sphere, testGeometry, torus, tube, xform];
+export const OPERATIONS: readonly Operation[] = [attribWrangle, blast, box, circle, copyToPoints, curve, fileCache, grid, groupCreate, line, merge, normal, sphere, testGeometry, torus, tube, xform];

@@ -4,6 +4,8 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- New node: Normal. It adds `N` to vertices (edges sharper than the Cusp Angle stay hard, 180 smooths everything), points, primitives or the detail, weighting faces equally, by corner angle or by area. The viewport shades with it, so a low-poly sphere looks round.
+
 - New nodes: Sphere (a UV sphere of quads, or a subdivided icosahedron with Primitive Type Polygon), Tube (with end caps; two radii make a cone), Circle (a whole circle, an open arc or a sliced wedge) and Torus.
 
 - New nodes: Line (points along a direction) and Curve (points typed as `x,y,z` separated by spaces, with Close). Both make polylines, open lines that are drawn as lines and never filled; a wrangle makes one with `addprim(0, "polyline", …)`. The spreadsheet's primitives table shows whether each is closed.
