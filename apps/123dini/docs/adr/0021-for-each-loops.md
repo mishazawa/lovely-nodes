@@ -1,0 +1,25 @@
+# 0021. For-Each loops on lovely-nodes blocks
+
+Status: accepted, 2026-12-08. Issue #28 (For-Each); lovely-nodes 0.4.1 (blocks, its ADR 0030), 0.5 (an unwired meta is valid).
+
+## Context
+
+Houdini repeats part of a network with For-Each loops: a Block Begin and a Block End around a body, run once per piece of the geometry, a number of times, or feeding each result into the next. lovely-nodes 0.4 has blocks: node types with a `begin`, `meta` or `end` role, a `node` parm that links begin and meta to their end, and the structure checked (`validate`, `blocksOf`); what a block means is the adapter's. Two decisions were taken with the developer: which loops (all three of Houdini's methods at once, as Houdini does, rather than some first), and how the body reads the iteration (Houdini's way: a metadata node with detail attributes, read in a wrangle through a wire and in parm expressions with `detail()`, rather than a built-in `iteration()`).
+
+## Decision
+
+- **Three node types.** Block Begin (`block_begin`, role `begin`; Method: Fetch Feedback, Fetch Piece or Point, Fetch Input), Block Metadata (`block_meta`, role `meta`; Houdini makes it a Block Begin set to Fetch Metadata, but a lovely-nodes role belongs to a type), Block End (`block_end`, role `end`; Iteration Method By Pieces or Points or By Count, Gather Method Feedback or Merge Each Iteration, Piece Elements, Piece Attribute, Iterations, Start Value, Increment, Single Pass). Begin and metadata name the end with Block Path, a `node` parm (a new `ParmKind`), which lovely-nodes rewrites when nodes are renamed or pasted. The end's optional second input gives the geometry to split; unwired, the begin's input.
+- **The cook runs the loop** (`src/cook/cook.ts`, `src/cook/blocks.ts`). Cooking a Block End finds its block (the begin and metadata linking to it; the body is what they reach along wires that reaches the end, as lovely-nodes' `blocksOf`), plans the iterations (`loopPlan` in `src/operations/block.ts`: pieces split by attribute value in order of first appearance, or one per element), then cooks the end's first input once per iteration in an **iteration context**: there the begin outputs the iteration's geometry and each metadata node its numbers (`iteration`, `numiterations`, `value`, `ivalue` as detail attributes). Results are merged or the last one taken.
+- **The loop is cached at its end; the body keeps two iterations.** A body node is cooked in an iteration context (`/foreach_end1:3`; nested loops chain them), but keeps the cache entries of two contexts only: the first iteration (of every enclosing loop too) and the last other one cooked, plus its entry outside any loop (`src/cook/contextSlots.ts`). So the cache does not grow with the iteration count (#108: one entry per iteration held N geometries per body node). The Block End keeps its result with what the loop depended on: its end parms, the begin's input and the geometry it splits, the begin method, the block's node objects with their parms evaluated in the first iteration, the wires into them, and every geometry and stash entry the body read from outside the block during the run. When all of these are unchanged the loop is one hit and the body does not run, its problems and `printf` lines given again from the entry. Any change inside the body runs every iteration again (the first may still hit its kept entry), as in Houdini. Nodes outside the block are cooked once, outside any context. Plans and the first iteration's metadata geometry are cached with the end, so the begin's pieces are the same objects from cook to cook.
+- **Outside its loop**, a begin or metadata node (the display flag on a body node) shows the first iteration that runs, or Single Pass's, as in Houdini.
+- **`detail("path", "name", index)` in parm expressions**, as Houdini's hscript: literal arguments, the path read from the holding node; the cook cooks that node in the current iteration and the value replaces the call before evaluation. A value read this way is not remembered between parms, since it changes per iteration.
+- Problems of the body are reported once, not once per iteration; `printf` lines of all iterations are joined per node.
+- **Ready-made loops in the Tab menu** (lovely-nodes node tools): For-Each Named Primitive, For-Each Primitive, For-Each Point, For Loop, For Loop with Feedback; a begin wired to an end and a metadata node beside them, linked and set.
+
+## Consequences
+
+- A Block Metadata need not reach its end along wires (lovely-nodes 0.5, its issue #264): as in Houdini it may stay unwired and be read with `detail()`, and the Tab tools paste one beside the begin.
+- `detail()` paths in expressions are not rewritten on rename (lovely-nodes rewrites `(ch path)` references and `node` parms only).
+- Splitting into pieces is one pass over the geometry per piece: fine for hundreds of pieces, slow for many thousands.
+- Editing a node inside a loop of many iterations costs the whole loop again, not one iteration; tweaking below the loop costs nothing in it.
+- No While loop and no Connectivity node yet (Houdini's For-Each Connected Piece needs one).

@@ -33,7 +33,7 @@ export function nodeTypeMatches(ref: NodeTypeRef, pattern: string): boolean {
  */
 export function nodePickerRows(
   graph: Graph,
-  options: { readonly nodeTypes?: readonly string[]; readonly query: string; readonly current: Path | null },
+  options: { readonly nodeTypes?: readonly string[] | undefined; readonly query: string; readonly current: Path | null },
 ): NodePickerRow[] {
   const paths = Object.keys(graph.nodes).sort();
   const query = options.query.trim().toLowerCase();

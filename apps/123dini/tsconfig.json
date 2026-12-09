@@ -1,0 +1,12 @@
+{
+  // Type-checks the whole app (`npm run typecheck` at the repository root), with the
+  // lovely-nodes packages read from their sources through the "source" condition.
+  "extends": "../../tsconfig.base.json",
+  "compilerOptions": {
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],
+    "customConditions": ["source"],
+    "noEmit": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src", "vite.config.ts"]
+}

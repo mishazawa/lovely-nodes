@@ -23,29 +23,29 @@ export type MountEditorOptions = EditorGraphSource & {
   readonly parms: HTMLElement;
   readonly types: NodeTypeRegistry;
   /** Editor data to start from (e.g. a loaded scene file); see `createEditorStore`. */
-  readonly data?: EditorData;
+  readonly data?: EditorData | undefined;
   /** Key bindings that replace the defaults of the actions they name; see `mountNetworkView`. */
-  readonly keymap?: Keymap;
+  readonly keymap?: Keymap | undefined;
   /** Tooltips over the flag strips of the network view; on unless false. */
-  readonly flagTooltips?: boolean;
+  readonly flagTooltips?: boolean | undefined;
   /** The swatches of the node colour palette; see `mountNetworkView`. */
-  readonly nodeColours?: readonly string[];
+  readonly nodeColours?: readonly string[] | undefined;
   /** The host's picture for a node type's `icon` id, in the boxes and the Tab menu; see `mountNetworkView`. */
-  readonly nodeIcon?: NodeIcon;
+  readonly nodeIcon?: NodeIcon | undefined;
   /** When dragging nodes counts as a shake; see `createEditorStore`. */
-  readonly shake?: Partial<ShakeOptions>;
+  readonly shake?: Partial<ShakeOptions> | undefined;
   /** Called for every transaction core refused; see `createEditorStore`. Without it refusals go to the console. */
-  readonly onRefused?: RefusalListener;
+  readonly onRefused?: RefusalListener | undefined;
   /** Called for every press of a button parm; see `createEditorStore`. */
-  readonly onParmPress?: ParmPressListener;
+  readonly onParmPress?: ParmPressListener | undefined;
   /** The host's choices for a string parm with a `menu`, asked for when its menu opens; see `mountParmPanel`. */
-  readonly parmMenuItems?: ParmMenuItems;
+  readonly parmMenuItems?: ParmMenuItems | undefined;
   /** Node tools listed in the Tab menu beside the node types; see `createEditorStore`. */
-  readonly tools?: readonly NodeTool[];
+  readonly tools?: readonly NodeTool[] | undefined;
   /** The host's value of a parm's expression, kept when Delete Expression replaces it; see `mountParmPanel`. */
-  readonly evaluateParm?: EvaluateParm;
+  readonly evaluateParm?: EvaluateParm | undefined;
   /** The host's file chooser for a string parm with a `file` hint, asked when its browse button is pressed; see `mountParmPanel`. */
-  readonly chooseFile?: ChooseFile;
+  readonly chooseFile?: ChooseFile | undefined;
 };
 
 export type MountedEditor = {

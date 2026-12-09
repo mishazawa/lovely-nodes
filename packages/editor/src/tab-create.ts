@@ -83,7 +83,7 @@ export type TabCreateResult = {
  * bottom. The `subnet_output` is created first, so it holds the inner display flag.
  */
 export function tabCreate(input: TabCreateInput): TabCreateResult {
-  const { graph, types, nodeType, network } = input;
+  const { graph, nodeType, network } = input;
   const taken = new Set(nodesIn(graph, network).map(nameOf));
   const path = childPath(network, freeName(baseNameOfType(nodeType), taken, true));
 

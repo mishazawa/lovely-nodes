@@ -74,14 +74,14 @@ export type EditorStoreOptions = {
   readonly store: Store;
   readonly types: NodeTypeRegistry;
   /** Editor data to start from (e.g. a loaded scene file); missing positions are auto-laid out. */
-  readonly data?: EditorData;
+  readonly data?: EditorData | undefined;
   /**
    * When dragging nodes counts as a shake that takes them out of their chain;
    * given fields replace those of `DEFAULT_SHAKE` (3 sharp reversals, each
    * after a stroke of at least 20 screen px and within 45° of straight back,
    * within 600 ms).
    */
-  readonly shake?: Partial<ShakeOptions>;
+  readonly shake?: Partial<ShakeOptions> | undefined;
   /**
    * Called once for every transaction the editor store planned and core
    * refused, with what was attempted and core's error; the notification
@@ -89,19 +89,19 @@ export type EditorStoreOptions = {
    * console. Intents refused before reaching core (while a gesture runs, or
    * by their own step) are not reported here.
    */
-  readonly onRefused?: RefusalListener;
+  readonly onRefused?: RefusalListener | undefined;
   /**
    * Called for every press of a button parm (`parm/press`, ADR 0026) with
    * which button on which node; the host does the work. Without it a press
    * does nothing.
    */
-  readonly onParmPress?: ParmPressListener;
+  readonly onParmPress?: ParmPressListener | undefined;
   /**
    * Node tools (ADR 0030): ready-made pieces of network, such as an adapter's
    * block, that the Tab menu lists beside the node types; a pick is
    * `fragment/paste` of the tool's fragment. None when left out.
    */
-  readonly tools?: readonly NodeTool[];
+  readonly tools?: readonly NodeTool[] | undefined;
 };
 
 export type EditorStore = {

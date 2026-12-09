@@ -193,15 +193,15 @@ const NO_MEMORY: FolderMemory = { tabs: {}, open: {} };
 /** How the model reads what is not in the graph. */
 export type ParmPanelModelOptions = {
   /** What the panel remembers of the type's open tabs and folders (ADR 0040). */
-  readonly folders?: FolderMemory;
+  readonly folders?: FolderMemory | undefined;
   /**
    * The host's value of a parm holding an expression (ADR 0028's `evaluateParm`):
    * a Disable When or Hide When compares it when it is a value of the parm's kind;
    * without one the term is false (ADR 0041).
    */
-  readonly evaluateParm?: (path: Path, parm: string) => ParmValue | undefined;
+  readonly evaluateParm?: ((path: Path, parm: string) => ParmValue | undefined) | undefined;
   /** The selected key of each ramp, by the ramp's name (ADR 0042): the panel's memory; key 1 without an entry. */
-  readonly rampKeys?: Readonly<Record<string, number>>;
+  readonly rampKeys?: Readonly<Record<string, number>> | undefined;
 };
 
 /** Bounds and step of a parm's slider. */

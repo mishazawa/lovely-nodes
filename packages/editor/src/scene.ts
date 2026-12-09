@@ -10,7 +10,6 @@ import {
   portsOf,
   type FlagName,
   type Graph,
-  type GraphNode,
   type InputPort,
   type InputRef,
   type NodeShape,

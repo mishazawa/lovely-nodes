@@ -24,8 +24,9 @@ npm workspaces (see [ADR 0001](adr/0001-stack-and-package-layout.md)):
 | `packages/editor` | canvas + panels | `core` | DOM |
 | `packages/adapter-ffmpeg` | ffmpeg domain | `core` | standard JS (compile runs in the browser); Node only in its integration tests |
 | `playground` | Vite test pages per scenario; never runs ffmpeg | any | browser |
+| `apps/123dini` | procedural polygon modelling app, private; its own architecture in [apps/123dini/docs/ARCHITECTURE.md](../apps/123dini/docs/ARCHITECTURE.md) | `core`, `editor` (public entry points only) | browser, WebGL2 |
 
-No runtime dependencies. Layering is enforced by package dependencies.
+No runtime dependencies in the libraries. Layering is enforced by package dependencies. **Nothing under `packages/` or `playground/` imports from `apps/`**, and the libraries know nothing about an app's domain ([ADR 0043](adr/0043-applications-in-apps.md)): an app reads the libraries from their sources in this repository, and a library change an app needs is a library change in its own right.
 
 `core`, `editor` and `adapter-ffmpeg` are published to npm as `@lovely-nodes/*`, in lockstep at one version, by a `v<version>` tag on `main` ([ADR 0018](adr/0018-publishing-to-npm.md), [docs/releasing.md](releasing.md)). Each package's public API is what its `src/index.ts` exports; the editor's `src/internals.ts` (`@lovely-nodes/editor/internals`) is published too, with no stability promise.
 
