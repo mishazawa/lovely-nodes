@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+## 0.6.1 — 2026-12-09
+
 - **editor, adapter-ffmpeg: options accept `undefined` under `exactOptionalPropertyTypes`.** The optional fields of `MountEditorOptions`, `EditorStoreOptions`, `NetworkViewOptions`, `ParmPanelOptions` and `CompileOptions` are typed `T | undefined`, so a host compiled with `exactOptionalPropertyTypes` can pass an option it may not have (`nodeIcon: maybeIcon`) without spreading. Nothing to change in your code.
 
 ## 0.6.0 — 2026-12-08
