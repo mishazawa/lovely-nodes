@@ -1,4 +1,4 @@
-import { isExpression, type ParmValue } from "./graph.js";
+import type { ParmValue } from "./graph.js";
 import type {
   BlockParmTemplate,
   ButtonParmTemplate,

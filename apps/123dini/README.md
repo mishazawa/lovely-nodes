@@ -8,12 +8,14 @@
 
 ## Run it
 
+123dini lives in the [lovely-nodes](../../README.md) repository, in `apps/123dini`, and runs on the libraries as they are there. From the repository root:
+
 ```bash
 npm install
-npm run dev        # Vite dev server, http://localhost:5173
-npm test           # all tests: Node, and *.dom.test.ts in headless Chromium
-npm run typecheck  # type-check the app and the headless layers
-npm run build      # production build into dist/
+npm run dev:123dini      # Vite dev server, http://localhost:5173
+npm test                 # all tests of the repository: Node, and *.dom.test.ts in headless Chromium
+npm run typecheck        # type-check the libraries, the app and its headless layers
+npm run build -w 123dini # production build into apps/123dini/dist/
 ```
 
 The browser tests need Chromium once per machine: `npx playwright install chromium`.

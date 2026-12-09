@@ -30,6 +30,8 @@ Status: accepted, 2026-12-07.
 
 ### Depending on lovely-nodes
 
+**Replaced by [ADR 0026](0026-in-the-lovely-nodes-repository.md)**: 123dini now lives in the lovely-nodes repository and reads the libraries from their sources there. Kept below as history.
+
 We depend on the published packages from npm:
 
 ```json

@@ -4,6 +4,7 @@ What changes for someone who uses 123dini, newest first. Add a line under Unrele
 
 ## Unreleased
 
+- Runs on lovely-nodes 0.6.0: in the network view, C colours the selected nodes and Shift+Z gives them a shape; ports name themselves in their tooltips; the Tab menu and Parameter panel gain what lovely-nodes 0.6.0 added (see its changelog).
 - New node: UV Project. Gives vertices a uv by a planar, cylindrical, spherical or box projection through a frame you place with Translate, Rotate and Scale; Fix Seams keeps polygons across the seam whole.
 - New node: UV Transform. Moves, rotates and scales uv about a pivot, as Transform does positions, for a group of points or primitives.
 - UV checker in the viewport toolbar: faces are tiled with a checker by their uv, so stretching and seams show; the line at the top says "no uv" when the geometry has none.

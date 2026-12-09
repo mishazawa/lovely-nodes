@@ -56,20 +56,20 @@ export type NetworkViewOptions = {
    * `DEFAULT_KEYMAP`); `Mod` is Cmd on macOS and Ctrl elsewhere. A combo that
    * cannot be read throws here.
    */
-  readonly keymap?: Keymap;
+  readonly keymap?: Keymap | undefined;
   /** Tooltips over the flag strips, saying what a click does; on unless false. */
-  readonly flagTooltips?: boolean;
+  readonly flagTooltips?: boolean | undefined;
   /**
    * The swatches of the node colour palette (C, and Colour… in the node menu;
    * ADR 0033), CSS colours in order; `NODE_COLOURS` without it.
    */
-  readonly nodeColours?: readonly string[];
+  readonly nodeColours?: readonly string[] | undefined;
   /**
    * The host's picture for a node type's `icon` id (ADR 0032), drawn inside the
    * nodes' boxes and beside the type's label in the Tab menu; null for none. An
    * `<img>` still loading is drawn once it loads. No icons without it.
    */
-  readonly nodeIcon?: NodeIcon;
+  readonly nodeIcon?: NodeIcon | undefined;
 };
 
 export type NetworkView = {

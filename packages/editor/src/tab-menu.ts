@@ -15,12 +15,12 @@ export type TabMenuOptions = {
    * menu offers only types with an input accepting it, and a "Show all types"
    * checkbox lifts the filter. Null or left out offers every type.
    */
-  readonly outputType?: PortType | null;
+  readonly outputType?: PortType | null | undefined;
   /**
    * A wire is selected and the new node goes into it: types without an input
    * or without an output are left out, "Show all types" or not.
    */
-  readonly through?: boolean;
+  readonly through?: boolean | undefined;
   /**
    * Called with the picked type, before the menu closes (so a pick that closes
    * the menu itself, as `node/add` does, comes before `onClose`).
@@ -30,15 +30,15 @@ export type TabMenuOptions = {
    * The host's node tools (ADR 0030), listed among the types while the port
    * filter is off (see `tabMenuItems`). None when left out.
    */
-  readonly tools?: readonly NodeTool[];
+  readonly tools?: readonly NodeTool[] | undefined;
   /**
    * The host's picture for a type's `icon` id (ADR 0032), shown beside its
    * label. With it every row has an icon slot (empty for a type without an icon
    * or a tool), so the labels line up; without it rows have none.
    */
-  readonly nodeIcon?: NodeIcon;
+  readonly nodeIcon?: NodeIcon | undefined;
   /** Called with the picked tool, before the menu closes, as `onPick` is. */
-  readonly onPickTool?: (tool: NodeTool) => void;
+  readonly onPickTool?: ((tool: NodeTool) => void) | undefined;
   /** Called once when the menu closes, picked or not. */
   readonly onClose: () => void;
 };

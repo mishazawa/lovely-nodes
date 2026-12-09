@@ -16,8 +16,8 @@ export function gestureStateOf(state: EditorState, drag: Drag | null, hold: Gest
 /** What a gesture step hands back for the editor state; parts left out stay as they are. */
 export type GestureOutcome = {
   readonly gesture: GestureState;
-  readonly layout?: Layout;
-  readonly boxes?: BoxesAndNotes;
+  readonly layout?: Layout | undefined;
+  readonly boxes?: BoxesAndNotes | undefined;
 };
 
 /**

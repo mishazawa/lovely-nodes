@@ -4,6 +4,8 @@ What changes for someone who builds on the packages, newest first. `@lovely-node
 
 ## Unreleased
 
+- **editor, adapter-ffmpeg: options accept `undefined` under `exactOptionalPropertyTypes`.** The optional fields of `MountEditorOptions`, `EditorStoreOptions`, `NetworkViewOptions`, `ParmPanelOptions` and `CompileOptions` are typed `T | undefined`, so a host compiled with `exactOptionalPropertyTypes` can pass an option it may not have (`nodeIcon: maybeIcon`) without spreading. Nothing to change in your code.
+
 ## 0.6.0 — 2026-12-08
 
 - **core, editor: ramp parms** ([ADR 0042](docs/adr/0042-ramp-parms.md)). A template `{ name, type: "ramp", ramp: "float" | "color", default?: [{ pos, value, interp? }] }` is a curve or gradient edited in the Parameter panel: drag a key (one undo step), click to add one, Delete or × to remove the selected one; the selected key's position, value (or colour) and interpolation (`constant`, `linear`, `catmull-rom`, `monotonecubic`) show below. It is stored flat like a multiparm (`width`, `width1pos`, `width1value`, `width1interp`; a colour key as `tint1cr`…), so saved graphs, the multiparm commands and references work as before. Evaluate it with `rampKeysOf(template, parms)` and `rampValueAt(keys, t)` from core, or your own code. The parm drag intents also take several parms: `parm/drag-start { path, parms }` and `parm/drag-step { inputs }`; `gesture.drag` for a parm drag is now `{ kind: "parm", path, parms }` (was `parm`). If you switch over `ParmKind` or `ParmTemplate['type']` exhaustively, add `ramp`.

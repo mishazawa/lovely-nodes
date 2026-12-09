@@ -1,20 +1,10 @@
 {
-  // Type-checks the whole app (`npx tsc --noEmit`).
+  // Type-checks the whole app (`npm run typecheck` at the repository root), with the
+  // lovely-nodes packages read from their sources through the "source" condition.
+  "extends": "../../tsconfig.base.json",
   "compilerOptions": {
-    "strict": true,
-    "noUncheckedIndexedAccess": true,
-    "noUnusedLocals": true,
-    "noUnusedParameters": true,
-    "noImplicitOverride": true,
-    "noFallthroughCasesInSwitch": true,
-    "exactOptionalPropertyTypes": true,
-    "target": "ES2022",
     "lib": ["ES2022", "DOM", "DOM.Iterable"],
-    "module": "NodeNext",
-    "moduleResolution": "NodeNext",
-    "verbatimModuleSyntax": true,
-    "isolatedModules": true,
-    "skipLibCheck": true,
+    "customConditions": ["source"],
     "noEmit": true,
     "types": ["vite/client"]
   },

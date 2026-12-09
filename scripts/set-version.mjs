@@ -3,7 +3,7 @@
 // "## Unreleased" in CHANGELOG.md under a heading for that version, dated today. Run `npm install` after it.
 import { readFileSync, writeFileSync } from "node:fs";
 
-const PACKAGES = ["packages/core", "packages/editor", "packages/adapter-ffmpeg", "playground"];
+const PACKAGES = ["packages/core", "packages/editor", "packages/adapter-ffmpeg", "playground", "apps/123dini"];
 const version = process.argv[2];
 if (version === undefined || !/^\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/.test(version)) {
   console.error("usage: node scripts/set-version.mjs <major.minor.patch>");

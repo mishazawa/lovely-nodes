@@ -1,6 +1,6 @@
-# Publishes the playground on every push to main (ADR 0002).
-# Type-check and tests gate the deploy; there is no CI on other branches.
-name: Deploy playground
+# Publishes the playground (ADR 0002) and the 123dini app (ADR 0043) on every push to main,
+# each to its own Cloudflare Worker. Type-check and tests gate both; there is no CI on other branches.
+name: Deploy
 
 on:
   push:
@@ -24,15 +24,25 @@ jobs:
           node-version: 26
 
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       # No ffmpeg and no Playwright Chromium on the runner: the integration tests and the DOM tests skip themselves.
       - run: npm test
+      # 123dini's speed benchmark (apps/123dini/docs/benchmark.md): fails at three times a step's target.
+      - run: npm run bench:123dini
 
       - run: npm run build -w playground
+      - run: npm run build -w 123dini
 
       - uses: cloudflare/wrangler-action@v4
         with:
           apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
           accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
           workingDirectory: playground
+          command: deploy
+
+      - uses: cloudflare/wrangler-action@v4
+        with:
+          apiToken: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          accountId: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          workingDirectory: apps/123dini
           command: deploy

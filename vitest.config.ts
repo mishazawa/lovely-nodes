@@ -5,7 +5,7 @@ import { defaultServerConditions } from "vite";
 import { defineConfig, type TestProjectConfiguration } from "vitest/config";
 
 /** Tests that need a real browser: `*.dom.test.ts` (ADR 0025). Everything else runs headless in Node. */
-const DOM_TESTS = "packages/*/src/**/*.dom.test.ts";
+const DOM_TESTS = ["packages/*/src/**/*.dom.test.ts", "apps/*/src/**/*.dom.test.ts"];
 
 // The DOM tests run in Playwright's Chromium, installed once per machine with
 // `npx playwright install chromium`. Where it is absent (CI), they are left out, as the
@@ -19,8 +19,8 @@ const nodeTests: TestProjectConfiguration = {
   extends: true,
   test: {
     name: "node",
-    include: ["packages/*/src/**/*.test.ts", "playground/src/**/*.test.ts"],
-    exclude: [DOM_TESTS, "**/node_modules/**"],
+    include: ["packages/*/src/**/*.test.ts", "playground/src/**/*.test.ts", "apps/*/src/**/*.test.ts"],
+    exclude: [...DOM_TESTS, "**/node_modules/**"],
     environment: "node",
   },
 };
@@ -29,7 +29,7 @@ const domTests: TestProjectConfiguration = {
   extends: true,
   test: {
     name: "dom",
-    include: [DOM_TESTS],
+    include: DOM_TESTS,
     browser: {
       enabled: true,
       headless: true,

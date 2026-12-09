@@ -2,7 +2,7 @@
 // is at the given version and CHANGELOG.md has a section for it. Used by the release workflow and `npm run release:check`.
 import { readFileSync } from "node:fs";
 
-const PACKAGES = ["packages/core", "packages/editor", "packages/adapter-ffmpeg", "playground"];
+const PACKAGES = ["packages/core", "packages/editor", "packages/adapter-ffmpeg", "playground", "apps/123dini"];
 const expected = process.argv[2];
 if (expected === undefined || expected === "") {
   console.error("usage: node scripts/check-release-version.mjs <version>");

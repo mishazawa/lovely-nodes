@@ -2,7 +2,7 @@
 
 Stage 6 of the roadmap (#29): a million points cook and draw without freezing the page.
 
-`npm run bench` runs `src/app/speed.bench.test.ts` in Node (skipped in `npm test`): a Grid of 1000 × 1000 points (998 001 quads) through Transform, an Attribute Wrangle (`@P.y += sin(@P.x) * cos(@P.z);`) and Normal, then the viewport's buffers (`meshBuffers`) and the edge list (`geometryEdges`). Each step is timed alone, median of 3 runs, in milliseconds.
+`npm run bench:123dini` (at the repository root) runs `src/app/speed.bench.test.ts` in Node (skipped in `npm test`): a Grid of 1000 × 1000 points (998 001 quads) through Transform, an Attribute Wrangle (`@P.y += sin(@P.x) * cos(@P.z);`) and Normal, then the viewport's buffers (`meshBuffers`) and the edge list (`geometryEdges`). Each step is timed alone, median of 3 runs, in milliseconds.
 
 ## Numbers
 
@@ -28,6 +28,6 @@ In the app the cook and the buffers run in a worker (ADR 0020): Grid 1000 × 100
 - No step above 250 ms on a million points.
 - With the cook in a worker (ADR 0020), nothing on the main thread above one frame (16 ms) except uploading buffers to WebGL.
 
-CI runs `npm run bench` as its own job (`.github/workflows/ci.yml`, beside the tests, not slowing them) and fails when a step takes more than three times the target, 750 ms: shared runners are slow and noisy, so the gate catches a step that got several times slower, not a few percent. This table stays the precise record.
+The deploy on a push to `main` runs it after the tests (the repository's `.github/workflows/deploy.yml`, ADR 0026) and fails when a step takes more than three times the target, 750 ms: shared runners are slow and noisy, so the gate catches a step that got several times slower, not a few percent. This table stays the precise record.
 
 Update the table when a change moves a number, with the date.

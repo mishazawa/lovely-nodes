@@ -60,7 +60,7 @@ export type ParmPanelOptions = {
    * (ADR 0027), asked for each time its menu button is pressed. Without it
    * such a parm is drawn as a plain text field.
    */
-  readonly parmMenuItems?: ParmMenuItems;
+  readonly parmMenuItems?: ParmMenuItems | undefined;
   /**
    * The host's value of the expression parm `parm` of the node at `path`
    * holds (#251), asked when Delete Expression replaces it with a plain value:
@@ -68,13 +68,13 @@ export type ParmPanelOptions = {
    * it returns undefined, the parm goes back to its default (the editor cannot
    * evaluate an expression).
    */
-  readonly evaluateParm?: EvaluateParm;
+  readonly evaluateParm?: EvaluateParm | undefined;
   /**
    * The host's file chooser for a `string` parm whose template says `file`
    * (ADR 0037), asked each time its browse button is pressed; the library opens
    * no dialog itself. Without it such a parm is drawn as a plain text field.
    */
-  readonly chooseFile?: ChooseFile;
+  readonly chooseFile?: ChooseFile | undefined;
 };
 
 /** The host's value of an expression a parm holds, or undefined when it has none. */
