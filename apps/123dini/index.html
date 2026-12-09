@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <title>123dini</title>
+    <link rel="stylesheet" href="/src/app/style.css" />
+  </head>
+  <body>
+    <div id="app" class="app">
+      <header id="menu" class="menu"></header>
+      <div id="left" class="left">
+        <div id="viewport" class="viewport"></div>
+        <div id="split-sheet" class="splitter splitter-rows" role="separator" aria-orientation="horizontal"></div>
+        <section id="sheet" class="sheet"></section>
+      </div>
+      <div id="split-columns" class="splitter splitter-columns" role="separator" aria-orientation="vertical"></div>
+      <div id="right" class="right">
+        <div id="network" class="network"></div>
+        <aside id="parms-pane" class="parms-pane">
+          <div id="split-parms" class="parms-edge" role="separator" aria-orientation="vertical"></div>
+          <div id="parms" class="parms"></div>
+        </aside>
+        <section id="problems" class="problems" hidden></section>
+        <footer class="status">
+          <button id="status" class="status-text" type="button" title="Problems and printf: click to show the whole list"></button>
+          <button id="parms-toggle" class="status-button" type="button" data-tip="Show or hide the parameters (P)">Parameters</button>
+        </footer>
+      </div>
+    </div>
+    <script type="module" src="/src/app/main.ts"></script>
+  </body>
+</html>

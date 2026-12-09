@@ -32,11 +32,11 @@ import { upstreamSubgraph } from "./upstream-subgraph.js";
 
 export type CompileOptions = {
   /** Node whose result is compiled; defaults to the root network's display node. */
-  readonly target?: Path;
+  readonly target?: Path | undefined;
   /** Where the result goes when the target is not a file writer; defaults to `-f null -`. */
-  readonly sink?: readonly string[];
+  readonly sink?: readonly string[] | undefined;
   /** `false` skips the rewrite passes and compiles the graph as drawn; they run by default. */
-  readonly passes?: boolean;
+  readonly passes?: boolean | undefined;
 };
 
 export type Compile = (graph: Graph, types: NodeTypeRegistry, options?: CompileOptions) => CompileResult;

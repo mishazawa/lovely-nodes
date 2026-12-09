@@ -1,0 +1,9 @@
+// Cloudflare Workers static assets for the app (#30), beside the playground's Worker.
+// Deployed by the repository's .github/workflows/deploy.yml after `npm run build -w 123dini`, at
+// https://123dini.mishazawa.workers.dev
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "123dini",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}

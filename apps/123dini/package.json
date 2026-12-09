@@ -1,0 +1,18 @@
+{
+  "name": "123dini",
+  "version": "1.0.0",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "scripts": {
+    "dev": "vite",
+    "build": "vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "@lovely-nodes/core": "0.6.0",
+    "@lovely-nodes/editor": "0.6.0",
+    "gl-matrix": "^3.4.4",
+    "twgl.js": "^7.0.5"
+  }
+}

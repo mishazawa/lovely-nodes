@@ -29,9 +29,9 @@ jobs:
         run: node scripts/check-release-version.mjs "${GITHUB_REF_NAME#v}"
 
       - run: npm ci
-      - run: npx tsc --noEmit
+      - run: npm run typecheck
       # No ffmpeg and no Playwright Chromium on the runner: the integration tests and the DOM tests skip themselves.
       - run: npm test
 
-      # prepack builds each package; the private playground is skipped.
+      # prepack builds each package; the private playground and 123dini are skipped.
       - run: npm publish --workspaces
