@@ -10,8 +10,8 @@
     "preview": "vite preview"
   },
   "dependencies": {
-    "@lovely-nodes/core": "0.6.0",
-    "@lovely-nodes/editor": "0.6.0",
+    "@lovely-nodes/core": "0.6.1",
+    "@lovely-nodes/editor": "0.6.1",
     "gl-matrix": "^3.4.4",
     "twgl.js": "^7.0.5"
   }
