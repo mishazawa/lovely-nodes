@@ -1,0 +1,9 @@
+// Cloudflare Workers static assets for the app (#30), as lovely-nodes serves its playground.
+// Deployed by .github/workflows/deploy.yml after `npm run build`, at
+// https://123dini.mishazawa.workers.dev
+{
+  "$schema": "https://unpkg.com/wrangler/config-schema.json",
+  "name": "123dini",
+  "compatibility_date": "2026-12-01",
+  "assets": { "directory": "./dist" }
+}
